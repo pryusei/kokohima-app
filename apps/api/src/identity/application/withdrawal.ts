@@ -9,6 +9,8 @@ import { cleanupInvitationsForWithdrawal } from "../../invitation/application/wi
 import { withdrawalPurgeStatements as notificationPurge } from "../../notification/application/subscriptions";
 import { withdrawalPurgeIdempotencyStatements } from "../../shared/idempotency";
 import { withdrawalPurgeStatements as socialPurge } from "../../social/application/social";
+import { withdrawalPurgeStatements as wishSuggestionPurge } from "../../wish/application/suggestions";
+import { withdrawalPurgeStatements as wishPurge } from "../../wish/application/wishes";
 import * as repo from "../infra/repository";
 
 // 退会（docs/specs/T-16-withdrawal.md）。2段に分ける：
@@ -23,7 +25,7 @@ export const WITHDRAWAL_RETRY_AFTER_MS = 60 * 60 * 1000;
 export const WITHDRAWAL_RETRY_LIMIT = 5;
 
 /** ログインし直しに使える方法。それ以外（E2E のテスト用ログインなど）は null で返し、画面はログインの画面へ移す */
-const REAUTH_PROVIDERS = ["google", "apple"] as const;
+const REAUTH_PROVIDERS = ["google", "apple", "line"] as const;
 export type ReauthProvider = (typeof REAUTH_PROVIDERS)[number];
 
 export type WithdrawResult =
@@ -49,6 +51,10 @@ export async function withdraw(ctx: Ctx, viewer: Viewer): Promise<WithdrawResult
     ...repo.withdrawalStatements(d1, userId, now),
     ...socialPurge(d1, userId),
     ...withdrawalPurgeSharingStatements(d1, userId),
+    // 行きたい（T-22）：友達の行と同じ batch で消し、後始末を待たずに見えなくする
+    ...wishPurge(d1, userId),
+    // 行きたいのAI提案の回数の記録（T-29）：つながりを切る（全体の上限の数には残す）
+    ...wishSuggestionPurge(d1, userId),
     ...availabilityPurge(d1, userId),
     ...notificationPurge(d1, userId),
     ...withdrawalPurgeIdempotencyStatements(d1, userId),

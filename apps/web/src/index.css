@@ -31,10 +31,19 @@
   --kh-on-action: #ffffff;
   --kh-focus: #0077c7;
   --kh-scrim: #03030280;
+  /* LINE のログインのボタンの色（LINE の決まり。夜のテーマでも同じ。docs/specs/T-32-line-login.md「6.」） */
+  --kh-brand-line: #06c755;
+  --kh-on-brand-line: #ffffff;
   --kh-shadow-card: 0 1px 2px 0 #0303024d;
   --kh-shadow-float: 0 4px 8px 2px #0303024d;
   --kh-shadow-sheet: 0 -4px 10px 0 #0303024d;
   --kh-shadow-lamp: 0 0 0 3px #ffcc1752, 0 4px 16px #ffcc1766;
+  /* 紹介のページの夜の部分（docs/specs/T-61-landing-lamps.md「2.」）。画面の設定によらず、いつも夜の色。値はダークのトークンから取る */
+  --kh-night: #1b1a17;
+  --kh-night-wall: #2e2c28;
+  --kh-night-window: #3b3934;
+  --kh-on-night: #f2f1f0;
+  --kh-on-night-muted: #b3afa8;
   color-scheme: light;
 }
 
@@ -86,6 +95,37 @@
   --text-l: 1.2rem;
   --text-xl: 1.5rem;
   --text-xxl: 2rem;
+  /* 動きの曲線（docs/specs/T-56-motion.md「0-2. 動きのトークン」）。Tailwind の既定の ease-out・ease-in を上書きし、ease-spring を足す */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: linear(0, 0.13 4%, 0.44 10%, 0.75 17%, 0.94 25%, 1.03 34%, 1.045 40%, 1.03 50%, 1.01 62%, 1 75%, 1);
+}
+
+/* 動きの長さ（docs/specs/T-56-motion.md「0-2.」）。Tailwind v4 に名前空間がないので、使っていなくても CSS 変数として出し、
+   duration-(--duration-fast) のように使う。値は apps/web/src/ui/motion.ts の MOTION_MS と同じ。
+   出る動きは、入る動きの1段下（約7割）を使う：sheet で入るものは base、base は fast、fast は press で出る */
+@theme static {
+  --duration-press: 100ms;
+  --duration-fast: 160ms;
+  --duration-base: 240ms;
+  --duration-sheet: 360ms;
+}
+
+/* 入る動き（animation）のトークン。animate-kh-pop のように使う（T-55 の週の帯。docs/specs/T-56-motion.md「0-1. の5」・M-09） */
+@theme {
+  --animate-kh-pop: kh-pop var(--duration-sheet) var(--ease-spring) backwards;
+  --animate-kh-rise: kh-rise var(--duration-base) var(--ease-out) backwards;
+  /* 自分の操作で成立したバッジの「ぽん」（M-04）・重なる枠が一回だけ灯る（M-12。500ms は仕様書のとおり）・中身のフェード（M-03） */
+  --animate-kh-badge-pop: kh-badge-pop var(--duration-sheet) var(--ease-spring) backwards;
+  --animate-kh-lamp-on: kh-lamp-on 500ms var(--ease-out) backwards;
+  --animate-kh-fade-in: kh-fade-in var(--duration-fast) var(--ease-out) backwards;
+}
+
+/* linear() を使えない端末では、ばねの曲線をただの ease-out にする */
+@supports not (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: var(--ease-out);
+  }
 }
 
 @theme inline {
@@ -113,6 +153,13 @@
   --color-on-action: var(--kh-on-action);
   --color-focus: var(--kh-focus);
   --color-scrim: var(--kh-scrim);
+  --color-brand-line: var(--kh-brand-line);
+  --color-on-brand-line: var(--kh-on-brand-line);
+  --color-night: var(--kh-night);
+  --color-night-wall: var(--kh-night-wall);
+  --color-night-window: var(--kh-night-window);
+  --color-on-night: var(--kh-on-night);
+  --color-on-night-muted: var(--kh-on-night-muted);
   --shadow-card: var(--kh-shadow-card);
   --shadow-float: var(--kh-shadow-float);
   --shadow-sheet: var(--kh-shadow-sheet);
@@ -126,13 +173,25 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
     line-height: 1.5;
+    /* 押したときの反応は、行・カードの押した感触で出す（docs/specs/T-56-motion.md「M-11」） */
+    -webkit-tap-highlight-color: transparent;
   }
-  /* フォーカスは surface の2pxの隙間の外に focus の2pxの輪 */
+  /* フォーカスは2pxの隙間の外に focus の2pxの輪（docs/specs/T-46-countered-card-focus-ring.md）。
+     box-shadow だと shadow-card などの影のクラスに上書きされ、強制カラーのモードでは消えるので outline で描く */
   :focus-visible {
-    outline: none;
-    box-shadow:
-      0 0 0 2px var(--color-surface),
-      0 0 0 4px var(--color-focus);
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  /* iPhone の Safari の日付・時刻の入力欄は、標準の見た目のままだと中身の幅で広がり、シートの右にはみ出す。
+     見た目の指定を外して幅を親に合わせ、値は左に寄せる（docs/specs/T-11-design.md「画面のつながり」） */
+  input[type="date"],
+  input[type="time"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+  }
+  ::-webkit-date-and-time-value {
+    text-align: left;
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -141,5 +200,383 @@
       transition: none !important;
       animation: none !important;
     }
+  }
+}
+
+/* シートの出入り（docs/specs/T-56-motion.md「M-01」「M-02」）。
+   入る動きは @starting-style で書くので、普段の指定が最終形（動きを止める設定でも、そのまま見える）。
+   出る動きは data-exiting（useExitAnimation）。引いている間は data-drag="dragging"（transition なし。transform は直接当てる）、
+   離して元へ戻すときは data-drag="settling"。暗い背景は暗幕（.kh-sheet-scrim）の中の別の層（.kh-sheet-backdrop）で、シートの親ではない */
+@layer components {
+  .kh-sheet {
+    transition: transform var(--duration-sheet) var(--ease-spring);
+  }
+  .kh-sheet-backdrop {
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+  .kh-sheet-scrim[data-exiting] {
+    pointer-events: none;
+  }
+  .kh-sheet-scrim[data-exiting] > .kh-sheet {
+    transform: translateY(100%);
+    transition: transform var(--duration-base) var(--ease-in);
+  }
+  .kh-sheet-scrim[data-exiting] > .kh-sheet-backdrop {
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-in);
+  }
+  .kh-sheet-scrim[data-drag="dragging"]:not([data-exiting]) > .kh-sheet,
+  .kh-sheet-scrim[data-drag="dragging"]:not([data-exiting]) > .kh-sheet-backdrop {
+    transition: none;
+  }
+  .kh-sheet-scrim[data-drag="settling"]:not([data-exiting]) > .kh-sheet {
+    transition: transform var(--duration-base) var(--ease-spring);
+  }
+  .kh-sheet-scrim[data-drag="settling"]:not([data-exiting]) > .kh-sheet-backdrop {
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
+  /* シートの差し替え（M-03。swapSheet で作成から詳細へ移ったとき）。入る動きを走らせず、前の高さ（JavaScript で当てた px）から、
+     詳細の中身を測った高さ（px）へ縮める。中身はフェードで入る */
+  .kh-sheet-scrim[data-swap]:not([data-exiting]) > .kh-sheet {
+    transition: height var(--duration-sheet) var(--ease-spring);
+  }
+  .kh-sheet-scrim[data-swap]:not([data-exiting]) > .kh-sheet-backdrop {
+    transition: none;
+  }
+  .kh-sheet-scrim[data-swap="reveal"] > .kh-sheet > :not(.kh-sheet-header) {
+    animation: var(--animate-kh-fade-in);
+  }
+  /* PC（幅1024px以上。T-20）の中央のダイアログは、下からではなく、小さく縮んだところからフェードで出る */
+  @media (min-width: 64rem) {
+    .kh-sheet {
+      transition:
+        transform var(--duration-base) var(--ease-out),
+        opacity var(--duration-base) var(--ease-out);
+    }
+    .kh-sheet-scrim[data-exiting] > .kh-sheet {
+      transform: scale(0.96);
+      opacity: 0;
+      transition:
+        transform var(--duration-fast) var(--ease-in),
+        opacity var(--duration-fast) var(--ease-in);
+    }
+  }
+}
+
+@starting-style {
+  .kh-sheet {
+    transform: translateY(100%);
+  }
+  .kh-sheet-backdrop {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 64rem) {
+  @starting-style {
+    .kh-sheet {
+      transform: scale(0.96);
+      opacity: 0;
+    }
+  }
+}
+
+/* 高さの開閉（docs/specs/T-56-motion.md「0-4.」、apps/web/src/ui/Collapse.tsx）。開く：base・ease-out、閉じる：fast・ease-in */
+@layer components {
+  .kh-collapse {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows var(--duration-base) var(--ease-out);
+  }
+  /* 中身の端のボタンのフォーカスの輪（外側に約4px）が overflow で切れないよう、切る箱を4pxずつ広げる（レイアウトは負の margin で打ち消す） */
+  .kh-collapse > * {
+    min-height: 0;
+    overflow: hidden;
+    margin: -0.25rem;
+    padding: 0.25rem;
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
+  .kh-collapse[data-closed] {
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--duration-fast) var(--ease-in);
+  }
+  .kh-collapse[data-closed] > * {
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-in);
+  }
+  /* 開き終わったら中身を切らない（右端のボタンのフォーカスの輪、-mx-4 で一覧の端まで沈む地） */
+  .kh-collapse[data-settled] > * {
+    overflow: visible;
+  }
+  /* 幅の開閉（横に並ぶ一覧の行。M-10） */
+  .kh-collapse[data-axis="x"] {
+    grid-template-rows: none;
+    grid-template-columns: 1fr;
+    transition: grid-template-columns var(--duration-base) var(--ease-out);
+  }
+  .kh-collapse[data-axis="x"] > * {
+    min-width: 0;
+  }
+  .kh-collapse[data-axis="x"][data-closed] {
+    grid-template-rows: none;
+    grid-template-columns: 0fr;
+    transition: grid-template-columns var(--duration-fast) var(--ease-in);
+  }
+  /* 閉じるときに中身を少し縮める（M-04 の返答のボタン群） */
+  .kh-collapse-shrink {
+    transition: transform var(--duration-base) var(--ease-out);
+  }
+  .kh-collapse[data-closed] .kh-collapse-shrink {
+    transform: scale(0.96);
+    transition: transform var(--duration-fast) var(--ease-in);
+  }
+}
+
+/* 送る操作のボタン（docs/specs/T-56-motion.md「M-14」「M-03」）。押した縮みは press、送信中の薄さと「✓ 送りました」への色の切り替えは fast。
+   Button の transition-transform（utilities）より強くするため、レイヤーの外に書く（動きを止める設定の !important には負ける）。
+   Tailwind v4 の active:scale-* が動かすのは transform ではなく scale なので、scale も書く（transition-transform の translate・rotate も残す） */
+.kh-send-motion {
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    translate var(--duration-press) var(--ease-out),
+    scale var(--duration-press) var(--ease-out),
+    rotate var(--duration-press) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
+}
+.kh-send-motion.kh-submit-motion {
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    translate var(--duration-press) var(--ease-out),
+    scale var(--duration-press) var(--ease-out),
+    rotate var(--duration-press) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+/* 出る動き（useExitAnimation の data-exiting）：結果の帯（M-09）と今ひまの「元に戻す」（T-40）は fast のフェードで消える */
+.kh-fade-exit[data-exiting] {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-in);
+}
+
+/* 重なる枠の灯り（M-12）。画面に入るまで（data-lamp="wait"）は灯る前の形で待ち、入ったら一回だけ灯る。
+   動きを止める設定では待たない（最初から灯った形） */
+@media (prefers-reduced-motion: no-preference) {
+  .kh-lamp[data-lamp="wait"] {
+    background-color: var(--color-lamp-soft);
+    box-shadow: none;
+  }
+}
+
+/* 一覧とナビの動き（docs/specs/T-56-motion.md「3. 実装PR③」）。入る動きは、止まった形（普段の指定）を最終形にし、
+   始まりの形はキーフレームの from にだけ書いて backwards で付ける（動きを止める設定で animation: none になっても見える） */
+@layer components {
+  /* M-06 読み込み中の骨組み：200ms の遅れのあとに出て、出終わってから明滅する（1.4秒。光が流れる動きは使わない） */
+  .kh-skeleton {
+    animation:
+      kh-fade-in var(--duration-fast) var(--ease-out) 200ms backwards,
+      kh-breathe 1.4s ease-in-out calc(200ms + var(--duration-fast)) infinite;
+  }
+  /* M-06・M-08 読み込みのあとの中身・誘いタブの切り替えの中身 */
+  .kh-fade {
+    animation: kh-fade-in var(--duration-fast) var(--ease-out) backwards;
+  }
+  /* M-10 自分が増やした行：開いたあとに一度だけ、地を surface-sunken から元の色へ戻す（600ms） */
+  .kh-row-glow {
+    animation: kh-row-glow calc(var(--duration-sheet) + var(--duration-base)) var(--ease-out) var(--duration-base) backwards;
+  }
+  /* M-15 未読のバッジ：出るとき・増えたときに「ぽん」。消えるときは縮んで薄くなる */
+  .kh-badge {
+    transition:
+      transform var(--duration-fast) var(--ease-in),
+      opacity var(--duration-fast) var(--ease-in);
+  }
+  .kh-badge[data-pop] {
+    animation: kh-badge-pop var(--duration-sheet) var(--ease-spring);
+  }
+  .kh-badge[data-exiting] {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+/* kh-fade-in と kh-badge-pop のキーフレームは、下の実装PR②の節（M-03・M-04）のものを使う */
+@keyframes kh-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes kh-row-glow {
+  from {
+    background-color: var(--color-surface-sunken);
+  }
+}
+/* M-07・M-13 画面の切り替え（View Transitions）。動かすのは中身の領域（main の kh-content）だけで、
+   画面全体・下のタブ・左のナビは動かさない。向きは html の data-nav（fade・push・pop） */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-group(kh-tabbar),
+::view-transition-new(kh-tabbar),
+::view-transition-group(kh-sidenav),
+::view-transition-new(kh-sidenav),
+::view-transition-group(kh-content) {
+  animation: none;
+}
+::view-transition-old(kh-tabbar),
+::view-transition-old(kh-sidenav) {
+  display: none;
+}
+html[data-nav="fade"]::view-transition-old(kh-content) {
+  animation: kh-vt-out var(--duration-fast) var(--ease-in) both;
+}
+html[data-nav="fade"]::view-transition-new(kh-content) {
+  animation: kh-vt-in var(--duration-fast) var(--ease-out) both;
+}
+html[data-nav="push"]::view-transition-old(kh-content) {
+  --kh-vt-x: -10%;
+  animation: kh-vt-out var(--duration-base) var(--ease-out) both;
+}
+html[data-nav="push"]::view-transition-new(kh-content) {
+  --kh-vt-x: 30%;
+  animation: kh-vt-in var(--duration-base) var(--ease-out) both;
+}
+html[data-nav="pop"]::view-transition-old(kh-content) {
+  --kh-vt-x: 30%;
+  animation: kh-vt-out var(--duration-fast) var(--ease-in) both;
+}
+html[data-nav="pop"]::view-transition-new(kh-content) {
+  --kh-vt-x: -10%;
+  animation: kh-vt-in var(--duration-fast) var(--ease-in) both;
+}
+@keyframes kh-vt-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--kh-vt-x, 0));
+  }
+}
+@keyframes kh-vt-out {
+  to {
+    opacity: 0;
+    transform: translateX(var(--kh-vt-x, 0));
+  }
+}
+
+/* 成立の演出「ふたつの灯りが重なる」（docs/specs/T-43-meet-moment.md「3.」）。
+   灯りの色の丸が外から寄って重なり、成立の青緑に変わる（約1.2秒）。そのあと文字が下から順に出る。
+   止まった形（アニメーションがないときの見た目）が、重なった青緑の丸の一枚絵になるようにしてある。
+   prefers-reduced-motion では、上の @layer base の決まり（animation: none !important）で動かない */
+@layer components {
+  .kh-meet-dot {
+    animation: kh-meet-converge 1200ms cubic-bezier(0.45, 0, 0.25, 1) both;
+  }
+  .kh-meet-pair {
+    animation: kh-meet-glow 1300ms ease-out both;
+  }
+  .kh-meet-reveal {
+    animation: kh-meet-reveal 300ms ease-out both;
+    animation-delay: calc(950ms + var(--kh-meet-i, 0) * 60ms);
+  }
+}
+
+@keyframes kh-meet-converge {
+  0% {
+    transform: translateX(var(--kh-meet-from, 0px));
+    background-color: var(--color-lamp);
+    color: var(--color-on-lamp);
+  }
+  55% {
+    transform: translateX(0);
+    background-color: var(--color-lamp);
+    color: var(--color-on-lamp);
+  }
+  80% {
+    transform: scale(1.08);
+    background-color: var(--color-meet);
+    color: var(--color-on-meet);
+  }
+  100% {
+    transform: none;
+    background-color: var(--color-meet);
+    color: var(--color-on-meet);
+  }
+}
+
+@keyframes kh-meet-glow {
+  0% {
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  50% {
+    filter: drop-shadow(0 0 18px var(--color-lamp));
+  }
+  80% {
+    filter: drop-shadow(0 0 14px var(--color-meet));
+  }
+  100% {
+    filter: drop-shadow(0 0 0 transparent);
+  }
+}
+
+@keyframes kh-meet-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ここ暇タブの週の帯（docs/specs/T-55-availability-week-grid.md）。動きを減らす設定では上の指定で止まる */
+@keyframes kh-pop {
+  0% {
+    transform: scale(0.85);
+    box-shadow: var(--kh-shadow-lamp);
+  }
+  60% {
+    transform: scale(1.05);
+    box-shadow: var(--kh-shadow-lamp);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes kh-badge-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes kh-lamp-on {
+  from {
+    background-color: var(--color-lamp-soft);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@keyframes kh-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes kh-rise {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
   }
 }

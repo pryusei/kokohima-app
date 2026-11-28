@@ -1,17 +1,21 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFetch, ApiError, setUnauthenticatedHandler } from "../api/client";
 import { readAndClearCode } from "../pages/AuthCompletePage";
-import { json, mockFetch, renderApp, tokenBody } from "../test/helpers";
+import { json, mockFetch, renderApp, tokenBody, waitForShellGone } from "../test/helpers";
 import { tokenStore } from "./tokenStore";
 
-const me = { id: "6f1c1f9e-6c2a-4c55-9b7e-2d1f0b0c4a11", displayName: null, avatarUrl: null };
+const me = { id: "6f1c1f9e-6c2a-4c55-9b7e-2d1f0b0c4a11", displayName: "ゆう", avatarUrl: null };
 const empty = json({ items: [], nextCursor: null });
 // ログイン後のホーム（みんな）と、ログアウトのボタンがある設定のアカウント（docs/specs/T-11-design.md）が読むもの
 const home = { "/api/v1/friend-availabilities": empty };
 const accountPage = { "/api/v1/me": json(me) };
-const loggedIn = () => screen.findByRole("heading", { name: "みんな" });
+// ログインの確認中の殻（docs/specs/T-56-motion.md「M-05」）にも同じ見出しがあるので、殻が替わるのを待ってから探す
+const loggedIn = async () => {
+  await waitForShellGone();
+  return screen.findByRole("heading", { name: "みんな" });
+};
 
 beforeEach(() => {
   tokenStore.clear();
@@ -165,7 +169,9 @@ describe("ログアウトの失敗", () => {
     expect(screen.getByText("オフラインです。つながると最新の内容になります")).toBeVisible();
     onLine.mockReturnValue(true);
     act(() => window.dispatchEvent(new Event("online")));
-    expect(screen.getByRole("button", { name: "ログアウト" })).toBeEnabled();
+    // useSyncExternalStore の購読は描画のあとの effect で付くので、負荷が高いと online の通知が先に来ることがある。
+    // そのときは購読の時点で値を取り直して描画し直すので、押せるようになるまで待つ
+    await waitFor(() => expect(screen.getByRole("button", { name: "ログアウト" })).toBeEnabled());
     expect(screen.queryByText("オフラインの間はログアウトできません")).toBeNull();
     expect(calls.some((c) => c.url.startsWith("/api/v1/auth/logout"))).toBe(false);
     onLine.mockRestore();

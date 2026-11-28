@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../auth/tokenStore";
@@ -32,6 +32,15 @@ describe("設定", () => {
     expect(screen.getByRole("link", { name: /時間帯プリセット/ })).toHaveAttribute("href", "/settings/presets");
     expect(screen.getByRole("link", { name: /通知の設定/ })).toHaveAttribute("href", "/settings/notifications");
     expect(screen.getByRole("link", { name: /^アカウント/ })).toHaveAttribute("href", "/settings/account");
+    expect(screen.getByRole("link", { name: /アプリとして使う/ })).toHaveAttribute("href", "/settings/install");
+  });
+
+  it("「アプリとして使う」：設定から開き、追加の案内を出す（T-25）", async () => {
+    window.history.replaceState(null, "", "/settings/install");
+    mockFetch({ "/api/v1/auth/refresh": json(tokenBody()), "/api/v1/notifications/unread-count": json({ count: 0 }) });
+    renderApp();
+    expect(await screen.findByRole("heading", { name: "アプリとして使う", level: 1 })).toBeVisible();
+    expect(screen.getByText(/ホーム画面に追加/)).toBeVisible();
   });
 
   it("時間帯プリセット：境界を変えて保存する（ここ暇タブから移した）", async () => {
@@ -43,12 +52,54 @@ describe("設定", () => {
     });
     renderApp();
     const start = await screen.findByLabelText("夜の開始");
+    // 変えるまでは押せない（T-54）
+    expect(screen.getByRole("button", { name: "時間帯を保存" })).toBeDisabled();
     await userEvent.clear(start);
     await userEvent.type(start, "20:00");
     await userEvent.click(screen.getByRole("button", { name: "時間帯を保存" }));
-    expect(await screen.findByText("保存しました")).toBeVisible();
+    // ボタンそのものが「✓ 保存しました」になる。読み上げはボタンの外の status
+    expect(await screen.findByRole("button", { name: "保存しました" })).toBeDisabled();
+    expect(screen.getByText("保存しました", { selector: "[role=status]" })).toBeInTheDocument();
     const put = calls.find((c) => c.init.method === "PUT");
     expect(JSON.parse(String(put?.init.body))).toEqual(changed);
+  });
+
+  describe("保存のボタンが約2秒で元に戻る（T-54）", () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => vi.useRealTimers());
+
+    it("時間帯プリセット：元に戻ると、保存した値が今の値なので押せない", async () => {
+      window.history.replaceState(null, "", "/settings/presets");
+      const changed = { ...presets, night: { start: "20:00", end: "23:00" } };
+      mockFetch({ "/api/v1/auth/refresh": json(tokenBody()), "/api/v1/me/presets": [json(presets), json(changed)] });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderApp();
+      const start = await screen.findByLabelText("夜の開始");
+      await user.clear(start);
+      await user.type(start, "20:00");
+      await user.click(screen.getByRole("button", { name: "時間帯を保存" }));
+      expect(await screen.findByRole("button", { name: "保存しました" })).toBeVisible();
+      act(() => vi.advanceTimersByTime(2000));
+      expect(screen.getByRole("button", { name: "時間帯を保存" })).toBeDisabled();
+      expect(screen.queryByText("保存しました")).toBeNull();
+    });
+
+    it("表示名：元に戻ると押せない。また変えると押せる", async () => {
+      window.history.replaceState(null, "", "/settings/account");
+      mockFetch({ "/api/v1/auth/refresh": json(tokenBody()), "/api/v1/me": [json(me("ゆう")), json(me("ゆうき"))] });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderApp();
+      const section = (await screen.findByRole("heading", { name: "表示名" })).closest("section") as HTMLElement;
+      const input = await within(section).findByLabelText("表示名");
+      await user.clear(input);
+      await user.type(input, "ゆうき");
+      await user.click(within(section).getByRole("button", { name: "保存する" }));
+      expect(await within(section).findByRole("button", { name: "保存しました" })).toBeVisible();
+      act(() => vi.advanceTimersByTime(2000));
+      expect(within(section).getByRole("button", { name: "保存する" })).toBeDisabled();
+      await user.type(input, "ち");
+      expect(within(section).getByRole("button", { name: "保存する" })).toBeEnabled();
+    });
   });
 
   it("アカウント：表示名を変える（友達タブから移した）", async () => {
@@ -61,14 +112,78 @@ describe("設定", () => {
     const section = (await screen.findByRole("heading", { name: "表示名" })).closest("section") as HTMLElement;
     const input = await within(section).findByLabelText("表示名");
     expect(input).toHaveValue("ゆう");
+    // 今の名前のまま・前後に空白を足しただけ・空白だけのあいだは押せない（T-54、T-31）
+    const button = within(section).getByRole("button", { name: "保存する" });
+    expect(button).toBeDisabled();
+    await userEvent.type(input, "  ");
+    expect(button).toBeDisabled();
+    await userEvent.clear(input);
+    await userEvent.type(input, "   ");
+    expect(button).toBeDisabled();
     await userEvent.clear(input);
     await userEvent.type(input, "ゆうき");
-    await userEvent.click(within(section).getByRole("button", { name: "保存する" }));
+    expect(button).toBeEnabled();
+    await userEvent.click(button);
     await waitFor(() => expect(calls.some((c) => c.url === "/api/v1/me" && c.init.method === "PATCH")).toBe(true));
     const patch = calls.find((c) => c.init.method === "PATCH");
     expect(JSON.parse(String(patch?.init.body))).toEqual({ displayName: "ゆうき" });
-    // 保存してもフォームは作り直されず、「保存しました」と入力した値が残る
-    expect(await within(section).findByText("保存しました")).toBeVisible();
+    // 保存してもフォームは作り直されず、ボタンが「✓ 保存しました」になり、入力した値が残る
+    const saved = await within(section).findByRole("button", { name: "保存しました" });
+    expect(saved).toBeDisabled();
+    // 「✓ 保存しました」は操作の青（成立の青緑は成立だけ。T-56 M-03）
+    expect(saved.className).toContain("text-action");
+    expect(saved.className).not.toContain("bg-meet-soft");
+    expect(within(section).getByText("保存しました", { selector: "[role=status]" })).toBeInTheDocument();
     expect(within(section).getByLabelText("表示名")).toHaveValue("ゆうき");
+  });
+
+  describe("アカウント：新しい端末のログインのお知らせから開いたとき（docs/specs/T-11-design.md「画面のつながり」）", () => {
+    const NOTICE = "新しい端末でのログインのお知らせから開きました。心当たりがなければ、「すべての端末からログアウト」を押してください。";
+    let scrolled: HTMLElement[] = [];
+    let scrollArgs: unknown[] = [];
+    beforeEach(() => {
+      scrolled = [];
+      scrollArgs = [];
+      Element.prototype.scrollIntoView = vi.fn(function (this: HTMLElement, arg?: unknown) {
+        scrolled.push(this);
+        scrollArgs.push(arg);
+      });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    });
+    const open = (url: string) => {
+      window.history.replaceState(null, "", url);
+      mockFetch({ "/api/v1/auth/refresh": json(tokenBody()), "/api/v1/me": json(me("ゆう")) });
+      renderApp();
+    };
+
+    it("?from=new_login なら、ログアウトの節に説明を出し、その節へスクロールする。フォーカスは動かさない", async () => {
+      open("/settings/account?from=new_login");
+      const section = (await screen.findByRole("heading", { name: "ログアウト" })).closest("section") as HTMLElement;
+      expect(within(section).getByText(NOTICE)).toBeVisible();
+      await waitFor(() => expect(scrolled).toEqual([section]));
+      expect(section).not.toContainElement(document.activeElement as HTMLElement);
+      // 説明は静かな文で、警告の色を使わない
+      expect(within(section).getByText(NOTICE).className).not.toMatch(/red|rose|error|danger|warn/);
+    });
+
+    it("スクロールの動きは prefersReducedMotion() で決まる：matchMedia がなければ auto、動きを止めない設定なら smooth（docs/specs/T-56-motion.md「0-3.」）", async () => {
+      open("/settings/account?from=new_login");
+      await waitFor(() => expect(scrollArgs).toEqual([{ block: "start", behavior: "auto" }]));
+    });
+
+    it("動きを止めない設定では smooth でスクロールする", async () => {
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+      open("/settings/account?from=new_login");
+      await waitFor(() => expect(scrollArgs).toEqual([{ block: "start", behavior: "smooth" }]));
+    });
+
+    it.each(["/settings/account", "/settings/account?from=other"])("%s では説明を出さず、スクロールしない", async (url) => {
+      open(url);
+      await screen.findByRole("heading", { name: "ログアウト" });
+      expect(screen.queryByText(NOTICE)).toBeNull();
+      expect(scrolled).toEqual([]);
+    });
   });
 });

@@ -1,4 +1,5 @@
-import type { AppDeps, Bindings } from "../env";
+import { RETENTION, RETENTION_UNIT_MS } from "@kokohima/shared";
+import type { AppDeps, Bindings, JobMessage } from "../env";
 import { deleteExpiredIcsTokens, deleteExpiredOauthStates } from "../calendar/infra/repository";
 import { db as identityDb, deleteDeadSessions, deleteExpiredLoginRecords } from "../identity/infra/repository";
 import { OAUTH_STATE_TTL_MS } from "../calendar/application/connections";
@@ -10,12 +11,15 @@ import {
 import { NOTIFICATION_ONLY_TYPES } from "../notification/domain/events";
 import { deleteExpiredIdempotencyKeys } from "../shared/idempotency";
 import { cleanupLinkPreviews } from "../link-preview/application/previews";
+import { cleanupAvatars } from "../identity/application/avatar";
 import { deleteExceptionsBefore, deleteManualStartedBefore } from "../availability/infra/repository";
 import { deleteInvitesEndedBefore } from "../invitation/infra/repository";
 import { deleteBroadcastsEndedBefore } from "../invitation/infra/broadcastRepository";
 import { deleteInviteLinksExpiredBefore } from "../social/infra/repository";
 import { MAX_LENGTH_MS } from "../availability/domain/validation";
 import { retryIncompleteWithdrawals } from "../identity/application/withdrawal";
+import { deleteOldAttempts as deleteOldWishSuggestionAttempts } from "../wish/application/suggestions";
+import { deleteOldPosts as deleteOldWishPosts } from "../wish/application/wishes";
 
 // outbox を Queues に流す（docs/specs/T-06-calendar.md「outbox を Queues に流す」）
 // 送ってから処理済みにする。途中で止まっても行は未処理のまま残り、次の実行で送り直す（少なくとも1回は届く）
@@ -23,7 +27,7 @@ import { retryIncompleteWithdrawals } from "../identity/application/withdrawal";
 type Ctx = { env: Bindings; deps: AppDeps };
 
 /**
- * 常に流す型（NOTIFICATION_START_AT に左右されない）。T-06 の型はカレンダーの書き込みや自動の「今回は難しい」を、
+ * 常に流す型（NOTIFICATION_START_AT に左右されない）。T-06 の型は、前に書いた予定のキャンセル・抜けたときの削除（T-59）や自動の「今回は難しい」を、
  * LinkAttached（T-08）はリンクのプレビューの取得を動かす
  */
 export const CALENDAR_TYPES = [
@@ -34,7 +38,28 @@ export const CALENDAR_TYPES = [
   "AvailabilityCancelledByCalendar",
   "LinkAttached",
   "UserWithdrew",
+  // 問い合わせを Slack に届ける（docs/specs/T-24-contact.md「振る舞い 2.」）
+  "ContactMessageSubmitted",
+  // 通報を Slack に届ける（docs/specs/T-33-block-report.md「振る舞い 5.」）
+  "UserReported",
 ] as const;
+
+/**
+ * Queue のメッセージに payload を載せない型（docs/specs/T-24-contact.md「振る舞い 2.」）。
+ * Queue のメッセージは再試行の間と退避キューに残り、退会で D1 の行を消しても残るため。consumer は受付番号で D1 の行を読む
+ */
+export const ID_ONLY_TYPES: readonly string[] = ["ContactMessageSubmitted", "UserReported"];
+
+/** outbox の行から Queue のメッセージを作る（dispatchOnce と、E2E の outbox を流す経路の両方が使う） */
+export function toJobMessage(row: { id: string; type: string; payload: string; created_at: number }): Extract<JobMessage, { kind: "outbox" }> {
+  return {
+    kind: "outbox",
+    id: row.id,
+    type: row.type,
+    payload: ID_ONLY_TYPES.includes(row.type) ? "{}" : row.payload,
+    createdAt: row.created_at,
+  };
+}
 
 /** 取り出す型（T-06 の型と、T-07 の通知だけの型） */
 export const DISPATCHED_TYPES = [...CALENDAR_TYPES, ...NOTIFICATION_ONLY_TYPES] as const;
@@ -99,9 +124,7 @@ async function dispatchOnce(ctx: Ctx) {
     .all<{ id: string; type: string; payload: string; created_at: number }>();
   if (results.length === 0) return 0;
   await ctx.env.JOBS.sendBatch(
-    results.map((r) => ({
-      body: { kind: "outbox" as const, id: r.id, type: r.type, payload: r.payload, createdAt: r.created_at },
-    })),
+    results.map((r) => ({ body: toJobMessage(r) })),
   );
   await ctx.env.DB.prepare(
     "UPDATE outbox SET processed_at = ?1 WHERE processed_at IS NULL AND id IN (SELECT value FROM json_each(?2))",
@@ -127,6 +150,7 @@ export async function cleanupExpired(ctx: Ctx) {
   await runStep("cleanup_idempotency_keys", () => deleteExpiredIdempotencyKeys(d1, now));
   await runCappedStep("cleanup_notifications", NOTIFICATION_CLEANUP_BATCH, () => cleanupNotifications(ctx));
   await runStep("cleanup_link_previews", () => cleanupLinkPreviews(ctx));
+  await runStep("cleanup_avatars", () => cleanupAvatars(ctx));
   await runStep("cleanup_outbox", () => deleteProcessedOutbox(d1, now - OUTBOX_RETENTION_MS, CLEANUP_BATCH));
   await runStep("cleanup_availabilities", () =>
     deleteManualStartedBefore(d1, now - AVAILABILITY_RETENTION_MS, CLEANUP_BATCH),
@@ -146,21 +170,27 @@ export async function cleanupExpired(ctx: Ctx) {
       deleteStaleNotificationOutbox(d1, cutoff, CLEANUP_BATCH),
     );
   }
+  // 行きたいを置いた記録（2日。docs/specs/T-22-wishlist.md「期限と保存期間」）
+  await runCappedStep("cleanup_wish_posts", CLEANUP_BATCH, () => deleteOldWishPosts(d1, now, CLEANUP_BATCH));
+  // 行きたいのAI提案の回数の記録（UTC で3日前の日付より前。docs/specs/T-29-wish-suggestion.md「データ」）
+  await runCappedStep("cleanup_wish_suggestion_attempts", CLEANUP_BATCH, () =>
+    deleteOldWishSuggestionAttempts(d1, now, CLEANUP_BATCH),
+  );
   // 退会の後始末の取りこぼし（docs/specs/T-16-withdrawal.md）
   await runStep("retry_withdrawals", () => retryIncompleteWithdrawals(ctx));
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = RETENTION_UNIT_MS.day;
 /**
  * 誘い・募集（時間の終わりから）、招待リンク（期限から）、流れないままの通知の記録（作ってから）を残す期間。
  * ちょうど30日の行は残す（docs/specs/T-17-retention.md「1.」）
  */
-export const RETENTION_MS = 30 * DAY_MS;
+export const RETENTION_MS = RETENTION.invitationsDays * DAY_MS;
 /** 1回に消す募集の数の上限（宛先が最大100人いて、CASCADE で消える行が多いため） */
 export const BROADCAST_CLEANUP_BATCH = 100;
 
 /** くり返しの例外は、日付が UTC の今日の2日前の日付より前なら消す（タイムゾーンの差は最大1日なので、どこでも過去の日付） */
-export const exceptionCutoffDate = (now: number) => new Date(now - 2 * DAY_MS).toISOString().slice(0, 10);
+export const exceptionCutoffDate = (now: number) => new Date(now - RETENTION.recurrenceExceptionDaysBefore * DAY_MS).toISOString().slice(0, 10);
 
 /**
  * NOTIFICATION_START_AT が未設定の間だけ呼ぶ：通知だけの型で、未処理で、作ったのが createdBefore より前の outbox の行を消す
@@ -180,9 +210,9 @@ export async function deleteStaleNotificationOutbox(d1: D1Database, createdBefor
   return r.meta.changes;
 }
 /** 処理済みの outbox の行を残す期間（退避キューの既定の保持期間4日より長く） */
-export const OUTBOX_RETENTION_MS = 7 * DAY_MS;
+export const OUTBOX_RETENTION_MS = RETENTION.processedOutboxDays * DAY_MS;
 /** 始まりがこれより前の手動の枠を消す。長さは最大24時間なので、どれも終わってから1日以上たっている */
-export const AVAILABILITY_RETENTION_MS = DAY_MS + MAX_LENGTH_MS;
+export const AVAILABILITY_RETENTION_MS = RETENTION.availabilityGraceDays * DAY_MS + MAX_LENGTH_MS;
 /** 1回の実行で消す行の数の上限（outbox・ここ暇） */
 export const CLEANUP_BATCH = 1000;
 
