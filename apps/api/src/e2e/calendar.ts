@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import type { Context } from "hono";
 import * as z from "zod";
 import { syncConnection } from "../calendar/application/sync";
-import type { AppEnv, GoogleEndpoints } from "../env";
+import type { AppEnv, Bindings, GoogleEndpoints, JobMessage } from "../env";
 import { problem } from "../http/problem";
 import { handleJob } from "../jobs/consumer";
 import { dispatchedTypes, toJobMessage } from "../jobs/dispatch";
@@ -135,13 +135,33 @@ export async function e2eCalendarSync(c: Context<AppEnv>) {
 }
 
 /**
+ * Queue に流すメッセージのうち、お知らせを届ける `notification_deliver` だけを落とす JOBS（drain の中だけで使う。T-60「1.」）
+ */
+export function withoutNotificationDeliver(env: Bindings): Bindings {
+  const jobs = env.JOBS;
+  const keep = (m: JobMessage) => m.kind !== "notification_deliver";
+  // 落としたときの応答（呼び出し側は使わない）
+  const dropped = { metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } } };
+  const filtered: Queue<JobMessage> = {
+    metrics: () => jobs.metrics(),
+    send: async (message, options) => (keep(message) ? jobs.send(message, options) : dropped),
+    sendBatch: async (messages, options) => {
+      const rest = [...messages].filter((m) => keep(m.body));
+      return rest.length > 0 ? jobs.sendBatch(rest, options) : dropped;
+    },
+  };
+  return { ...env, JOBS: filtered };
+}
+
+/**
  * outbox のうち、Queue に流す型の未処理の行を、Queue を通さずにすぐ処理する。
  * ローカルの DB に前の実行の行がたまっていても、いま作った行まで届くよう、なくなるまでくり返す。
  * 並んで走るテストの drain が同じ行を同時に処理すると、リンクのプレビューの取得の権利が取れず一時的な失敗になる（T-08）。
  * 失敗した行は処理済みにせずに残し、同じ回の中でもう一度試す（Queue の再試行の代わり）
  */
 export async function e2eOutboxDrain(c: Context<AppEnv>) {
-  const ctx = { env: c.env, deps: c.var.deps };
+  // お知らせはこの drain の最後に e2eDeliverPending だけで届ける。Queue にも流すと、E2E の consumer と同時に届けて二重になりうる（T-60「1.」）
+  const ctx = { env: withoutNotificationDeliver(c.env), deps: c.var.deps };
   let processed = 0;
   let failed = 0;
   for (let round = 0; round < 50; round++) {
