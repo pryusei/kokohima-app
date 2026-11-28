@@ -9,6 +9,7 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 - 候補：連携した人には、カレンダーの空きから時間帯プリセットの候補を出し、ワンタップでここ暇にできるようにする。
 - 自動取り消し：定期的に埋まりを確かめる。連携後に新しく入った実予定と重なるここ暇は自動で取り消し、その枠への未返答の誘いは「今回は難しい」にする（受信者のここ暇を取り消しの時点からずっと見られた送信者の誘いだけ。決定事項15）。
 - 書き込み：成立した予定は、連携している参加者のGoogleカレンダーに書き込む。キャンセルされたときと抜けたときは消す。
+  - （T-59 で変わった：自動の書き込みはやめた。本人が予定の画面の「カレンダーに追加」で、Google の追加画面か .ics で入れる。前に書いた予定の、キャンセル・抜けたときの削除だけを続ける。docs/specs/T-59-choose-calendar-add.md「振る舞い 4.」）
 - .ics：連携の有無にかかわらず、参加者は .ics でも予定を追加できる。
 
 外部とのやり取りは outbox → Queues → consumer の非同期で行う。例外は、候補の表示（読むだけ）と、連携・解除の処理（トークンの交換・失効）。
@@ -58,13 +59,14 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 | 「ここ暇」カレンダー | （Googleのセカンダリカレンダー） | アプリが作り、成立した予定だけを書く |
 
 ## Googleのスコープ（決定事項1）
+- （T-59 で変わった：求めるのは `calendar.freebusy` だけ。`calendar.app.created` が付いて返っても失敗にしない。前に許可した人のトークンは、前に書いた予定の削除と退会のときのカレンダーの削除だけに使う。docs/specs/T-59-choose-calendar-add.md「5.」）
 - 使うスコープは次の2つ。
   - `https://www.googleapis.com/auth/calendar.freebusy`：空き／埋まりの取得（freeBusy.query）だけができる。予定の一覧・中身は読めない。
   - `https://www.googleapis.com/auth/calendar.app.created`：アプリが作ったセカンダリカレンダーの作成と、その中の予定の管理だけができる。利用者のほかのカレンダーには書けない。
 - 同意画面でどちらかが外されたら、連携は失敗にする。受け取ったトークンは失効させ、保存しない。
 - 埋まりは `primary`（メインのカレンダー）だけで確かめる（決定事項2）。
   - カレンダーの一覧を読むスコープを取らないため。
-  - 「ここ暇」カレンダーは確かめる対象に入らない。そのため、書き込んだ予定で自分のここ暇が取り消されることはない。
+  - 「ここ暇」カレンダーは確かめる対象に入らない。T-59 で自動の書き込みをやめたので、成立した予定を本人が `primary` に入れると、次の確認で重なるここ暇が取り消されうる（受け入れる。#39。docs/specs/T-59-choose-calendar-add.md「前提」）。
 - 実装PRで、Googleの公式ドキュメント（developers.google.com）で次のことを確かめた。
   - スコープ：`calendar.freebusy` は「カレンダーの空きを見る」、`calendar.app.created` は「セカンダリカレンダーを作り、その中の予定を見る・作る・変える・消す」。仕様どおり
   - freeBusy.query：応答の `calendars.<id>.errors`（`notFound`・`internalError` など）があるとき、そのカレンダーの `busy` は使えない。範囲の上限は書かれていないので、範囲が長すぎて400になったときも一時的な失敗（`unavailable`・再試行）として扱う
@@ -76,8 +78,8 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 
 | メソッド | パス | 認証 | 入力 | 出力 | 主なエラー |
 | --- | --- | --- | --- | --- | --- |
-| POST | `/api/v1/calendar/google/authorizations` | Bearer（`requireActiveSession`） | なし | 200：`{ authorizeUrl }`、結びつけCookie | 401、429 `rate_limited` |
-| GET | `/api/v1/calendar/google/callback` | なし（state と結びつけCookie） | query：`code`、`state`（または `error`） | 303：`/settings/calendar?calendar=connected` か `?calendar=failed` | （常に303） |
+| POST | `/api/v1/calendar/google/authorizations` | Bearer（`requireActiveSession`） | 本文（任意）：`calendarAuthorizationRequestSchema` `{ meetupId?: uuid }`（戻り先。T-57） | 200：`{ authorizeUrl }`、結びつけCookie | 400 `validation_failed`、401、429 `rate_limited` |
+| GET | `/api/v1/calendar/google/callback` | なし（state と結びつけCookie） | query：`code`、`state`（または `error`） | 303：戻り先（`/meetups/<meetupId>` か `/settings/calendar`。T-57「戻り先」）に `?calendar=connected` か `?calendar=failed` | （常に303） |
 | GET | `/api/v1/calendar/connections` | Bearer | なし | 200：`calendarConnectionsSchema` | 401 |
 | DELETE | `/api/v1/calendar/connections/google` | Bearer（`requireActiveSession`） | なし | 204 | 401、404（連携していない） |
 | GET | `/api/v1/calendar/free-slots` | Bearer | query：`from`、`to`（ISO 8601。最長14日） | 200：`freeSlotsSchema` | 400、401、429 `rate_limited`（T-10） |
@@ -86,7 +88,7 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 
 ### 入力
 - 連携の開始・解除・.ics のリンクの発行は本文なし（本文があっても読まない）。
-- `from`・`to` は T-03 の範囲と同じ規則：ISO 8601 UTC、`from < to`、最長14日。過去の部分には候補を作らない。
+- `from`・`to` は T-03 の範囲と同じ規則：ISO 8601 UTC、`from < to`、`1970-01-01T00:00:00Z` 以上 `9999-01-01T00:00:00Z` 以下、最長14日。過去の部分には候補を作らない。
 
 ### 出力
 - `calendarConnectionsSchema`：`{ google: { status, connectedAt } }`
@@ -164,6 +166,7 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 ### `calendar_oauth_states`
 - `state_hash`（主キー）、`binding_hash`、`user_id`（→ users、CASCADE）、`provider`、`code_verifier`。
 - `expires_at`（10分）、`used_at`（コールバックで使った日時）、`created_at`。
+- `return_meetup_id`（NULL 可。外部キーなし）：連携の開始で受け取った予定の ID。コールバックの戻り先 `/meetups/<id>` だけに使う（T-57。マイグレーション 0021）。
 - インデックス：`(user_id, created_at)`（開始の回数の上限に使う）、`(created_at)`（掃除に使う）。
 
 ### `ics_tokens`
@@ -190,7 +193,8 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 1. 上限を確かめながら、`calendar_oauth_states` に行を足す。
    - 書き方：`INSERT ... SELECT ... WHERE (閲覧者の直近10分の行の数) < 10`。使った行も数える。
    - 0行なら429。`Retry-After` は、いちばん古い行が10分を過ぎるまでの秒数。
-   - 行に入れるもの：`state` と `binding` のハッシュ、`code_verifier`、閲覧者の `user_id`。
+   - 行に入れるもの：`state` と `binding` のハッシュ、`code_verifier`、閲覧者の `user_id`、本文の `meetupId`（あれば。`return_meetup_id`。T-57）。
+   - 本文が `calendarAuthorizationRequestSchema` に合わなければ、行を足さずに400 `validation_failed`。`meetupId` の予定に参加しているかは確かめない（T-57 決めたこと4）。
    - `state`・`binding`・PKCE の `code_verifier` は、それぞれ32バイトのランダム値。
 2. 結びつけCookie `__Host-kh_cal=<binding>` を設定する。
    - 属性：HttpOnly、Secure、SameSite=Lax、Path=/、Max-Age=600。
@@ -223,7 +227,9 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
    - `calendar_id` は残す。
    - 前の行の更新用トークンは失効させない（決定事項13）。同じクライアントの許可全体が失効し、新しいトークンまで使えなくなるおそれがあるため。前のトークンは上書きして捨てる。
    - 同じ batch で、outbox に `CalendarConnected`（`{ userId, provider, occurredAt }`）を書く。
-6. 成功したら `/settings/calendar?calendar=connected` へ303。失敗はすべて `?calendar=failed` へ303で、理由は区別しない。
+6. 成功したら戻り先に `?calendar=connected` を付けて303。失敗はすべて `?calendar=failed` へ303で、理由は区別しない。
+   - 戻り先は、行の `return_meetup_id` があれば `/meetups/<id>`、なければ `/settings/calendar`（T-57「戻り先」）。行を取り出す前の失敗（`state` がない・行がない・期限切れ・使用済み）は `/settings/calendar`。
+   - 行を取り出したあとの想定外の例外も、行の戻り先へ `?calendar=failed`（`completeConnect` の中で受ける）。
 - ログには失敗の種類だけを出す。コード・トークン・Googleの応答の本文は出さない。
 
 ### 連携の状態と解除
@@ -314,7 +320,7 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 - 30日アプリを開いていない人（使える更新用トークンがなく、その人のセッションの `last_used_at` の一番新しいものが30日より前）の連携は休眠にする。ログアウト・失効しただけでは、最後に使ってから30日たつまで休眠にならない。退会した人の連携は休眠にしない（T-16 の後始末で消える）。
 - 休眠にする（15分ごと、割り当ての前に1回に100行まで）：`dormant_since = now` にし、埋まりの記録（`busy_snapshot`・`snapshot_from`・`snapshot_to`・`last_synced_at`）を消し、`large_change_held = 0`、`sync_lease_until = NULL`、新しい `sync_id` を書く。更新用トークンと `calendar_id` は残す（Google の許可は revoke しない）。
 - 休眠中は、定期の確認に割り当てない。休眠にする前に割り当てた確認があとから届いても、手順1の権利が取れないか、手順6・7の文が0行になるので、記録を書かず、ここ暇を取り消さない（自動の「今回は難しい」も起きない）。
-- 休眠中も、成立した予定の書き込み（`activeConnectionsOf`）は止めない。
+- 休眠中も、前に書いた予定の削除（`activeConnectionsOf`）は止めない（T-59 で、成立した予定の書き込みはやめた）。
 - 戻す：ログインでセッションを作る batch（T-01）で、その人の休眠中の連携を戻す（文は calendar の application の `wakeConnectionsStatement`）。15分ごとの Cron でも、`dormant_since` があるのに使える更新用トークンがあり最後に使ってから30日以内の連携を戻す（1回に100行まで）。戻すときも埋まりの記録を NULL にするので、次の確認は手順3の「記録だけ」から始まり、休眠の間に入った予定でまとめて取り消すことはない。
 - 連携し直し（コールバックの手順5）でも休眠を外す。
 - 受け入れること：休眠中は、カレンダーで埋まった時間のここ暇が、友達に空いているように見えることがある。
@@ -344,6 +350,7 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 - 条件付き UPDATE なので、同じイベントが2回届いても、2回目は何もしない。
 
 ### 成立した予定のGoogleカレンダーへの書き込み（決定事項8）
+- （T-59 で変わった：この節の書き込み・カレンダーの作成と作り直し・タイトルの書き直し・`CalendarConnected` での書き直しはやめた。`MeetupCancelled`・`MeetupLeft` で、`calendar_id` のある人のカレンダーから予定を消すことだけを続ける。上限以外の403なら `calendar_id` を外し、作り直さない。docs/specs/T-59-choose-calendar-add.md「振る舞い 4.」。「書く内容」は .ics と画面の Google の追加画面の URL で使う）
 
 #### 対象とそろえ方
 - consumer は、次のイベントを受け取ったら、対象の予定ごとに「あるべき状態」にそろえる。同じイベントが何度届いても、結果は同じになる。
@@ -427,19 +434,20 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 - 戻ってきたときの表示は静かにする（赤を使わない）。
   - `?calendar=connected`：「連携しました」。
   - `?calendar=failed`：「連携できませんでした。もう一度お試しください」。
-- 読むのは空き／埋まりだけで、予定の中身は読まないことを1文で書く。
-- Apple：「Appleカレンダーは準備中です。成立した予定は .ics で追加できます」。
+- 読むのは空き／埋まりだけで、予定の中身は読まないことを1文で書く。成立した予定は予定の画面から自分で追加できることも書く（T-59「振る舞い 3.」）。
+- Apple：「Appleカレンダーとの連携は準備中です。成立した予定は、予定の画面の「カレンダーに追加」から入れられます」（T-59）。
 - 連携の開始・解除が失敗したら「連携を始められませんでした。もう一度お試しください」「連携をやめられませんでした。もう一度お試しください」を静かに出す。
 
 #### ここ暇タブの「カレンダーの空き」
-- 連携している人にだけ出す。
-- 今日から7日分の候補を「6/1（土） 夜 19:00〜23:00」の形で並べ、押すとここ暇になる。
-  - 楽観的更新はしない。成功したら、自分の一覧と候補を読み直す。失敗したら「作れませんでした。もう一度お試しください」。
-  - 候補がなければ「この先7日間に空いている時間帯はありません」。
-- `unavailable` は「カレンダーを読み込めませんでした」。`needs_reauth` は設定へのリンクを静かに出す。
+- T-55 で、日ごとの行の欄をやめ、週の帯のマスの点にした（docs/specs/T-55-availability-week-grid.md「振る舞い 6.」）。
+- 連携している人にだけ読む。今日から14日分の候補を読み、候補のある空きのマス（日付とプリセットが同じ）の右上に青緑（`meet`）の小さな点を付ける。読み上げの名前に「カレンダーで空き」を入れる。
+  - マスを押すと、その時間帯がここ暇になる（週の帯のほかのマスと同じ。押したらすぐ灯り、下に「取り消す」）。成功したら、自分の一覧と候補を読み直す。
+  - 予定の中身は出さない（受け取らない）。「AI」とは呼ばない。連携していない人にも同じ週の帯を出し、点が出ないだけにする。
+- `unavailable` は「カレンダーを読み込めませんでした」。`needs_reauth` は設定へのリンクを静かに出す。回数の上限（429）は「カレンダーの空きは、少し待ってからもう一度開くと出ます」（取り直さない）。
 
 #### 予定の詳細
-- 「カレンダーに追加（.ics）」のボタンを置く。
+- カレンダーへの入れ方の欄（`MeetupCalendarActions`）を置く。「カレンダーに追加」を押すと、その場で「Googleカレンダーに追加」（Google の追加画面へのリンク）と端末のカレンダー（.ics。名前は「iPhoneのカレンダーに追加」など端末で変わる）が開く。連携の状態は読まない。詳しくは docs/specs/T-59-choose-calendar-add.md「振る舞い 1.」（T-57 の欄を置き換えた）。
+- 取り消し・終わった予定では、欄を出さない（T-59）。
 - 押すと `ics-links` を呼び、返った `url` へ画面遷移する。iOS では OS のカレンダーへの追加が開き、ほかではダウンロードになる。失敗したら「カレンダーに追加できませんでした。もう一度お試しください」。
 
 ### 設定値（Workers）
@@ -630,7 +638,7 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 
 ### E2Eテスト（対象にする利用者の流れ）
 - [x] 連携：設定で「Googleカレンダーと連携」→ 偽の認可画面 → 「連携中」になる → 「連携をやめる」で「連携していません」に戻る。
-- [x] 候補：連携した人のここ暇タブに候補が出て、押すとここ暇になる。偽の埋まりと重なる時間帯は出ない。
+- [x] 候補：連携した人のここ暇タブに候補が出て、押すとここ暇になる。偽の埋まりと重なる時間帯は出ない。（T-55 で、週の帯のマスの「カレンダーで空き」に直した）
 - [x] 自動取り消し：
   1. A が連携し、確認を実行する（最初の確認は記録だけ）。
   2. A がここ暇を作り、確認をもう一度実行する（作った枠を「前回の確認より前」にするため）。
@@ -694,3 +702,9 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 | 2026-11-21 | Cron の動いた記録、`job_failed`・`job_dead_lettered` を warn で出すことを書いた | T-13 の実装PR（docs/specs/T-13-monitoring.md） |
 | 2026-11-23 | 休眠中の連携（判定、割り当ての条件とインデックス、埋まりの記録を消す、確認の権利・記録・保留の文の条件、ログインと15分ごとに戻す、連携し直しで休眠を外す）と、`ics_tokens (meetup_id)` のインデックスを足した | T-17 実装PR（docs/specs/T-17-retention.md） |
 | 2026-11-23 | T-12 決定事項7の変更（Google の OAuth を審査なしで本番に）に合わせ、スコープ外の「Googleの審査」の記述を直した | T-12 の仕様書の変更 |
+| 2026-11-23 | ここ暇タブの「カレンダーの空き」を、日ごとに1行・時間帯のボタンに変えた（最大21行で下まで見にくかったため） | 利用者の指摘 |
+| 2026-11-23 | カレンダーの空きを日ごとに1行・時間帯のボタンにする変更を実装した（`CalendarCandidates.tsx`。ボタンの高さは44px） | 実装PR |
+| 2026-11-24 | ここ暇タブの「カレンダーの空き」を、週の帯のマスの点にした。読む範囲を今日から14日にした（API の上限の中） | T-55（docs/specs/T-55-availability-week-grid.md） |
+| 2026-11-24 | 連携の開始で予定の ID（戻り先）を受け取り、コールバックで成立した予定の画面へ戻せるようにした。予定の詳細に Google カレンダーの欄を足した | T-57（docs/specs/T-57-meetup-google-calendar.md） |
+| 2026-11-28 | 成立した予定の自動の書き込みをやめ、スコープを `calendar.freebusy` だけにした。前に書いた予定の削除だけを残した。予定の詳細の欄を「カレンダーに追加」にした | T-59（docs/specs/T-59-choose-calendar-add.md） |
+| 2026-11-28 | `from`・`to` の下限と上限（T-03 と同じ）を書いた | pryusei/kokohima-app#118 |

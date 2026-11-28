@@ -1,11 +1,13 @@
-import { z } from "zod";
+import * as z from "zod";
 import type { AppDeps, Bindings, JobMessage } from "../env";
 import { syncConnection } from "../calendar/application/sync";
-import { reconcileMeetup, reconcileUpcomingOf } from "../calendar/application/writes";
+import { removeFromCalendars } from "../calendar/application/writes";
 import { declineForCancelledAvailability } from "../invitation/application/calendarFacing";
 import { handleLinkAttached } from "../link-preview/application/fetchPreview";
 import { createFromEvent, deliver } from "../notification/application/delivery";
 import { completeWithdrawal } from "../identity/application/withdrawal";
+import { deliverContactMessage } from "../contact/application/deliver";
+import { deliverReport } from "../contact/application/report";
 
 // Queue の consumer（docs/specs/T-06-calendar.md）。kind と type で振り分ける。どの処理も冪等にしてあるので、
 // 二重に届いても結果は同じ。ログには kind・type・id だけを出し、payload の中身は出さない
@@ -16,7 +18,6 @@ type Ctx = { env: Bindings; deps: AppDeps };
 export const MAX_RETRIES = 5;
 
 const meetupPayload = z.object({ meetupId: z.string() });
-const connectedPayload = z.object({ userId: z.string(), after: z.string().optional() });
 const cancelledPayload = z.object({
   userId: z.string(),
   ranges: z.array(z.object({ startsAt: z.iso.datetime(), endsAt: z.iso.datetime() })),
@@ -26,11 +27,19 @@ const withdrewPayload = z.object({ userId: z.string() });
 const linkAttachedPayload = z.object({ subjectType: z.enum(["direct_invite", "broadcast", "wish"]), subjectId: z.string() });
 
 /**
- * 通知のほかの処理：カレンダーの処理や自動の「今回は難しい」（T-06）、リンクのプレビューの取得（T-08）。
+ * 通知のほかの処理：カレンダーの処理や自動の「今回は難しい」（T-06）、リンクのプレビューの取得（T-08）、問い合わせを Slack に届ける（T-24）。
  * 型ごとの処理がなければ何もしない。attempts はメッセージの試行の回数（1から。ない呼び出しは最後の試行として扱わない）
  */
-async function handleCalendarSide(ctx: Ctx, type: string, payload: unknown, attempts: number | undefined) {
+async function handleCalendarSide(ctx: Ctx, id: string, type: string, payload: unknown, attempts: number | undefined) {
   switch (type) {
+    // 問い合わせ（T-24）：Queue のメッセージの payload は使わず、受付番号で D1 の行を読む
+    case "ContactMessageSubmitted":
+      await deliverContactMessage(ctx, id);
+      return;
+    // 通報（T-33）：同じく受付番号で D1 の行を読む
+    case "UserReported":
+      await deliverReport(ctx, id);
+      return;
     case "UserWithdrew":
       await completeWithdrawal(ctx, withdrewPayload.parse(payload).userId);
       return;
@@ -39,16 +48,12 @@ async function handleCalendarSide(ctx: Ctx, type: string, payload: unknown, atte
       await handleLinkAttached(ctx, { type: p.subjectType, id: p.subjectId }, attempts !== undefined && attempts > MAX_RETRIES);
       return;
     }
-    case "MeetupConfirmed":
+    // 成立した予定を Google に自動で書くのはやめた。前に書いた予定の、キャンセル・抜けたときの削除だけ（T-59「振る舞い 4.」）。
+    // MeetupConfirmed・CalendarConnected では何もしない（default）
     case "MeetupCancelled":
     case "MeetupLeft":
-      await reconcileMeetup(ctx, meetupPayload.parse(payload).meetupId);
+      await removeFromCalendars(ctx, meetupPayload.parse(payload).meetupId);
       return;
-    case "CalendarConnected": {
-      const p = connectedPayload.parse(payload);
-      await reconcileUpcomingOf(ctx, p.userId, p.after ?? "");
-      return;
-    }
     case "AvailabilityCancelledByCalendar": {
       const p = cancelledPayload.parse(payload);
       await declineForCancelledAvailability(ctx, {
@@ -89,7 +94,7 @@ export async function handleJob(ctx: Ctx, job: JobMessage, attempts?: number) {
     errors.push(e);
   }
   try {
-    await handleCalendarSide(ctx, job.type, payload, attempts);
+    await handleCalendarSide(ctx, job.id, job.type, payload, attempts);
   } catch (e) {
     errors.push(e);
   }

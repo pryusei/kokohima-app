@@ -1,24 +1,16 @@
-import {
-  createdInviteLinkSchema,
-  friendPageSchema,
-  inviteLinkPageSchema,
-  INVITE_DEFAULTS,
-  type CreatedInviteLink,
-  type Friend,
-} from "@kokohima/shared";
+import { friendPageSchema, inviteLinkPageSchema, type Friend, type InviteLink } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiGet, apiSend } from "../api/client";
 import { keys } from "../api/keys";
-import { DisplayNameForm } from "../account/DisplayNameForm";
-import { displayNameOf, meQuery } from "../account/me";
+import { InviteLinkSheet } from "../account/InviteLinkSheet";
+import { displayNameOf } from "../account/me";
 import { Avatar } from "../ui/Avatar";
-import { BottomSheet } from "../ui/BottomSheet";
 import { Button, SendButton } from "../ui/Button";
 import { EmptyState, LoadError, Loading, Note } from "../ui/feedback";
-import { Chip, ChipRow, Field, inputClass } from "../ui/form";
 import { Link } from "../ui/Link";
 import { Section, TabScreen } from "../ui/Navigation";
+import { markCreatedRow, MotionRow, useRowExits } from "../ui/RowMotion";
 import { Switch } from "../ui/Switch";
 
 // 友達タブ（docs/specs/T-02-friends.md「画面」、キャンバス「7 友達」「17 招待リンクの発行」）
@@ -55,9 +47,10 @@ function FriendRow({ friend }: { friend: Friend }) {
 
   const name = displayNameOf(friend.displayName);
   return (
-    <li className="flex flex-col gap-1 border-b border-line py-2 last:border-b-0">
+    // 押している間は地を沈める（docs/specs/T-56-motion.md「M-11」）。一覧の左右の余白まで沈むよう、行を余白の分だけ広げる
+    <li className="-mx-4 flex flex-col gap-1 border-b border-line px-4 py-2 last:border-b-0 transition-[background-color] duration-(--duration-press) active:bg-surface-sunken lg:hover:bg-surface-sunken">
       <div className="flex items-center gap-2">
-        <Avatar name={friend.displayName} />
+        <Avatar name={friend.displayName} src={friend.avatarUrl} />
         <Link to={`/friends/${friend.id}`} className="min-w-0 flex-1 truncate font-bold text-ink no-underline">
           {name}
         </Link>
@@ -74,70 +67,8 @@ function FriendRow({ friend }: { friend: Friend }) {
   );
 }
 
-function InviteLinkSheet({ onClose }: { onClose: () => void }) {
-  const queryClient = useQueryClient();
-  const me = useQuery(meQuery());
-  const [expiresInDays, setExpiresInDays] = useState<1 | 3 | 7>(INVITE_DEFAULTS.expiresInDays);
-  const [maxUses, setMaxUses] = useState<number>(INVITE_DEFAULTS.maxUses);
-  const [created, setCreated] = useState<CreatedInviteLink | null>(null);
-
-  const create = useMutation({
-    mutationFn: () => apiSend("POST", "/api/v1/invite-links", { expiresInDays, maxUses }, createdInviteLinkSchema),
-    onSuccess: (link) => {
-      setCreated(link ?? null);
-      void queryClient.invalidateQueries({ queryKey: keys.inviteLinks.list() });
-    },
-  });
-
-  const share = async (url: string) => {
-    if (navigator.share) await navigator.share({ url }).catch(() => undefined);
-    else await navigator.clipboard?.writeText(url).catch(() => undefined);
-  };
-
-  return (
-    <BottomSheet title="招待リンクを作る" label="招待リンクを作る" onClose={onClose}>
-      {me.data && me.data.displayName === null ? (
-        <DisplayNameForm intro="招待リンクを作る前に、友達に表示する名前を決めてください。" />
-      ) : (
-        <>
-          <ChipRow label="使える期間">
-            {([1, 3, 7] as const).map((d) => (
-              <Chip key={d} selected={expiresInDays === d} onClick={() => setExpiresInDays(d)}>
-                {d}日
-              </Chip>
-            ))}
-          </ChipRow>
-          <Field label="使える人数">
-            <select className={inputClass} value={maxUses} onChange={(e) => setMaxUses(Number(e.target.value))}>
-              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                <option key={n} value={n}>
-                  {n}人
-                </option>
-              ))}
-            </select>
-          </Field>
-          <SendButton variant="primary" block disabled={create.isPending} onClick={() => create.mutate()}>
-            招待リンクを作る
-          </SendButton>
-          {create.isError && (
-            <p role="status" className="text-s text-ink-muted">
-              作れませんでした。時間をおいてもう一度お試しください。
-            </p>
-          )}
-          {created && (
-            <div className="flex flex-col gap-2 border-t border-line pt-4">
-              <input aria-label="招待リンクのURL" readOnly className={`${inputClass} text-s`} value={created.url} />
-              <Button variant="primary" onClick={() => void share(created.url)}>
-                共有する
-              </Button>
-              <Note>このURLはこの画面でしか表示できません。今のうちに友達に送ってください。</Note>
-            </div>
-          )}
-        </>
-      )}
-    </BottomSheet>
-  );
-}
+const NO_LINKS: InviteLink[] = [];
+const linkKey = (link: InviteLink) => link.id;
 
 function ActiveInviteLinks() {
   const queryClient = useQueryClient();
@@ -145,23 +76,34 @@ function ActiveInviteLinks() {
     queryKey: keys.inviteLinks.list(),
     queryFn: () => apiGet("/api/v1/invite-links", inviteLinkPageSchema),
   });
+  // 無効にした行は閉じて消え、失敗したら元の場所に開いて戻る。発行した行は開いて一度だけ光る（docs/specs/T-56-motion.md「M-10」）
+  const exits = useRowExits(links.data?.items ?? NO_LINKS, linkKey);
+  const { leave, restore } = exits;
   const revoke = useMutation({
     mutationFn: (id: string) => apiSend("POST", `/api/v1/invite-links/${id}/revoke`, undefined),
+    onMutate: (id) => leave(id),
+    onError: (_error, id) => restore(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.inviteLinks.list() }),
   });
-  if (!links.data || links.data.items.length === 0) return null;
+  if (!links.data || exits.rows.length === 0) return null;
   return (
     <Section title="有効な招待リンク" aside={`${links.data.items.length}件`}>
       <ul className="rounded-l bg-surface px-4 shadow-card">
-        {links.data.items.map((l) => (
-          <li key={l.id} className="flex items-center justify-between gap-2 border-b border-line py-3 last:border-b-0">
+        {exits.rows.map((row) => (
+          <MotionRow
+            key={row.key}
+            row={row}
+            onHidden={exits.hidden}
+            onAppeared={exits.appeared}
+            className="flex items-center justify-between gap-2 border-b border-line py-3 group-last:border-b-0"
+          >
             <span className="tabular-nums">
-              {new Date(l.expiresAt).toLocaleDateString()}まで・{l.uses}/{l.maxUses}人
+              {new Date(row.item.expiresAt).toLocaleDateString()}まで・{row.item.uses}/{row.item.maxUses}人
             </span>
-            <SendButton variant="ghost" size="s" onClick={() => revoke.mutate(l.id)}>
+            <SendButton variant="ghost" size="s" onClick={() => revoke.mutate(row.item.id)}>
               無効にする
             </SendButton>
-          </li>
+          </MotionRow>
         ))}
       </ul>
     </Section>
@@ -178,12 +120,12 @@ export function FriendsPage() {
         招待リンクを作る
       </Button>
       <Section title="友達一覧" aside={friends.data ? `${friends.data.items.length}人` : undefined}>
-        {friends.isPending && <Loading />}
+        {friends.isPending && <Loading variant="list" />}
         {friends.isError && <LoadError retry={() => void friends.refetch()} />}
         {friends.data?.items.length === 0 && <EmptyState title="まだ友達はいません" description="招待リンクを作って、友達に送ってください" />}
         {friends.data && friends.data.items.length > 0 && (
           <>
-            <ul aria-label="友達一覧" className="rounded-l bg-surface px-4 shadow-card">
+            <ul aria-label="友達一覧" className="kh-fade rounded-l bg-surface px-4 shadow-card">
               {friends.data.items.map((f) => (
                 <FriendRow key={f.id} friend={f} />
               ))}
@@ -199,7 +141,7 @@ export function FriendsPage() {
           <span aria-hidden="true">›</span>
         </Link>
       </Section>
-      {issuing && <InviteLinkSheet onClose={() => setIssuing(false)} />}
+      {issuing && <InviteLinkSheet onClose={() => setIssuing(false)} onCreated={markCreatedRow} />}
     </TabScreen>
   );
 }

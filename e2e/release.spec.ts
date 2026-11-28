@@ -26,6 +26,8 @@ async function watchViolations(page: Page) {
 
 // /invite は未ログインでも InvitePage を描画する（トークンがないので「使えません」）。/privacy・/terms は本文。ほかは未ログインなのでログインの画面
 const pages: { path: string; rendered: (page: Page) => ReturnType<Page["getByRole"]> }[] = [
+  // 未ログインの / は、JavaScript なしの紹介のページ（docs/specs/T-44-landing.md）
+  { path: "/", rendered: (page) => page.getByRole("heading", { name: "ここ暇", level: 1 }) },
   { path: "/login", rendered: (page) => page.getByRole("link", { name: "Googleでログイン" }) },
   { path: "/invites/00000000-0000-4000-8000-000000000000", rendered: (page) => page.getByRole("link", { name: "Googleでログイン" }) },
   { path: "/invite", rendered: (page) => page.getByRole("status").filter({ hasText: "このリンクは使えません" }) },
@@ -54,10 +56,121 @@ for (const { path, rendered } of pages) {
   });
 }
 
+test("本番と同じ形では、ハッシュ付きの /assets/ は1年の immutable、/sw.js は no-cache（docs/specs/T-49-perf-small-fixes.md）", async ({ page, request }) => {
+  const assets: { url: string; cacheControl: string | undefined }[] = [];
+  page.on("response", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/assets/")) assets.push({ url: r.url(), cacheControl: r.headers()["cache-control"] });
+  });
+  // /privacy は遅延読み込みのチャンクも読む
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: "プライバシー ポリシー", level: 1 })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(assets.length).toBeGreaterThan(0);
+  for (const a of assets) expect(a.cacheControl, a.url).toBe("public, max-age=31536000, immutable");
+  expect((await request.get("/sw.js")).headers()["cache-control"]).toBe("no-cache");
+});
+
 test("本番と同じ形では、画面の側の POST は405で、テスト用ログインの経路はない", async ({ request }) => {
   const post = await request.post("/__e2e__/login", { data: {} });
   expect(post.status()).toBe(405);
   const api = await request.get("/api/v1/health");
   expect(api.status()).toBe(200);
   expect(api.headers()["content-security-policy"]).toBe("default-src 'none'; frame-ancestors 'none'");
+});
+
+// 紹介のページ（docs/specs/T-44-landing.md「テスト計画」）。Google の審査のホームページ
+test.describe("JavaScript を切って / を開く", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("見出し・1週間の4つの場面・ログインとポリシーと規約へのリンクが読める（docs/specs/T-61-landing-lamps.md「1.」）", async ({ page }) => {
+    const res = await page.goto("/");
+    expect(res?.status()).toBe(200);
+    await expect(page).toHaveTitle("ここ暇");
+    await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
+    await expect(page.getByText("友達の灯りが見えたら、")).toBeVisible();
+    for (const name of [/金曜の夜、\s*空いてる。/, /「あそぼ」が、\s*届く。/, /断るのも、\s*ボタンひとつ。/, /決まったら、\s*予定に。/]) {
+      await expect(page.getByRole("region", { name })).toBeVisible();
+    }
+    await expect(page.getByText("読むのは空き／埋まりだけです。")).toBeVisible();
+    await expect(page.getByText("3つの約束")).toHaveCount(0);
+    for (const name of ["ログイン", "はじめる", "灯りをつけにいく"]) {
+      await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", "/login");
+    }
+    await expect(page.getByRole("link", { name: "プライバシー ポリシー" })).toHaveAttribute("href", "/privacy");
+    await expect(page.getByRole("link", { name: "利用規約" })).toHaveAttribute("href", "/terms");
+    await expect(page.getByRole("link", { name: "ops@kokohima.app" })).toHaveAttribute("href", "mailto:ops@kokohima.app");
+  });
+});
+
+// 幅ごとの並び（docs/specs/T-61-landing-lamps.md「3.」）：どの幅でも横にスクロールせず、縦書きの見出しが建物・吹き出し・説明の文と重ならない。
+// 1024px は PC の並びのいちばん狭い幅（場面の列が狭く、見出しが説明の文に寄る）
+for (const width of [360, 1024, 1440]) {
+  test(`幅 ${width}px で、紹介のページが横にはみ出さず、見出しがほかと重ならない`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
+    // e2e の tsconfig には DOM の型がないので、globalThis から読む（desktop.spec.ts と同じ）
+    type Rect = { left: number; right: number; top: number; bottom: number };
+    type PageGlobal = {
+      document: {
+        documentElement: { scrollWidth: number };
+        querySelector(s: string): { getBoundingClientRect(): Rect } | null;
+        createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): Rect };
+      };
+      innerWidth: number;
+    };
+    const boxes = await page.evaluate(() => {
+      const g = globalThis as unknown as PageGlobal;
+      const box = (s: string) => g.document.querySelector(s)?.getBoundingClientRect() ?? null;
+      // 説明の文は、要素の箱ではなく文字の範囲で測る（箱は列の幅いっぱいに広がるため）
+      const range = g.document.createRange();
+      range.selectNodeContents(g.document.querySelector(".lp-lead"));
+      return {
+        fits: g.document.documentElement.scrollWidth <= g.innerWidth,
+        innerWidth: g.innerWidth,
+        copy: box(".lp-copy"),
+        others: { building: box(".lp-building"), tag1: box(".lp-tag-1"), tag2: box(".lp-tag-2"), lead: range.getBoundingClientRect() },
+      };
+    });
+    expect(boxes.fits).toBe(true);
+    const copy = boxes.copy;
+    expect(copy).not.toBeNull();
+    if (!copy) return;
+    const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    for (const [name, other] of Object.entries(boxes.others)) {
+      expect(other, name).not.toBeNull();
+      if (other) expect(overlaps(copy, other), `見出しと ${name}`).toBe(false);
+    }
+    // 吹き出しが画面の中に収まる
+    for (const tag of [boxes.others.tag1, boxes.others.tag2]) if (tag) expect(tag.right).toBeLessThanOrEqual(boxes.innerWidth);
+  });
+}
+
+test("JavaScript ありでも / は紹介のページで、「はじめる」からログインの画面に進む", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "はじめる", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+});
+
+test("ログインの Cookie があると / は SPA で、Cookie が無効ならログインの画面に移る", async ({ page }) => {
+  // 値は偽物（テスト用ログインの経路は本番のエントリにないため）。届くことだけで SPA を返すことを確かめる。
+  // http://localhost には __Host- の Cookie を置けないので、要求のヘッダーで送る
+  await page.setExtraHTTPHeaders({ Cookie: "__Host-kh_rt=not-a-real-token" });
+  const res = await page.goto("/");
+  expect(res?.status()).toBe(200);
+  expect(res?.headers()["vary"]).toContain("Cookie");
+  expect(await res?.text()).toContain('<div id="root">');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+});
+
+test("紹介のページからホーム画面に追加しても、start_url の / が開く（manifest は SPA と同じ）", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
+  const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+  expect(href).toBe("/manifest.webmanifest");
+  const manifest = await (await request.get(href as string)).json();
+  expect(manifest).toMatchObject({ start_url: "/", scope: "/", id: "/" });
 });

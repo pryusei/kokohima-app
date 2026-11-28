@@ -62,9 +62,16 @@
 | 行きたい（`wishes`）と、リンクの参照 | 本人が消すまで・退会のとき | T-22 |
 | 行きたいの見せない相手（`wish_exclusions`） | 行きたいを消したとき・退会のとき（友達を解除しても残す） | T-22 |
 | 行きたいを置いた記録（`wish_posts`） | 作ってから2日（`RETENTION.wishPostsDays`） | T-22 |
+| 行きたいのAI提案の回数の記録（`wish_suggestion_attempts`。いつ・結果の種類だけ） | 日付が UTC の今日の3日前より前（`RETENTION.wishSuggestionAttemptsDaysBefore`）。退会では消さず、本人とのつながり（`user_id`）だけを切る | T-29 |
 | 処理済みの outbox | 処理から7日 | T-12 データの増加 |
+| 問い合わせの outbox の payload の種類・内容（`ContactMessageSubmitted`） | Slack に届けたとき（届かなかった行は、処理から7日で行ごと消える） | T-24 |
+| 問い合わせの outbox の行（`userId`・`occurredAt`・`delivered` だけ） | 処理から7日（`RETENTION.processedOutboxDays`） | T-24 |
+| ブロック（`blocks`） | ブロックをやめたとき・どちらかが退会したとき（期限なし） | T-33 |
+| 通報の outbox の payload の中身（`UserReported`。理由・くわしく・相手・対象の写し） | Slack に届けたとき（届かなかった行は、処理から7日で行ごと消える） | T-33 |
+| 通報の outbox の行（`userId`・`occurredAt`・`delivered` だけ） | 処理から7日（`RETENTION.processedOutboxDays`） | T-33 |
+| 問い合わせと通報（T-33）の Slack のメッセージ（`#kokohima-contact`） | 運営者が対応を終えたら手で消す。Slack の保持の設定で投稿から90日（`PLATFORM_RETENTION.contactSlackDays`。人が設定する） | T-24 |
 | 流れないままの通知だけの型の outbox（`NOTIFICATION_START_AT` が未設定の間） | 作ってから30日 | この仕様書 |
-| 退避キュー（Queue `kokohima-*-outbox-dlq`） | Queues の保持期間（既定4日） | T-13 の手順書 |
+| 退避キュー（Queue `kokohima-*-outbox-dlq`） | Queues の保持期間（既定4日）。問い合わせのメッセージは受付番号だけ（T-24） | T-13 の手順書 |
 | セッション・更新用トークン | 失効・期限切れから30日（利用者ごとに最初の1行を残す） | T-01、pryusei/kokohima-app#82 |
 | プッシュの購読 | ログアウト・失効のとき、送れなかったとき、セッションが失効・期限切れになったら15分ごとの掃除で（残す最初のセッションの分も）、退会のとき | T-07、この仕様書、T-16 |
 | ログインの記録（`oauth_transactions`・`login_codes`） | 期限切れ | T-01 |
@@ -72,6 +79,7 @@
 | 埋まりのキャッシュ（KV） | 5分 | T-10 |
 | リンクのプレビューの結果 | 参照がなく、取得から30日（取得中のまま1時間） | T-08 |
 | リンクのプレビューの画像（R2・台帳） | 参照する結果がなくなってから1時間 | T-08 |
+| アイコンの画像（R2・台帳） | 変えた・外した・退会して参照されなくなり、置いてから1時間（`avatarImageGraceHours`） | T-27 |
 | カレンダーの連携の state・.ics の鍵 | 期限切れ | T-06 |
 | カレンダーの連携の更新用トークン・埋まりの記録 | 解除のとき・Google 側で失効したとき（埋まりの記録は休眠になったときも。更新用トークンは休眠中も残す） | T-06、この仕様書 |
 | カレンダーの連携の行 | 退会のとき（解除しても `disconnected` の行が残る） | T-06、T-16 |
@@ -144,7 +152,7 @@
 - **休眠中**：
   - 定期の確認の割り当て（`connectionsDueForSync`）は `dormant_since IS NULL` の行だけ（「データ」のインデックスの範囲で外れる）。Google の埋まりの取得、ここ暇の自動の取り消し（T-06）、そこからの自動の「今回は難しい」が止まる。
   - 休眠にする前に割り当てた確認が、あとから届いても書かない。確認の権利を取る `takeSyncLease`、記録を進める `advanceSnapshotStatement`、保留の `holdLargeChange`（どれも `apps/api/src/calendar/infra/repository.ts`。呼ぶのは `apps/api/src/calendar/application/sync.ts` の `syncConnection`）の WHERE に `dormant_since IS NULL` を足す。休眠中は権利が取れず（`skipped`）、休眠にする前に権利を取っていた確認は、権利の値が NULL になっているうえ休眠の条件でも外れて、記録を進められない。取り消しの文は同じ batch の `syncGuard`（記録を進めたときの `sync_id`）の条件付きなので、走らない。
-  - 止まらないもの：成立した予定の書き込み（`activeConnectionsOf`。友達が休眠中の人と予定を作れば、その人のカレンダーに書く）。そのとき Google の更新用トークンが切れていれば、今の扱い（`needs_reauth`。T-06）になる。
+  - 止まらないもの：前に「ここ暇」カレンダーに書いた予定の、キャンセル・抜けたときの削除（`activeConnectionsOf`。T-59 で、成立した予定の書き込みはやめた）。そのとき Google の更新用トークンが切れていれば、今の扱い（`needs_reauth`。T-06）になる。
   - 受け入れること：休眠中は、カレンダーで埋まった時間のここ暇（くり返しは毎週展開されるので、とくに）が、友達に空いているように見えることがある。誘いは届くが、本人はアプリを開いていない。
 - **戻す（ログイン）**：ログインでセッションを作る batch（`apps/api/src/identity/infra/repository.ts` の `createSessionRows`）で、セッションの INSERT の直後に、その利用者の連携を戻す文を入れる。セッションの行ができたときだけ書く（退会した人にはセッションを作らないので、戻さない）。文は calendar の application が返す（`wakeConnectionsStatement(d1, userId, sessionId, now)`。`now` は `updated_at` に書く。identity の application が `createSessionRows` の `afterSession` に渡す）。
   ```sql
@@ -259,3 +267,8 @@
 | 2026-11-23 | `cleanup_capped` のモニターを毎分の step（1時間に30件以上）と15分ごとの step（1時間に3件以上）の2つに分けた | 実装PRのレビュー |
 | 2026-11-23 | 表を変えたら `retention.ts` と `/privacy` も直すことを足した。API の掃除の定数を `packages/shared` の `RETENTION` から作るようにした（値は変えない） | T-19 実装PR（docs/specs/T-19-privacy-terms.md） |
 | 2026-11-23 | 保持期間の表に行きたい（`wishes`・`wish_exclusions`・`wish_posts`）を足した | T-22 実装PR（docs/specs/T-22-wishlist.md） |
+| 2026-11-23 | 保持期間の一覧に問い合わせの outbox と Slack のメッセージを足した | T-24 実装PR（docs/specs/T-24-contact.md） |
+| 2026-11-23 | 表にアイコンの画像（`avatarImageGraceHours`）を足した | T-27 実装PR（docs/specs/T-27-avatar-upload.md） |
+| 2026-11-23 | 表に行きたいのAI提案の回数の記録（`wishSuggestionAttemptsDaysBefore`）を足した | T-29 実装PR（docs/specs/T-29-wish-suggestion.md） |
+| 2026-11-24 | 保持期間の一覧にブロックと通報を足した（Slack のメッセージは問い合わせと同じ行。`retention.ts` の値は増やさない） | T-33 実装PR（docs/specs/T-33-block-report.md） |
+| 2026-11-28 | 休眠中も止まらないものを「前に書いた予定の削除」にした（成立した予定の書き込みはやめた） | T-59 実装PR（docs/specs/T-59-choose-calendar-add.md） |
