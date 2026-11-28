@@ -1,10 +1,13 @@
-import { useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
+import { NameGate } from "./account/NameGate";
 import { useAuth } from "./auth/AuthProvider";
 import { AuthCompletePage } from "./pages/AuthCompletePage";
 import { AvailabilityPage } from "./pages/AvailabilityPage";
 import { CalendarSettingsPage } from "./pages/CalendarSettingsPage";
 import { ContactPage } from "./pages/ContactPage";
 import { isContactOpenNow } from "./contact/open";
+import { BlockedUsersPage } from "./pages/BlockedUsersPage";
+import { isSafetyOpenNow } from "./safety/open";
 import { EveryonePage } from "./pages/EveryonePage";
 import { InstallPage } from "./pages/InstallPage";
 import { FriendDetailPage } from "./pages/FriendDetailPage";
@@ -19,13 +22,27 @@ import { NotificationsPage } from "./pages/NotificationsPage";
 import { MeetupDetailPage } from "./pages/MeetupDetailPage";
 import { InvitePage } from "./pages/InvitePage";
 import { LoginPage } from "./pages/LoginPage";
-import { PrivacyPage } from "./pages/PrivacyPage";
-import { TermsPage } from "./pages/TermsPage";
+import { WelcomePage } from "./pages/WelcomePage";
 import { AccountSettingsPage, PresetSettingsPage, SettingsPage } from "./pages/SettingsPage";
-import { behindTab, navigate, useLocation } from "./router";
+import { behindTab, navigate, useLocation, useNavigationScroll } from "./router";
 import { Button } from "./ui/Button";
 import { Loading } from "./ui/feedback";
-import type { TabPath } from "./ui/Navigation";
+import { TabShell, type TabPath } from "./ui/Navigation";
+import { lazyPage } from "./ui/lazyPage";
+import { ResultBandProvider } from "./ui/ResultBand";
+
+// プライバシー ポリシーと利用規約は本文が長く、開く人が少ないので、別のチャンクにする（docs/specs/T-49-perf-small-fixes.md「4.」）
+const PrivacyPage = lazyPage(() => import("./pages/PrivacyPage"), (m) => m.PrivacyPage);
+const TermsPage = lazyPage(() => import("./pages/TermsPage"), (m) => m.TermsPage);
+
+/** 遅延読み込みのページを読んでいる間（ログインの確認中と同じ形） */
+function PageLoading() {
+  return (
+    <main className="mx-auto max-w-md p-6">
+      <Loading />
+    </main>
+  );
+}
 
 function Redirect({ to }: { to: string }) {
   useEffect(() => navigate(to, { replace: true }), [to]);
@@ -54,7 +71,7 @@ function sheetOf(pathname: string, search: string): { tab: TabPath; sheet: React
   const invite = id(/^\/invites\/([^/]+)$/);
   if (invite) return { tab: "/invites", sheet: <InviteDetailPage key={invite} inviteId={invite} /> };
   const meetup = id(/^\/meetups\/([^/]+)$/);
-  if (meetup) return { tab: "/invites", sheet: <MeetupDetailPage key={meetup} meetupId={meetup} /> };
+  if (meetup) return { tab: "/invites", sheet: <MeetupDetailPage key={meetup} meetupId={meetup} search={search} /> };
   const friend = id(/^\/friends\/([^/]+)$/);
   if (friend) return { tab: "/friends", sheet: <FriendDetailPage key={friend} friendId={friend} /> };
   return null;
@@ -83,24 +100,39 @@ function behindOf(fallback: TabPath) {
   return isTab(url.pathname) ? { tab: url.pathname, search: url.search } : { tab: fallback, search: "" };
 }
 
+/** ログインの確認中（と表示名の確認中）に出すタブの殻。タブと、後ろにタブを出すシートの URL だけ（docs/specs/T-56-motion.md「M-05」） */
+function shellOf(pathname: string, search: string): ReactNode | null {
+  const sheet = sheetOf(pathname, search);
+  if (sheet) return <TabShell tab={behindOf(sheet.tab).tab} />;
+  if (isTab(pathname)) return <TabShell tab={pathname} />;
+  return null;
+}
+
+/** 操作の結果の帯は、アプリに1つだけ置く（docs/specs/T-56-motion.md「M-09」） */
 export function App() {
+  return (
+    <ResultBandProvider>
+      <Routes />
+    </ResultBandProvider>
+  );
+}
+
+function Routes() {
   const { pathname, search } = useLocation();
   const { status, retry } = useAuth();
+  useNavigationScroll();
 
   if (pathname === "/auth/complete") return <AuthCompletePage />;
   // 招待リンクの受け口は未ログインでも描画する（振り分けると、フラグメントのトークンを失う）
   if (pathname === "/invite") return <InvitePage />;
   // プライバシー ポリシーと利用規約は、ログインの状態によらず出す（docs/specs/T-19-privacy-terms.md「1.」）
-  if (pathname === "/privacy") return <PrivacyPage />;
-  if (pathname === "/terms") return <TermsPage />;
-
-  if (status === "checking") {
-    return (
-      <main className="mx-auto max-w-md p-6">
-        <Loading />
-      </main>
-    );
+  if (pathname === "/privacy" || pathname === "/terms") {
+    return <Suspense fallback={<PageLoading />}>{pathname === "/privacy" ? <PrivacyPage /> : <TermsPage />}</Suspense>;
   }
+
+  // タブと、後ろにタブを出すシートの URL では、確認中もそのタブの殻を出す（シートは確認のあとに描く。docs/specs/T-56-motion.md「M-05」）
+  const shell = shellOf(pathname, search);
+  if (status === "checking") return shell ?? <PageLoading />;
 
   if (status === "error") {
     return (
@@ -121,6 +153,17 @@ export function App() {
     return <Redirect to={returnTo === "/" ? "/login" : `/login?returnTo=${encodeURIComponent(returnTo)}`} />;
   }
 
+  // 表示名が空のあいだは、どの画面の代わりにも名前の画面を出す（docs/specs/T-31-display-name-first-step.md）
+  return (
+    <NameGate fallback={shell}>
+      <SignedIn pathname={pathname} search={search} />
+    </NameGate>
+  );
+}
+
+/** ログイン済みで、表示名がある人の画面 */
+function SignedIn({ pathname, search }: { pathname: string; search: string }) {
+  if (pathname === "/welcome") return <WelcomePage />;
   if (pathname === "/notifications") return <NotificationsPage />;
   if (pathname === "/settings") return <SettingsPage />;
   if (pathname === "/settings/calendar") return <CalendarSettingsPage search={search} />;
@@ -130,6 +173,8 @@ export function App() {
   if (pathname === "/settings/account") return <AccountSettingsPage search={search} />;
   // 問い合わせ（T-24）。公開の日より前は、知らない経路と同じ扱い（みんなのタブ）
   if (pathname === "/settings/contact" && isContactOpenNow()) return <ContactPage />;
+  // ブロックした人（T-33）。始める日より前は、知らない経路と同じ扱い
+  if (pathname === "/settings/blocks" && isSafetyOpenNow()) return <BlockedUsersPage />;
 
   const sheet = sheetOf(pathname, search);
   if (sheet) {

@@ -2,8 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../auth/tokenStore";
-import { initialRange, linkLabel, nextQuarter, statusText } from "../invitations/format";
-import { json, mockFetch, renderApp, tokenBody } from "../test/helpers";
+import { decideLabel, initialRange, inviteTimes, linkLabel, nextQuarter, statusText } from "../invitations/format";
+import { json, mockFetch, renderApp, tokenBody, waitForShellGone } from "../test/helpers";
 
 // 時計は 2026-10-10T00:00:00Z（東京は土曜 09:00）
 const FRIEND_ID = "22222222-2222-4222-8222-222222222222";
@@ -40,6 +40,14 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-10-10T00:00:00Z"));
   tokenStore.clear();
 });
+
+/** 動きを止める設定（matches）を差し替える。PC の幅の問い合わせは false */
+function stubReducedMotion(matches: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((q: string) => ({ matches: q === "(prefers-reduced-motion: reduce)" ? matches : false, media: q, addEventListener: () => {}, removeEventListener: () => {} })),
+  );
+}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -93,7 +101,38 @@ describe("表示の関数", () => {
         direction: "sent",
         counterProposal: { startsAt: "2026-10-10T11:00:00Z", endsAt: "2026-10-10T14:00:00Z" },
       }),
-    ).toBe("この時間なら：10/10（土） 20:00〜23:00");
+    ).toBe("この時間なら");
+    expect(statusText({ status: "counter_proposed", direction: "received", counterProposal: null })).toBe(
+      "この時間ならと返しました",
+    );
+  });
+
+  it("「この時間なら」が返った送信の誘いは、代わりの時間を大きく、最初の時間を小さく出す（T-46）", () => {
+    const base = { startsAt: "2026-10-10T06:00:00Z", endsAt: "2026-10-10T08:00:00Z" };
+    const counterProposal = { startsAt: "2026-10-10T04:00:00Z", endsAt: "2026-10-10T06:00:00Z" };
+    expect(inviteTimes({ ...base, status: "counter_proposed", direction: "sent", counterProposal })).toEqual({
+      when: "10/10（土） 13:00〜15:00",
+      original: "最初の時間 15:00〜17:00",
+    });
+    // 代わりの時間が別の日なら、最初の時間にも日付を添える
+    expect(
+      inviteTimes({
+        ...base,
+        status: "counter_proposed",
+        direction: "sent",
+        counterProposal: { startsAt: "2026-10-11T04:00:00Z", endsAt: "2026-10-11T06:00:00Z" },
+      }),
+    ).toEqual({ when: "10/11（日） 13:00〜15:00", original: "最初の時間 10/10（土） 15:00〜17:00" });
+    // 受信者・ほかの状態は誘いの時間だけ
+    expect(inviteTimes({ ...base, status: "counter_proposed", direction: "received", counterProposal })).toEqual({
+      when: "10/10（土） 15:00〜17:00",
+      original: null,
+    });
+    expect(inviteTimes({ ...base, status: "confirmed", direction: "sent", counterProposal })).toEqual({
+      when: "10/10（土） 15:00〜17:00",
+      original: null,
+    });
+    expect(decideLabel(counterProposal)).toBe("13:00〜で決める");
   });
 });
 
@@ -166,6 +205,46 @@ describe("誘いの作成", () => {
       url: null,
       expiresIn: "until_start",
     });
+  });
+
+  it("送ると「送っています…」（押せない・灰色にしない）のあと、「✓ 送りました」を見せてから詳細へ置き換わる（シートは1つだけ。T-56 M-03）", async () => {
+    stubReducedMotion(false);
+    let respond: (r: Response) => void = () => {};
+    newPage(`?friend=${FRIEND_ID}&startsAt=2026-10-10T10:00:00.000Z&endsAt=2026-10-10T14:00:00.000Z`, {
+      "/api/v1/direct-invites": () => new Promise<Response>((resolve) => (respond = resolve)),
+      [`/api/v1/direct-invites/${INVITE_ID}`]: json(invite({ direction: "sent" })),
+    });
+    renderApp();
+    expect(await screen.findByText("あそぼ")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "誘う" }));
+    const sending = await screen.findByRole("button", { name: "送っています…" });
+    expect(sending).toBeEnabled();
+    expect(sending).toHaveAttribute("aria-disabled", "true");
+    expect(sending.className).toContain("bg-action");
+    expect(sending.className).toContain("opacity-70");
+    respond(new Response(JSON.stringify(invite({ direction: "sent" })), { status: 201, headers: { "Content-Type": "application/json" } }));
+    expect(await screen.findByRole("button", { name: "送りました" })).toHaveTextContent("✓送りました");
+    expect(window.location.pathname).toBe("/invites/new");
+    await waitFor(() => expect(window.location.pathname).toBe(`/invites/${INVITE_ID}`));
+    expect(await screen.findByRole("dialog", { name: "あきさんへの誘い" })).toBeVisible();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("「✓ 送りました」のあいだにシートを閉じたら、詳細へ移らない", async () => {
+    stubReducedMotion(false);
+    newPage(`?friend=${FRIEND_ID}&startsAt=2026-10-10T10:00:00.000Z&endsAt=2026-10-10T14:00:00.000Z`, {
+      "/api/v1/direct-invites": json(invite({ direction: "sent" }), 201),
+      "/api/v1/availabilities/everyone": json({ items: [], nextCursor: null }),
+    });
+    renderApp();
+    expect(await screen.findByText("あそぼ")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "誘う" }));
+    await screen.findByRole("button", { name: "送りました" });
+    await userEvent.click(screen.getByRole("button", { name: "閉じる" }));
+    // 閉じる動き（240＋50ms）と「✓ 送りました」の 500ms が過ぎても、詳細へは移らない
+    await new Promise((r) => setTimeout(r, 700));
+    expect(window.location.pathname).not.toBe(`/invites/${INVITE_ID}`);
+    expect(window.location.pathname).not.toBe("/invites/new");
   });
 
   it("友達の詳細から開くと相手だけが入り、重ならない時間は「ここどう？」", async () => {
@@ -268,8 +347,13 @@ describe("誘いの詳細と返答", () => {
       ),
     });
     renderApp();
-    expect(await screen.findByText("この時間なら：10/10（土） 20:00〜23:00")).toBeVisible();
-    expect(screen.getByRole("button", { name: "決める" })).toBeVisible();
+    expect(await screen.findByText("この時間なら", { exact: true })).toBeVisible();
+    // 決める時間（代わりの時間）を大きく、最初の時間を小さく出し、決めるボタンにも時刻を入れる（T-46）
+    expect(screen.getByText("10/10（土） 20:00〜23:00")).toBeVisible();
+    expect(screen.getByText("最初の時間 19:00〜23:00")).toBeVisible();
+    expect(screen.getByRole("button", { name: "20:00〜で決める" })).toBeVisible();
+    // 見出しの2行め（種類）も1行で切り詰める（T-46）
+    expect(screen.getByText("あそぼ")).toHaveClass("truncate");
     expect(screen.getByRole("button", { name: "見送る" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "行く" })).toBeNull();
   });
@@ -287,6 +371,34 @@ describe("誘いタブと成立した予定", () => {
     expect(await within(list).findByText("今回は難しいみたい")).toBeVisible();
     expect(within(list).getByText("あきさんへ")).toBeVisible();
     expect(within(list).getByText("あそぼ")).toBeVisible();
+  });
+
+  it("「この時間なら」が返った送信の誘いのカード：バッジは短い語だけ、代わりの時間を大きく、最初の時間を小さく（T-46）", async () => {
+    window.history.replaceState(null, "", "/invites?tab=sent");
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/direct-invites": json({
+        items: [
+          invite({
+            direction: "sent",
+            kind: "kokodou",
+            status: "counter_proposed",
+            counterProposal: { startsAt: "2026-10-10T11:00:00.000Z", endsAt: "2026-10-10T14:00:00.000Z" },
+          }),
+        ],
+        nextCursor: null,
+      }),
+    });
+    renderApp();
+    const list = await screen.findByRole("list", { name: "送信した誘い" });
+    const badge = await within(list).findByText("この時間なら", { exact: true });
+    expect(badge).toHaveAttribute("data-tone", "lamp");
+    expect(within(list).getByText("10/10（土） 20:00〜23:00")).toBeVisible();
+    expect(within(list).getByText("最初の時間 19:00〜23:00")).toBeVisible();
+    expect(within(list).queryByText(/この時間なら：/)).toBeNull();
+    // 宛先の名前と種類は1行で切り詰める（バッジに押されて縦に並ばない）
+    expect(within(list).getByText("あきさんへ")).toHaveClass("truncate");
+    expect(within(list).getByText("ここどう？")).toHaveClass("truncate");
   });
 
   it("やっぱり難しい：押したらすぐキャンセルを表示する", async () => {
@@ -316,5 +428,68 @@ describe("誘いタブと成立した予定", () => {
     await userEvent.click(await screen.findByRole("button", { name: "やっぱり難しい" }));
     expect(await screen.findByText("やっぱり難しくなりました")).toBeVisible();
     expect(calls.some((c) => c.url.endsWith("/cancel"))).toBe(true);
+  });
+});
+
+describe("誘いタブの切り替えと詳細の見出し（docs/specs/T-56-motion.md「M-08」「V-1」）", () => {
+  it("白い板は1枚で、?tab= に合わせた番号の位置に滑る。URL と aria-current は今のまま", async () => {
+    window.history.replaceState(null, "", "/invites?tab=sent");
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/notifications/unread-count": json({ count: 0 }),
+      "/api/v1/direct-invites": empty,
+      "/api/v1/broadcasts": empty,
+      "/api/v1/meetups": empty,
+    });
+    renderApp();
+    await waitForShellGone();
+    const segments = await screen.findByRole("navigation", { name: "誘いの一覧" });
+    const plates = within(segments).getAllByTestId("segment-plate");
+    expect(plates).toHaveLength(1);
+    const plate = plates[0] as HTMLElement;
+    expect(plate).toHaveAttribute("aria-hidden", "true");
+    expect(plate.style.transform).toBe("translateX(calc(1 * (100% + 0.25rem)))");
+    expect(plate.className).toMatch(/transition-transform duration-\(--duration-base\) ease-out/);
+    // 項目のリンクには白い板の色・影を付けない（板は1枚だけ）
+    for (const link of within(segments).getAllByRole("link")) expect(link.className).not.toMatch(/bg-surface|shadow-card/);
+    expect(within(segments).getByRole("link", { name: "送信" })).toHaveAttribute("aria-current", "page");
+    await userEvent.click(within(segments).getByRole("link", { name: "成立" }));
+    expect(window.location.search).toBe("?tab=meetups");
+    await waitFor(() => expect(plate.style.transform).toBe("translateX(calc(3 * (100% + 0.25rem)))"));
+    expect(within(segments).getByRole("link", { name: "成立" })).toHaveAttribute("aria-current", "page");
+    expect(within(segments).getByRole("link", { name: "送信" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("切り替えた中身はフェードで入る（FadeIn。止まった形が最終形）", async () => {
+    window.history.replaceState(null, "", "/invites?tab=sent");
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/notifications/unread-count": json({ count: 0 }),
+      "/api/v1/direct-invites": json({ items: [invite({ direction: "sent" })], nextCursor: null }),
+    });
+    renderApp();
+    const list = await screen.findByRole("list", { name: "送信した誘い" });
+    expect(list.parentElement).toHaveClass("kh-fade");
+    expect(list.parentElement?.className).not.toMatch(/opacity-0/);
+  });
+
+  it("受信の誘いの詳細：バッジは名前の行ではなく、種類の文字の行に置く", async () => {
+    window.history.replaceState(null, "", `/invites/${INVITE_ID}`);
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/direct-invites": empty,
+      "/api/v1/meetups": empty,
+      [`/api/v1/direct-invites/${INVITE_ID}`]: json(invite()),
+    });
+    renderApp();
+    const sheet = await screen.findByRole("dialog", { name: "あきさんからの誘い" });
+    const name = within(sheet).getByRole("heading", { name: "あき" });
+    const kind = within(sheet).getByText("あそぼ");
+    const badge = within(sheet).getByText("返事をしてください");
+    // 種類の文字とバッジが同じ行（名前の下）。名前の行の並び（アバター・名前と種類・…）にはバッジを置かない
+    expect(badge.parentElement).toBe(kind.parentElement);
+    expect(kind.parentElement?.parentElement).toBe(name.parentElement);
+    const firstRow = name.parentElement?.parentElement as HTMLElement;
+    expect([...firstRow.children]).not.toContain(badge);
   });
 });

@@ -60,6 +60,10 @@ test("AがB・C・Dに募集 → BとCが応じる → Aには人数だけ → �
   await expect(a.page.getByText(b.displayName)).toHaveCount(0);
   await expect(a.page.getByText(c.displayName)).toHaveCount(0);
   await a.page.getByRole("button", { name: "決める" }).click();
+  // 成立の演出（T-43）：自分と2人の丸が重なる
+  const moment = sheet(a.page).getByRole("region", { name: "決まった！" });
+  await expect(moment).toBeVisible();
+  await expect(moment.getByTestId("meet-dot")).toHaveCount(3);
   await a.page.getByRole("link", { name: "成立した予定を見る" }).click();
   await expect(sheet(a.page).getByText(b.displayName)).toBeVisible();
   await expect(sheet(a.page).getByText(c.displayName)).toBeVisible();
@@ -96,8 +100,8 @@ test("誰も応じないまま期限が過ぎる → Aには「期限が過ぎ�
   await a.page.goto(`/broadcasts/${id}`);
   await expect(sheet(a.page).getByText("期限が過ぎました")).toBeVisible();
   await a.page.getByRole("link", { name: "もう一度募集する" }).click();
-  await expect(a.page.getByLabel(b.displayName)).toBeChecked();
-  await expect(a.page.getByLabel(c.displayName)).toBeChecked();
+  await expect(a.page.getByRole("checkbox", { name: b.displayName, exact: true })).toBeChecked();
+  await expect(a.page.getByRole("checkbox", { name: c.displayName, exact: true })).toBeChecked();
   await expect(a.page.getByLabel("エリア（任意）")).toHaveValue("渋谷");
 
   for (const f of [b, c]) {

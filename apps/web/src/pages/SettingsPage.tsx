@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { presetsQuery } from "../availability/queries";
 import { useAuth } from "../auth/AuthProvider";
+import { prefersReducedMotion } from "../ui/motion";
 import { BottomSheet } from "../ui/BottomSheet";
 import { connectionsQuery } from "../calendar/queries";
 import { Avatar } from "../ui/Avatar";
@@ -11,17 +12,20 @@ import { Link } from "../ui/Link";
 import { Section, SubScreen } from "../ui/Navigation";
 import { useOnline } from "../ui/online";
 import { PresetForm } from "../availability/PresetForm";
+import { AvatarForm } from "../account/AvatarForm";
 import { DisplayNameForm } from "../account/DisplayNameForm";
 import { displayNameOf, meQuery } from "../account/me";
 import { isContactOpenNow } from "../contact/open";
+import { isSafetyOpenNow } from "../safety/open";
 
 // 設定（docs/specs/T-11-design.md「画面のつながり」、キャンバス「19 設定」「21 時間帯プリセット」「23 アカウント」）
 // 友達タブの「アカウント」の節から開く。初回設定・ログインの方法の連携は、それぞれのタスクで作る（#43・#45）。退会は T-16
 
+// 行を押している間は地を沈める（docs/specs/T-56-motion.md「M-11」）。一覧の左右の余白まで沈むよう、行を余白の分だけ広げる
 function Row({ to, label, value }: { to: string; label: string; value?: string }) {
   return (
-    <li className="border-b border-line last:border-b-0">
-      <Link to={to} className="flex min-h-12 items-center gap-2 text-ink no-underline">
+    <li className="-mx-4 border-b border-line last:border-b-0">
+      <Link to={to} className="flex min-h-12 items-center gap-2 px-4 text-ink no-underline transition-[background-color] duration-(--duration-press) active:bg-surface-sunken lg:hover:bg-surface-sunken">
         <span className="flex-1">{label}</span>
         {value && <span className="text-s text-ink-muted">{value}</span>}
         <span aria-hidden="true" className="text-ink-muted">
@@ -41,11 +45,11 @@ export function SettingsPage() {
   return (
     <SubScreen title="設定" back="/friends">
       <div className="flex items-center gap-4 py-2">
-        <Avatar name={me.data?.displayName ?? null} size="l" />
+        <Avatar name={me.data?.displayName ?? null} src={me.data?.avatarUrl ?? null} size="l" />
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-l font-bold">{me.data ? (me.data.displayName ?? "表示名は未設定です") : ""}</span>
           <Link to="/settings/account" className="text-s text-action underline">
-            表示名を変える
+            表示名・アイコンを変える
           </Link>
         </div>
       </div>
@@ -53,6 +57,8 @@ export function SettingsPage() {
         <Row to="/settings/calendar" label="カレンダー連携" value={status ? CALENDAR_STATUS[status] : undefined} />
         <Row to="/settings/presets" label="時間帯プリセット" value="昼・夕方・夜" />
         <Row to="/settings/notifications" label="通知の設定" />
+        {/* ブロックした人（T-33）は始める日から出す */}
+        {isSafetyOpenNow() && <Row to="/settings/blocks" label="ブロックした人" />}
         <Row to="/settings/account" label="アカウント" />
       </ul>
       <Section title="このアプリについて">
@@ -129,7 +135,7 @@ function WithdrawSection({ reopen, name }: { reopen: boolean; name: string | nul
             {name !== null && <p className="font-bold">{name}さんのアカウントを退会します。</p>}
             <p>退会すると、次のものが消えます。</p>
             <ul className="list-disc pl-6">
-              <li>名前</li>
+              <li>名前とアイコン</li>
               <li>ここ暇（空いている時間）</li>
               <li>友達</li>
               <li>カレンダーの連携</li>
@@ -175,8 +181,7 @@ export function AccountSettingsPage({ search = "" }: { search?: string }) {
   const logoutSection = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!fromNewLogin) return;
-    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    logoutSection.current?.scrollIntoView?.({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    logoutSection.current?.scrollIntoView?.({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, [fromNewLogin]);
   return (
     <SubScreen title="アカウント" back="/settings">
@@ -184,6 +189,9 @@ export function AccountSettingsPage({ search = "" }: { search?: string }) {
         <div className="rounded-l bg-surface p-4 shadow-card">
           {me.data && <DisplayNameForm initial={me.data.displayName ?? ""} />}
         </div>
+      </Section>
+      <Section title="アイコン">
+        <div className="rounded-l bg-surface p-4 shadow-card">{me.data && <AvatarForm me={me.data} />}</div>
       </Section>
       <Section title="ログアウト" ref={logoutSection}>
         <div className="flex flex-col gap-2 rounded-l bg-surface p-4 shadow-card">

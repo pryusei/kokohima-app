@@ -34,11 +34,48 @@ function hsl(hex: string) {
   return { h: (h * 60 + 360) % 360, s, l };
 }
 
+/** WCAG の相対輝度のコントラスト比 */
+function contrast(a: string, b: string) {
+  const lum = (hex: string) => {
+    const [r, g, b2] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b2;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 describe("色", () => {
   it("ソースに Tailwind の既定の色の名前を使った指定がない", () => {
     const found = Object.entries(sources).flatMap(([path, text]) => (text.match(DEFAULT_COLOR_CLASS) ?? []).map((m) => `${path}: ${m}`));
     expect(Object.keys(sources).length).toBeGreaterThan(20);
     expect(found).toEqual([]);
+  });
+
+  it("紹介のページ（landing.html・landing.css。docs/specs/T-61-landing-lamps.md「2.」）も、既定の色を使わずトークンで書く", () => {
+    const landing = readFileSync(join(import.meta.dirname, "../../landing.html"), "utf8");
+    const landingCss = readFileSync(join(import.meta.dirname, "../landing.css"), "utf8");
+    expect(landing.match(DEFAULT_COLOR_CLASS) ?? []).toEqual([]);
+    expect(landing).toMatch(/\bbg-bg\b/);
+    // 主のボタンは灯りの黄色（紹介のページだけの例外。T-61 決めたこと1）
+    expect(landing).toMatch(/\bbg-lamp text-on-lamp\b/);
+    expect(landing).not.toMatch(/\bbg-action\b/);
+    // CSS に色の値を直書きしない（トークンの var() だけ）
+    expect(landingCss.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g) ?? []).toEqual([]);
+  });
+
+  it("夜のトークン（T-61「2.」）：文字は夜の地の上で 4.5:1 以上。画面の設定で変わらない", () => {
+    const value = (name: string) => new RegExp(`--kh-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css)?.[1] ?? "";
+    const night = value("night");
+    expect(night).toBe("#1b1a17");
+    expect(contrast(value("on-night"), night)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(value("on-night-muted"), night)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(value("on-lamp"), value("lamp"))).toBeGreaterThanOrEqual(4.5);
+    // 暗い表示の上書き（@media (prefers-color-scheme: dark)）に夜のトークンがない
+    const dark = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"), css.indexOf("@theme"));
+    expect(dark).not.toMatch(/--kh-(?:on-)?night/);
   });
 
   it("トークンに赤の色相の値がない", () => {

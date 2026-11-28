@@ -11,12 +11,14 @@ import {
 import { NOTIFICATION_ONLY_TYPES } from "../notification/domain/events";
 import { deleteExpiredIdempotencyKeys } from "../shared/idempotency";
 import { cleanupLinkPreviews } from "../link-preview/application/previews";
+import { cleanupAvatars } from "../identity/application/avatar";
 import { deleteExceptionsBefore, deleteManualStartedBefore } from "../availability/infra/repository";
 import { deleteInvitesEndedBefore } from "../invitation/infra/repository";
 import { deleteBroadcastsEndedBefore } from "../invitation/infra/broadcastRepository";
 import { deleteInviteLinksExpiredBefore } from "../social/infra/repository";
 import { MAX_LENGTH_MS } from "../availability/domain/validation";
 import { retryIncompleteWithdrawals } from "../identity/application/withdrawal";
+import { deleteOldAttempts as deleteOldWishSuggestionAttempts } from "../wish/application/suggestions";
 import { deleteOldPosts as deleteOldWishPosts } from "../wish/application/wishes";
 
 // outbox を Queues に流す（docs/specs/T-06-calendar.md「outbox を Queues に流す」）
@@ -25,7 +27,7 @@ import { deleteOldPosts as deleteOldWishPosts } from "../wish/application/wishes
 type Ctx = { env: Bindings; deps: AppDeps };
 
 /**
- * 常に流す型（NOTIFICATION_START_AT に左右されない）。T-06 の型はカレンダーの書き込みや自動の「今回は難しい」を、
+ * 常に流す型（NOTIFICATION_START_AT に左右されない）。T-06 の型は、前に書いた予定のキャンセル・抜けたときの削除（T-59）や自動の「今回は難しい」を、
  * LinkAttached（T-08）はリンクのプレビューの取得を動かす
  */
 export const CALENDAR_TYPES = [
@@ -38,13 +40,15 @@ export const CALENDAR_TYPES = [
   "UserWithdrew",
   // 問い合わせを Slack に届ける（docs/specs/T-24-contact.md「振る舞い 2.」）
   "ContactMessageSubmitted",
+  // 通報を Slack に届ける（docs/specs/T-33-block-report.md「振る舞い 5.」）
+  "UserReported",
 ] as const;
 
 /**
  * Queue のメッセージに payload を載せない型（docs/specs/T-24-contact.md「振る舞い 2.」）。
  * Queue のメッセージは再試行の間と退避キューに残り、退会で D1 の行を消しても残るため。consumer は受付番号で D1 の行を読む
  */
-export const ID_ONLY_TYPES: readonly string[] = ["ContactMessageSubmitted"];
+export const ID_ONLY_TYPES: readonly string[] = ["ContactMessageSubmitted", "UserReported"];
 
 /** outbox の行から Queue のメッセージを作る（dispatchOnce と、E2E の outbox を流す経路の両方が使う） */
 export function toJobMessage(row: { id: string; type: string; payload: string; created_at: number }): Extract<JobMessage, { kind: "outbox" }> {
@@ -146,6 +150,7 @@ export async function cleanupExpired(ctx: Ctx) {
   await runStep("cleanup_idempotency_keys", () => deleteExpiredIdempotencyKeys(d1, now));
   await runCappedStep("cleanup_notifications", NOTIFICATION_CLEANUP_BATCH, () => cleanupNotifications(ctx));
   await runStep("cleanup_link_previews", () => cleanupLinkPreviews(ctx));
+  await runStep("cleanup_avatars", () => cleanupAvatars(ctx));
   await runStep("cleanup_outbox", () => deleteProcessedOutbox(d1, now - OUTBOX_RETENTION_MS, CLEANUP_BATCH));
   await runStep("cleanup_availabilities", () =>
     deleteManualStartedBefore(d1, now - AVAILABILITY_RETENTION_MS, CLEANUP_BATCH),
@@ -167,6 +172,10 @@ export async function cleanupExpired(ctx: Ctx) {
   }
   // 行きたいを置いた記録（2日。docs/specs/T-22-wishlist.md「期限と保存期間」）
   await runCappedStep("cleanup_wish_posts", CLEANUP_BATCH, () => deleteOldWishPosts(d1, now, CLEANUP_BATCH));
+  // 行きたいのAI提案の回数の記録（UTC で3日前の日付より前。docs/specs/T-29-wish-suggestion.md「データ」）
+  await runCappedStep("cleanup_wish_suggestion_attempts", CLEANUP_BATCH, () =>
+    deleteOldWishSuggestionAttempts(d1, now, CLEANUP_BATCH),
+  );
   // 退会の後始末の取りこぼし（docs/specs/T-16-withdrawal.md）
   await runStep("retry_withdrawals", () => retryIncompleteWithdrawals(ctx));
 }

@@ -1,21 +1,23 @@
-import { contactStartAt } from "@kokohima/shared";
+import { contactStartAt, safetyStartAt } from "@kokohima/shared";
 import { Hono } from "hono";
 import { requestId } from "hono/request-id";
 import { createRemoteJWKSet } from "jose";
-import { GOOGLE_ENDPOINTS, type AppDeps, type AppEnv } from "./env";
+import { GOOGLE_ENDPOINTS, LINE_ENDPOINTS, type AppDeps, type AppEnv } from "./env";
 import { healthReady } from "./http/health";
 import { problem } from "./http/problem";
 import { rateLimit } from "./http/rateLimit";
 import { availabilityRoutes } from "./availability/routes";
 import { calendarRoutes } from "./calendar/routes";
 import { CONTACT_WEBHOOK_TARGET } from "./contact/domain/webhook";
-import { contactRoutes } from "./contact/routes";
+import { contactRoutes, reportRoutes } from "./contact/routes";
 import { identityRoutes } from "./identity/routes";
+import { avatarRoutes } from "./identity/avatarRoutes";
 import { invitationRoutes } from "./invitation/routes";
 import { resolveDoh } from "./link-preview/infra/dns";
 import { linkPreviewRoutes } from "./link-preview/routes";
 import { notificationRoutes } from "./notification/routes";
 import { socialRoutes } from "./social/routes";
+import { SUGGEST_TIMEOUT_MS } from "./wish/domain/suggestion";
 import { wishRoutes } from "./wish/routes";
 
 export { problem };
@@ -29,7 +31,8 @@ export function defaultDeps(): AppDeps {
     },
     now: () => Date.now(),
     google: { endpoints: GOOGLE_ENDPOINTS },
-    notification: { resendUrl: "https://api.resend.com/emails", extraPushHosts: [] },
+    line: { endpoints: LINE_ENDPOINTS },
+    notification: { resendUrl: "https://api.resend.com/emails", extraPushHosts: [], quietHours: true },
     // バインディングがない（設定の漏れ）・判定に失敗したときは、記録を残して通す。おおよその上限なので、止めるより通す側に倒す
     // 記録にはキー（IP・利用者 ID）を入れない
     rateLimit: async (env, limiter, key) => {
@@ -50,6 +53,9 @@ export function defaultDeps(): AppDeps {
     // 問い合わせ（docs/specs/T-24-contact.md）。差し替えるのは E2E のエントリだけ
     contactWebhookTarget: CONTACT_WEBHOOK_TARGET,
     contactStartAt: contactStartAt(),
+    // ブロックと通報（docs/specs/T-33-block-report.md「振る舞い 8.」）
+    safetyStartAt: safetyStartAt(),
+    wishSuggest: { timeoutMs: SUGGEST_TIMEOUT_MS },
   };
 }
 
@@ -68,6 +74,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   // 深い死活確認（D1 を読むので IP ごとに回数の上限をかける。docs/specs/T-13-monitoring.md）
   app.get("/api/v1/health/ready", rateLimit({ group: "health_ready", limiter: "RL_PUBLIC", by: "ip" }), healthReady);
   app.route("/api/v1", identityRoutes());
+  app.route("/api/v1", avatarRoutes());
   app.route("/api/v1", socialRoutes());
   app.route("/api/v1", availabilityRoutes());
   app.route("/api/v1", invitationRoutes());
@@ -76,6 +83,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   app.route("/api/v1", notificationRoutes());
   app.route("/api/v1", linkPreviewRoutes());
   app.route("/api/v1", contactRoutes());
+  app.route("/api/v1", reportRoutes());
 
   app.notFound((c) => problem(c.get("requestId"), 404, "not_found", "Not Found"));
 
