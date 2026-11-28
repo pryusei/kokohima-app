@@ -53,7 +53,7 @@
 | T-34 | 「ここどう？」の入口 | 済み | docs/specs/T-34-kokodou-entry.md | #182・#202 |
 | T-35 | 通知の見え方を本人が選ぶ | 済み | docs/specs/T-35-notification-visibility.md | #183 |
 | T-36 | プライバシー ポリシーと規約の改定 | 予約 | | #184 |
-| T-37 | 誘いから始まる招待 | 予約 | | #185 |
+| T-37 | 誘いから始まる招待 | 作業中 | docs/specs/T-37-invite-from-invitation.md | #185 |
 | T-38 | 輪のリンク | 予約 | | #186 |
 | T-39 | LINE グループに貼る募集 | 予約 | | #187 |
 | T-40 | 「今ひま」ワンタップ | 済み | docs/specs/T-40-ima-hima.md | #188 |
