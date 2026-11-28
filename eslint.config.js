@@ -1,4 +1,5 @@
 import js from "@eslint/js";
+import jsxA11y from "eslint-plugin-jsx-a11y";
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
@@ -37,6 +38,12 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
     plugins: { "react-hooks": reactHooks },
     rules: reactHooks.configs.recommended.rules,
+  },
+  {
+    // アクセシビリティの lint（docs/specs/T-47-a11y.md「6.」決めたこと6）。誤検知は規則の設定で合わせ、
+    // それでも合わない行だけ、その行に理由つきの eslint-disable-next-line を書く（ファイル全体・規則全体では止めない）
+    files: ["apps/web/**/*.{ts,tsx}"],
+    ...jsxA11y.flatConfigs.recommended,
   },
   {
     // Service Worker（docs/specs/T-07-notification.md）

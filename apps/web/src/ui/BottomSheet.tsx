@@ -275,6 +275,8 @@ export function BottomSheet({ title, label, onClose, dismiss = false, children }
 
   const exiting = animating || gone;
   return createPortal(
+    // 暗い部分を押して閉じるのは、指・マウスのための近道。キーボードと読み上げでは Esc と「閉じる」のボタンで閉じる（同じ操作がある）
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
       ref={scrim}
       data-testid="sheet-scrim"
