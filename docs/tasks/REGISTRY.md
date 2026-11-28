@@ -77,7 +77,7 @@
 | T-58 | 成立の演出の丸にアイコンの画像を出す | 作業中 | docs/specs/T-58-meet-moment-avatars.md | 仕様書 #227・実装 #230 |
 | T-59 | 成立した予定は、本人が選んでカレンダーに入れる | 作業中 | docs/specs/T-59-choose-calendar-add.md | |
 | T-60 | メールの送信を Cloudflare Email Service に移す | 仕様書 | docs/specs/T-60-cloudflare-email.md | 仕様書 #234（T-59 から番号を変えた） |
-| T-61 | 紹介のページを「窓の灯り」に作り直す | 作業中 | docs/specs/T-61-landing-lamps.md | |
+| T-61 | 紹介のページを「窓の灯り」に作り直す | 作業中 | docs/specs/T-61-landing-lamps.md | 仕様書 #238 |
 
 ## 重なり（番号が2回使われたもの）
 
