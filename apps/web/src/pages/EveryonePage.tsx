@@ -33,7 +33,7 @@ function InviteFromSlot({ item }: { item: FriendAvailability }) {
   const to = inviteLink(item);
   if (!to) return null;
   return (
-    <Link to={to} className="self-start text-s text-action underline">
+    <Link to={to} className="inline-flex min-h-11 items-center self-start text-s text-link underline">
       この時間に誘う
     </Link>
   );

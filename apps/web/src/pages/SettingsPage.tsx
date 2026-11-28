@@ -48,7 +48,7 @@ export function SettingsPage() {
         <Avatar name={me.data?.displayName ?? null} src={me.data?.avatarUrl ?? null} size="l" />
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-l font-bold">{me.data ? (me.data.displayName ?? "表示名は未設定です") : ""}</span>
-          <Link to="/settings/account" className="text-s text-action underline">
+          <Link to="/settings/account" className="text-s text-link underline">
             表示名・アイコンを変える
           </Link>
         </div>

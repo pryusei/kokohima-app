@@ -29,6 +29,8 @@
   --kh-action: #0077c7;
   --kh-action-hover: #006bb3;
   --kh-on-action: #ffffff;
+  /* 文字のリンク（docs/specs/T-47-a11y.md「2.」）。action は地の上の文字で 4.5:1 に届かないので、リンクの文字だけ暗くする */
+  --kh-link: #006bb3;
   --kh-focus: #0077c7;
   --kh-scrim: #03030280;
   /* LINE のログインのボタンの色（LINE の決まり。夜のテーマでも同じ。docs/specs/T-32-line-login.md「6.」） */
@@ -57,7 +59,7 @@
     --kh-ink-muted: #b3afa8;
     --kh-ink-disabled: #5c5952;
     --kh-line: #3b3934;
-    --kh-line-strong: #6b675f;
+    --kh-line-strong: #8a857c;
     --kh-lamp-soft: #3d3520;
     --kh-meet: #3fb8bf;
     --kh-on-meet: #0b2a2c;
@@ -68,6 +70,7 @@
     --kh-action: #4da3e8;
     --kh-action-hover: #66b1ec;
     --kh-on-action: #0b1b29;
+    --kh-link: #4da3e8;
     --kh-focus: #4da3e8;
     --kh-scrim: #000000a0;
     --kh-shadow-card: 0 1px 2px 0 #00000099;
@@ -151,6 +154,7 @@
   --color-action: var(--kh-action);
   --color-action-hover: var(--kh-action-hover);
   --color-on-action: var(--kh-on-action);
+  --color-link: var(--kh-link);
   --color-focus: var(--kh-focus);
   --color-scrim: var(--kh-scrim);
   --color-brand-line: var(--kh-brand-line);

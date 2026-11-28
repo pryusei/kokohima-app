@@ -59,7 +59,7 @@ function PushSection() {
         {!supported && (
           <>
             <Note>ホーム画面に追加すると通知を受け取れます。追加しない場合はメールで届きます（LINEでログインした人はメールアドレスがないので、お知らせ一覧にだけ残ります）</Note>
-            <Link to="/settings/install" className="text-s text-action underline">
+            <Link to="/settings/install" className="text-s text-link underline">
               追加の方法
             </Link>
           </>
