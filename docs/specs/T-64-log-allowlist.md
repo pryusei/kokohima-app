@@ -1,6 +1,6 @@
 # T-64 仕様書：ログの許可リスト（共通のロガー）
 
-- 状態：実装済み（実装PR。仕様書PR pryusei/kokohima-app#251。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
+- 状態：実装済み（実装PR pryusei/kokohima-app#263。仕様書PR pryusei/kokohima-app#251。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
 - タスク票：docs/tasks/T-64-log-allowlist.md
 - 関係する要件：NF-02・NF-03（監視）、CLAUDE.md「セキュリティ」（ログとエラーメッセージに、個人情報・トークン・カレンダーの認証情報を出さない）
 - 関係する issue：pryusei/kokohima-app#87

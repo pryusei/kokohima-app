@@ -78,7 +78,7 @@
 | T-59 | 成立した予定は、本人が選んでカレンダーに入れる | 作業中 | docs/specs/T-59-choose-calendar-add.md | 仕様書 #235・実装 #236 |
 | T-60 | メールの送信を Cloudflare Email Service に移す | 仕様書 | docs/specs/T-60-cloudflare-email.md | 仕様書 #234（T-59 から番号を変えた） |
 | T-61 | 紹介のページを「窓の灯り」に作り直す | 作業中 | docs/specs/T-61-landing-lamps.md | 仕様書 #238・実装 #240 |
-| T-64 | ログの許可リスト（共通のロガー） | 作業中 | docs/specs/T-64-log-allowlist.md | 仕様書 #251（issue #87。T-62 から番号を変えた） |
+| T-64 | ログの許可リスト（共通のロガー） | 作業中 | docs/specs/T-64-log-allowlist.md | 仕様書 #251・実装 #263（issue #87。T-62 から番号を変えた） |
 
 ## 重なり（番号が2回使われたもの）
 
