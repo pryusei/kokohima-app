@@ -5,18 +5,22 @@ import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
 import { addDays, formatDate, formatTime, localDateOf, localInstant } from "../availability/format";
-import { formatRange, KIND_LABELS, statusText, statusTone } from "../invitations/format";
+import { decideLabel, inviteTimes, KIND_LABELS, statusText, statusTone } from "../invitations/format";
+import { MeetMoment, useMeetMoment } from "../invitations/MeetMoment";
 import { inviteQuery } from "../invitations/queries";
+import { MeetupCalendarActions } from "../calendar/MeetupCalendarActions";
 import { honorificOf, nameOfProfile } from "../account/me";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { SheetScreen } from "../ui/BottomSheet";
-import { Button, SendButton } from "../ui/Button";
-import { LoadError, Loading, Note } from "../ui/feedback";
+import { Button, ButtonLink, SendButton } from "../ui/Button";
+import { Collapse } from "../ui/Collapse";
+import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
 import { Field, inputClass } from "../ui/form";
 import { ResponseButtons } from "../ui/HeadCount";
-import { Link } from "../ui/Link";
 import { LinkCard } from "../ui/LinkCard";
+import { MoreButton, usePersonActionsToggle } from "../safety/MoreButton";
+import { PersonActions } from "../safety/PersonActions";
 
 // 誘いの詳細と返答（docs/specs/T-04-direct-invite.md「画面」、キャンバス「12 受信した誘い」「12 この時間なら」「13 送信した誘い」）
 // 後ろに誘いタブを出したシートで開く（docs/specs/T-11-design.md「画面のつながり」）
@@ -72,7 +76,14 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
   const invite = useQuery(inviteQuery(inviteId));
   const [failed, setFailed] = useState<string | null>(null);
   const [countering, setCountering] = useState(false);
+  // 自分の操作（「行く」・「決める」）で成立に変わったか。バッジの「ぽん」はこのときだけ（取り直しで相手の操作により変わったときは動かさない。M-04）
+  const [metByMe, setMetByMe] = useState(false);
+  // 届いた誘いの「…」（相手への操作。docs/specs/T-33-block-report.md「振る舞い 1.」）
+  const { acting, open: openActions, close: closeActions, moreRef } = usePersonActionsToggle();
   const key = keys.invites.detail(inviteId);
+  // 成立した（行く・決める）あと、または成立を知って最初に開いた1回だけ、成立の演出を出す（docs/specs/T-43-meet-moment.md）。
+  // 予定の ID はサーバーの応答で入るので、楽観的更新の間は流さない
+  const moment = useMeetMoment(invite.data?.status === "confirmed" ? invite.data.meetupId : null);
 
   // 返答・決定は押したらすぐ表示を変え、失敗したら戻して静かな文言を出す。409 なら最新の状態を読み直す
   const idempotency = useIdempotencyKey();
@@ -88,10 +99,14 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
       setCountering(false);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<DirectInvite>(key);
-      queryClient.setQueryData<DirectInvite>(key, (d) => d && { ...d, status: optimisticStatus(action) });
+      const status = optimisticStatus(action);
+      if (status === "confirmed") setMetByMe(true);
+      queryClient.setQueryData<DirectInvite>(key, (d) => d && { ...d, status });
       return { previous };
     },
     onError: (error, _action, context) => {
+      // 送れなかったら元のバッジに戻す（戻るのは動かさない）。返答のボタン群は Collapse で元の場所に開いて戻る
+      setMetByMe(false);
       if (context?.previous) queryClient.setQueryData(key, context.previous);
       setFailed(
         error instanceof ApiError && error.status === 409 && !isIdempotencyConflict(error)
@@ -119,6 +134,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
   const d = invite.data;
   const name = d ? nameOfProfile(d.counterpart) : "";
   const named = d ? honorificOf(d.counterpart) : "";
+  const times = d ? inviteTimes(d) : null;
 
   return (
     <SheetScreen
@@ -127,31 +143,54 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
       title={
         d ? (
           <div className="flex items-center gap-3">
-            <Avatar name={d.counterpart.displayName} />
+            <Avatar name={d.counterpart.displayName} src={d.counterpart.avatarUrl} />
             <div className="flex min-w-0 flex-1 flex-col">
               <h2 className="truncate text-l font-bold">{d.direction === "received" ? name : `${named}へ`}</h2>
-              <span className="text-s text-ink-muted">{KIND_LABELS[d.kind]}</span>
+              {/* バッジは種類の文字の横（1行めに置くと、名前が数文字で切れる。入らなければ種類の文字の下へ折り返す。docs/specs/T-56-motion.md「V-1」） */}
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="min-w-0 truncate text-s text-ink-muted">{KIND_LABELS[d.kind]}</span>
+                <Badge tone={statusTone(d.status)} pop={metByMe || moment !== null}>
+                  {statusText(d)}
+                </Badge>
+              </span>
             </div>
-            <Badge tone={statusTone(d.status)}>{statusText(d)}</Badge>
+            {d.direction === "received" && !d.counterpart.withdrawn && !acting && (
+              <MoreButton ref={moreRef} name={name} onClick={openActions} />
+            )}
           </div>
         ) : (
           <h2 className="text-xl font-bold">誘い</h2>
         )
       }
     >
+      {acting && d && (
+        <PersonActions
+          person={{ id: d.counterpart.id, name }}
+          subject={{ type: "direct_invite", id: d.id }}
+          onBack={closeActions}
+          onDone={closeActions}
+        />
+      )}
       {invite.isPending && <Loading />}
       {invite.isError && !(invite.error instanceof ApiError && invite.error.status === 404) && (
         <LoadError retry={() => void invite.refetch()} />
       )}
-      {d && (
-        <>
+      {d && !acting && (
+        <FadeIn className="flex flex-col gap-4">
           <p className="sr-only">
             {d.direction === "received" ? "誘ってくれた人" : "誘った相手"}：{name}
           </p>
-          <div className="flex flex-col gap-1">
-            <p className="text-xl font-bold tabular-nums">{formatRange(d)}</p>
-            {d.area && <p className="text-ink-muted">エリア：{d.area}</p>}
-          </div>
+          {moment ? (
+            <MeetMoment meetup={moment}>
+              <MeetupCalendarActions meetup={moment} />
+            </MeetMoment>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <p className="text-xl font-bold tabular-nums">{times?.when}</p>
+              {times?.original && <p className="text-s text-ink-muted tabular-nums">{times.original}</p>}
+              {d.area && <p className="text-ink-muted">エリア：{d.area}</p>}
+            </div>
+          )}
           {d.message && <p className="whitespace-pre-wrap">{d.message}</p>}
           <LinkCard url={d.url} preview={d.linkPreview} />
           {d.status === "pending" && (
@@ -160,47 +199,57 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
             </Note>
           )}
           {d.meetupId && (
-            <Link to={`/meetups/${d.meetupId}`} className="text-action underline">
+            <ButtonLink to={`/meetups/${d.meetupId}`} variant="meet" block>
               成立した予定を見る
-            </Link>
+            </ButtonLink>
           )}
 
-          {d.direction === "received" && d.status === "pending" && (
-            <div className="flex flex-col gap-3">
-              <ResponseButtons>
-                <SendButton variant="primary" onClick={() => act.mutate({ path: "responses", body: { response: "accept" } })}>
-                  行く
-                </SendButton>
-                <SendButton onClick={() => act.mutate({ path: "responses", body: { response: "decline" } })}>
-                  今回は難しい
-                </SendButton>
-                <Button aria-pressed={countering} onClick={() => setCountering((v) => !v)}>
-                  この時間なら
-                </Button>
-              </ResponseButtons>
-              <Note>「今回は難しい」を選んでも、理由は伝わりません。</Note>
-              {countering && (
-                <CounterForm
-                  invite={d}
-                  onSubmit={(startsAt, endsAt) =>
-                    act.mutate({ path: "responses", body: { response: "counter", startsAt, endsAt } })
-                  }
-                />
-              )}
+          {/* 返答・決定のボタン群は、押して状態が変わったら縮んで消える（「今回は難しい」「見送る」も同じ静かな動き。M-04）。
+              シートの gap を打ち消し、開いている間だけ中身の上の余白で間を取る */}
+          {d.direction === "received" && (
+            <div className="-mt-4">
+              <Collapse show={d.status === "pending"}>
+                <div className="kh-collapse-shrink flex flex-col gap-3 pt-4">
+                  <ResponseButtons>
+                    <SendButton variant="primary" onClick={() => act.mutate({ path: "responses", body: { response: "accept" } })}>
+                      行く
+                    </SendButton>
+                    <SendButton onClick={() => act.mutate({ path: "responses", body: { response: "decline" } })}>
+                      今回は難しい
+                    </SendButton>
+                    <Button aria-pressed={countering} onClick={() => setCountering((v) => !v)}>
+                      この時間なら
+                    </Button>
+                  </ResponseButtons>
+                  <Note>「今回は難しい」を選んでも、理由は伝わりません。</Note>
+                  {countering && (
+                    <CounterForm
+                      invite={d}
+                      onSubmit={(startsAt, endsAt) =>
+                        act.mutate({ path: "responses", body: { response: "counter", startsAt, endsAt } })
+                      }
+                    />
+                  )}
+                </div>
+              </Collapse>
             </div>
           )}
 
-          {d.direction === "sent" && d.status === "counter_proposed" && (
-            <div className="flex flex-col gap-3">
-              <ResponseButtons>
-                <SendButton variant="primary" onClick={() => act.mutate({ path: "decide", body: { decision: "accept" } })}>
-                  決める
-                </SendButton>
-                <SendButton onClick={() => act.mutate({ path: "decide", body: { decision: "skip" } })}>
-                  見送る
-                </SendButton>
-              </ResponseButtons>
-              <Note>見送っても、相手には「見送りになりました」とだけ伝わります。</Note>
+          {d.direction === "sent" && (
+            <div className="-mt-4">
+              <Collapse show={d.status === "counter_proposed"}>
+                <div className="kh-collapse-shrink flex flex-col gap-3 pt-4">
+                  <ResponseButtons>
+                    <SendButton variant="primary" onClick={() => act.mutate({ path: "decide", body: { decision: "accept" } })}>
+                      {d.counterProposal ? decideLabel(d.counterProposal) : "決める"}
+                    </SendButton>
+                    <SendButton onClick={() => act.mutate({ path: "decide", body: { decision: "skip" } })}>
+                      見送る
+                    </SendButton>
+                  </ResponseButtons>
+                  <Note>見送っても、相手には「見送りになりました」とだけ伝わります。</Note>
+                </div>
+              </Collapse>
             </div>
           )}
           {failed && (
@@ -208,7 +257,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
               {failed}
             </p>
           )}
-        </>
+        </FadeIn>
       )}
     </SheetScreen>
   );

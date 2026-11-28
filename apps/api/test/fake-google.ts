@@ -9,10 +9,7 @@ export type GoogleRequest = { method: string; url: string; path: string; body: s
 export function createFakeGoogle() {
   const state = {
     /** 次の認可コードの交換が返すスコープ */
-    grantedScopes: [
-      "https://www.googleapis.com/auth/calendar.freebusy",
-      "https://www.googleapis.com/auth/calendar.app.created",
-    ],
+    grantedScopes: ["https://www.googleapis.com/auth/calendar.freebusy"],
     /** 失効させた更新用トークン（invalid_grant を返す） */
     revoked: new Set<string>(),
     refreshCounter: 0,
@@ -22,13 +19,10 @@ export function createFakeGoogle() {
     freeBusyOverride: null as null | (() => Response | Promise<Response>),
     calendars: new Map<string, { summary: string; timeZone: string }>(),
     events: new Map<string, StoredEvent>(),
-    calendarCounter: 0,
     /** 次の応答を失敗させる経路（例："POST /calendars/x/events"）→ ステータス */
     failNext: new Map<string, number>(),
     /** 次のリクエストで投げる経路（タイムアウト・通信できない） */
     throwNext: new Set<string>(),
-    /** 予定の書き込みを上限以外の理由の403で断り続ける（Workspace の管理者の制限など） */
-    forbidEventWrites: false,
     requests: [] as GoogleRequest[],
   };
 
@@ -80,12 +74,6 @@ export function createFakeGoogle() {
       const busy = state.busy.filter((b) => Date.parse(b.end) > from && Date.parse(b.start) < to);
       return json({ kind: "calendar#freeBusy", calendars: { primary: { busy } } });
     }
-    if (sub === "/calendars" && method === "POST") {
-      const req = JSON.parse(body) as { summary: string; timeZone: string };
-      const id = `cal-${++state.calendarCounter}@group.calendar.google.com`;
-      state.calendars.set(id, req);
-      return json({ id, summary: req.summary });
-    }
     const calMatch = /^\/calendars\/([^/]+)(\/events(?:\/([^/]+))?)?$/.exec(sub);
     if (!calMatch) return json({}, 404);
     const calendarId = decodeURIComponent(calMatch[1] ?? "");
@@ -98,23 +86,7 @@ export function createFakeGoogle() {
     }
     if (!state.calendars.has(calendarId)) return json({ error: { errors: [{ reason: "notFound" }] } }, 404);
     const eventId = calMatch[3] ? decodeURIComponent(calMatch[3]) : null;
-    if (state.forbidEventWrites && (method === "POST" || method === "PUT")) {
-      return json({ error: { errors: [{ reason: "forbiddenForNonOrganizer" }] } }, 403);
-    }
-    if (method === "POST" && !eventId) {
-      const req = JSON.parse(body) as Record<string, unknown> & { id: string };
-      const existing = state.events.get(eventKey(calendarId, req.id));
-      if (existing) return json({ error: { errors: [{ reason: "duplicate" }] } }, 409);
-      state.events.set(eventKey(calendarId, req.id), { calendarId, id: req.id, status: "confirmed", body: req });
-      return json({ id: req.id });
-    }
-    if (method === "PUT" && eventId) {
-      const existing = state.events.get(eventKey(calendarId, eventId));
-      if (!existing) return json({}, 404);
-      const req = JSON.parse(body) as Record<string, unknown>;
-      state.events.set(eventKey(calendarId, eventId), { calendarId, id: eventId, status: "confirmed", body: req });
-      return json({ id: eventId });
-    }
+    // アプリは予定を作らない・書き換えない（T-59）。前に作ったカレンダーの予定の削除だけを受ける
     if (method === "DELETE" && eventId) {
       const existing = state.events.get(eventKey(calendarId, eventId));
       if (!existing || existing.status === "cancelled") return json({}, 410);
@@ -137,6 +109,17 @@ export function createFakeGoogle() {
       return false;
     },
     handle,
+    /**
+     * 前に（T-59 より前に）アプリが作った「ここ暇」カレンダーと、そこに書いた予定を用意する。
+     * 予定のIDは T-06 の決まり（kh ＋ UUID の16進）
+     */
+    seedLegacyCalendar(calendarId: string, meetupIds: string[]) {
+      state.calendars.set(calendarId, { summary: "ここ暇", timeZone: "Asia/Tokyo" });
+      for (const meetupId of meetupIds) {
+        const id = `kh${meetupId.replace(/-/g, "")}`;
+        state.events.set(eventKey(calendarId, id), { calendarId, id, status: "confirmed", body: { id } });
+      }
+    },
     /** 生きている（キャンセルされていない）予定 */
     liveEvents() {
       return [...state.events.values()].filter((e) => e.status === "confirmed");

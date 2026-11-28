@@ -49,7 +49,7 @@ describe("退会", () => {
     const { calls } = mockFetch({ "/api/v1/auth/refresh": json(tokenBody()), "/api/v1/me": json(ME) });
     renderApp();
     const dialog = await openConfirm();
-    for (const text of ["名前", "友達", "カレンダーの連携", "お知らせ", "書いたひとこと・エリア・リンク", "行きたい"]) {
+    for (const text of ["名前とアイコン", "友達", "カレンダーの連携", "お知らせ", "書いたひとこと・エリア・リンク", "行きたい"]) {
       expect(within(dialog).getByText(text)).toBeVisible();
     }
     expect(within(dialog).getByText(/「退会したユーザー」と残ります/)).toBeVisible();
@@ -60,7 +60,7 @@ describe("退会", () => {
     expect(calls.some((c) => c.url === "/api/v1/me/withdrawal")).toBe(false);
   });
 
-  it("204：確認の値を送り、プッシュの購読を解除し、トークンを消してログインの画面に「退会しました」", async () => {
+  it("204：確認の値を送り、プッシュの購読を解除し、トークンを消してログインの画面に「今まで使ってくれてありがとう。」", async () => {
     window.history.replaceState(null, "", "/settings/account");
     const { unsubscribe } = stubPush();
     const { calls } = mockFetch({
@@ -72,7 +72,15 @@ describe("退会", () => {
     renderApp();
     const dialog = await openConfirm();
     await userEvent.click(within(dialog).getByRole("button", { name: "退会する" }));
-    expect(await screen.findByText("退会しました。")).toBeVisible();
+    // 別れの一文は静かな表示のまま（赤を使わない）で、表示名は出さない（T-54）
+    // 結果の帯（T-56 M-09）の読み上げの場所もいつもあるので、文で探して status かを確かめる
+    const bye = await screen.findByText("今まで使ってくれてありがとう。またいつでも待ってるね。");
+    expect(bye).toHaveAttribute("role", "status");
+    expect(bye).toBeVisible();
+    expect(bye.className).toContain("bg-surface-sunken");
+    expect(bye.className).not.toMatch(/red|danger|error/);
+    expect(screen.queryByText(/退会しました/)).toBeNull();
+    expect(screen.queryByText(/ゆう/)).toBeNull();
     expect(window.location.pathname).toBe("/login");
     const sent = calls.find((c) => c.url === "/api/v1/me/withdrawal");
     expect(sent?.init.method).toBe("POST");
@@ -100,6 +108,22 @@ describe("退会", () => {
     window.history.replaceState(null, "", "/settings/account?withdraw=1");
     renderApp();
     expect(await screen.findByRole("dialog", { name: "退会の確認" })).toBeVisible();
+  });
+
+  it("403 で方法が LINE なら、LINE のログインし直しへ移る（T-32）", async () => {
+    window.history.replaceState(null, "", "/settings/account");
+    const go = vi.spyOn(reauthRedirect, "go").mockImplementation(() => {});
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/me": json(ME),
+      "/api/v1/me/withdrawal": problem(403, "reauth_required", { reauthProvider: "line" }),
+    });
+    renderApp();
+    const dialog = await openConfirm();
+    await userEvent.click(within(dialog).getByRole("button", { name: "退会する" }));
+    await waitFor(() =>
+      expect(go).toHaveBeenCalledWith(`/api/v1/auth/line/start?returnTo=${encodeURIComponent("/settings/account?withdraw=1")}`),
+    );
   });
 
   it("403 で方法が分からなければ（null）、ログインの画面で選んでもらう。確認の画面に今の表示名を出す", async () => {
@@ -131,7 +155,7 @@ describe("退会", () => {
     expect(failed.className).not.toMatch(/red|danger|error/);
     await userEvent.click(within(dialog).getByRole("button", { name: "退会する" }));
     await waitFor(() => expect(window.location.pathname).toBe("/login"));
-    expect(screen.queryByText("退会しました。")).toBeNull();
+    expect(screen.queryByText("今まで使ってくれてありがとう。またいつでも待ってるね。")).toBeNull();
   });
 
   it("誘いの一覧でも、退会した相手は「退会したユーザー」（さんを付けない）", async () => {

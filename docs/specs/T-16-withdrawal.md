@@ -31,7 +31,7 @@
 - 確認の値 `"withdraw"` は、ほかの経路のつもりの要求や二重の押下で退会しないための目印。
 - `Idempotency-Key` は受け付けない（T-10 決定事項2の対象外の表に足す。2回目はセッションがないので401になり、何も変わらない）。
 - `GET /api/v1/me` は、退会した人（`withdrawn_at` あり）を404にする（T-01 の「404（退会の直後など）」）。
-- 履歴の相手のプロフィール `historyProfileSchema`＝`publicProfileSchema`（T-02）＋`withdrawn: boolean` を足し、誘い・募集・予定・お知らせの DTO で使う。退会した人は `withdrawn: true` で、名前とアイコンは null。友達に関わる応答（友達の一覧・ここ暇・招待）は今の `publicProfileSchema` のまま（`withdrawn` を出さない）。T-15 の `avatarId` が先に入っていれば、その形に合わせる。項目の追加なので互換は壊れない。
+- 履歴の相手のプロフィール `historyProfileSchema`＝`publicProfileSchema`（T-02）＋`withdrawn: boolean` を足し、誘い・募集・予定・お知らせの DTO で使う。退会した人は `withdrawn: true` で、名前とアイコンは null。友達に関わる応答（友達の一覧・ここ暇・招待）は今の `publicProfileSchema` のまま（`withdrawn` を出さない）。アイコンは `avatarUrl`（T-27 の署名つき URL。友達にだけ入る）。項目の追加なので互換は壊れない。
 - エラーの code に `reauth_required`（403）を足す（`api-conventions` スキルの表）。
 
 ## データ（マイグレーション：その時点の次の空いている番号）
@@ -42,9 +42,9 @@
 
 ### 入口を止める段（`POST /me/withdrawal` の中。1つの batch）
 D1 の batch は前の文の結果で後続を止められない（T-01）。どの文も何度実行しても同じ結果になる。`withdrawn_at` は最初の時刻を残す。
-- `users`：`withdrawn_at` を今に（`COALESCE(withdrawn_at, ?)`）、`display_name`・`avatar_url`（T-15 なら `avatar_id`）・`email` を NULL、`timezone` を初期値に。
-- 行を消す：`sessions`（更新用トークンも CASCADE で消える）、`user_identities`、`login_codes`、`invite_links`、`friendships`（両方向）、`sharing_policies`（両方向）、`presets`、`availabilities`、`recurrence_rules`（例外も）、`push_subscriptions`、`notification_preferences`、`notification_daily_counts`（本人の行）、`notifications`（本人あて）、`idempotency_keys`、`ics_tokens`、`calendar_oauth_states`、行きたい（本人の `wishes`。`wish_exclusions` と `link_preview_refs` の参照は CASCADE で消える。本人が見せない相手になっている `wish_exclusions`、本人の `wish_posts`。T-22。友達関係と同じ batch で消すので、相手からはすぐに見えなくなる）。
-- outbox の本人だけに関わる行を消す：`type IN ('SessionStarted','CalendarConnected','CalendarReauthRequired','AvailabilityCancelledByCalendar','ContactMessageSubmitted') AND json_extract(payload, '$.userId') = ?`（処理済み・未処理とも。端末の情報やここ暇の時刻、問い合わせの内容が入るため。`ContactMessageSubmitted` は T-24。まだ届けていない問い合わせも届かなくなる）。
+- `users`：`withdrawn_at` を今に（`COALESCE(withdrawn_at, ?)`）、`display_name`・`avatar_id`（T-27。画像は T-27 の掃除が消す）・`email` を NULL、`timezone` を初期値に。
+- 行を消す：`sessions`（更新用トークンも CASCADE で消える）、`user_identities`、`login_codes`、`invite_links`、`friendships`（両方向）、`blocks`（本人がした・された、の両方向。T-33）、`sharing_policies`（両方向）、`presets`、`availabilities`、`recurrence_rules`（例外も）、`push_subscriptions`、`notification_preferences`、`notification_daily_counts`（本人の行）、`notifications`（本人あて）、`idempotency_keys`、`ics_tokens`、`calendar_oauth_states`、行きたい（本人の `wishes`。`wish_exclusions` と `link_preview_refs` の参照は CASCADE で消える。本人が見せない相手になっている `wish_exclusions`、本人の `wish_posts`。T-22。友達関係と同じ batch で消すので、相手からはすぐに見えなくなる）。行きたいのAI提案の回数の記録（本人の `wish_suggestion_attempts`。T-29）は、消さずに `user_id` を NULL にする（サービス全体の1日の上限を、退会とログインし直しで戻せないようにするため。行は3日で掃除される）。
+- outbox の本人だけに関わる行を消す：`type IN ('SessionStarted','CalendarConnected','CalendarReauthRequired','AvailabilityCancelledByCalendar','ContactMessageSubmitted','UserReported') AND json_extract(payload, '$.userId') = ?`（処理済み・未処理とも。端末の情報やここ暇の時刻、問い合わせ・通報の内容が入るため。`ContactMessageSubmitted` は T-24、`UserReported`（通報した人の ID）は T-33。まだ届けていない問い合わせ・通報も届かなくなる。本人について他の人がした通報は消さない）。
 - outbox に `UserWithdrew` `{ userId, occurredAt }` を書く（後始末の段のきっかけ。dispatch の「常に流す型」に足す）。
 - `calendar_connections` は、この段では消さない（後始末でカレンダーを消して revoke するのに、トークンが要る）。定期の確認と書き込みは、退会した人の連携を扱わない（下の「退会した人を扱わない処理」）。
 - 応答で Cookie を消す。ログを `user_withdrew`（warn 未満の情報のログ。利用者の ID・メール・名前は出さない）で出す。
@@ -71,7 +71,7 @@ D1 の batch は前の文の結果で後続を止められない（T-01）。ど
 入口を止める段と同時に進んでいた要求や、あとで処理されるイベントが、抜け殻に本人のデータを作り直さないようにする。
 - **予定ができる遷移**：`acceptInvite`（行く）、`decideAccept`（この時間で決める）の条件に、送信者と受信者のどちらも `withdrawn_at IS NULL` を足す。退会したあとは 409 `invalid_state`（今の「状態が変わった」と同じ）。募集の `decide` は、参加者を `withdrawn_at IS NULL` の応じた人だけにし、それが0人なら今の「応じた人が0人」と同じ 409。
 - **ログイン**：`findOrCreateUser` のメールの更新、`saveLoginCode`、`createSessionRows` は `withdrawn_at IS NULL` の利用者だけ。`isSessionActive` と更新用トークンの確認は `users` を見て、退会した人なら無効。
-- **カレンダー**：`saveConnection` は `withdrawn_at IS NULL` の利用者だけに書く（進行中の連携の callback が、抜け殻に連携を作り直さない）。書けなかったら、callback はコードと交換して受け取った更新用トークンを revoke してから失敗（`?calendar=failed`）にする（Google 側に許可を残さない）。定期の確認の割り当て（`assignSyncs`）と確認の権利（`takeSyncLease`）・記録を進める文、予定の書き込み（`activeConnectionsOf`・「ここ暇」カレンダーの ID の保存）、失効の検知（`markNeedsReauth`。`CalendarReauthRequired` も書かない）、カレンダーの空き（候補）は、退会した人の連携を扱わない（退会より前に割り当てて Queue に残っていた確認でも、Google を呼ばない）。
+- **カレンダー**：`saveConnection` は `withdrawn_at IS NULL` の利用者だけに書く（進行中の連携の callback が、抜け殻に連携を作り直さない）。書けなかったら、callback はコードと交換して受け取った更新用トークンを revoke してから失敗（`?calendar=failed`）にする（Google 側に許可を残さない）。定期の確認の割り当て（`assignSyncs`）と確認の権利（`takeSyncLease`）・記録を進める文、前に書いた予定の削除（`activeConnectionsOf`。退会した人の「ここ暇」カレンダーは後始末の段でカレンダーごと消す）、失効の検知（`markNeedsReauth`。`CalendarReauthRequired` も書かない）、カレンダーの空き（候補）は、退会した人の連携を扱わない（退会より前に割り当てて Queue に残っていた確認でも、Google を呼ばない）。
 - **本人の表への書き込み**：`users` の表示名の更新、`presets`・`availabilities`・`recurrence_rules`・`notification_preferences`・`ics_tokens`・`idempotency_keys`・`push_subscriptions`・`invite_links`・`calendar_oauth_states` への書き込みは、`EXISTS (SELECT 1 FROM users WHERE id = ? AND withdrawn_at IS NULL)` の条件付き。`sharing_policies` と友達になる（`friendships`）は、両方の利用者が退会していないときだけ書く。
 - **お知らせ**：退会した人あてのお知らせは作らない（今の `INSERT ... WHERE EXISTS users` の条件に `withdrawn_at IS NULL` を足す）。
 - **リンクのプレビュー**：`insertRef` の条件に、誘い・募集の `url IS NOT NULL` を足す（書いた内容を消したあとに参照が作り直されないように）。
@@ -82,7 +82,7 @@ D1 の batch は前の文の結果で後続を止められない（T-01）。ど
 - 書き込みの経路は、すべて `requireActiveSession` を通す（セッションがないので401）。冪等キーの処理より前に置く。availability・invitation・notification・wish の経路は、`requireAuth` のあとに GET・HEAD 以外で確かめる `requireActiveSessionForWrites` をまとめて付ける。今 `requireAuth` だけで通っていた書き込みの経路：
   | context | 経路 |
   | --- | --- |
-  | identity | `PATCH /me` |
+  | identity | `PATCH /me`、`PUT`・`DELETE /me/avatar`（T-27） |
   | social | `POST /invite-links/:id/revoke`、`DELETE /friends/:friendId`、`apps/api/src/social/routes.ts` のそのほかの POST |
   | availability | `PUT /me/presets`、`POST`・`DELETE /availabilities`、`POST`・`DELETE /recurrence-rules`、`POST`・`DELETE /recurrence-rules/:id/exceptions` |
   | invitation | `POST /direct-invites`、`POST /direct-invites/:id/responses`、`POST /direct-invites/:id/decide`、`POST /broadcasts`、`POST`・`DELETE /broadcasts/:id/responses(/me)`、`POST /broadcasts/:id/decide`、`POST /meetups/:id/cancel` |
@@ -102,9 +102,9 @@ D1 の batch は前の文の結果で後続を止められない（T-01）。ど
 
 ### 画面（設定のアカウント `/settings/account`）
 - 「退会する」のボタンを、ほかの操作から離して置く（T-11 で作らなかった欄）。
-- 押すと確認の画面：消えるもの（名前・ここ暇・友達・連携・お知らせ・書いたひとこと・行きたい）、相手の履歴には「退会したユーザー」と残ること、これからの予定は「やっぱり難しい」になること、取り消せないこと、直前にもう一度ログインすることを書く。「退会する」と「やめる」。
-- 403 `reauth_required` なら、今と同じログインの方法へ移る（`returnTo=/settings/account?withdraw=1`）。別の方法でログインすると別の利用者になる（F-01）ので、方法は API が403 の本文の拡張の項目 `reauthProvider`（`google`・`apple`。ほかの方法なら null で、ログインの画面へ移す）で返す。戻ったら確認の画面をもう一度出す。確認の画面には今の表示名（「〇〇さんのアカウントを退会します」）を出し、違うアカウントで戻ってきたことに気づけるようにする。
-- 204 なら：この端末のプッシュの購読をブラウザでも解除し（T-01 のログアウトと同じ）、手元のアクセストークンと TanStack Query のキャッシュを消して、ログインの画面に「退会しました。」と静かに出す。
+- 押すと確認の画面：消えるもの（名前とアイコン・ここ暇・友達・連携・お知らせ・書いたひとこと・行きたい）、相手の履歴には「退会したユーザー」と残ること、これからの予定は「やっぱり難しい」になること、取り消せないこと、直前にもう一度ログインすることを書く。「退会する」と「やめる」。
+- 403 `reauth_required` なら、今と同じログインの方法へ移る（`returnTo=/settings/account?withdraw=1`）。別の方法でログインすると別の利用者になる（F-01）ので、方法は API が403 の本文の拡張の項目 `reauthProvider`（`google`・`apple`・`line`（T-32）。ほかの方法なら null で、ログインの画面へ移す）で返す。戻ったら確認の画面をもう一度出す。確認の画面には今の表示名（「〇〇さんのアカウントを退会します」）を出し、違うアカウントで戻ってきたことに気づけるようにする。
+- 204 なら：この端末のプッシュの購読をブラウザでも解除し（T-01 のログアウトと同じ）、手元のアクセストークンと TanStack Query のキャッシュを消して、ログインの画面に「今まで使ってくれてありがとう。またいつでも待ってるね。」と静かに出す（表示名は出さない。文言は T-54）。
 - 401（応答が届かずに押し直した場合など）なら、ログインの画面へ（文言は出さない）。そのほかの失敗は「退会できませんでした。もう一度お試しください」（赤を使わない）。
 
 ## 認可と秘匿
@@ -129,16 +129,16 @@ D1 の batch は前の文の結果で後続を止められない（T-01）。ど
 - [x] 後始末の再試行：1回で扱う件数の上限に当たると投げ（`withdrawal_completed_at` は入らない）、次の試行で終わりまで進んで入る（受けた誘いを上限より多く作って確かめる）。カレンダーの削除・revoke の失敗では投げずに終わる。毎分の掃除が、1時間を過ぎて終わっていない後始末を呼び直す。
 - [x] 予定ができない：退会のあと、相手の「行く」（受けていた誘い）・「この時間で決める」が409で、予定ができない。応じていたのが退会した人だけの募集の「決める」は409。ほかに応じた人がいれば、退会した人を除いて予定ができる。退会の前後で、募集者に返る応じた人数が変わらない。
 - [x] 同時の操作：退会のあとに、古い利用者で進んでいたログインの完了・カレンダーの連携の callback・表示名の更新・ここ暇の追加をしても、行が作り直されない。callback は失敗になり、受け取った更新用トークンを revoke する。
-- [x] カレンダー：退会より前に割り当てた確認が退会のあとに届いても、権利を取らず Google を呼ばない。確認の途中で退会したら記録を進めず何も取り消さない。カレンダーの空きは `none` で Google を呼ばない。退会のあとの `invalid_grant` で `needs_reauth` にせず `CalendarReauthRequired` を書かない。
+- [x] カレンダー：退会より前に割り当てた確認が退会のあとに届いても、権利を取らず Google を呼ばない。確認の途中で退会したら記録を進めず何も取り消さない。カレンダーの空きは `none` で Google を呼ばない。退会のあとの `invalid_grant` で `needs_reauth` にせず `CalendarReauthRequired` を書かない。キャンセルの後始末（`MeetupCancelled`）は、退会した参加者のカレンダーを触らず、ほかの参加者の分だけ消す。
 - [x] アクセストークン：退会のあと、同じアクセストークンで表の書き込みの経路がどれも401。更新用トークンでの更新も401。`GET /me` は404。
 - [x] ログインし直し：同じ Google の `sub` でログインすると、新しい利用者 ID になる。403 の本文の `reauthProvider` は、閲覧者のログインの方法（Apple なら `apple`）。
 - [x] 相手の表示：公開プロフィールが `withdrawn: true`（列に名前が残っていても null）。友達の一覧・「みんな」から消え、誘いは404。退会した人の ID を `actor_id` に持つお知らせは残り、`actor` が `withdrawn: true` で返る。
 - [x] 退会した人を扱わない処理：退会のあとに処理されたイベントから、退会した人あてのお知らせを作らない。定期の確認とカレンダーの書き込みが、退会した人の連携を扱わない。書いた内容を消したあとに `LinkAttached` が処理されても、参照を作らない。
 - [x] ログ：`user_withdrew` に ID・メール・名前が出ない。
-- [x] Web：退会の確認の画面（今の表示名）、403 で今と同じ方法のログインへ移り（方法が分からなければログインの画面）、戻ってくると確認の画面をもう一度出す、204 でプッシュの購読の解除・トークンの消去・ログインの画面と「退会しました。」、401 でログインの画面、失敗の静かな文言。`withdrawn` の相手は「退会したユーザー」と出る（単体テストは誘いの一覧とお知らせ、予定は E2E。表示はどれも同じ関数 `nameOfProfile`・`honorificOf`）。
+- [x] Web：退会の確認の画面（今の表示名）、403 で今と同じ方法のログインへ移り（方法が分からなければログインの画面）、戻ってくると確認の画面をもう一度出す、204 でプッシュの購読の解除・トークンの消去・ログインの画面と「今まで使ってくれてありがとう。またいつでも待ってるね。」（T-54）、401 でログインの画面、失敗の静かな文言。`withdrawn` の相手は「退会したユーザー」と出る（単体テストは誘いの一覧とお知らせ、予定は E2E。表示はどれも同じ関数 `nameOfProfile`・`honorificOf`）。
 
 ### E2Eテスト（対象にする利用者の流れ）
-- [x] A と B が友達で、成立した予定と、B から A への返事待ちの誘いがある → A が設定から退会（直前にテスト用ログインでログインし直す）→ A はログインの画面に「退会しました」。outbox を処理すると、B の成立した予定は「やっぱり難しい」になって参加者に「退会したユーザー」と出て、お知らせに「退会したユーザーは今回は難しいみたい」と出る。B の友達一覧から A が消える（`e2e/withdrawal.spec.ts`）。
+- [x] A と B が友達で、成立した予定と、B から A への返事待ちの誘いがある → A が設定から退会（直前にテスト用ログインでログインし直す）→ A はログインの画面に「今まで使ってくれてありがとう。またいつでも待ってるね。」（T-54）。outbox を処理すると、B の成立した予定は「やっぱり難しい」になって参加者に「退会したユーザー」と出て、お知らせに「退会したユーザーは今回は難しいみたい」と出る。B の友達一覧から A が消える（`e2e/withdrawal.spec.ts`）。
 
 ## 実装PRで直すもの
 - 要求定義書：F-17 に「ID だけ残す」「書いた内容も消す」「進行中は『やっぱり難しい』と同じ」「直前のログイン」。イベント表の `UserWithdrew` を、後始末のきっかけで、相手への知らせは既存のイベント（`MeetupCancelled`・`MeetupLeft`・`DirectInviteDeclined`）で行う、に直す。
@@ -177,6 +177,11 @@ D1 の batch は前の文の結果で後続を止められない（T-01）。ど
 | 2026-11-22 | 実装済みに。履歴の相手のプロフィールを分ける（決定事項10）、`reauth_required` の code、`requireActiveSessionForWrites`、カレンダーの callback は保存の条件で止める、書き込みの条件に招待リンク・連携の state・公開設定・友達になるを足す、お知らせの文言と E2E の確かめ方 | 実装PR |
 | 2026-11-22 | 受信者が退会した `counter_proposed` は `skipped` にしない。退会と同時に進んだカレンダーの連携の callback は、保存できなければ受け取った許可を revoke して失敗にする。受け入れるリスクに参加者の数のずれを足す | 実装PRのレビュー（pryusei/kokohima-app#107） |
 | 2026-11-23 | 「残すもの」の誘い・募集・予定とお知らせも、終わってから・作ってから30日で消えることを書いた | T-17 実装PR（docs/specs/T-17-retention.md） |
+| 2026-11-23 | アイコンの列を `avatar_id` にした（T-27）。画像は入口を止める段で `avatar_id` を NULL にし、T-27 の掃除が1時間後に R2 から消す。確認画面の「消えるもの」を「名前とアイコン」に | T-27 実装PR（docs/specs/T-27-avatar-upload.md） |
 | 2026-11-23 | 入口を止める段で行きたい（`wishes`・`wish_exclusions`・`wish_posts`）を消す、wish の書き込みの経路を `requireActiveSession` の表に足す、確認画面の「消えるもの」に行きたい | T-22 実装PR（docs/specs/T-22-wishlist.md） |
 | 2026-11-23 | 入口を止める段で消す outbox の型に `ContactMessageSubmitted` を足した | T-24 実装PR（docs/specs/T-24-contact.md） |
-| 2026-11-23 | 退会した人を扱わない処理のカレンダーに、確認の権利・記録を進める文・失効の検知・「ここ暇」カレンダーの ID の保存・カレンダーの空きを足した | pryusei/kokohima-app#114 |
+| 2026-11-23 | 入口を止める段で、行きたいのAI提案の回数の記録（`wish_suggestion_attempts`）のつながりを切る（`user_id` を NULL。行は消さない） | T-29 実装PR（docs/specs/T-29-wish-suggestion.md） |
+| 2026-11-24 | 入口を止める段で、両方向のブロックの行と、本人が送った通報（`UserReported`）を消すことを足した | T-33 実装PR（docs/specs/T-33-block-report.md） |
+| 2026-11-24 | ログインし直しの方法に `line` を足した | T-32 実装PR（docs/specs/T-32-line-login.md） |
+| 2026-11-24 | 退会のあとのログインの画面の文を「今まで使ってくれてありがとう。またいつでも待ってるね。」に変えた | T-54（docs/specs/T-54-save-and-goodbye-copy.md） |
+| 2026-11-28 | 退会した人を扱わない処理のカレンダーに、確認の権利・記録を進める文・失効の検知・カレンダーの空きを足した。前に書いた予定の削除も退会した人の連携を扱わないと書いた（T-59 のあと） | pryusei/kokohima-app#114 |

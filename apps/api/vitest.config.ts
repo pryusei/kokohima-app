@@ -47,10 +47,17 @@ export default defineProject({
           MAIL_DAILY_LIMIT: "90",
           // リンクのプレビュー（T-08）
           LINK_PREVIEW_OWN_DOMAINS: "app.test",
+          // LINE ログイン（T-32）。偽の値（本物の LINE には送らない。fetch はテストで差し替える）
+          LINE_CHANNEL_ID: "1234567890",
+          LINE_CHANNEL_SECRET: "line-channel-secret-test",
           // Sign in with Apple（T-12）。単体テストでは動かす（止めたときは各テストで差し替える）
           APPLE_LOGIN_ENABLED: "1",
           // 問い合わせ（T-24）。偽の値（本物の Slack には送らない。fetch はテストで差し替える）
           CONTACT_SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/TEST/TEST/test",
+          // アイコンの画像の URL の署名の鍵（T-27）。テスト専用
+          AVATAR_URL_KEY: "YXZhdGFyLXRlc3Qta2V5LWF2YXRhci10ZXN0LWtleSE",
+          // 行きたいのAI提案（T-29）。偽の値（本物の Claude には送らない。fetch はテストで差し替える）
+          ANTHROPIC_API_KEY: "sk-ant-test",
         },
       },
     })),
