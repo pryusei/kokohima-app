@@ -7,12 +7,19 @@ import { useOnline } from "./online";
 // どれも赤や警告の印を使わず、surface-sunken の静かな帯で出す
 
 /** 空の状態。出るときに下から8pxのフェードで入る（docs/specs/T-56-motion.md「M-19」。止まった形が最終形） */
-export function EmptyState({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+/** icon：その画面の意味が分かる絵（お知らせなら鐘。docs/specs/T-62-ui-polish.md「U-11」）。なければ今までの印 */
+export function EmptyState({ title, description, action, icon }: { title: string; description?: string; action?: ReactNode; icon?: ReactNode }) {
   return (
     <div className="flex animate-kh-rise flex-col items-center gap-3 px-6 py-10 text-center">
-      <span aria-hidden="true" className="relative h-16 w-14 rounded-t-l rounded-b-s border-2 border-line-strong bg-surface-sunken">
-        <span className="absolute inset-2.5 rounded-s bg-lamp-soft" />
-      </span>
+      {icon ? (
+        <span aria-hidden="true" className="text-ink-disabled">
+          {icon}
+        </span>
+      ) : (
+        <span aria-hidden="true" className="relative h-16 w-14 rounded-t-l rounded-b-s border-2 border-line-strong bg-surface-sunken">
+          <span className="absolute inset-2.5 rounded-s bg-lamp-soft" />
+        </span>
+      )}
       <p className="text-l font-bold">{title}</p>
       {description && <p className="text-s text-ink-muted">{description}</p>}
       {action}

@@ -26,7 +26,7 @@ const VARIANT: Record<ButtonVariant, string> = {
   ghost: "border-transparent bg-transparent text-ink",
   line: "border-transparent bg-brand-line text-on-brand-line",
   apple: "border-transparent bg-ink text-surface",
-  // 「✓ 保存しました」「✓ 送りました」は操作の青（成立の青緑は成立だけに使う）
+  // 「✓ 保存しました」「✓ 送りました」は操作の墨色の枠と字（成立の青緑は成立だけに使う。docs/specs/T-62-ui-polish.md「U-07」）
   saved: "border-action bg-surface text-action",
   meet: "border-transparent bg-meet text-on-meet",
 };
