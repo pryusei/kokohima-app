@@ -27,7 +27,7 @@ import { deleteOldPosts as deleteOldWishPosts } from "../wish/application/wishes
 type Ctx = { env: Bindings; deps: AppDeps };
 
 /**
- * 常に流す型（NOTIFICATION_START_AT に左右されない）。T-06 の型はカレンダーの書き込みや自動の「今回は難しい」を、
+ * 常に流す型（NOTIFICATION_START_AT に左右されない）。T-06 の型は、前に書いた予定のキャンセル・抜けたときの削除（T-59）や自動の「今回は難しい」を、
  * LinkAttached（T-08）はリンクのプレビューの取得を動かす
  */
 export const CALENDAR_TYPES = [

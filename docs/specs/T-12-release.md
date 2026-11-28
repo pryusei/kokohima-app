@@ -148,12 +148,12 @@
 2. Terraform（infra/README.md の初回の手順を prod で）：状態ファイル用の R2 バケット `kokohima-tfstate` を作る → `infra/terraform/envs/prod` で `terraform init -backend-config=...` → `plan -var account_id=...` → `apply`（D1・KV・R2・Queues）。出力の D1・KV の ID を wrangler の prod に転記する PR を出す（Claude に頼んでよい）。
 3. Google Cloud：プロジェクトで Google Calendar API を有効にする。同意画面（ユーザーの種類は「外部」、公開ステータスは「本番」。使うスコープはすべて機微でないので、ブランドの確認だけを受ける（T-44 の紹介のページをデプロイしたあと。#199）。決定事項7）と、本番の OAuth クライアント（ウェブ アプリケーション）。
    - 承認済みのリダイレクト URI：`https://kokohima.app/api/v1/auth/google/callback` と `https://kokohima.app/api/v1/calendar/google/callback`
-   - 同意画面のスコープ：`openid`・`email` と、カレンダーの `calendar.freebusy`・`calendar.app.created`（T-06 決定事項1）。`profile` は入れない（ログインの要求は `openid email` だけ。T-01。docs/specs/T-19-privacy-terms.md 決めたこと8）。すでに入れていれば、同意画面の「データアクセス」で `profile` を消す。
+   - 同意画面のスコープ：`openid`・`email` と、カレンダーの `calendar.freebusy`（T-06 決定事項1）（T-59 で、アプリが求めるカレンダーのスコープは `calendar.freebusy` だけにした。`calendar.app.created` は同意画面から外す。人の作業。docs/specs/T-59-choose-calendar-add.md「前提」）。`profile` は入れない（ログインの要求は `openid email` だけ。T-01。docs/specs/T-19-privacy-terms.md 決めたこと8）。すでに入れていれば、同意画面の「データアクセス」で `profile` を消す。
    - 同意画面の「ブランディング」：アプリのホームページ `https://kokohima.app`、プライバシー ポリシー `https://kokohima.app/privacy`、利用規約 `https://kokohima.app/terms`、承認済みのドメイン `kokohima.app`、サポートのメール `ops@kokohima.app`。ロゴは入れない（決定事項7）。
    - クライアント ID を wrangler に転記。
    - プライバシー ポリシーと利用規約（T-19）をデプロイしてから（制定日を決めないと `deploy:prod` が止まる）、同意画面の「対象」で「アプリを公開」を押し、公開ステータスを「本番」にする（テストユーザーの登録は要らない）。押したときの画面の説明（審査の要否・人数の上限）を確かめ、下の「本番にしたときの扱い」と違えば、この仕様書を直す。
    - 本番にしたときの扱い（決定事項7。2026-11-24 に持ち主が Google Cloud Console で確かめた）：
-     - 同意画面に登録したスコープ（`openid`・`userinfo.email`・`userinfo.profile`・`calendar.app.created`・`calendar.freebusy`）は、すべて「機微でない」（`userinfo.profile` はアプリが要求しないので、上の項目のとおり「データアクセス」から外す）。機微なスコープの確認（動画など）は要らず、確認されていないアプリの警告も、ユーザー数の上限も当たらない。
+     - 同意画面に登録したスコープ（`openid`・`userinfo.email`・`userinfo.profile`・`calendar.app.created`・`calendar.freebusy`）は、すべて「機微でない」（T-59 で、アプリが求めるカレンダーのスコープは `calendar.freebusy` だけにした。`calendar.app.created` は同意画面から外す。人の作業。docs/specs/T-59-choose-calendar-add.md「前提」）（`userinfo.profile` はアプリが要求しないので、上の項目のとおり「データアクセス」から外す）。機微なスコープの確認（動画など）は要らず、確認されていないアプリの警告も、ユーザー数の上限も当たらない。
      - ログインもカレンダーの連携も、Google アカウントがあれば誰でもでき、人数の上限はない。
      - ブランドの確認（ホームページ・ポリシーのリンク・アプリ名の一致・承認済みのドメイン）は、T-44 の紹介のページをデプロイしたあとに申し込む。確認を済ませるまでは、同意画面にアプリ名を出さない。
      - 「テスト」のときの、更新用トークンが7日で失効する制約はなくなる（毎週の `needs_reauth` と「つなぎ直し」のお知らせは起きない）。
@@ -249,3 +249,4 @@
 | 2026-11-23 | 本番の秘密の一覧に `AVATAR_URL_KEY` を足した | T-27 実装PR（docs/specs/T-27-avatar-upload.md） |
 | 2026-11-23 | 「キャッシュ」に、ハッシュ付きの `/assets/` の1年の immutable を足した | T-49（docs/specs/T-49-perf-small-fixes.md） |
 | 2026-11-24 | 「振り分け」に `/` の紹介のページ、ビルドの検査に `landing.html` を足した。決定事項7・人が行う作業3・「本番にしたときの扱い」・スコープ外・確認事項を、スコープがすべて機微でなくブランドの確認だけを受ける事実に合わせた（確認されていないアプリの警告と連携の累計100人の上限は当たらない） | T-44 実装PR（docs/specs/T-44-landing.md）。持ち主が Google Cloud Console で確かめた |
+| 2026-11-28 | 同意画面のスコープに、T-59 でカレンダーは `calendar.freebusy` だけにしたことを注記した | T-59 実装PRのレビュー |

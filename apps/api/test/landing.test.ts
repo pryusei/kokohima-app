@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { landingProblems } from "../scripts/lib/landing.mjs";
+import landingHtml from "../../web/landing.html?raw";
 
 // 紹介のページのビルドの検査（docs/specs/T-44-landing.md「5.」）。check-web-dist.mjs が dist/landing.html を読んで渡す
 
@@ -11,6 +12,11 @@ const OK = `<!doctype html><html lang="ja"><head><meta charset="UTF-8"><title>�
 <footer><a href="/privacy">プライバシー ポリシー</a><a href="/terms">利用規約</a><a href="mailto:ops@kokohima.app">ops@kokohima.app</a></footer></body></html>`;
 
 describe("紹介のページの検査", () => {
+  it("リポジトリの landing.html（作り直した紹介のページ。docs/specs/T-61-landing-lamps.md）も通る", () => {
+    expect(landingHtml).toContain("<h1");
+    expect(landingProblems(landingHtml)).toEqual([]);
+  });
+
   it("正しい landing.html は通る（mailto: は外のオリジンとみない）", () => {
     expect(landingProblems(OK)).toEqual([]);
   });
