@@ -4,6 +4,7 @@
 
 - コマンドはすべて人が、人の端末で実行する（infra/README.md「デプロイ」。Claude は実行しない）。
 - 戻すと、その時点より後の書き込みがすべて消える。消したくない書き込みがあるときは、戻す前に「4. 戻すかどうかを決める」で確かめる。
+- D1 のバックアップの方針（どこまで戻せるようにするか）は pryusei/kokohima-app#89 で扱う（T-16・T-17 のスコープ外）。この手順書は、今の Time Travel で戻す手順だけを書く。
 - 「未確認」と書いた所は、Cloudflare の公式の文書（下の「参考」）かリポジトリのコードから読んだだけで、本番で試していない。最初に使う前に、人が確かめて、この印を外す PR を出す。
 
 ## 1. 使うとき
@@ -63,25 +64,24 @@
 2. `T` から今までに失うものを数える（「6. 戻すと失うもの」）。今の D1 で次を見る（`<T_ms>` は `T` の Unix 秒 × 1000。アプリは時刻をミリ秒で持つ）。
 
    ```bash
-   pnpm --filter api exec wrangler d1 execute kokohima-prod --remote --env prod --command "SELECT (SELECT COUNT(*) FROM outbox WHERE created_at >= <T_ms>) AS events, (SELECT COUNT(*) FROM users WHERE withdrawn_at >= <T_ms>) AS withdrawals"
+   pnpm --filter api exec wrangler d1 execute kokohima-prod --remote --env prod --command "SELECT (SELECT COUNT(*) FROM outbox WHERE created_at >= <T_ms>) AS events, (SELECT COUNT(*) FROM users WHERE withdrawn_at >= <T_ms>) AS withdrawals, (SELECT COUNT(*) FROM blocks WHERE created_at >= <T_ms>) AS blocks, (SELECT COUNT(*) FROM sharing_policies WHERE visible = 0 AND updated_at >= <T_ms>) AS hidden, (SELECT COUNT(*) FROM calendar_connections WHERE status = 'disconnected' AND updated_at >= <T_ms>) AS disconnected"
    ```
 
    - 壊れたマイグレーションが表を消していて、この SQL が失敗するときは、数えられる表だけで見る。
-3. 失うものが多いか、`T` より後に退会した人がいる（`withdrawals` が1以上）ときは、戻す代わりに直す SQL や、直すマイグレーションで済まないかを先に考える。
-4. 戻すと決めたら「5.」へ。
-
-> **判断してほしいこと（このPR）**：`T` より後に退会した人がいるとき、どうするか。
-> - 案A（推奨）：その人の退会をやり直す手順（入口を止める段を、利用者を指定して呼び直す運用のコマンド）を、別のタスクで仕様書から作る。できるまでは、退会した人がいる時点へは戻さず、直す SQL で対応する。
-> - 案B：戻したあと、手で `users.withdrawn_at` だけを書き、後始末の段（毎分の呼び直し）に任せる。入口を止める段の削除（友達・公開設定・ここ暇など。T-16「入口を止める段」）が行われないので、取らない。
+   - `T` が7日より前のときは、処理から7日を過ぎた outbox の行が消えている（`OUTBOX_RETENTION_MS`）ので、`events` は実際に戻る数より少なく出る。
+3. 失うものが多いか、`withdrawals`・`blocks`・`hidden`・`disconnected` のどれかが1以上のときは、戻す代わりに直す SQL や、直すマイグレーションで済まないかを先に考える。
+4. `T` より後に退会・ブロック・見せない設定・連携の解除をした人がいる時点へは戻さない。直す SQL か、直すマイグレーションで対応する（退会をやり直す運用のコマンドは、別のタスクで仕様書から作る）。
+5. 戻すと決めたら「5.」へ。
 
 ## 5. 戻す
 
 順番どおりに、続けて行う（途中で止まると、通知が二重に届いたり、届かなかったりする）。
 
-1. **Worker を戻す**（マイグレーションが原因のとき）：戻した D1 の形に合わない新しいコードが動かないよう、先にマイグレーションの前の版に戻す。
+1. **Worker を戻す**（マイグレーションのあとにデプロイしていたときだけ）：戻した D1 の形に合わない新しいコードが動かないよう、先にマイグレーションの前の版に戻す。デプロイの前なら戻さない（今動いている正しい版より1つ前に戻ってしまう）。
 
    ```bash
-   pnpm --filter api exec wrangler rollback --env prod
+   pnpm --filter api exec wrangler deployments list --env prod
+   pnpm --filter api exec wrangler rollback <マイグレーションの前の版の ID> --env prod
    ```
 
 2. **Queue の配達を止める**：consumer に、戻す前の出来事のメッセージが届かないようにする。毎分の処理が outbox から Queue へ流すのは止まらない（止まったまま Queue にたまる）。
@@ -97,11 +97,7 @@
      pnpm --filter api exec wrangler d1 execute kokohima-prod --remote --env prod --json --command "SELECT id FROM outbox WHERE processed_at >= <T_ms> AND created_at < <T_ms>"
      ```
 
-   - `T` より後に退会した人（「4.」の判断のとおりに扱う）：
-
-     ```bash
-     pnpm --filter api exec wrangler d1 execute kokohima-prod --remote --env prod --json --command "SELECT id FROM users WHERE withdrawn_at >= <T_ms>"
-     ```
+   - `T` より後に、「4.」手順2の `withdrawals`・`blocks`・`hidden`・`disconnected` がどれも0であることを、同じ SQL でもう一度確かめる（1つでも1以上なら戻さない。「4.」手順4）。
 
 4. **戻す**。時刻 `<R_s>`（`date -u +%s`）を控えてから実行する。確認に `y` で答える。
 
@@ -123,12 +119,15 @@
 
    ```bash
    pnpm --filter api exec wrangler queues purge kokohima-prod-outbox
+   date -u +%s
    ```
+
+   - `purge` が終わったらすぐ `date -u +%s` を控え、`<P_ms>` ＝ その秒 × 1000 とする（手順7で、このあとに毎分の処理が流した行まで未処理に戻さないため）。
 
 7. **戻したあとの出来事を流し直す**：手順4のあと（`<R_ms>` ＝ `<R_s>` × 1000）に利用者が操作して作られた outbox の行は、手順6で消えたので、未処理に戻す。
 
    ```bash
-   pnpm --filter api exec wrangler d1 execute kokohima-prod --remote --env prod --command "UPDATE outbox SET processed_at = NULL WHERE created_at >= <R_ms>"
+   pnpm --filter api exec wrangler d1 execute kokohima-prod --remote --env prod --command "UPDATE outbox SET processed_at = NULL WHERE created_at >= <R_ms> AND processed_at < <P_ms>"
    ```
 
 8. **配達を戻す**。
@@ -139,6 +138,7 @@
 
 - **未確認**：`pause-delivery`・`purge`・`resume-delivery` を本番の Queue で試していない（コマンドは Queues の wrangler の公式の文書で確かめた）。`purge` で消えるのは本体の Queue だけで、退避キュー（`kokohima-prod-outbox-dlq`）は残る見込み。
 - **未確認**：consumer が、D1 にもう行がない誘い・予定のメッセージを受けたときの振る舞い。手順6で消すので届かない見込みだが、退避キューから流し直すときは、行があるかを先に確かめる（docs/runbooks/monitoring.md「3.」）。
+- **未確認**：`T` が7日より前のときは、処理から7日を過ぎた outbox の行が消えていて、「4.」で数えた数より多く戻る。
 - 15分ごとのカレンダーの確認（`calendar_sync`）のメッセージも手順6で消えるが、次の割り当てで確かめ直される（monitoring.md「3.」）。
 
 ## 6. 戻すと失うもの
@@ -158,7 +158,9 @@
 
 **消したはずのデータが戻る**
 
-- 退会（T-16）：`T` より後に退会した人は、退会する前の状態に戻る（名前・メール・友達・セッションなど）。扱いは「4.」の判断のとおり。
+- 退会（T-16）：`T` より後に退会した人は、退会する前の状態に戻る（名前・メール・友達・セッションなど）。扱いは「4.」のとおり。
+- ブロック・見せない設定：`T` より後にした人は、する前に戻る。相手にまた暇や誘いが見える。退会と同じに扱う（「4.」）。
+- カレンダーの連携の解除：`T` より後に解除した人は、更新用トークンが D1 に戻る。プライバシー ポリシーと合わないので、退会と同じに扱う（「4.」）。
 - 保持期間の掃除（T-17）：`T` より後に掃除で消した行（30日を過ぎた誘い・募集・お知らせ、処理から7日を過ぎた outbox など）が戻る。消す条件は時刻で決まるので、毎分・15分ごとの掃除が自動で消し直す。戻した直後は1回の上限いっぱいまで消すので、`cleanup_capped_minutely`・`cleanup_capped_15min` が一時的に鳴ってよい（docs/runbooks/monitoring.md）。
 - 問い合わせ・通報の outbox の payload（届けたときに消す中身。T-24・T-33）：`T` より後に届けた行は、中身が戻る。手順5で処理済みにした行は、処理から7日の掃除で行ごと消える。
 
@@ -202,14 +204,14 @@
 
 戻すとき
 
-- [ ] 戻す時点 `T` を決め、失うもの（outbox の数・退会した人）を数えた
-- [ ] `T` より後に退会した人がいないか、いれば「4.」の判断のとおりにした
-- [ ] Worker を戻した（マイグレーションが原因のとき）
+- [ ] 戻す時点 `T` を決め、失うもの（outbox の数・退会・ブロック・見せない設定・連携の解除）を数えた
+- [ ] 退会・ブロック・見せない設定・連携の解除の数がどれも0（1つでも1以上なら戻さない）
+- [ ] Worker を戻した（マイグレーションのあとにデプロイしていたときだけ）
 - [ ] `queues pause-delivery`
-- [ ] `T` より後に流した outbox の ID と、退会した人の ID を控えた
+- [ ] `T` より後に流した outbox の ID を控え、`T` より後の上の4つの数がどれも0であることを確かめた
 - [ ] `date -u +%s` を控えてから `time-travel restore`、出力の「previous bookmark」を控えた
 - [ ] 控えた outbox の ID を処理済みにした
-- [ ] `queues purge`
+- [ ] `queues purge`、終わった時刻 `<P_ms>` を控えた
 - [ ] 戻したあとに作られた outbox の行を未処理に戻した
 - [ ] `queues resume-delivery`
 - [ ] マイグレーションの状態・行の数・`health/ready`・自分のアカウントでの操作を確かめた
