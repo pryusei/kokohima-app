@@ -44,6 +44,10 @@ async function meetupsOf(page: Page) {
 }
 
 test("AがB・C・Dに募集 → BとCが応じる → Aには人数だけ → 決める → A・B・Cに予定、Dは募集中のまま", { tag: "@iphone" }, async ({ browser }) => {
+  // 4人分の利用者を作って友達にし、画面を20回近く開き直す長い流れ。WebKit（iphone のプロジェクト）では30秒の既定の制限に
+  // 届き、終わりのほうの手順で時間切れになっていた（2026-11-28 に #236・#240・#121 で、再試行では通る形で落ちた）。
+  // 待ち方の問題ではなく流れの長さなので、このテストだけ制限時間を3倍にする
+  test.slow();
   const a = await newUser(browser, "A");
   const [b, c, d] = [await newUser(browser, "B"), await newUser(browser, "C"), await newUser(browser, "D")];
   for (const f of [b, c, d]) await befriend(a, f);
