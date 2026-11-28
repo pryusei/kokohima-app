@@ -58,19 +58,22 @@ export function MeetupCalendarActions({ meetup }: { meetup: Meetup }) {
             <path d="M6 9l6 6 6-6" />
           </svg>
         </button>
-        <Collapse show={open}>
-          <div id={panelId} className="flex flex-col divide-y divide-line border-t border-line bg-surface-sunken">
-            <a className={ROW} href={googleCalendarAddUrl(meetup, window.location.origin)} target="_blank" rel="noopener noreferrer">
-              Googleカレンダーに追加
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-              </svg>
-            </a>
-            <div>
-              <IcsButton meetupId={meetup.id} label={deviceLabel} className={ROW} />
+        {/* aria-controls が指す入れ物は、閉じている間も描く（Collapse の中身は閉じると消える） */}
+        <div id={panelId}>
+          <Collapse show={open}>
+            <div className="flex flex-col divide-y divide-line border-t border-line bg-surface-sunken">
+              <a className={ROW} href={googleCalendarAddUrl(meetup, window.location.origin)} target="_blank" rel="noopener noreferrer">
+                Googleカレンダーに追加
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+                </svg>
+              </a>
+              <div>
+                <IcsButton meetupId={meetup.id} label={deviceLabel} className={ROW} />
+              </div>
             </div>
-          </div>
-        </Collapse>
+          </Collapse>
+        </div>
       </div>
       {open && <Note>押した予定だけが入ります</Note>}
     </div>

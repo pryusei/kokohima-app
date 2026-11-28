@@ -59,6 +59,8 @@ describe("「カレンダーに追加」を押すと、その場で選択肢が�
     renderApp();
     const button = await screen.findByRole("button", { name: ADD });
     expect(button).toHaveAttribute("aria-expanded", "false");
+    // aria-controls の先は、閉じている間もある
+    expect(document.getElementById(button.getAttribute("aria-controls") ?? "")).not.toBeNull();
     expect(screen.queryByRole("link", { name: GOOGLE })).toBeNull();
     expect(screen.queryByText("押した予定だけが入ります")).toBeNull();
 

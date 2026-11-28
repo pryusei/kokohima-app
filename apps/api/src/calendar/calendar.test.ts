@@ -1069,7 +1069,7 @@ describe("成立した予定は Google に自動で書かない。前に書い�
     }
   });
 
-  it("書いていない予定の削除（410）は成功。解除した人には何もしない", async () => {
+  it("書いていない予定の削除（410）は成功で calendar_id を残す。解除した人には何もしない", async () => {
     const a = await authenticated();
     const b = await authenticated("べに");
     await connect(a);
@@ -1080,8 +1080,23 @@ describe("成立した予定は Google に自動で書かない。前に書い�
     await u.call("DELETE", "/api/v1/calendar/connections/google", { token: b.token });
     await u.call("POST", `/api/v1/meetups/${meetupId}/cancel`, { token: a.token });
     await expect(deliver("MeetupCancelled", meetupId)).resolves.toBeUndefined();
+    expect((await connectionRow(a))?.calendar_id).toBe(`cal-legacy-${a.id}`);
     // 解除した b の分は残る（解除後はこちらから消さない）
     expect(h.google.liveEvents()).toHaveLength(1);
+  });
+
+  it("カレンダーそのものがない（404）ときも成功で、calendar_id を残す（予定がないのかカレンダーがないのかを区別できない）", async () => {
+    const a = await authenticated();
+    const b = await authenticated("べに");
+    await connect(a);
+    const meetupId = await meetupOf(a, b);
+    // 偽の Google にないカレンダーの ID を持つ連携
+    await env.DB.prepare("UPDATE calendar_connections SET calendar_id = 'cal-gone' WHERE user_id = ?1").bind(a.id).run();
+    await u.call("POST", `/api/v1/meetups/${meetupId}/cancel`, { token: a.token });
+    h.google.state.requests.length = 0;
+    await expect(deliver("MeetupCancelled", meetupId)).resolves.toBeUndefined();
+    expect(h.google.state.requests.map((r) => `${r.method} ${r.path}`)).toContain(`DELETE /calendar/v3/calendars/cal-gone/events/${eventId(meetupId)}`);
+    expect((await connectionRow(a))?.calendar_id).toBe("cal-gone");
   });
 
   it("募集の予定から抜けた人の予定だけを消し、残りの人の予定は触らない（タイトルを書き直さない）", async () => {
