@@ -351,16 +351,23 @@ describe("二重に送らないこと（T-60「2.」）", () => {
     expect(email.calls).toHaveLength(1);
   });
 
-  it("同じお知らせの deliver を並行して2回呼んだとき、send は2回まで呼ばれてよい。行は sent で、エラーにならない", async () => {
+  it("同じお知らせの deliver を並行して2回呼んだとき、send は2回まで呼ばれてよい。行は1つで sent、日ごとの数は1つだけ増え、エラーにならない", async () => {
     const { a, b } = await pair();
     await dispatch(await invite(a, b));
     const [job] = h.jobs.splice(0);
     if (job?.kind !== "notification_deliver") throw new Error("no deliver job");
+    const userBefore = await countOf(b.id, "email");
+    const globalBefore = await countOf("", "email");
     email.setDelay(20);
     await expect(Promise.all([deliver(h.ctx, job.notificationId), deliver(h.ctx, job.notificationId)])).resolves.toBeDefined();
     expect(email.calls.length).toBeGreaterThanOrEqual(1);
     expect(email.calls.length).toBeLessThanOrEqual(2);
-    expect((await rowsOf(b)).at(-1)).toMatchObject({ channel: "email", outcome: "sent" });
+    expect((await rowsOf(b)).filter((r) => r.kind === "invite_received")).toEqual([
+      expect.objectContaining({ channel: "email", outcome: "sent" }),
+    ]);
+    // 1人の1日の数も、サービス全体の1日の数も、お知らせ1件につき1つだけ増える
+    expect(await countOf(b.id, "email")).toBe(userBefore + 1);
+    expect(await countOf("", "email")).toBe(globalBefore + 1);
   });
 });
 
