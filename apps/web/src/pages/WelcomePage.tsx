@@ -12,6 +12,7 @@ import { navigate } from "../router";
 import { Button, ButtonLink, SendButton } from "../ui/Button";
 import { LoadError, Loading, Note } from "../ui/feedback";
 import { Section } from "../ui/Navigation";
+import { useDocumentTitle } from "../ui/documentTitle";
 
 // 友達になった直後の1画面（docs/specs/T-31-display-name-first-step.md「友達になった直後の1画面」）
 // 「ここ暇を1つ出す」と「お知らせを受け取る」だけ。どちらも飛ばせる。説明の文はこの画面で1行だけ
@@ -146,6 +147,7 @@ function ReceiveNotifications() {
 }
 
 export function WelcomePage() {
+  useDocumentTitle("はじめに");
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-6 py-12">
       <p className="font-bold text-ink-muted">ここ暇</p>

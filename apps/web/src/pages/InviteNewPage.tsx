@@ -24,7 +24,7 @@ import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
 import { Badge } from "../ui/Badge";
 import { buttonClass } from "../ui/Button";
 import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
-import { inputClass, labelClass } from "../ui/form";
+import { inputClass, labelClass, textareaShortClass } from "../ui/form";
 import { everyFriendQuery } from "../account/friends";
 import { displayNameOf, meQuery } from "../account/me";
 import { Loading } from "../ui/feedback";
@@ -180,7 +180,7 @@ function InviteForm({ initial }: { initial: Initial }) {
         </label>
         <label className={labelClass}>
           ひとこと（任意）
-          <textarea className={inputClass} value={message} onChange={(e) => setMessage(e.target.value)} />
+          <textarea className={textareaShortClass} value={message} onChange={(e) => setMessage(e.target.value)} />
         </label>
         <label className={labelClass}>
           リンク（任意）
@@ -223,7 +223,7 @@ export function InviteNewPage() {
     setInitial(initialFields(search, usableWish, me.data?.id ?? null));
   }
   return (
-    <SheetScreen title="誘う" label="誘う" parent="/">
+    <SheetScreen docTitle="誘う" title="誘う" label="誘う" parent="/">
       {initial ? <InviteForm initial={initial} /> : <Loading />}
     </SheetScreen>
   );

@@ -22,6 +22,7 @@ import { SendButton } from "../ui/Button";
 import { Loading } from "../ui/feedback";
 import { Field, inputClass } from "../ui/form";
 import { LegalLinks } from "./LegalDocument";
+import { useDocumentTitle } from "../ui/documentTitle";
 
 // 招待リンクの受け口（docs/specs/T-02-friends.md「招待リンクの受け口」）
 // トークンはURLのフラグメントから読んだらすぐ消し、ブラウザのストレージには置かない（サーバーが招待Cookieで持ち越す）
@@ -47,6 +48,7 @@ type State =
   | { kind: "network" };
 
 export function InvitePage() {
+  useDocumentTitle("友達の招待");
   const { status } = useAuth();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [sending, setSending] = useState(false);
@@ -165,7 +167,7 @@ export function InvitePage() {
       )}
       {state.kind === "network" && (
         <p role="status" className="rounded-m bg-surface-sunken px-4 py-3">
-          通信できませんでした。友達になれているか、<a className="text-action underline" href="/friends">友達一覧</a>で確認してください。
+          通信できませんでした。友達になれているか、<a className="text-link underline" href="/friends">友達一覧</a>で確認してください。
         </p>
       )}
       {state.kind === "ready" && (
