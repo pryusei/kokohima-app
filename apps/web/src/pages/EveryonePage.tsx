@@ -68,11 +68,14 @@ function WhoToInvite({ friends }: { friends: Friend[] }) {
             <li key={f.id} className="shrink-0">
               <Link
                 to={`/invites/new?friend=${encodeURIComponent(f.id)}`}
-                aria-label={`${name}を誘う`}
                 className="flex w-16 flex-col items-center gap-1 text-ink no-underline transition-transform duration-(--duration-press) ease-out active:scale-[.95]"
               >
                 <Avatar name={f.displayName} src={f.avatarUrl} size="l" />
-                <span className="w-full truncate text-center text-s">{name}</span>
+                {/* 名前は見えている文字を含める（「◯◯を誘う」。WCAG 2.5.3。docs/specs/T-47-a11y.md「4.」） */}
+                <span className="w-full truncate text-center text-s">
+                  {name}
+                  <span className="sr-only">を誘う</span>
+                </span>
               </Link>
             </li>
           );
@@ -153,7 +156,7 @@ export function EveryonePage() {
                     <Avatar name={item.friend.displayName} src={item.friend.avatarUrl} />
                     <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
                       <span className="flex items-center gap-2">
-                        <Link to={`/friends/${item.friend.id}`} className="font-bold text-ink no-underline">
+                        <Link to={`/friends/${item.friend.id}`} className="inline-flex min-h-11 min-w-11 items-center font-bold text-ink no-underline">
                           {displayNameOf(item.friend.displayName)}
                         </Link>
                         <NowMark slot={item} />

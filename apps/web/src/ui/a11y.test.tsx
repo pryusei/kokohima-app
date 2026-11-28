@@ -107,6 +107,14 @@ describe("押せる部品は44px以上（「1.」）", () => {
     );
     expect(screen.getByRole("link").className.split(" ")).toEqual(expect.arrayContaining(["flex", "min-h-11", "items-center"]));
   });
+
+  it("E2E で見つけた小さい部品（友達の名前のリンク・誘いタブの切り替え・設定のリンク）も min-h-11", () => {
+    expect(source("pages/EveryonePage.tsx")).toMatch(/to=\{`\/friends\/\$\{item\.friend\.id\}`\} className="inline-flex min-h-11 min-w-11 items-center/);
+    expect(source("wish/FriendWishes.tsx")).toMatch(/to=\{`\/friends\/\$\{group\.friend\.id\}`\} className="inline-flex min-h-11 min-w-11 items-center/);
+    expect(source("pages/FriendsPage.tsx")).toMatch(/to=\{`\/friends\/\$\{friend\.id\}`\} className="min-h-11 [^"]*py-2\.5/);
+    expect(source("pages/InvitesPage.tsx")).toMatch(/className=\{`relative flex min-h-11 items-center justify-center rounded-s/);
+    expect(source("pages/SettingsPage.tsx")).toMatch(/to="\/settings\/account" className="inline-flex min-h-11 items-center/);
+  });
 });
 
 describe("リンクとスイッチの色（「2.」）", () => {

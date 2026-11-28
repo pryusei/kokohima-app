@@ -52,7 +52,7 @@ function FriendRow({ friend }: { friend: Friend }) {
     <li className="-mx-4 flex flex-col gap-1 border-b border-line px-4 py-2 last:border-b-0 transition-[background-color] duration-(--duration-press) active:bg-surface-sunken lg:hover:bg-surface-sunken">
       <div className="flex items-center gap-2">
         <Avatar name={friend.displayName} src={friend.avatarUrl} />
-        <Link to={`/friends/${friend.id}`} className="min-w-0 flex-1 truncate font-bold text-ink no-underline">
+        <Link to={`/friends/${friend.id}`} className="min-h-11 min-w-0 flex-1 truncate py-2.5 font-bold text-ink no-underline">
           {name}
         </Link>
       </div>

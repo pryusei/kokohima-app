@@ -155,7 +155,7 @@ export function InvitesPage({ search }: { search: string }) {
             key={t.id}
             to={`/invites?tab=${t.id}`}
             current={tab === t.id}
-            className={`relative rounded-s py-1.5 text-center font-bold no-underline ${tab === t.id ? "text-ink" : "text-ink-muted"}`}
+            className={`relative flex min-h-11 items-center justify-center rounded-s text-center font-bold no-underline ${tab === t.id ? "text-ink" : "text-ink-muted"}`}
           >
             {t.label}
           </Link>

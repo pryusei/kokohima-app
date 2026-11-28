@@ -69,7 +69,7 @@ describe("誰を誘う？（顔の列）", () => {
     const row = await whoToInvite();
     await waitFor(() => expect(within(row).getAllByRole("link")).toHaveLength(3));
     const links = within(row).getAllByRole("link");
-    expect(links.map((l) => l.getAttribute("aria-label"))).toEqual(["あきを誘う", "名前未設定の友達を誘う", "なつを誘う"]);
+    expect(links.map((l) => l.querySelector("span.truncate")?.textContent)).toEqual(["あきを誘う", "名前未設定の友達を誘う", "なつを誘う"]);
     expect(links.map((l) => l.getAttribute("href"))).toEqual([1, 2, 3].map((n) => `/invites/new?friend=${uuid(n)}`));
     expect(calls.some((c) => c.url === "/api/v1/friends?limit=50&cursor=c1")).toBe(true);
     // 顔の列は横にスクロールする
@@ -92,7 +92,7 @@ describe("誰を誘う？（顔の列）", () => {
     const [a, h, n] = items as [HTMLElement, HTMLElement, HTMLElement];
     expect(shape(h, 2, "はる")).toBe(shape(n, 3, "なつ"));
     expect(shape(a, 1, "あき")).toBe(shape(n, 3, "なつ"));
-    expect(within(row).getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["あきを誘う", "はるを誘う", "なつを誘う"]);
+    expect(within(row).getAllByRole("link").map((l) => l.querySelector("span.truncate")?.textContent)).toEqual(["あきを誘う", "はるを誘う", "なつを誘う"]);
   });
 
   it("顔を押すと誘いの作成が相手を入れて開き、相手のここ暇と重ならなければ「ここどう？」になる", async () => {

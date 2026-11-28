@@ -249,7 +249,6 @@ function SuggestCard({ disabled, onClick }: { disabled: boolean; onClick: () => 
   return (
     <button
       type="button"
-      aria-label="AIでお店を探す"
       aria-describedby={hint}
       disabled={disabled}
       onClick={onClick}
@@ -265,7 +264,8 @@ function SuggestCard({ disabled, onClick }: { disabled: boolean; onClick: () => 
       </span>
       <span className="flex min-w-0 flex-col">
         <span className={`font-bold ${disabled ? "text-ink-disabled" : "text-ink"}`}>AIでお店を探す</span>
-        <span id={hint} className="text-xs">
+        {/* 添え書きは説明（aria-describedby）として読み、名前は「AIでお店を探す」だけにする（名前は見えている文字から作る。docs/specs/T-47-a11y.md「4.」） */}
+        <span id={hint} aria-hidden="true" className="text-xs">
           エリアとしたいことから、お店や場所の候補を探します
         </span>
       </span>
