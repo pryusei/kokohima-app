@@ -74,7 +74,7 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
 
   if (meetup.error instanceof ApiError && meetup.error.status === 404) {
     return (
-      <SheetScreen title="成立した予定" label="成立した予定" parent="/invites">
+      <SheetScreen docTitle="成立した予定" title="成立した予定" label="成立した予定" parent="/invites">
         <p role="status">この予定は見つかりませんでした。</p>
       </SheetScreen>
     );
@@ -86,11 +86,12 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
 
   return (
     <SheetScreen
+      docTitle="成立した予定"
       label="成立した予定"
       parent="/invites"
       title={
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-bold">成立した予定</h2>
+          <h2 tabIndex={-1} className="text-xl font-bold">成立した予定</h2>
           {m &&
             (cancelled ? (
               <Badge tone="quiet">やっぱり難しくなりました</Badge>

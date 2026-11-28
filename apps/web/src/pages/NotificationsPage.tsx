@@ -1,6 +1,6 @@
 import type { NotificationDto } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { notificationsQuery } from "../notifications/queries";
@@ -8,6 +8,7 @@ import { linkOf, textOf } from "../notifications/text";
 import { SendButton } from "../ui/Button";
 import { Collapse } from "../ui/Collapse";
 import { EmptyState, LoadError, Loading } from "../ui/feedback";
+import { keepFocus } from "../ui/focus";
 import { SubScreen } from "../ui/Navigation";
 import { NotificationRow } from "../ui/NotificationRow";
 import { useResultBand } from "../ui/ResultBand";
@@ -20,6 +21,11 @@ function HideFromFriend({ friendId }: { friendId: string }) {
   const queryClient = useQueryClient();
   const showBand = useResultBand();
   const [state, setState] = useState<"idle" | "done" | "gone" | "failed">("idle");
+  // 押したボタンが縮んで消えたら、その行のリンクへフォーカスを移す（docs/specs/T-47-a11y.md「5.」）。行のリンクは押したときに覚える
+  const rowLink = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (state === "done" || state === "gone") keepFocus(rowLink.current);
+  }, [state]);
   const hide = useMutation({
     mutationFn: () => apiSend("PATCH", `/api/v1/friends/${encodeURIComponent(friendId)}`, { sharesMyAvailability: false }),
     onSuccess: () => {
@@ -34,7 +40,12 @@ function HideFromFriend({ friendId }: { friendId: string }) {
   return (
     <Collapse show={state !== "done"}>
       <div className="flex flex-col gap-1">
-        <SendButton size="s" className="self-start" pending={hide.isPending} onClick={() => hide.mutate()}>
+        <SendButton size="s" className="self-start" pending={hide.isPending}
+          onClick={(e) => {
+            rowLink.current = e.currentTarget.closest("li")?.querySelector<HTMLElement>("a[href]") ?? null;
+            hide.mutate();
+          }}
+        >
           この人に見せない
         </SendButton>
         {state === "failed" && (

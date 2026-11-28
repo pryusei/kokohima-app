@@ -1,6 +1,6 @@
 import { directInviteSchema, type DirectInvite } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
@@ -16,6 +16,7 @@ import { SheetScreen } from "../ui/BottomSheet";
 import { Button, ButtonLink, SendButton } from "../ui/Button";
 import { Collapse } from "../ui/Collapse";
 import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
+import { keepFocus, sheetHeading } from "../ui/focus";
 import { Field, inputClass } from "../ui/form";
 import { ResponseButtons } from "../ui/HeadCount";
 import { LinkCard } from "../ui/LinkCard";
@@ -84,6 +85,8 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
   // 成立した（行く・決める）あと、または成立を知って最初に開いた1回だけ、成立の演出を出す（docs/specs/T-43-meet-moment.md）。
   // 予定の ID はサーバーの応答で入るので、楽観的更新の間は流さない
   const moment = useMeetMoment(invite.data?.status === "confirmed" ? invite.data.meetupId : null);
+  // 返事・決めのあと、押したボタンが消えて（縮んで inert になって）フォーカスが外れたら、シートの見出しへ移す（docs/specs/T-47-a11y.md「5.」）
+  useLayoutEffect(() => keepFocus(sheetHeading), [invite.data, moment, countering]);
 
   // 返答・決定は押したらすぐ表示を変え、失敗したら戻して静かな文言を出す。409 なら最新の状態を読み直す
   const idempotency = useIdempotencyKey();
@@ -126,7 +129,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
 
   if (invite.error instanceof ApiError && invite.error.status === 404) {
     return (
-      <SheetScreen title="誘い" label="誘い" parent="/invites">
+      <SheetScreen docTitle="誘い" title="誘い" label="誘い" parent="/invites">
         <p role="status">この誘いは見つかりませんでした。</p>
       </SheetScreen>
     );
@@ -138,6 +141,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
 
   return (
     <SheetScreen
+      docTitle="誘い"
       label={d ? `${named}${d.direction === "received" ? "からの誘い" : "への誘い"}` : "誘い"}
       parent="/invites"
       title={
@@ -145,7 +149,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
           <div className="flex items-center gap-3">
             <Avatar name={d.counterpart.displayName} src={d.counterpart.avatarUrl} />
             <div className="flex min-w-0 flex-1 flex-col">
-              <h2 className="truncate text-l font-bold">{d.direction === "received" ? name : `${named}へ`}</h2>
+              <h2 tabIndex={-1} className="truncate text-l font-bold">{d.direction === "received" ? name : `${named}へ`}</h2>
               {/* バッジは種類の文字の横（1行めに置くと、名前が数文字で切れる。入らなければ種類の文字の下へ折り返す。docs/specs/T-56-motion.md「V-1」） */}
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="min-w-0 truncate text-s text-ink-muted">{KIND_LABELS[d.kind]}</span>
@@ -159,7 +163,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
             )}
           </div>
         ) : (
-          <h2 className="text-xl font-bold">誘い</h2>
+          <h2 tabIndex={-1} className="text-xl font-bold">誘い</h2>
         )
       }
     >

@@ -1,6 +1,6 @@
 import { broadcastSchema, type Broadcast } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
@@ -14,6 +14,7 @@ import { Badge } from "../ui/Badge";
 import { SheetScreen } from "../ui/BottomSheet";
 import { ButtonLink, SendButton } from "../ui/Button";
 import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
+import { keepFocus, sheetHeading } from "../ui/focus";
 import { HeadCount } from "../ui/HeadCount";
 import { LinkCard } from "../ui/LinkCard";
 import { MoreButton, usePersonActionsToggle } from "../safety/MoreButton";
@@ -111,10 +112,12 @@ export function BroadcastDetailPage({ broadcastId }: { broadcastId: string }) {
   const moment = useMeetMoment(broadcast.data?.status === "decided" ? broadcast.data.meetupId : null);
   // 自分の「決める」で決まったとき・成立の演出が流れるときだけ、バッジが「ぽん」とする（予定の参加者だけ。M-04）
   const [decidedByMe, setDecidedByMe] = useState(false);
+  // 返事・決めのあと、押したボタンが消えて（縮んで inert になって）フォーカスが外れたら、シートの見出しへ移す（docs/specs/T-47-a11y.md「5.」）
+  useLayoutEffect(() => keepFocus(sheetHeading), [broadcast.data, moment]);
 
   if (broadcast.error instanceof ApiError && broadcast.error.status === 404) {
     return (
-      <SheetScreen title="暇な人いる？" label="募集" parent="/invites">
+      <SheetScreen docTitle="募集" title="暇な人いる？" label="募集" parent="/invites">
         <p role="status">この募集は見つかりませんでした。</p>
       </SheetScreen>
     );
@@ -125,13 +128,14 @@ export function BroadcastDetailPage({ broadcastId }: { broadcastId: string }) {
 
   return (
     <SheetScreen
+      docTitle="募集"
       label={ownerNamed ? `${ownerNamed}の募集` : "暇な人いる？"}
       parent="/invites"
       title={
         <div className="flex items-center gap-3">
           {b?.direction === "received" && <Avatar name={b.owner.displayName} src={b.owner.avatarUrl} />}
           <div className="flex min-w-0 flex-1 flex-col">
-            <h2 className="truncate text-l font-bold">{ownerNamed ? `${ownerNamed}の募集` : "暇な人いる？"}</h2>
+            <h2 tabIndex={-1} className="truncate text-l font-bold">{ownerNamed ? `${ownerNamed}の募集` : "暇な人いる？"}</h2>
             {/* バッジは「暇な人いる？」の横（1行めに置くと、名前が数文字で切れる。入らなければ種類の文字の下へ折り返す。docs/specs/T-56-motion.md「V-1」） */}
             {(owner || b) && (
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
+import { screenHeading } from "./ui/focus";
 import { prefersReducedMotion } from "./ui/motion";
 import { rememberTabScroll, scrollTargetOnPop, tabScrollTarget, type ScrollPositions } from "./ui/tabScroll";
 
@@ -65,6 +66,8 @@ let swapped: { to: string; height: number } | null = null;
 
 /** 描いたあとに戻すスクロールの位置（null なら動かさない） */
 let pendingScroll: number | null = null;
+/** 描いたあとに新しい画面の <h1> へフォーカスを移すか（docs/specs/T-47-a11y.md「5.」） */
+let pendingFocus = false;
 /** navigate が出す合成の popstate か（向きは進む。位置は navigate の中で覚えた） */
 let navigating = false;
 /** 今描いているエントリ */
@@ -137,6 +140,8 @@ function onPopState(e: PopStateEvent) {
   const ua = !synthetic && (e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true;
   const kind = transitionKind(from.path, to.path, direction, ua);
   // シートが関わるとき（後ろのタブは描き直さない）・同じ画面の中では、位置を動かさない
+  // フォーカスも同じ：シートが関わる移動（シートのフォーカスは BottomSheet）・同じ画面の中（?tab= だけ）では移さない
+  pendingFocus = !(isSheetPath(from.path) || isSheetPath(to.path) || from.path === to.path);
   if (isSheetPath(from.path) || isSheetPath(to.path) || from.path === to.path) pendingScroll = null;
   else if (synthetic) pendingScroll = isTabPath(to.path) ? tabScrollTarget(tabPositions, to.path) : 0;
   else pendingScroll = scrollTargetOnPop(entryPositions, tabPositions, { key: to.key, tab: isTabPath(to.path) ? to.path : null });
@@ -153,12 +158,18 @@ export function useLocation(): { pathname: string; search: string } {
 
 /**
  * 移ったあとのスクロールの位置を、描いた直後に戻す（App で1回だけ使う）。
- * タブはタブごと、それ以外は履歴のエントリごと。初めての画面は一番上（docs/specs/T-56-motion.md「M-07」）
+ * タブはタブごと、それ以外は履歴のエントリごと。初めての画面は一番上（docs/specs/T-56-motion.md「M-07」）。
+ * アプリの中で画面を移ったら、新しい画面の <h1> にフォーカスを移す（スクロールは動かさない。docs/specs/T-47-a11y.md「5.」）。
+ * 最初の読み込みは popstate がないので移さない
  */
 export function useNavigationScroll() {
   const href = useSyncExternalStore(subscribe, snapshot);
   useLayoutEffect(() => {
     shown = entryNow();
+    if (pendingFocus) {
+      pendingFocus = false;
+      screenHeading()?.focus({ preventScroll: true });
+    }
     if (pendingScroll === null) return;
     const top = pendingScroll;
     pendingScroll = null;

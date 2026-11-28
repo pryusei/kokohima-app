@@ -11,7 +11,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { goBack, swappedSheetHeight } from "../router";
+import { useDocumentTitle } from "./documentTitle";
 import { OfflineBanner } from "./feedback";
+import { screenHeading } from "./focus";
 import { MOTION_MS, prefersReducedMotion, useExitAnimation } from "./motion";
 import { dragVelocity, sheetDragOffset, sheetDragOutcome, type DragOrigin, type DragSample } from "./sheetDrag";
 import { useDesktop } from "./useDesktop";
@@ -166,7 +168,9 @@ export function BottomSheet({ title, label, onClose, dismiss = false, children }
       document.removeEventListener("keydown", onEscape);
       window.clearTimeout(settleTimer.current);
       if (root) root.inert = wasInert;
+      // 開いたボタンがもうない（行きたいを消したあとなど）ときは、後ろの画面の <h1> へ（docs/specs/T-47-a11y.md「5.」）
       if (opener?.isConnected) opener.focus();
+      else screenHeading()?.focus({ preventScroll: true });
     };
   }, [opener, dialog]);
 
@@ -317,7 +321,14 @@ export function BottomSheet({ title, label, onClose, dismiss = false, children }
           <OfflineBanner gap="s" />
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
-              {typeof title === "string" ? <h2 className="text-xl font-bold">{title}</h2> : title}
+              {/* 見出しの <h2> は tabIndex={-1}（返事のあとに押したボタンが消えたら、ここへ移す。focus.ts の sheetHeading） */}
+              {typeof title === "string" ? (
+                <h2 tabIndex={-1} className="text-xl font-bold">
+                  {title}
+                </h2>
+              ) : (
+                title
+              )}
             </div>
             <button
               type="button"
@@ -338,8 +349,24 @@ export function BottomSheet({ title, label, onClose, dismiss = false, children }
   );
 }
 
-/** URL を持つシート。閉じると、アプリの中から開いたときだけ戻り、それ以外は後ろのタブへ移る */
-export function SheetScreen({ title, label, parent, children }: { title: ReactNode; label: string; parent: string; children: ReactNode }) {
+/**
+ * URL を持つシート。閉じると、アプリの中から開いたときだけ戻り、それ以外は後ろのタブへ移る。
+ * docTitle は画面の題（document.title）の名前。友達の名前を含む label ではなく、決まった名前を渡す（docs/specs/T-47-a11y.md「4.」決めたこと4）
+ */
+export function SheetScreen({
+  title,
+  label,
+  docTitle,
+  parent,
+  children,
+}: {
+  title: ReactNode;
+  label: string;
+  docTitle: string;
+  parent: string;
+  children: ReactNode;
+}) {
+  useDocumentTitle(docTitle, "sheet");
   return (
     <BottomSheet title={title} label={label} onClose={() => goBack(parent)}>
       {children}
