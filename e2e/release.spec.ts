@@ -82,28 +82,54 @@ test("本番と同じ形では、画面の側の POST は405で、テスト用�
 test.describe("JavaScript を切って / を開く", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("見出し・3つの手順・3つの約束・ログインとポリシーと規約へのリンクが読める", async ({ page }) => {
+  test("見出し・1週間の4つの場面・ログインとポリシーと規約へのリンクが読める（docs/specs/T-61-landing-lamps.md「1.」）", async ({ page }) => {
     const res = await page.goto("/");
     expect(res?.status()).toBe(200);
     await expect(page).toHaveTitle("ここ暇");
     await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
-    const how = page.getByRole("region", { name: "どう使うの？" });
-    await expect(how.getByRole("listitem")).toHaveCount(3);
-    await expect(how).toContainText("誘われてもいい時間に「ここ暇」を置きます。");
-    const promise = page.getByRole("region", { name: "3つの約束" });
-    await expect(promise.getByRole("listitem")).toHaveCount(3);
-    for (const text of ["いる場所は出しません。", "予定の中身は見ません。", "広告はありません。"]) await expect(promise).toContainText(text);
-    await expect(page.getByRole("link", { name: "はじめる・ログイン" })).toHaveAttribute("href", "/login");
+    await expect(page.getByText("友達の灯りが見えたら、")).toBeVisible();
+    for (const name of ["金曜の夜、空いてる。", "「あそぼ」が、届く。", /断るのも、\s*ボタンひとつ。/, "決まったら、予定に。"]) {
+      await expect(page.getByRole("region", { name })).toBeVisible();
+    }
+    await expect(page.getByText("読むのは空き／埋まりだけです。")).toBeVisible();
+    await expect(page.getByText("3つの約束")).toHaveCount(0);
+    for (const name of ["ログイン", "はじめる", "灯りをつけにいく"]) {
+      await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", "/login");
+    }
     await expect(page.getByRole("link", { name: "プライバシー ポリシー" })).toHaveAttribute("href", "/privacy");
     await expect(page.getByRole("link", { name: "利用規約" })).toHaveAttribute("href", "/terms");
     await expect(page.getByRole("link", { name: "ops@kokohima.app" })).toHaveAttribute("href", "mailto:ops@kokohima.app");
   });
 });
 
-test("JavaScript ありでも / は紹介のページで、「はじめる・ログイン」からログインの画面に進む", async ({ page }) => {
+// 幅ごとの並び（docs/specs/T-61-landing-lamps.md「3.」）：スマホと PC のどちらでも横にスクロールせず、縦書きの見出しが建物と重ならない
+for (const width of [360, 1440]) {
+  test(`幅 ${width}px で、紹介のページが横にはみ出さず、見出しが建物と重ならない`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
+    // e2e の tsconfig には DOM の型がないので、globalThis から読む（desktop.spec.ts と同じ）
+    type PageGlobal = { document: { documentElement: { scrollWidth: number } }; innerWidth: number };
+    const fits = await page.evaluate(() => {
+      const g = globalThis as unknown as PageGlobal;
+      return g.document.documentElement.scrollWidth <= g.innerWidth;
+    });
+    expect(fits).toBe(true);
+    const copy = await page.locator(".lp-copy").boundingBox();
+    const building = await page.locator(".lp-building").boundingBox();
+    expect(copy && building).toBeTruthy();
+    if (copy && building) {
+      const overlaps =
+        copy.x < building.x + building.width && building.x < copy.x + copy.width && copy.y < building.y + building.height && building.y < copy.y + copy.height;
+      expect(overlaps).toBe(false);
+    }
+  });
+}
+
+test("JavaScript ありでも / は紹介のページで、「はじめる」からログインの画面に進む", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "はじめる・ログイン" }).click();
+  await page.getByRole("link", { name: "はじめる", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
 });
