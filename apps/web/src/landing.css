@@ -533,6 +533,7 @@
       background: var(--color-bg);
     }
     .lp-step h2 { font-size: 24px; }
+    .lp-reply { flex-direction: column; align-items: flex-start; gap: 2px; }
     .lp-end { margin-top: 112px; padding-top: 80px; }
     .lp-end-in { grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 48px; }
     .lp-end h2 { font-size: 44px; }
@@ -541,7 +542,19 @@
     .lp-row span { height: 34px; }
   }
 
+  /* PC の幅の狭い側：場面の列が狭いので、見出しを小さくし、建物を右へ寄せる（見出しが説明の文に乗らないように） */
+  @media (min-width: 1024px) and (max-width: 1279px) {
+    .lp-copy { right: 371px; font-size: 40px; }
+    .lp-building { right: 120px; }
+  }
+
+  /* スマホ：見出しの終わりと「あや」の吹き出しの間をあける */
+  @media (max-width: 639px) {
+    .lp-tag-1 { top: 96px; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .lp-cta { transition: none; }
+    .lp-cta:hover { transform: none; }
   }
 }

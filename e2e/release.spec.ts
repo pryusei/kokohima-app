@@ -88,7 +88,7 @@ test.describe("JavaScript を切って / を開く", () => {
     await expect(page).toHaveTitle("ここ暇");
     await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
     await expect(page.getByText("友達の灯りが見えたら、")).toBeVisible();
-    for (const name of ["金曜の夜、空いてる。", "「あそぼ」が、届く。", /断るのも、\s*ボタンひとつ。/, "決まったら、予定に。"]) {
+    for (const name of [/金曜の夜、\s*空いてる。/, /「あそぼ」が、\s*届く。/, /断るのも、\s*ボタンひとつ。/, /決まったら、\s*予定に。/]) {
       await expect(page.getByRole("region", { name })).toBeVisible();
     }
     await expect(page.getByText("読むのは空き／埋まりだけです。")).toBeVisible();
@@ -102,27 +102,47 @@ test.describe("JavaScript を切って / を開く", () => {
   });
 });
 
-// 幅ごとの並び（docs/specs/T-61-landing-lamps.md「3.」）：スマホと PC のどちらでも横にスクロールせず、縦書きの見出しが建物と重ならない
-for (const width of [360, 1440]) {
-  test(`幅 ${width}px で、紹介のページが横にはみ出さず、見出しが建物と重ならない`, async ({ page }) => {
+// 幅ごとの並び（docs/specs/T-61-landing-lamps.md「3.」）：どの幅でも横にスクロールせず、縦書きの見出しが建物・吹き出し・説明の文と重ならない。
+// 1024px は PC の並びのいちばん狭い幅（場面の列が狭く、見出しが説明の文に寄る）
+for (const width of [360, 1024, 1440]) {
+  test(`幅 ${width}px で、紹介のページが横にはみ出さず、見出しがほかと重ならない`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
     // e2e の tsconfig には DOM の型がないので、globalThis から読む（desktop.spec.ts と同じ）
-    type PageGlobal = { document: { documentElement: { scrollWidth: number } }; innerWidth: number };
-    const fits = await page.evaluate(() => {
+    type Rect = { left: number; right: number; top: number; bottom: number };
+    type PageGlobal = {
+      document: {
+        documentElement: { scrollWidth: number };
+        querySelector(s: string): { getBoundingClientRect(): Rect } | null;
+        createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): Rect };
+      };
+      innerWidth: number;
+    };
+    const boxes = await page.evaluate(() => {
       const g = globalThis as unknown as PageGlobal;
-      return g.document.documentElement.scrollWidth <= g.innerWidth;
+      const box = (s: string) => g.document.querySelector(s)?.getBoundingClientRect() ?? null;
+      // 説明の文は、要素の箱ではなく文字の範囲で測る（箱は列の幅いっぱいに広がるため）
+      const range = g.document.createRange();
+      range.selectNodeContents(g.document.querySelector(".lp-lead"));
+      return {
+        fits: g.document.documentElement.scrollWidth <= g.innerWidth,
+        innerWidth: g.innerWidth,
+        copy: box(".lp-copy"),
+        others: { building: box(".lp-building"), tag1: box(".lp-tag-1"), tag2: box(".lp-tag-2"), lead: range.getBoundingClientRect() },
+      };
     });
-    expect(fits).toBe(true);
-    const copy = await page.locator(".lp-copy").boundingBox();
-    const building = await page.locator(".lp-building").boundingBox();
-    expect(copy && building).toBeTruthy();
-    if (copy && building) {
-      const overlaps =
-        copy.x < building.x + building.width && building.x < copy.x + copy.width && copy.y < building.y + building.height && building.y < copy.y + copy.height;
-      expect(overlaps).toBe(false);
+    expect(boxes.fits).toBe(true);
+    const copy = boxes.copy;
+    expect(copy).not.toBeNull();
+    if (!copy) return;
+    const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    for (const [name, other] of Object.entries(boxes.others)) {
+      expect(other, name).not.toBeNull();
+      if (other) expect(overlaps(copy, other), `見出しと ${name}`).toBe(false);
     }
+    // 吹き出しが画面の中に収まる
+    for (const tag of [boxes.others.tag1, boxes.others.tag2]) if (tag) expect(tag.right).toBeLessThanOrEqual(boxes.innerWidth);
   });
 }
 
