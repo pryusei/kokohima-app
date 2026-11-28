@@ -49,3 +49,20 @@ if (!readFileSync(path, "utf8").includes("VAPID_PRIVATE_KEY=")) {
     ].join("\n"),
   );
 }
+// T-24 より前に作ったファイルには、偽の Slack の webhook を足す（E2E のエントリが slack.e2e.invalid だけを許す）
+if (!readFileSync(path, "utf8").includes("CONTACT_SLACK_WEBHOOK_URL=")) {
+  appendFileSync(path, "CONTACT_SLACK_WEBHOOK_URL=https://slack.e2e.invalid/services/e2e\n");
+}
+// T-27 より前に作ったファイルには、アイコンの画像の URL の署名の鍵を足す
+if (!readFileSync(path, "utf8").includes("AVATAR_URL_KEY=")) {
+  const avatarKey = Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+  appendFileSync(path, `AVATAR_URL_KEY=${avatarKey}\n`);
+}
+// T-29 より前に作ったファイルには、偽の Claude API のキーを足す（E2E のエントリが api.anthropic.com を偽物に向ける）
+if (!readFileSync(path, "utf8").includes("ANTHROPIC_API_KEY=")) {
+  appendFileSync(path, "ANTHROPIC_API_KEY=e2e-unused\n");
+}
+// T-32 より前に作ったファイルには、偽の LINE ログインのチャネル ID とシークレットを足す（E2E のエントリが line.e2e.invalid に向ける）
+if (!readFileSync(path, "utf8").includes("LINE_CHANNEL_ID=")) {
+  appendFileSync(path, "LINE_CHANNEL_ID=1000000000\nLINE_CHANNEL_SECRET=e2e-unused\n");
+}

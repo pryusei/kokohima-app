@@ -1,7 +1,7 @@
 import type { CreateInviteLinkRequest } from "@kokohima/shared";
 import { getSharingFor, setSharing, unfriendPurgeSharingStatements } from "../../availability/application/sharing";
 import type { AppDeps, Bindings } from "../../env";
-import { getPublicProfiles } from "../../identity/application/auth";
+import { getInviterProfile, getPublicProfiles } from "../../identity/application/auth";
 import { decodeCursor, encodeCursor } from "../../shared/cursor";
 import { randomToken, sha256 } from "../../shared/crypto";
 import { DAY_MS, expiresAt, isUsable, ISSUE_LIMIT_PER_DAY, issueRetryAfterSeconds } from "../domain/inviteLink";
@@ -36,7 +36,7 @@ export async function createInviteLink(
 ): Promise<CreateInviteResult> {
   const now = ctx.deps.now();
   const db = repo.db(ctx.env.DB);
-  const me = (await getPublicProfiles(ctx.env, [viewerId])).get(viewerId);
+  const me = (await getPublicProfiles(ctx, viewerId, [viewerId])).get(viewerId);
   if (!me?.displayName) return { kind: "display_name_required" };
 
   const since = now - DAY_MS;
@@ -96,12 +96,16 @@ export async function revokeAllInviteLinks(ctx: Ctx, viewerId: string) {
   await repo.revokeAllOwnInviteLinks(repo.db(ctx.env.DB), viewerId, ctx.deps.now());
 }
 
-/** 使えるリンクなら発行者の公開プロフィールを返す。理由にかかわらず使えなければ null */
-export async function lookupInvite(ctx: Ctx, token: string | undefined) {
+/**
+ * 使えるリンクなら発行者の公開プロフィールを返す。理由にかかわらず使えなければ null。
+ * viewerId（ログインしていれば）と発行者の間に、どちらかの向きのブロックがあれば、使えないリンクと同じ null（T-33）
+ */
+export async function lookupInvite(ctx: Ctx, token: string | undefined, viewerId?: string) {
   if (!token || token.length > 128) return null;
   const link = await repo.findInviteLinkByTokenHash(repo.db(ctx.env.DB), await sha256(token));
   if (!link || !isUsable(link, ctx.deps.now())) return null;
-  const inviter = (await getPublicProfiles(ctx.env, [link.ownerId])).get(link.ownerId);
+  if (viewerId && viewerId !== link.ownerId && (await repo.isBlockedEitherWay(ctx.env.DB, viewerId, link.ownerId))) return null;
+  const inviter = await getInviterProfile(ctx, link.ownerId);
   if (!inviter) return null;
   return { linkId: link.id, inviter: { displayName: inviter.displayName, avatarUrl: inviter.avatarUrl } };
 }
@@ -110,7 +114,9 @@ export type AcceptResult =
   | { kind: "created" | "already_friends"; friend: { id: string; displayName: string | null; avatarUrl: string | null } }
   /** keepCookie：表示したリンクと招待Cookieのリンクが違う（別のタブで上書きされた）ので、Cookieは消さない */
   | { kind: "not_found"; keepCookie?: boolean }
-  | { kind: "own_link" };
+  | { kind: "own_link" }
+  /** 閲覧者の表示名が未設定（docs/specs/T-31-display-name-first-step.md）。名前を決めてからやり直せるよう、Cookieは消さない */
+  | { kind: "display_name_required" };
 
 /** 「友達になる」の手順（仕様書の手順1〜4） */
 export async function acceptInvite(
@@ -130,11 +136,13 @@ export async function acceptInvite(
   if (link.id !== linkId) return { kind: "not_found", keepCookie: true };
   // 3. 自分のリンク
   if (link.ownerId === viewerId) return { kind: "own_link" };
-
-  const inviter = (await getPublicProfiles(ctx.env, [link.ownerId])).get(link.ownerId);
+  const inviter = await getInviterProfile(ctx, link.ownerId);
   if (!inviter) return { kind: "not_found" };
+  // 表示名が空の友達を新しく作らない（T-31）。使えないリンク（発行者がいない場合を含む）の404より後に判定する
+  const me = (await getPublicProfiles(ctx, viewerId, [viewerId])).get(viewerId);
+  if (!me?.displayName) return { kind: "display_name_required" };
 
-  // 4. 人数の消費・両方向の行・イベントを1つのバッチで書く
+  // 4. 人数の消費・両方向の行・イベントを1つのバッチで書く。どちらかの向きのブロックがあれば、消費の文が0行になり404（T-33）
   const outcome = await repo.acceptInBatch(ctx.env.DB, {
     linkId: link.id,
     inviterId: link.ownerId,
@@ -152,7 +160,7 @@ export async function listFriends(ctx: Ctx, viewerId: string, limit: number, cur
   const ids = page.map((r) => r.friendId);
   // 公開設定は availability の関数を通して1回で取る（SQLのJOINはしない）
   const [profiles, sharing] = await Promise.all([
-    getPublicProfiles(ctx.env, ids),
+    getPublicProfiles(ctx, viewerId, ids),
     getSharingFor(ctx.env.DB, viewerId, ids),
   ]);
   const last = page.at(-1);
@@ -180,7 +188,7 @@ export async function updateFriend(ctx: Ctx, viewerId: string, friendId: string,
   const friendship = await repo.findFriendship(db, viewerId, friendId);
   if (!friendship) return null;
   await setSharing(ctx.env.DB, viewerId, friendId, sharesMyAvailability, ctx.deps.now());
-  const profile = (await getPublicProfiles(ctx.env, [friendId])).get(friendId);
+  const profile = (await getPublicProfiles(ctx, viewerId, [friendId])).get(friendId);
   if (!profile) return null;
   return {
     id: profile.id,
@@ -209,7 +217,7 @@ export async function getFriend(ctx: Ctx, viewerId: string, friendId: string) {
   ]);
   if (!mine || !theirs) return null;
   const [profiles, sharing] = await Promise.all([
-    getPublicProfiles(ctx.env, [friendId]),
+    getPublicProfiles(ctx, viewerId, [friendId]),
     getSharingFor(ctx.env.DB, viewerId, [friendId]),
   ]);
   const profile = profiles.get(friendId);

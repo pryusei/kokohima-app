@@ -1,23 +1,46 @@
 import type { ReactNode } from "react";
 import { Link } from "../ui/Link";
-import { SubScreen } from "../ui/Navigation";
-import { CONTACT_EMAIL, EFFECTIVE_DATE_LINE, REVISION_DATE_LINE, useDocumentTitle } from "./legal";
+import { PublicSubScreen } from "../ui/Navigation";
+import { CONTACT_EMAIL, EFFECTIVE_DATE_LINE, REVISION_DATE_LINE, REVISION_NOTICE_LINE, useDocumentTitle } from "./legal";
 
 // プライバシー ポリシーと利用規約の画面の形（docs/specs/T-19-privacy-terms.md「2.」「3.」）。
 // 本文は JSX のテキストで書く（HTML の文字列の差し込みや Markdown の変換は使わない）。表は使わない
 
-export function LegalDocument({ title, children }: { title: string; children: ReactNode }) {
+/**
+ * changes：「この改定で変わるところ」のそのページの箇条書き（legal.ts の PRIVACY_REVISION_CHANGES など）。
+ * 予告の行（REVISION_NOTICE_LINE）があり、箇条書きもあるときだけ節を出す（決めたこと15・「8.」）
+ */
+export function LegalDocument({
+  title,
+  changes,
+  children,
+}: {
+  title: string;
+  changes: readonly string[] | null;
+  children: ReactNode;
+}) {
   useDocumentTitle(title);
   return (
-    <SubScreen title={title} back="/">
+    <PublicSubScreen title={title} back="/">
       <article className="flex flex-col gap-6 text-ink">
         <div className="flex flex-col text-s text-ink-muted">
           <p>{EFFECTIVE_DATE_LINE}</p>
           {REVISION_DATE_LINE && <p>{REVISION_DATE_LINE}</p>}
+          {REVISION_NOTICE_LINE && <p>{REVISION_NOTICE_LINE}</p>}
         </div>
+        {REVISION_NOTICE_LINE && changes && changes.length > 0 && (
+          <Clause title="この改定で変わるところ">
+            <Bullets>
+              {changes.map((change, i) => (
+                // 固定の箇条書きで並びが変わらないので、順番を key にする
+                <li key={i}>{change}</li>
+              ))}
+            </Bullets>
+          </Clause>
+        )}
         {children}
       </article>
-    </SubScreen>
+    </PublicSubScreen>
   );
 }
 
@@ -30,9 +53,10 @@ export function Clause({ title, children }: { title: string; children: ReactNode
   );
 }
 
-export function SubClause({ title, children }: { title: string; children: ReactNode }) {
+/** lang：中の言語が本文（日本語）と違うときだけ付ける（プライバシー ポリシーの11.の英語の段落。docs/specs/T-44-landing.md「7.」） */
+export function SubClause({ title, lang, children }: { title: string; lang?: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-2" lang={lang}>
       <h3 className="font-bold">{title}</h3>
       {children}
     </section>
