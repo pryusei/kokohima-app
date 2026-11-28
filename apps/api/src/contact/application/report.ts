@@ -8,6 +8,7 @@ import { checkWebhookUrl, ContactWebhookNotConfigured } from "../domain/webhook"
 import { findPayload, insertIfAllowed, oldestInWindow, redact, REPORT_TYPE } from "../infra/repository";
 import { postToSlack } from "../infra/slack";
 import { retryAfterSeconds } from "./submit";
+import { logEvent } from "../../shared/log/log";
 
 // 通報（docs/specs/T-33-block-report.md「振る舞い 4.」「5.」）。受け付けは outbox に1行書くだけで、Slack への送信は consumer。
 // 届け先・宛先の確かめ・送り方は問い合わせ（T-24）と同じ。通報したことは相手に伝えない（outbox の行は運営に届けるためだけに使う）
@@ -144,6 +145,6 @@ export async function deliverReport(ctx: Ctx, outboxId: string): Promise<void> {
   await redact(ctx.env.DB, outboxId, redacted, REPORT_TYPE);
 
   if (!(await getContactSender(ctx.env, p.userId)).active) {
-    console.warn(JSON.stringify({ event: "report_delivered_after_withdrawal", id: outboxId }));
+    logEvent("report_delivered_after_withdrawal", { id: outboxId });
   }
 }

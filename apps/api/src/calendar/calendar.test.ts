@@ -8,6 +8,7 @@ import { dispatchOutbox } from "../jobs/dispatch";
 import { runScheduled } from "../worker";
 import { viewersWhoCanSee } from "../availability/application/sharing";
 import { syncConnection } from "./application/sync";
+import type { OutboxType } from "../shared/outbox/types";
 
 // カレンダー連携（docs/specs/T-06-calendar.md）。時計は 2026-10-10T00:00:00Z（土曜、東京は 09:00）
 
@@ -74,7 +75,7 @@ async function outbox(type: string, id: string) {
 }
 
 /** outbox の行を consumer に直接渡す（Queue を通さない） */
-async function deliver(type: string, id: string) {
+async function deliver(type: OutboxType, id: string) {
   for (const e of await outbox(type, id)) {
     const row = await env.DB.prepare("SELECT payload FROM outbox WHERE id = ?1").bind(e.id).first<{ payload: string }>();
     await handleJob(h.ctx, { kind: "outbox", id: e.id, type, payload: row?.payload ?? "{}" });
@@ -1168,7 +1169,7 @@ describe("outbox を Queue に流す", () => {
       await dispatchOutbox(h.ctx);
     }
     expect(h.jobs.some((j) => j.kind === "outbox" && j.type === "CalendarConnected" && j.payload.includes(a.id))).toBe(true);
-    expect(h.jobs.some((j) => j.kind === "outbox" && j.type === "SomethingElse")).toBe(false);
+    expect(h.jobs.some((j) => j.kind === "outbox" && (j.type as string) === "SomethingElse")).toBe(false);
     expect((await outbox("CalendarConnected", a.id))[0]?.processedAt).toBe(h.clock.now);
     const other = await env.DB.prepare("SELECT processed_at FROM outbox WHERE id = ?1").bind(unknownId).first<{ processed_at: number | null }>();
     expect(other?.processed_at).toBeNull();

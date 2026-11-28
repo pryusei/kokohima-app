@@ -8,6 +8,7 @@ import { createFromEvent, deliver } from "../notification/application/delivery";
 import { completeWithdrawal } from "../identity/application/withdrawal";
 import { deliverContactMessage } from "../contact/application/deliver";
 import { deliverReport } from "../contact/application/report";
+import { logEvent } from "../shared/log/log";
 
 // Queue の consumer（docs/specs/T-06-calendar.md）。kind と type で振り分ける。どの処理も冪等にしてあるので、
 // 二重に届いても結果は同じ。ログには kind・type・id だけを出し、payload の中身は出さない
@@ -117,7 +118,7 @@ export async function handleBatch(ctx: Ctx, batch: MessageBatch<JobMessage>) {
     } catch (e) {
       const fields = { ...describe(message.body), attempts: message.attempts, error: e instanceof Error ? e.name : "unknown" };
       // warn で出す：Monitors が event で数えて通知する。error にすると Workers Issues からも届き、二重になる（docs/specs/T-13-monitoring.md「3.」）
-      console.warn(JSON.stringify({ event: message.attempts > MAX_RETRIES ? "job_dead_lettered" : "job_failed", ...fields }));
+      logEvent(message.attempts > MAX_RETRIES ? "job_dead_lettered" : "job_failed", fields);
       message.retry({ delaySeconds: Math.min(30 * 2 ** (message.attempts - 1), 3600) });
     }
   }
