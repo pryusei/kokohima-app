@@ -296,7 +296,7 @@ describe("友達タブ", () => {
         }),
     });
     renderApp();
-    const [toggle] = await screen.findAllByRole("switch", { name: "自分の暇を見せる" });
+    const [toggle] = await screen.findAllByRole("switch", { name: /に自分の暇を見せる$/ });
     expect(toggle).toBeChecked();
     await userEvent.click(toggle as HTMLElement);
     expect(toggle).not.toBeChecked();
@@ -344,7 +344,7 @@ describe("友達タブ", () => {
   it("「自分の暇を見せる」の保存に失敗したら元に戻し、静かな文言を出す", async () => {
     renderFriends({ "/api/v1/friends/22222222-2222-4222-8222-222222222222": json({}, 500) });
     renderApp();
-    const [toggle] = await screen.findAllByRole("switch", { name: "自分の暇を見せる" });
+    const [toggle] = await screen.findAllByRole("switch", { name: /に自分の暇を見せる$/ });
     await userEvent.click(toggle as HTMLElement);
     expect(await screen.findByText(/保存できませんでした/)).toBeVisible();
     await waitFor(() => expect(toggle).toBeChecked());

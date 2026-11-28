@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type MouseEvent, type ReactNode, type Ref } from "react";
+import { meQuery } from "../account/me";
 import { unreadCountQuery } from "../notifications/queries";
+import { Avatar } from "./Avatar";
 import { goBack, useLocation } from "../router";
 import { Loading, OfflineBanner } from "./feedback";
 import { Link } from "./Link";
@@ -59,15 +61,16 @@ export const TABS = [
     to: "/availability",
     label: "ここ暇",
     icon: (
+      // 窓の絵（紹介のページの窓と同じ形。docs/specs/T-62-ui-polish.md「U-16」）
       <Icon>
-        <rect x="5" y="4" width="14" height="16" rx="3" />
-        <path d="M9 9h6M9 13h6" />
+        <rect x="4.5" y="4.5" width="15" height="15" rx="3" />
+        <path d="M12 4.5v15M4.5 12h15" />
       </Icon>
     ),
     filled: (
       <FilledIcon>
-        <rect x="5" y="4" width="14" height="16" rx="3" />
-        <path className="stroke-surface" d="M9 9h6M9 13h6" />
+        <rect x="4.5" y="4.5" width="15" height="15" rx="3" />
+        <path className="stroke-surface" d="M12 4.5v15M4.5 12h15" />
       </FilledIcon>
     ),
   },
@@ -114,12 +117,22 @@ const GEAR = (
   </Icon>
 );
 
-const BELL = (
-  <Icon>
+const BELL_PATHS = (
+  <>
     <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
     <path d="M10 20.5a2 2 0 0 0 4 0" />
-  </Icon>
+  </>
 );
+const BELL = <Icon>{BELL_PATHS}</Icon>;
+
+/** 鐘の絵（ヘッダーと同じ形）。お知らせの空の状態で大きく使う（docs/specs/T-62-ui-polish.md「U-11」） */
+export function BellIcon({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {BELL_PATHS}
+    </svg>
+  );
+}
 
 // 下のタブ（スマホ）と左のナビ（PC）の、1つのリンクの見た目
 const NAV_LINK =
@@ -248,6 +261,7 @@ function DesktopExtrasWithUnread({ pathname }: { pathname: string }) {
 
 /**
  * 下のタブ（スマホ）と左のナビ（PC）。1つの nav の見た目を幅で変える。
+ * 下のタブの地と上の線は画面の幅いっぱいにし、4つのタブは中央の448px（本文の列と同じ幅）に並べる（docs/specs/T-62-ui-polish.md「U-04」）。
  * 画面の切り替え（View Transitions）では動かさない（view-transition-name。docs/specs/T-56-motion.md「M-13」）
  */
 function NavFrame({ pathname, inert, extras }: { pathname: string; inert?: boolean; extras: ReactNode }) {
@@ -256,7 +270,7 @@ function NavFrame({ pathname, inert, extras }: { pathname: string; inert?: boole
     <nav
       aria-label="タブ"
       inert={inert || undefined}
-      className="fixed inset-x-0 bottom-0 z-10 mx-auto grid max-w-md grid-cols-4 border-t border-line bg-surface pt-1 pb-[max(8px,env(safe-area-inset-bottom))] [view-transition-name:kh-tabbar] lg:top-0 lg:right-auto lg:mx-0 lg:flex lg:w-60 lg:max-w-none lg:flex-col lg:gap-1 lg:overflow-y-auto lg:border-t-0 lg:border-r lg:px-3 lg:py-4 lg:[view-transition-name:kh-sidenav]"
+      className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-line bg-surface pt-1 px-[max(0px,calc((100%_-_28rem)_/_2))] pb-[max(8px,env(safe-area-inset-bottom))] [view-transition-name:kh-tabbar] lg:top-0 lg:right-auto lg:mx-0 lg:flex lg:w-60 lg:max-w-none lg:flex-col lg:gap-1 lg:overflow-y-auto lg:border-t-0 lg:border-r lg:px-3 lg:py-4 lg:[view-transition-name:kh-sidenav]"
     >
       {desktop && (
         <span aria-hidden="true" className="px-3 pb-3 text-l font-bold text-ink">
@@ -299,6 +313,29 @@ function Bell() {
   );
 }
 
+/**
+ * スマホのヘッダーの、自分のアイコン。押すと設定を開く（docs/specs/T-62-ui-polish.md「U-13」）。
+ * 読めないあいだは Avatar の今の振る舞いのまま「？」を出す
+ */
+function MeLink() {
+  // 名前の画面（NameGate）が読んだ /me をそのまま使う。読めなかったときに、ここから読み直しを重ねない
+  const me = useQuery({ ...meQuery(), retry: false, retryOnMount: false, refetchOnMount: false });
+  return (
+    <Link to="/settings" aria-label="設定" className="grid size-11 place-items-center rounded-full no-underline">
+      <Avatar name={me.data?.displayName ?? null} src={me.data?.avatarUrl ?? null} size="s" />
+    </Link>
+  );
+}
+
+/** ログインの確認中の自分のアイコン：同じ大きさの、押せない印（個人の情報は読まない。docs/specs/T-56-motion.md「M-05」） */
+function MeMark() {
+  return (
+    <span aria-hidden="true" className="grid size-11 place-items-center">
+      <span className="size-7 rounded-full bg-surface-sunken" />
+    </span>
+  );
+}
+
 /** ログインの確認中の鐘：同じ大きさの、押せない印（未読の数は読みに行かない。docs/specs/T-56-motion.md「M-05」） */
 function BellMark() {
   return (
@@ -308,14 +345,14 @@ function BellMark() {
   );
 }
 
-// 画面の枠。PC では左のナビの右に、最大768pxで左寄せにする
-const FRAME = "mx-auto flex min-h-dvh max-w-md flex-col lg:mx-0 lg:max-w-3xl";
+// 画面の枠。PC では左のナビの右の残りの幅の中央に、最大768pxで置く（docs/specs/T-62-ui-polish.md「U-03」）
+const FRAME = "mx-auto flex min-h-dvh max-w-md flex-col lg:max-w-3xl";
 
 /**
  * タブの画面の置き方（ヘッダー・オフラインの帯・中身・下のタブ）。TabScreen と、ログインの確認中の殻（TabShell）が同じ置き方で描く
  * （確認中と確認後で、ヘッダーと下のタブの位置が動かない。docs/specs/T-56-motion.md「M-05」）
  */
-function TabLayout({ title, nav, bell, children }: { title: string; nav: ReactNode; bell: ReactNode; children: ReactNode }) {
+function TabLayout({ title, nav, bell, me, children }: { title: string; nav: ReactNode; bell: ReactNode; me: ReactNode; children: ReactNode }) {
   const desktop = useDesktop();
   return (
     <div className="lg:pl-60">
@@ -326,7 +363,13 @@ function TabLayout({ title, nav, bell, children }: { title: string; nav: ReactNo
         {/* 高さ68px＝鐘（44px）＋上下の余白。PC で鐘を出さなくても、ヘッダーの高さを変えない */}
         <header className="flex min-h-[68px] items-center justify-between px-4 py-3 lg:px-6">
           <h1 className="text-xl font-bold">{title}</h1>
-          {!desktop && bell}
+          {/* スマホだけ、鐘の左に自分のアイコン（設定の入口）。PC は左のナビの「設定」 */}
+          {!desktop && (
+            <span className="flex items-center gap-1">
+              {me}
+              {bell}
+            </span>
+          )}
         </header>
         {/* 画面の切り替え（M-07・M-13）で動かすのは、この中身の領域だけ */}
         <main className="flex flex-1 flex-col gap-4 px-4 pb-28 [view-transition-name:kh-content] lg:px-6 lg:pb-10">
@@ -342,7 +385,7 @@ function TabLayout({ title, nav, bell, children }: { title: string; nav: ReactNo
 /** タブの画面：ヘッダー（名前と鐘）・オフラインの帯・中身・下のタブ（PC では左のナビ。鐘はナビのお知らせに移す） */
 export function TabScreen({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <TabLayout title={title} nav={<TabBar />} bell={<Bell />}>
+    <TabLayout title={title} nav={<TabBar />} bell={<Bell />} me={<MeLink />}>
       {children}
     </TabLayout>
   );
@@ -362,6 +405,7 @@ export function TabShell({ tab }: { tab: TabPath }) {
       title={title}
       nav={<NavFrame pathname={tab} inert extras={<DesktopExtras pathname={tab} count={0} label="お知らせ" />} />}
       bell={<BellMark />}
+      me={<MeMark />}
     >
       <Loading variant={SHELL_SKELETON[tab]} />
     </TabLayout>
