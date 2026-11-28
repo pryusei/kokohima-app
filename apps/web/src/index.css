@@ -38,6 +38,12 @@
   --kh-shadow-float: 0 4px 8px 2px #0303024d;
   --kh-shadow-sheet: 0 -4px 10px 0 #0303024d;
   --kh-shadow-lamp: 0 0 0 3px #ffcc1752, 0 4px 16px #ffcc1766;
+  /* 紹介のページの夜の部分（docs/specs/T-61-landing-lamps.md「2.」）。画面の設定によらず、いつも夜の色。値はダークのトークンから取る */
+  --kh-night: #1b1a17;
+  --kh-night-wall: #2e2c28;
+  --kh-night-window: #3b3934;
+  --kh-on-night: #f2f1f0;
+  --kh-on-night-muted: #b3afa8;
   color-scheme: light;
 }
 
@@ -149,6 +155,11 @@
   --color-scrim: var(--kh-scrim);
   --color-brand-line: var(--kh-brand-line);
   --color-on-brand-line: var(--kh-on-brand-line);
+  --color-night: var(--kh-night);
+  --color-night-wall: var(--kh-night-wall);
+  --color-night-window: var(--kh-night-window);
+  --color-on-night: var(--kh-on-night);
+  --color-on-night-muted: var(--kh-on-night-muted);
   --shadow-card: var(--kh-shadow-card);
   --shadow-float: var(--kh-shadow-float);
   --shadow-sheet: var(--kh-shadow-sheet);

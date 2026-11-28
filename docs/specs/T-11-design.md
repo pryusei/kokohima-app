@@ -13,7 +13,7 @@
 
 ### デザインの決まり（デザインシステムの README の要約）
 - 色・文字・余白・角丸・影は、SmartHR UI（MIT）の既定のテーマの値に近づけた。ただし、SmartHR の危険の赤とブランド色（ターコイズ）は使わない。
-- 灯りの黄色（`lamp`）は、自分と重なるここ暇の枠・ここ暇を作るボタン・未読の印にだけ使う。成立は緑（`meet`）だけ。
+- 灯りの黄色（`lamp`）は、自分と重なるここ暇の枠・ここ暇を作るボタン・未読の印にだけ使う（例外：紹介のページの主のボタンと灯りの絵。docs/specs/T-61-landing-lamps.md 決めたこと1）。成立は緑（`meet`）だけ。
 - 断り・期限切れ・見送り・締め切り・やっぱり難しい・失敗は、`quiet-bg`・`quiet-ink` の静かな表示にする。赤やエラー色、警告の印、取り消し線を使わない。
 - 書体は端末の標準の書体（system-ui、ヒラギノ角ゴ、Noto Sans JP）。Web フォントは読み込まない。
 - 押せる部品は44px以上。フォーカスは2pxの隙間（`outline-offset: 2px`）の外に `focus` の2pxの輪（`outline: 2px solid`）。影のクラスに上書きされず、強制カラーのモードでも出るよう、`box-shadow` ではなく `outline` で描く（T-46。docs/specs/T-46-countered-card-focus-ring.md）。`prefers-reduced-motion` では動きを止める。
@@ -250,3 +250,4 @@
 | 2026-11-24 | ここ暇タブ（キャンバス5・8・9）を週の帯に作り直したことを注記した。共通の部品に下に数秒出す `UndoToast` と、`LinkCard` の `compact` を足した | T-55（docs/specs/T-55-availability-week-grid.md） |
 | 2026-11-24 | `Button` の variant `saved` の色を操作の青にし、`meet` を足した。`Toast` をやめて結果の帯（`ResultBand`）に、T-55 の `UndoToast` を結果の帯に一本化した | T-56 の実装PR②（docs/specs/T-56-motion.md「M-03」「M-04」「M-09」） |
 | 2026-11-24 | 「画面のつながり」に、未ログインの `/` は紹介のページであることを足した | T-44 実装PR（docs/specs/T-44-landing.md） |
+| 2026-11-28 | 灯りの黄色の使い道に、紹介のページの例外（T-61）を書いた | T-61 実装PR |
