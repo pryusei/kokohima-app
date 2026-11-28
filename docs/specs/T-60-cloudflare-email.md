@@ -51,7 +51,7 @@
   - `application/delivery.ts` は口だけを呼び、どちらで送るかを知らない。
 - どちらで送るかは設定値 `MAIL_PROVIDER`（vars）で決める。`"cloudflare"` なら Cloudflare、それ以外（空・未設定を含む）なら Resend。①では、どの環境も今のまま Resend。
   - 切り替えのために、口を選ぶ関数を1つ置く（`mailSenderFor(env, deps)`）。テストと E2E は `deps.notification` から偽の口を渡せる。
-  - E2E の偽の口（`e2eMailSender`。`apps/api/src/e2e/notifications.ts`）は、呼ばれるたびに1行を `e2e_sent_mails` に書き、冪等キーでまとめない（二重送信を隠さない）。
+  - E2E の偽の口（`e2eMailSender`。`apps/api/src/e2e/notifications.ts`）は、呼ばれるたびに1行を書き、冪等キーでまとめない（二重送信を隠さない）。表は `e2e_sent_pushes` と同じく主キーのない形にし、名前を変えて作る（`e2e_mails`。前の形の `e2e_sent_mails` がローカルに残っていても混ざらない）。E2E の環境では Queue と `e2eDeliverPending` が同じお知らせを届けうるので、二重に送れば E2E で2行になる（プッシュと同じ）。
   - E2E の偽の口の名前（`e2eMailSender`）を `apps/api/scripts/check-api-dist.mjs` の禁止パターンに足し、本番のビルドに入らないことを確かめる。
 - `domain/` は変えない（`mailFor` の中身・上限の計算はそのまま）。
 
@@ -104,10 +104,10 @@
 - `apply` は持ち主が行う。
 
 ### 7. 切り替え（実装PR③）
-- prod の `MAIL_PROVIDER` を `"cloudflare"` にする（コードの既定も Cloudflare にし、空・未設定を Cloudflare として扱う）。
+- すべての環境の `MAIL_PROVIDER` を `"cloudflare"` にする（コードの既定も Cloudflare にし、空・未設定を Cloudflare として扱う）。ローカル・`e2e`・`assets` はバインディングのまねで送らず、E2E は偽の口なので、実際に送る先が変わるのは prod だけ。
 - 同じ PR で、プライバシー ポリシーの本文の5.の Cloudflare の「任せること」に「メールの配信」を足す（T-19「9.」。渡すものは今も「このサービスのすべての情報」）。Resend の節は、まだ残す（戻すことがあるのと、Resend に送信の記録が残っているため）。改定日はマージしてデプロイする日（T-19 決めたこと17。予告なし）。`legal.test.tsx` の文の検査も直す。
   - `legal.test.tsx` はページが T-19 の仕様書の6節の文案と全文で同じことを確かめるので、同じ PR で `docs/specs/T-19-privacy-terms.md` の本文の文案の5.の Cloudflare の「任せること」も同じ文に直す。
-- デプロイのあと、持ち主が届くことを確かめる（下の「人が行う作業」3）。届かなければ `MAIL_PROVIDER` を `"resend"` に戻す1行の PR で戻す（判断してほしいこと2）。
+- デプロイのあと、持ち主が届くことを確かめる（下の「人が行う作業」3）。届かなければ `MAIL_PROVIDER` を `"resend"` に戻す PR で戻す（判断してほしいこと2）。この PR は、wrangler の設定の値と、それを確かめる単体テスト（「テスト計画」の wrangler の設定）の期待する値の2か所を直す（`apps/` の変更には単体テストの変更が要る。CI の `require-unit-tests`）。
 - 要求定義書（`docs/requirements.md`）の図の「メール配信（Resend）」と技術選定の「メール配信」の行も、この PR で Cloudflare Email Service に直す（「Cloudflareのメール機能は任意宛先の通知向きではない」は事実でなくなったので消す）。
 
 ### 8. Resend を外す（実装PR④。③を確かめたあと）
@@ -124,7 +124,7 @@
 | --- | --- | --- | --- |
 | ① 実装 | 送る口、Cloudflare の実装、`EMAIL`・`MAIL_PROVIDER`（全環境 Resend）、偽の口、単体テスト | T-07 の「外部とのつなぎ方」に送る口と2つの実装、「設定値」に `MAIL_PROVIDER`・`EMAIL`。`docs/runbooks/monitoring.md` に `notification_mail_provider_limit` と `code` | 直さない（送る先は変わらない） |
 | ② インフラ | `dns.tf` に Cloudflare の記録（`import`） | `infra/README.md`「DNS の例外」の例に Cloudflare Email Service を足す | 直さない |
-| ③ 切り替え | prod とコードの既定を Cloudflare に | `docs/requirements.md`（図・技術選定）、T-07 決定事項1 に「T-60 で Cloudflare に移した」の注記、T-19 本文の文案の5.の Cloudflare | 5.の Cloudflare に「メールの配信」を足す |
+| ③ 切り替え | 全環境とコードの既定を Cloudflare に | `docs/requirements.md`（図・技術選定）、T-07 決定事項1 に「T-60 で Cloudflare に移した」の注記、T-19 本文の文案の5.の Cloudflare | 5.の Cloudflare に「メールの配信」を足す |
 | ④ 後片付け | Resend のコード・秘密・DNS を外す | 8.の一覧（T-19 本文の文案の5.の Resend の節、7.の並び・外国の名称・確かめ方を含む） | 5.・7.から Resend を外す |
 
 - T-60 の仕様書は①で「実装中」にし、④で「実装済み」にする。各 PR の変更履歴に足す。
@@ -140,6 +140,7 @@
 ## テスト計画
 
 ### 単体テスト（実装PRで必須）
+- [ ] wrangler の設定（`apps/api/src/http/health.test.ts` と同じく `wrangler.jsonc` を読む）：すべての環境に `send_email` の `EMAIL` がある。prod の `allowed_sender_addresses` が `["notify@kokohima.app"]` で、prod の `MAIL_FROM` のアドレスと同じ。各環境の `MAIL_PROVIDER` が決めた値（①は全環境 `"resend"`、③は全環境 `"cloudflare"`）
 - [ ] 正常系：`MAIL_PROVIDER = "cloudflare"` で、偽のバインディングの `send` に `from: { email: "notify@…", name: "ここ暇" }`・宛先1つ・件名・`text`・`html` が渡り、`outcome = 'sent'` になる
 - [ ] 正常系：`MAIL_PROVIDER` が `"resend"`（①）なら今のテスト（偽の Resend）のまま通る
 - [ ] 口の選び方（`mailSenderFor`）：`MAIL_PROVIDER` が `"cloudflare"`・`"resend"`・空・未設定のとき。①では `"cloudflare"` だけ Cloudflare、ほかは Resend。③では `"resend"` だけ Resend、ほかは Cloudflare
@@ -154,7 +155,7 @@
 - [ ] 上限：今の上限のテスト（1人・全体）が Cloudflare の口でも通る
 
 ### E2Eテスト（対象にする利用者の流れ）
-- [ ] 既存の「誘いのお知らせ（メール）」「新端末のログイン」を、偽の口（`e2e_sent_mails` に書く）で通す。E2E の偽のメールは送る口の手前で差し替えるので、Resend か Cloudflare かによらない。偽の口は冪等キーでまとめないので、二重に送れば2行になる。新しい流れは足さない（利用者の流れは変わらない）
+- [ ] 既存の「誘いのお知らせ（メール）」「新端末のログイン」を、偽の口（`e2e_mails` に書く）で通す。E2E の偽のメールは送る口の手前で差し替えるので、Resend か Cloudflare かによらない。偽の口は冪等キーでまとめないので、二重に送れば2行になる。新しい流れは足さない（利用者の流れは変わらない）
 
 ## 人が行う作業（持ち主）
 1. 送信ドメインの登録（②の前）：管理画面の Compute → Email Service → Email Sending → Onboard Domain で `kokohima.app` を選ぶ。足す前に記録を確かめ、DMARC を足そうとしていないこと（今の `p=none` を残すこと）を見る。登録のあと、DNS の画面で `cf-bounce` の MX 3つ・SPF・DKIM の記録の ID・値・TTL と、MX の priority を Claude に渡す。
@@ -164,7 +165,7 @@
    - 誘いのお知らせ（プッシュを切った端末あてに誘う）
    - 見ること：受信トレイに入るか（迷惑メールに入らないか）、差出人が「ここ暇 <notify@kokohima.app>」か、HTML が崩れないか、ヘッダーの `Authentication-Results` で SPF・DKIM・DMARC が `pass` か。
    - 結果は③の PR か、その次の PR の説明に書く（アドレスは書かない）。
-4. 届かない・迷惑メールに入るとき：`MAIL_PROVIDER` を `"resend"` に戻す PR をマージしてデプロイする（戻すのは vars の1行）。
+4. 届かない・迷惑メールに入るとき：`MAIL_PROVIDER` を `"resend"` に戻す PR をマージしてデプロイする（戻すのは vars の1行と、それを確かめるテストの期待する値）。
 5. Resend の片付け（④のあと）：`wrangler secret delete RESEND_API_KEY --env prod`、Resend の API キーの失効、送信ドメインの削除、アカウントを消すか。
 6. Cloudflare の1日の枠：管理画面か申請で今の枠を確かめ、`MAIL_DAILY_LIMIT` を見直すかを決める（確認事項3）。
 
@@ -189,3 +190,4 @@
 | 2026-11-28 | 初版 | 持ち主の依頼（メールを Cloudflare Email Service に移す） |
 | 2026-11-28 | 二重送信の経路（同時の2回・送ったあとの書き込みの失敗）と偽の口がまとめないこと、口の型に `limited`、`TypeError` と `MAIL_FROM` の扱い、T-19 の文案を直す PR、④のファイルの一覧と `e2eMailSender` の検査、DNS の取り込み（priority・TTL・comment）、上限とログインの知らせ、`mailSenderFor` のテストを書き足した | PR #234 のレビュー |
 | 2026-11-28 | タスクIDを T-59 から T-60 に変えた（T-59 は別の仕様書（成立した予定は本人が選んでカレンダーに入れる、#235）が先に使った） | 台帳の番号の重なり |
+| 2026-11-28 | 2回めのレビュー：戻す PR に wrangler の設定のテストの変更が要ること（テスト計画に1行）、E2E の偽の口の表を主キーのない `e2e_mails` にすること、③で全環境を Cloudflare にすること | PR #234 のレビュー（2回め） |
