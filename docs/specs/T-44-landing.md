@@ -20,7 +20,7 @@ Google の OAuth の審査（#199。使うスコープはすべて機微でな�
 
 ## 前提
 - 審査の要件（2026-11-24 に Google の公式の資料で確かめた。#199 の準備の資料）：
-  - 同意画面に登録したスコープ（`openid`・`userinfo.email`・`userinfo.profile`・`calendar.app.created`・`calendar.freebusy`）は、Google Cloud Console の表示ですべて「機微でない」（2026-11-24 に持ち主が確かめた）。アプリが要求するのは `openid email` と、カレンダーの2つだけ（`userinfo.profile` は要求しないので、同意画面の「データアクセス」から外す。T-12 人が行う作業3）。機微なスコープの確認（動画など）は要らず、ユーザー数の上限も当たらない。受けるのはブランドの確認だけ。
+  - 同意画面に登録したスコープ（`openid`・`userinfo.email`・`userinfo.profile`・`calendar.app.created`・`calendar.freebusy`）は、Google Cloud Console の表示ですべて「機微でない」（2026-11-24 に持ち主が確かめた）。アプリが要求するのは `openid email` と、カレンダーの2つだけ（T-59 で、アプリが求めるカレンダーのスコープは `calendar.freebusy` だけにした。`calendar.app.created` は同意画面から外す。人の作業。docs/specs/T-59-choose-calendar-add.md「前提」）（`userinfo.profile` は要求しないので、同意画面の「データアクセス」から外す。T-12 人が行う作業3）。機微なスコープの確認（動画など）は要らず、ユーザー数の上限も当たらない。受けるのはブランドの確認だけ。
   - ブランドの確認：ホームページがログインなしで読める、アプリの働きを説明している、プライバシー ポリシーへのリンクがある、アプリ名が同意画面と同じ、ホームページ・ポリシー・リダイレクト URI のドメインが承認済みのドメイン（Search Console で確認済み）である。
   - 機微なスコープの確認（機微なスコープを足すときに要る。今は要らない）：ポリシーが Google のユーザーデータの扱い（何を読み、何に使い、誰に渡すか）を開示している。言語の指定は見つからなかったが、審査をする人は英語で読むことが多い。英語の段落（「7.」）は、ブランドの確認でもポリシーの中身を読みやすくするために置く。
 - `run_worker_first: true`（T-12）なので、`/` の要求は Worker のコードを通る。`__Host-kh_rt` は `Path=/`・`SameSite=Strict`・`HttpOnly`（`apps/api/src/identity/cookies.ts`）なので、同じサイトの移動・アドレスの直接の入力・再読み込み・ホーム画面からの起動では `/` に届き、ほかのサイトのリンクから来たときは届かない。
@@ -89,7 +89,7 @@ Google の OAuth の審査（#199。使うスコープはすべて機微でな�
     <ol>
       <li>誘われてもいい時間に「ここ暇」を置きます。見せる友達は自分で選べます。</li>
       <li>友達はその時間に誘えます。返事は「行く」「この時間なら」「今回は難しい」の3つだけ。理由はいりません。</li>
-      <li>決まったら予定になります。Google カレンダーを連携していれば、「ここ暇」という名前のカレンダーに入ります。</li>
+      <li>決まったら予定になります。ボタンひとつで、Google カレンダーやほかのカレンダーに入れられます。</li>
     </ol>
   </section>
 
@@ -146,6 +146,8 @@ Google の OAuth の審査（#199。使うスコープはすべて機微でな�
 > - Calendar data (free/busy times and the permission to write to the "ここ暇" calendar) is used only to provide these calendar features. We do not use it for advertising, do not sell it, and do not use it to train generalized AI or machine learning models. Our staff read calendar data only with your consent, for security purposes, or to comply with the law.
 > - You can disconnect Google Calendar at any time in the app (設定 → カレンダー連携). When you disconnect, we delete the stored token and the stored free/busy data (a temporary cache expires within 5 minutes). We keep only the record that you connected and the ID of the "ここ暇" calendar until you delete your account, so that reconnecting uses the same calendar. The "ここ暇" calendar and the plans already written to it stay in your Google Calendar. You can also remove access in your Google Account.
 
+（T-59 でカレンダーの2つの行を直した。今の文は docs/specs/T-19-privacy-terms.md の6節の11.）
+
 - 1文めは、Google の User Data Policy が示す限定使用の開示の文（"[App]'s use and transfer to any other app of information received from Google APIs will adhere to Google API Services User Data Policy, including the Limited Use requirements."）の形のまま、アプリ名を入れたもの（語順を変えない。公式の文で探しても見つかるように）。
 - 使い道と運営が読む場面（4つめ）は、日本語の 11. の2・3項めと同じく「カレンダーの情報」に絞る。メールアドレスの使い道（1つめ）は、日本語の 3. の終わりの段落（5.・8.・12.）と同じことを書く。解除で消えるもの・残るもの（5つめ）は、日本語の 8. と T-06 決定事項4 と同じことを書く。「5 minutes」は `RETENTION.freeBusyCacheMinutes` から出す。
 - 数行の中身は、日本語の 11. と本文の2.・3.の3と4（T-19 仕様書の6節）・T-06 と食い違わない範囲だけを書く。日本語の本文が正で、英語は同じことを書いた参考とする（上の文案の1行め）。
@@ -162,7 +164,7 @@ Google の OAuth の審査（#199。使うスコープはすべて機微でな�
 | ホームページ・ポリシーが承認済みのドメインにある | どれも `https://kokohima.app` の下（ドメインの確認は Search Console。人の作業。スコープ外） |
 | ホームページが別のサービスのページ・作りかけでない | 本番のドメインの静的な HTML。外のものを読まない（「3.」） |
 | ポリシーが Google のユーザーデータの扱いを開示している | 11. の日本語（今のまま）と英語の段落（「7.」） |
-| 求めるスコープが働きの説明と合う | 説明の3（カレンダーに入る）と約束の2（空き／埋まりだけ）が、`calendar.app.created`・`calendar.freebusy` の使い道と合う |
+| 求めるスコープが働きの説明と合う | 約束の2（空き／埋まりだけ）が、`calendar.freebusy` の使い道と合う（T-59 で `calendar.app.created` を求めなくなった。同意画面から外すのは人の作業） |
 
 ### 9. 本文とページをそろえ続ける
 - 紹介のページの約束（場所・予定の中身・広告）と、プライバシー ポリシーの英語の段落は、プライバシー ポリシーの日本語の本文と同じことを言う。保存する情報・外に渡すもの・カレンダーで読むもの・書くものを変える PR では、この2つも同じ PR で直す（`.github/pull_request_template.md` の今の確認の項目に「紹介のページ（`apps/web/landing.html`）」を足す）。
@@ -221,4 +223,6 @@ Google の OAuth の審査（#199。使うスコープはすべて機微でな�
 | 2026-11-24 | 作成 | Google の OAuth の審査（#199）にホームページが要るため。#192 のうち審査に足りる最小の範囲 |
 | 2026-11-24 | 実装：前提を「スコープはすべて機微でなく、ブランドの確認だけ」に直した。「7.」の英文を公式の形にし、使い道をカレンダーの情報に絞り、メールアドレスの使い道と解除で残るものを日本語の本文に合わせた。「1.」の `Vary` は追加（もとの値を残す）。「5.」の検査を `landingProblems` に切り出した。E2E を JavaScript ありと切ったものに分けた。「実装PRで直すもの」に T-12 と要求定義書の審査の記述を足した | 実装PR。仕様書PR #219 のレビュー、持ち主が Google Cloud Console で確かめたスコープの区分 |
 | 2026-11-24 | ビルドの検査に「landing.html に HTML のコメントがない」を足した（vite は HTML を圧縮しないので、内部の説明が本番に出るため）。説明は landing.css の冒頭へ移した | T-44 実装PR（#222）のセキュリティのレビュー |
+| 2026-11-28 | 紹介のページの「どう使うの？」の3つめと、引いている11.の英語の段落を、自動で書かないことに合わせた | T-59 実装PR（docs/specs/T-59-choose-calendar-add.md「振る舞い 6.」） |
+| 2026-11-28 | 審査の要件と対応表のスコープを、T-59 で `calendar.freebusy` だけにしたことに合わせた | T-59 実装PRのレビュー |
 | 2026-11-28 | 紹介のページの見た目・文案・幅ごとの並びを T-61 で置き換えたと注記した（決めたこと1・5、「3.」「4.」「8.」） | T-61 実装PR（docs/specs/T-61-landing-lamps.md「5.」） |
