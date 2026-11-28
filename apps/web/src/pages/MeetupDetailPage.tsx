@@ -1,32 +1,52 @@
 import { meetupSchema, type Meetup } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
-import { createIcsLink } from "../calendar/queries";
-import { redirectTo } from "./CalendarSettingsPage";
+import { MeetupCalendarActions } from "../calendar/MeetupCalendarActions";
 import { formatRange } from "../invitations/format";
+import { MeetMoment, useMeetMoment } from "../invitations/MeetMoment";
 import { meetupQuery } from "../invitations/queries";
 import { nameOfProfile } from "../account/me";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { SheetScreen } from "../ui/BottomSheet";
 import { SendButton } from "../ui/Button";
-import { LoadError, Loading, Note } from "../ui/feedback";
+import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
 import { LinkCard } from "../ui/LinkCard";
+import { useResultBand } from "../ui/ResultBand";
 
 // 成立した予定（docs/specs/T-04-direct-invite.md「画面」、キャンバス「15 成立した予定」）。「やっぱり難しい」は確認なしで送る
 // 後ろに誘いタブを出したシートで開く（docs/specs/T-11-design.md「画面のつながり」）
 
-export function MeetupDetailPage({ meetupId }: { meetupId: string }) {
+/** Google カレンダーの連携から戻ってきたときの結果（docs/specs/T-57-meetup-google-calendar.md「5.」。文言は T-59「振る舞い 3.」） */
+const CALENDAR_RESULT_TEXT: Record<string, string> = {
+  connected: "連携しました",
+  failed: "連携できませんでした。もう一度お試しください",
+};
+
+export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; search?: string }) {
   const queryClient = useQueryClient();
   const meetup = useQuery(meetupQuery(meetupId));
   const [failed, setFailed] = useState(false);
-  const [icsFailed, setIcsFailed] = useState<false | "failed" | "limited">(false);
+  // 成立を知って最初に開いた1回だけ、時間の欄の代わりに成立の演出を出す（docs/specs/T-43-meet-moment.md）
+  const moment = useMeetMoment(meetupId);
   // 表示した時点の時刻で判定する（描画のたびに時計を読まない）
   const [openedAt] = useState(() => Date.now());
   const key = keys.meetups.detail(meetupId);
+
+  // 連携の結果（?calendar=）は結果の帯に出す（T-56 M-09）。同じ結果は開いている間に1回だけ。連携の状態は読み直す
+  const calendarResult = new URLSearchParams(search).get("calendar");
+  const showBand = useResultBand();
+  const shownResult = useRef<string | null>(null);
+  useEffect(() => {
+    const text = calendarResult ? CALENDAR_RESULT_TEXT[calendarResult] : undefined;
+    if (!text || shownResult.current === calendarResult) return;
+    shownResult.current = calendarResult;
+    showBand({ text });
+    void queryClient.invalidateQueries({ queryKey: keys.calendar.connections() });
+  }, [calendarResult, showBand, queryClient]);
 
   const idempotency = useIdempotencyKey();
   const cancel = useMutation({
@@ -52,17 +72,6 @@ export function MeetupDetailPage({ meetupId }: { meetupId: string }) {
     },
   });
 
-  // .ics は一時的な URL を発行してから画面遷移する（iOS では OS のカレンダーへの追加が開く。決定事項10）
-  const ics = useMutation({
-    mutationFn: () => createIcsLink(meetupId),
-    onMutate: () => setIcsFailed(false),
-    onSuccess: (link) => {
-      if (link) redirectTo.go(link.url);
-    },
-    // 回数の上限（429。T-10）は、少し待ってもらう
-    onError: (error) => setIcsFailed(error instanceof ApiError && error.status === 429 ? "limited" : "failed"),
-  });
-
   if (meetup.error instanceof ApiError && meetup.error.status === 404) {
     return (
       <SheetScreen title="成立した予定" label="成立した予定" parent="/invites">
@@ -82,7 +91,15 @@ export function MeetupDetailPage({ meetupId }: { meetupId: string }) {
       title={
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xl font-bold">成立した予定</h2>
-          {m && (cancelled ? <Badge tone="quiet">やっぱり難しくなりました</Badge> : <Badge tone="meet">成立</Badge>)}
+          {m &&
+            (cancelled ? (
+              <Badge tone="quiet">やっぱり難しくなりました</Badge>
+            ) : (
+              // 成立の演出が流れるときだけ「ぽん」とする（docs/specs/T-56-motion.md「M-04」）
+              <Badge tone="meet" pop={moment !== null}>
+                成立
+              </Badge>
+            ))}
         </div>
       }
     >
@@ -91,17 +108,21 @@ export function MeetupDetailPage({ meetupId }: { meetupId: string }) {
         <LoadError retry={() => void meetup.refetch()} />
       )}
       {m && (
-        <>
-          <div className={`-mx-6 flex flex-col gap-1 px-6 py-4 ${cancelled ? "bg-quiet-bg" : "bg-meet-soft"}`}>
-            <p className={`text-xl font-bold tabular-nums ${cancelled ? "text-quiet-ink" : "text-ink"}`}>{formatRange(m)}</p>
-            {m.area && <p className={cancelled ? "text-quiet-ink" : "font-bold text-meet-ink"}>エリア：{m.area}</p>}
-          </div>
+        <FadeIn className="flex flex-col gap-4">
+          {moment && !cancelled ? (
+            <MeetMoment meetup={m} />
+          ) : (
+            <div className={`-mx-6 flex flex-col gap-1 px-6 py-4 ${cancelled ? "bg-quiet-bg" : "bg-meet-soft"}`}>
+              <p className={`text-xl font-bold tabular-nums ${cancelled ? "text-quiet-ink" : "text-ink"}`}>{formatRange(m)}</p>
+              {m.area && <p className={cancelled ? "text-quiet-ink" : "font-bold text-meet-ink"}>エリア：{m.area}</p>}
+            </div>
+          )}
           <div className="flex flex-col gap-1">
             <span className="text-xs font-bold text-ink-muted">参加する人</span>
             <ul className="flex flex-wrap gap-4">
               {m.participants.map((p) => (
                 <li key={p.id} className="flex items-center gap-2">
-                  <Avatar name={p.displayName} size="s" />
+                  <Avatar name={p.displayName} src={p.avatarUrl} size="s" />
                   {nameOfProfile(p)}
                 </li>
               ))}
@@ -109,16 +130,7 @@ export function MeetupDetailPage({ meetupId }: { meetupId: string }) {
           </div>
           {m.message && <p className="whitespace-pre-wrap">{m.message}</p>}
           <LinkCard url={m.url} preview={m.linkPreview} />
-          <SendButton block onClick={() => ics.mutate()}>
-            カレンダーに追加（.ics）
-          </SendButton>
-          {icsFailed && (
-            <p role="status" className="text-s text-ink-muted">
-              {icsFailed === "limited"
-                ? "少し待ってから、もう一度お試しください"
-                : "カレンダーに追加できませんでした。もう一度お試しください"}
-            </p>
-          )}
+          <MeetupCalendarActions meetup={m} />
           {cancellable && (
             <>
               <SendButton variant="ghost" block onClick={() => cancel.mutate()}>
@@ -132,7 +144,7 @@ export function MeetupDetailPage({ meetupId }: { meetupId: string }) {
               送れませんでした。もう一度お試しください
             </p>
           )}
-        </>
+        </FadeIn>
       )}
     </SheetScreen>
   );

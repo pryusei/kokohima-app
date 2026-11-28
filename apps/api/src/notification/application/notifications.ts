@@ -16,7 +16,7 @@ export async function listNotifications(ctx: Ctx, viewerId: string, limit: numbe
   const page = rows.slice(0, limit);
   // 相手は、閲覧者あてのお知らせに記録された ID だけ。読めなければ null。退会した人は withdrawn: true のプロフィール（T-16）
   const actorIds = [...new Set(page.flatMap((r) => (r.actor_id ? [r.actor_id] : [])))];
-  const profiles = await getHistoryProfiles(ctx.env, actorIds);
+  const profiles = await getHistoryProfiles(ctx, viewerId, actorIds);
   const items: NotificationDto[] = page.map((r) => ({
     id: r.id,
     kind: r.kind,
@@ -37,7 +37,15 @@ export const unreadCount = (ctx: Ctx, viewerId: string) => repo.countUnread(ctx.
 export const markRead = (ctx: Ctx, viewerId: string, upTo: string) =>
   repo.markReadUpTo(ctx.env.DB, viewerId, upTo, ctx.deps.now());
 
-const ALL_ON: NotificationPreferences = { invites: true, broadcasts: true, meetups: true, friends: true, calendar: true };
+/** 行がないときの設定：すべてオン、ロック画面は種類だけ（T-35 の初期値） */
+const DEFAULTS: NotificationPreferences = {
+  invites: true,
+  broadcasts: true,
+  meetups: true,
+  friends: true,
+  calendar: true,
+  lockScreen: "hidden",
+};
 
 const toPreferences = (row: repo.PreferenceRow): NotificationPreferences => ({
   invites: row.invites === 1,
@@ -45,14 +53,16 @@ const toPreferences = (row: repo.PreferenceRow): NotificationPreferences => ({
   meetups: row.meetups === 1,
   friends: row.friends === 1,
   calendar: row.calendar === 1,
+  // 知らない値は、出さない側に倒す
+  lockScreen: row.lock_screen === "detailed" ? "detailed" : "hidden",
 });
 
 export async function getPreferences(ctx: Ctx, viewerId: string): Promise<NotificationPreferences> {
   const row = await repo.getPreferences(ctx.env.DB, viewerId);
-  return row ? toPreferences(row) : ALL_ON;
+  return row ? toPreferences(row) : DEFAULTS;
 }
 
-/** パッチにある種別だけを1つの文で書き、書いた後の行を返す（読んでから全部を書き直さない。#116） */
+/** パッチにある項目だけを1つの文で書き、書いた後の行を返す（読んでから全部を書き直さない。#116） */
 export async function patchPreferences(ctx: Ctx, viewerId: string, patch: Partial<NotificationPreferences>) {
   const row = await repo.patchPreferences(ctx.env.DB, viewerId, patch, ctx.deps.now());
   // 退会した人の行は書かない。従来どおり、今の設定にパッチを重ねた形を返す

@@ -334,6 +334,45 @@ describe("新しい端末でのログイン", () => {
   });
 });
 
+describe("メールアドレスのない利用者（LINE でログイン。T-32）", () => {
+  async function lineUser(name: string): Promise<User> {
+    const r = await h.login("line", `U${crypto.randomUUID().replace(/-/g, "")}`);
+    expect((await u.call("PATCH", "/api/v1/me", { token: r.accessToken, body: { displayName: name } })).status).toBe(200);
+    const me = (await (await u.call("GET", "/api/v1/me", { token: r.accessToken })).json()) as { id: string };
+    return { id: me.id, token: r.accessToken, refreshToken: r.refreshToken, name };
+  }
+
+  it("新しい端末のログインは、メールを送らず（no_address）、プッシュにも切り替えず、お知らせ一覧に残す", async () => {
+    const sub = `U${crypto.randomUUID().replace(/-/g, "")}`;
+    const first = await h.login("line", sub);
+    const me = (await (await u.call("GET", "/api/v1/me", { token: first.accessToken })).json()) as { id: string };
+    const who: User = { id: me.id, token: first.accessToken, refreshToken: first.refreshToken, name: "らい" };
+    await flush(who.id);
+    await subscribe(who);
+    h.clock.now += 5 * MIN;
+    await h.login("line", sub);
+    await flush(who.id);
+    expect((await rowsOf(who)).map((r) => [r.kind, r.channel, r.outcome])).toEqual([["new_login", "email", "no_address"]]);
+    expect(h.delivery.state.mails).toHaveLength(0);
+    expect(h.delivery.state.pushes).toHaveLength(0);
+    expect((await list(who))[0]).toMatchObject({ kind: "new_login" });
+  });
+
+  it("ほかのお知らせは、プッシュの購読があればプッシュで届き、なければ送らずにお知らせ一覧に残す", async () => {
+    const a = await person("あき");
+    const b = await lineUser("らい");
+    const c = await person("しー");
+    await u.befriend(a, b);
+    await u.befriend(c, b);
+    await flush(await invite(a, b));
+    expect((await rowsOf(b)).find((r) => r.kind === "invite_received")).toMatchObject({ channel: "email", outcome: "no_address" });
+    await subscribe(b);
+    await flush(await invite(c, b));
+    expect((await rowsOf(b)).filter((r) => r.kind === "invite_received").at(-1)).toMatchObject({ channel: "push", outcome: "sent" });
+    expect((await list(b)).filter((n) => n.kind === "invite_received")).toHaveLength(2);
+  });
+});
+
 describe("重複と再試行", () => {
   it("同じイベントが2回届いても1件。届け終えたお知らせは送り直さない", async () => {
     const { a, b } = await pair();
@@ -370,17 +409,21 @@ describe("重複と再試行", () => {
   });
 
   it("カレンダーの処理が失敗しても、通知は届けたうえで投げる", async () => {
+    // カレンダー側で処理するのは、前に書いた予定の削除（キャンセル・抜けた）だけ（T-59「振る舞い 4.」）
     const { a, b } = await pair();
     const id = await invite(a, b);
-    await respond(b, id, { response: "accept" });
-    const row = await env.DB.prepare("SELECT id, payload FROM outbox WHERE type = 'MeetupConfirmed' AND payload LIKE ?1")
-      .bind(`%${id}%`)
+    const accepted = await respond(b, id, { response: "accept" });
+    const meetupId = ((await accepted.json()) as { meetupId: string }).meetupId;
+    await flush(id);
+    await u.call("POST", `/api/v1/meetups/${meetupId}/cancel`, { token: a.token });
+    const row = await env.DB.prepare("SELECT id, payload FROM outbox WHERE type = 'MeetupCancelled' AND payload LIKE ?1")
+      .bind(`%${meetupId}%`)
       .first<{ id: string; payload: string }>();
     // 予定の ID を壊して、カレンダー側だけを失敗させる
     const broken = JSON.stringify({ ...(JSON.parse(row?.payload ?? "{}") as object), meetupId: 123 });
-    await expect(handleJob(h.ctx, { kind: "outbox", id: row?.id ?? "", type: "MeetupConfirmed", payload: broken })).rejects.toThrow();
+    await expect(handleJob(h.ctx, { kind: "outbox", id: row?.id ?? "", type: "MeetupCancelled", payload: broken })).rejects.toThrow();
     await drain();
-    expect((await rowsOf(a)).some((r) => r.kind === "meetup_confirmed")).toBe(true);
+    expect((await rowsOf(b)).some((r) => r.kind === "meetup_cancelled")).toBe(true);
   });
 
   it("自動の断りが失敗しても通知は届けたうえで投げる。古い行（NOTIFICATION_START_AT より前）でも断りは行い、お知らせだけ作らない", async () => {
@@ -731,23 +774,27 @@ describe("API", () => {
     const b = await person("べに");
     const get = async (who: User) =>
       notificationPreferencesSchema.parse(await (await u.call("GET", "/api/v1/me/notification-preferences", { token: who.token })).json());
-    expect(await get(a)).toEqual({ invites: true, broadcasts: true, meetups: true, friends: true, calendar: true });
+    expect(await get(a)).toEqual({ invites: true, broadcasts: true, meetups: true, friends: true, calendar: true, lockScreen: "hidden" });
     const res = await u.call("PATCH", "/api/v1/me/notification-preferences", { token: a.token, body: { broadcasts: false } });
     expect(notificationPreferencesSchema.parse(await res.json()).broadcasts).toBe(false);
     expect((await get(a)).invites).toBe(true);
     expect((await get(b)).broadcasts).toBe(true);
-    for (const body of [{}, { invites: "no" }, { invites: false, extra: 1 }]) {
+    for (const body of [{}, { invites: "no" }, { invites: false, extra: 1 }, { lockScreen: "full" }, { lockScreen: null }]) {
       expect((await u.call("PATCH", "/api/v1/me/notification-preferences", { token: a.token, body })).status).toBe(400);
     }
     expect((await u.call("GET", "/api/v1/me/notification-preferences")).status).toBe(401);
   });
 
-  it("設定：別の種別への部分更新が同時に来ても、どちらも反映される（#116）", async () => {
+  it("設定：別の項目への部分更新が同時に来ても、どれも反映される（#116）", async () => {
     const a = await person("あき");
-    const patch = (body: Record<string, boolean>) =>
+    const patch = (body: Record<string, unknown>) =>
       u.call("PATCH", "/api/v1/me/notification-preferences", { token: a.token, body });
-    const [r1, r2] = await Promise.all([patch({ invites: false }), patch({ friends: false })]);
-    expect([r1.status, r2.status]).toEqual([200, 200]);
+    const results = await Promise.all([
+      patch({ invites: false }),
+      patch({ friends: false }),
+      patch({ lockScreen: "detailed" }),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
     const res = await u.call("GET", "/api/v1/me/notification-preferences", { token: a.token });
     expect(notificationPreferencesSchema.parse(await res.json())).toEqual({
       invites: false,
@@ -755,18 +802,28 @@ describe("API", () => {
       meetups: true,
       friends: false,
       calendar: true,
+      lockScreen: "detailed",
     });
-    // 続けて別の種別を変えても、前の変更は残る
+    // 続けて別の項目を変えても、前の変更は残る
     expect(notificationPreferencesSchema.parse(await (await patch({ invites: true, calendar: false })).json())).toEqual({
       invites: true,
       broadcasts: true,
       meetups: true,
       friends: false,
       calendar: false,
+      lockScreen: "detailed",
+    });
+    expect(notificationPreferencesSchema.parse(await (await patch({ lockScreen: "hidden" })).json())).toEqual({
+      invites: true,
+      broadcasts: true,
+      meetups: true,
+      friends: false,
+      calendar: false,
+      lockScreen: "hidden",
     });
   });
 
-  it("設定：行がないときの部分更新は、パッチにない種別をオンで作り、書いた後の値を返す", async () => {
+  it("設定：行がないときの部分更新は、パッチにない種別をオン・ロック画面を hidden で作り、書いた後の値を返す", async () => {
     const a = await person("あき");
     const res = await u.call("PATCH", "/api/v1/me/notification-preferences", { token: a.token, body: { meetups: false } });
     expect(res.status).toBe(200);
@@ -776,13 +833,25 @@ describe("API", () => {
       meetups: false,
       friends: true,
       calendar: true,
+      lockScreen: "hidden",
     });
     const row = await env.DB.prepare(
-      "SELECT invites, broadcasts, meetups, friends, calendar FROM notification_preferences WHERE user_id = ?1",
+      "SELECT invites, broadcasts, meetups, friends, calendar, lock_screen FROM notification_preferences WHERE user_id = ?1",
     )
       .bind(a.id)
       .first();
-    expect(row).toEqual({ invites: 1, broadcasts: 1, meetups: 0, friends: 1, calendar: 1 });
+    expect(row).toEqual({ invites: 1, broadcasts: 1, meetups: 0, friends: 1, calendar: 1, lock_screen: "hidden" });
+
+    const b = await person("ゆい");
+    const resB = await u.call("PATCH", "/api/v1/me/notification-preferences", { token: b.token, body: { lockScreen: "detailed" } });
+    expect(notificationPreferencesSchema.parse(await resB.json())).toEqual({
+      invites: true,
+      broadcasts: true,
+      meetups: true,
+      friends: true,
+      calendar: true,
+      lockScreen: "detailed",
+    });
   });
 });
 
@@ -967,14 +1036,11 @@ describe("上限の組（決定事項8）", () => {
     expect((await rowsOf(a)).find((r) => r.kind === "meetup_confirmed")).toMatchObject({ outcome: "sent" });
 
     await setCount("", "email", 90);
-    const meetupId = (
-      await env.DB.prepare("SELECT subject_id FROM notifications WHERE user_id = ?1 AND kind = 'meetup_confirmed'")
-        .bind(a.id)
-        .first<{ subject_id: string }>()
-    )?.subject_id;
-    await u.call("POST", `/api/v1/meetups/${meetupId}/cancel`, { token: a.token });
-    await flush(meetupId ?? "");
-    expect((await rowsOf(b)).find((r) => r.kind === "meetup_cancelled")).toMatchObject({ outcome: "limited" });
+    // 予定の取り消しはメールにしない（T-35）ので、2つめの成立で確かめる
+    const second = await invite(a, b, T("06:00"), T("07:00"));
+    await respond(b, second, { response: "accept" });
+    await flush(second);
+    expect((await rowsOf(a)).filter((r) => r.kind === "meetup_confirmed").at(-1)).toMatchObject({ outcome: "limited" });
 
     await secondLogin(b);
     expect((await rowsOf(b)).find((r) => r.kind === "new_login")).toMatchObject({ outcome: "sent" });

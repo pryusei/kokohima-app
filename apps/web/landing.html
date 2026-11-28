@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ここ暇</title>
+    <meta name="description" content="友達を誘う気まずさをなくす、友達どうしのアプリ。誘っていい時間を先に置いておくと、友達がそこに誘えます。" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#fcd34d" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1b1a17" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-title" content="ここ暇" />
+    <link rel="stylesheet" href="/src/landing.css" />
+  </head>
+  <body class="bg-bg text-ink">
+    <div class="lp-night">
+      <div class="lp-wrap">
+        <header class="lp-bar">
+          <h1 class="lp-logo">ここ暇</h1>
+          <a class="lp-login" href="/login">ログイン</a>
+        </header>
+
+        <div class="lp-hero">
+          <div class="lp-scene">
+            <span class="lp-moon" aria-hidden="true"></span>
+            <span class="lp-star lp-star-1" aria-hidden="true"></span>
+            <span class="lp-star lp-star-2" aria-hidden="true"></span>
+            <span class="lp-star lp-star-3" aria-hidden="true"></span>
+            <span class="lp-star lp-star-4" aria-hidden="true"></span>
+            <p class="lp-copy"><span>暇なら、</span><span>灯りを</span><span>つけておく。</span></p>
+            <div class="lp-building" aria-hidden="true">
+              <div class="lp-floors">
+                <span class="lp-window"></span><span class="lp-window"></span><span class="lp-window"></span><span class="lp-window"></span>
+                <span class="lp-window"></span><span class="lp-window"></span><span class="lp-window lp-window-on"></span><span class="lp-window"></span>
+                <span class="lp-window"></span><span class="lp-window"></span><span class="lp-window"></span><span class="lp-window"></span>
+                <span class="lp-window lp-window-on"></span><span class="lp-window"></span><span class="lp-window"></span><span class="lp-window"></span>
+                <span class="lp-window"></span><span class="lp-window"></span><span class="lp-window"></span><span class="lp-window lp-window-on"></span>
+                <span class="lp-window"></span><span class="lp-window"></span><span class="lp-window"></span><span class="lp-window"></span>
+              </div>
+              <div class="lp-door"></div>
+              <span class="lp-tag lp-tag-1"><b>あや</b>金 夜 19:00〜</span>
+              <span class="lp-tag lp-tag-2"><b>けんた</b>土 昼 11:00〜</span>
+            </div>
+          </div>
+          <div class="lp-text">
+            <p class="lp-lead">友達の灯りが見えたら、<br />それは「誘っていいよ」の合図。<br />誘う前に、もう迷わなくていい。</p>
+            <a class="lp-cta bg-lamp text-on-lamp" href="/login"
+              >はじめる<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg
+            ></a>
+            <p class="lp-note">Google か LINE で、すぐ始められます。</p>
+          </div>
+        </div>
+      </div>
+      <div class="lp-fade" aria-hidden="true"></div>
+    </div>
+
+    <main class="bg-bg">
+      <div class="lp-wrap lp-week">
+        <section class="lp-step" aria-labelledby="step-1">
+          <div class="lp-when">月曜 21:14</div>
+          <h2 id="step-1">金曜の夜、<br />空いてる。</h2>
+          <p>空いている時間に「ここ暇」を置くだけ。見せる友達は、自分で選べます。</p>
+          <p class="lp-aside">カレンダーをつなぐと、空いている時間を候補に出します。読むのは空き／埋まりだけです。</p>
+          <div class="lp-stage" aria-hidden="true">
+            <div class="lp-chips"><span class="lp-chip lp-chip-glow">金 夜 19:00〜23:00</span><span class="lp-chip lp-chip-repeat">毎週 土 昼</span></div>
+            <div class="lp-grid7">
+              <i>土</i><i>日</i><i>月</i><i>火</i><i>水</i><i>木</i><i>金</i>
+              <span class="lp-repeat"></span><span></span><span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span class="lp-hima"></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span><span></span><span class="lp-hima"></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="lp-step" aria-labelledby="step-2">
+          <div class="lp-when">水曜 12:30</div>
+          <h2 id="step-2">「あそぼ」が、<br />届く。</h2>
+          <p>灯りを見た友達が、その時間にそのまま誘えます。</p>
+          <div class="lp-stage" aria-hidden="true">
+            <div class="lp-msg"><small>あや</small>金曜の夜、駅前の新しいお店どう？</div>
+            <div class="lp-msg lp-msg-me">行く！</div>
+          </div>
+        </section>
+
+        <section class="lp-step" aria-labelledby="step-3">
+          <div class="lp-when">水曜 12:31</div>
+          <h2 id="step-3">断るのも、<br />ボタンひとつ。</h2>
+          <p>返事は3つだけ。理由は書かなくていい。</p>
+          <div class="lp-stage lp-replies" aria-hidden="true">
+            <div class="lp-reply lp-reply-go">行く<em>決まり</em></div>
+            <div class="lp-reply">この時間なら<em>別の時間を出す</em></div>
+            <div class="lp-reply">今回は難しい<em>理由はいらない</em></div>
+          </div>
+        </section>
+
+        <section class="lp-step" aria-labelledby="step-4">
+          <div class="lp-when">金曜 19:00</div>
+          <h2 id="step-4">決まったら、<br />予定に。</h2>
+          <p>Google カレンダーにも、ほかのカレンダーにも。</p>
+          <div class="lp-stage" aria-hidden="true">
+            <div class="lp-ticket">
+              <div class="lp-stub"><small>11月</small><b>27</b><small>金</small></div>
+              <div class="lp-ticket-body"><b>あやと、駅前で</b>19:00〜23:00<br /><span>成立</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="lp-end">
+      <div class="lp-wrap">
+        <div class="lp-end-in">
+          <h2>今週、どこか<br />空いてる？</h2>
+          <div>
+            <a class="lp-cta bg-lamp text-on-lamp" href="/login"
+              >灯りをつけにいく<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg
+            ></a>
+          </div>
+        </div>
+        <p class="lp-age">13歳以上の人が使えます。18歳未満の人は、保護者の同意を得てから使ってください。</p>
+        <div class="lp-row" aria-hidden="true">
+          <span></span><span class="lp-window-on"></span><span></span><span></span><span class="lp-window-on"></span><span></span><span class="lp-window-on"></span>
+        </div>
+        <ul class="lp-foot">
+          <li><a href="/privacy">プライバシー ポリシー</a></li>
+          <li><a href="/terms">利用規約</a></li>
+          <li><a href="mailto:ops@kokohima.app">ops@kokohima.app</a></li>
+        </ul>
+      </div>
+    </footer>
+  </body>
+</html>

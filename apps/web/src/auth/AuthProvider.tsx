@@ -4,6 +4,7 @@ import { ApiError, apiFetch, setUnauthenticatedHandler } from "../api/client";
 import { removeSubscriptionBeforeLogout, resendSubscription, unsubscribeLocally } from "../notifications/push";
 import { navigate } from "../router";
 import { broadcastLogout, onAuthMessage, refreshAccessToken, type RefreshOutcome } from "./refresh";
+import { clearMeetMomentSeen } from "../invitations/meetMomentSeen";
 import { tokenStore } from "./tokenStore";
 
 // ログイン状態。起動時に更新用トークンでアクセストークンを取り直す
@@ -29,7 +30,7 @@ type AuthContextValue = {
 export type WithdrawOutcome =
   | { kind: "done" }
   /** provider：ログインし直す方法。null ならログインの画面で選んでもらう */
-  | { kind: "reauth"; provider: "google" | "apple" | null }
+  | { kind: "reauth"; provider: "google" | "apple" | "line" | null }
   | { kind: "gone" }
   | { kind: "failed" };
 
@@ -42,10 +43,14 @@ export function AuthProvider({ children, skipInitialRefresh = false }: { childre
   const becomeAnonymous = useCallback(() => {
     tokenStore.clear();
     queryClient.clear();
+    // 成立の演出を見た予定の記録も、同じ端末の次の人に残さない（docs/specs/T-43-meet-moment.md「2.」）
+    clearMeetMomentSeen();
     setStatus("anonymous");
   }, [queryClient]);
 
   const applyOutcome = useCallback((outcome: RefreshOutcome) => {
+    // 起動時などにログインが切れていたときも、前の人の成立の演出の記録を消す（docs/specs/T-43-meet-moment.md「2.」）
+    if (outcome === "unauthenticated") clearMeetMomentSeen();
     setStatus(outcome === "ok" ? "authenticated" : outcome === "unauthenticated" ? "anonymous" : "error");
   }, []);
 
@@ -129,7 +134,7 @@ export function AuthProvider({ children, skipInitialRefresh = false }: { childre
         } catch (err) {
           if (err instanceof ApiError && err.status === 403 && err.code === "reauth_required") {
             const p = err.problem?.reauthProvider;
-            return { kind: "reauth", provider: p === "google" || p === "apple" ? p : null };
+            return { kind: "reauth", provider: p === "google" || p === "apple" || p === "line" ? p : null };
           }
           // 401：応答が届かずに押し直したときなど（apiFetch がログアウト状態にする）
           if (err instanceof ApiError && err.status === 401) return { kind: "gone" };

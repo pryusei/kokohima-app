@@ -5,16 +5,19 @@ import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
 import { broadcastStatusText, broadcastStatusTone, formatRange } from "../invitations/format";
+import { MeetMoment, useMeetMoment } from "../invitations/MeetMoment";
 import { broadcastQuery } from "../invitations/queries";
+import { MeetupCalendarActions } from "../calendar/MeetupCalendarActions";
 import { honorificOf, nameOfProfile } from "../account/me";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { SheetScreen } from "../ui/BottomSheet";
 import { ButtonLink, SendButton } from "../ui/Button";
-import { LoadError, Loading, Note } from "../ui/feedback";
+import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
 import { HeadCount } from "../ui/HeadCount";
-import { Link } from "../ui/Link";
 import { LinkCard } from "../ui/LinkCard";
+import { MoreButton, usePersonActionsToggle } from "../safety/MoreButton";
+import { PersonActions } from "../safety/PersonActions";
 
 // 募集の詳細（docs/specs/T-05-broadcast.md「画面」、キャンバス「14 募集の詳細」）。宛先の人には人数・名前・ほかの宛先を出さない
 // 後ろに誘いタブを出したシートで開く（docs/specs/T-11-design.md「画面のつながり」）
@@ -30,7 +33,8 @@ const request = (id: string, action: Action, idempotencyKey: (signature: string)
   return apiSend("POST", path, undefined, broadcastSchema, { idempotencyKey: idempotencyKey(signatureOf(path, undefined)) });
 };
 
-function Actions({ b }: { b: Broadcast }) {
+/** onDecided：自分の「決める」が成功して決まったとき（バッジの「ぽん」。M-04） */
+function Actions({ b, onDecided }: { b: Broadcast; onDecided: () => void }) {
   const queryClient = useQueryClient();
   const [failed, setFailed] = useState<string | null>(null);
   const key = keys.broadcasts.detail(b.id);
@@ -38,8 +42,9 @@ function Actions({ b }: { b: Broadcast }) {
   const act = useMutation({
     mutationFn: (action: Action) => request(b.id, action, idempotency.keyFor),
     onMutate: () => setFailed(null),
-    onSuccess: (updated) => {
+    onSuccess: (updated, action) => {
       if (updated) queryClient.setQueryData(key, updated);
+      if (action === "decide" && updated?.status === "decided") onDecided();
     },
     onError: (error) => {
       // 409 なら最新の状態を読み直して表示する
@@ -57,7 +62,7 @@ function Actions({ b }: { b: Broadcast }) {
   });
 
   const button = (action: Action, label: string, primary = false) => (
-    <SendButton variant={primary ? "primary" : "ghost"} block disabled={act.isPending} onClick={() => act.mutate(action)}>
+    <SendButton variant={primary ? "primary" : "ghost"} block pending={act.isPending} onClick={() => act.mutate(action)}>
       {label}
     </SendButton>
   );
@@ -85,9 +90,9 @@ function Actions({ b }: { b: Broadcast }) {
         <Note>応じても、募集した人には人数だけが伝わります。応じなければ、そのままで大丈夫です。</Note>
       )}
       {b.meetupId && (
-        <Link to={`/meetups/${b.meetupId}`} className="text-action underline">
+        <ButtonLink to={`/meetups/${b.meetupId}`} variant="meet" block>
           成立した予定を見る
-        </Link>
+        </ButtonLink>
       )}
       {failed && (
         <p role="status" className="text-s text-ink-muted">
@@ -100,6 +105,12 @@ function Actions({ b }: { b: Broadcast }) {
 
 export function BroadcastDetailPage({ broadcastId }: { broadcastId: string }) {
   const broadcast = useQuery(broadcastQuery(broadcastId));
+  // 届いた募集の「…」（相手への操作。docs/specs/T-33-block-report.md「振る舞い 1.」）
+  const { acting, open: openActions, close: closeActions, moreRef } = usePersonActionsToggle();
+  // 決めたあと、または決まったことを知って最初に開いた1回だけ、成立の演出を出す（docs/specs/T-43-meet-moment.md）
+  const moment = useMeetMoment(broadcast.data?.status === "decided" ? broadcast.data.meetupId : null);
+  // 自分の「決める」で決まったとき・成立の演出が流れるときだけ、バッジが「ぽん」とする（予定の参加者だけ。M-04）
+  const [decidedByMe, setDecidedByMe] = useState(false);
 
   if (broadcast.error instanceof ApiError && broadcast.error.status === 404) {
     return (
@@ -118,37 +129,59 @@ export function BroadcastDetailPage({ broadcastId }: { broadcastId: string }) {
       parent="/invites"
       title={
         <div className="flex items-center gap-3">
-          {b?.direction === "received" && <Avatar name={b.owner.displayName} />}
+          {b?.direction === "received" && <Avatar name={b.owner.displayName} src={b.owner.avatarUrl} />}
           <div className="flex min-w-0 flex-1 flex-col">
             <h2 className="truncate text-l font-bold">{ownerNamed ? `${ownerNamed}の募集` : "暇な人いる？"}</h2>
-            {owner && <span className="text-s text-ink-muted">暇な人いる？</span>}
+            {/* バッジは「暇な人いる？」の横（1行めに置くと、名前が数文字で切れる。入らなければ種類の文字の下へ折り返す。docs/specs/T-56-motion.md「V-1」） */}
+            {(owner || b) && (
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {owner && <span className="min-w-0 truncate text-s text-ink-muted">暇な人いる？</span>}
+                {/* 募集者の募集中は、人数を下の HeadCount で大きく出すので、バッジは「募集中」だけにする */}
+                {b && (
+                  <Badge tone={broadcastStatusTone(b)} pop={decidedByMe || moment !== null}>
+                    {b.direction === "sent" && b.status === "open" ? "募集中" : broadcastStatusText(b)}
+                  </Badge>
+                )}
+              </span>
+            )}
           </div>
-          {/* 募集者の募集中は、人数を下の HeadCount で大きく出すので、バッジは「募集中」だけにする */}
-          {b && (
-            <Badge tone={broadcastStatusTone(b)}>
-              {b.direction === "sent" && b.status === "open" ? "募集中" : broadcastStatusText(b)}
-            </Badge>
+          {b?.direction === "received" && owner && !b.owner.withdrawn && !acting && (
+            <MoreButton ref={moreRef} name={owner} onClick={openActions} />
           )}
         </div>
       }
     >
+      {acting && b?.direction === "received" && owner && (
+        <PersonActions
+          person={{ id: b.owner.id, name: owner }}
+          subject={{ type: "broadcast", id: b.id }}
+          onBack={closeActions}
+          onDone={closeActions}
+        />
+      )}
       {broadcast.isPending && <Loading />}
       {broadcast.isError && !(broadcast.error instanceof ApiError && broadcast.error.status === 404) && (
         <LoadError retry={() => void broadcast.refetch()} />
       )}
-      {b && (
-        <>
+      {b && !acting && (
+        <FadeIn className="flex flex-col gap-4">
           <p className="text-ink-muted">
             {b.direction === "received" ? <>募集した人：{owner}</> : <>宛先：{b.recipients?.length ?? 0}人</>}
           </p>
-          <div className="flex flex-col gap-1">
-            <p className="text-xl font-bold tabular-nums">{formatRange(b)}</p>
-            {b.area && <p className="text-ink-muted">エリア：{b.area}</p>}
-          </div>
+          {moment ? (
+            <MeetMoment meetup={moment}>
+              <MeetupCalendarActions meetup={moment} />
+            </MeetMoment>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <p className="text-xl font-bold tabular-nums">{formatRange(b)}</p>
+              {b.area && <p className="text-ink-muted">エリア：{b.area}</p>}
+            </div>
+          )}
           {b.message && <p className="whitespace-pre-wrap">{b.message}</p>}
           <LinkCard url={b.url} preview={b.linkPreview} />
-          <Actions b={b} />
-        </>
+          <Actions b={b} onDecided={() => setDecidedByMe(true)} />
+        </FadeIn>
       )}
     </SheetScreen>
   );

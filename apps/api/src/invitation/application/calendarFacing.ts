@@ -38,11 +38,6 @@ export function linkOfSubject(ctx: Ctx, subject: { type: "direct_invite" | "broa
   return repo.linkOf(ctx.env.DB, subject);
 }
 
-/** その人が参加者（抜けた人を含む）で、これからの予定の ID */
-export function upcomingMeetupIdsOf(ctx: Ctx, userId: string, limit: number, after: string) {
-  return repo.upcomingMeetupIdsOf(ctx.env.DB, userId, ctx.deps.now(), limit, after);
-}
-
 /** 閲覧者が抜けていない参加者の予定（.ics）。それ以外は null */
 export async function meetupForActiveParticipant(ctx: Ctx, viewerId: string, meetupId: string) {
   const row = await repo.findMeetupForActiveParticipant(ctx.env.DB, viewerId, meetupId);
@@ -101,3 +96,8 @@ export async function declineForCancelledAvailability(
 
 export const broadcastOwnerOf = (ctx: Ctx, broadcastId: string) => repo.findBroadcastOwner(ctx.env.DB, broadcastId);
 export const inviteActorOf = (ctx: Ctx, inviteId: string) => repo.findInviteActor(ctx.env.DB, inviteId);
+/** お知らせのプッシュに出す日時（開始。T-35）。閲覧者で絞らない：受け取り手が決まったお知らせの対象の ID だけを渡すこと */
+export const slotStartOf = (
+  ctx: Ctx,
+  subject: { type: "direct_invite" | "counter" | "broadcast" | "meetup"; id: string },
+) => repo.findSlotStart(ctx.env.DB, subject);
