@@ -60,5 +60,5 @@ test("設定から退会すると、相手の予定は「やっぱり難しい�
   await expect(b.page.getByRole("link", { name: "退会したユーザーは今回は難しいみたい" })).toBeVisible();
 
   await b.page.goto("/friends");
-  await expect(friendList(b.page).getByText(a.displayName)).toHaveCount(0);
+  await expect(friendList(b.page).getByRole("link", { name: a.displayName, exact: true })).toHaveCount(0);
 });

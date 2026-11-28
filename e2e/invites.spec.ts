@@ -46,7 +46,7 @@ test("Aが「みんな」の「誰を誘う？」から、ここ暇のないBの
   await a.page.goto("/");
   await expect(a.page.getByText("まだ友達のここ暇はありません")).toBeVisible();
   await expect(a.page.getByRole("link", { name: "暇な人いる？と募る" })).toBeVisible();
-  await a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: `${b.displayName}を誘う` }).click();
+  await a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: new RegExp(`^${b.displayName}\\s?を誘う$`) }).click();
   const create = sheet(a.page, "誘う");
   await expect(create.getByLabel("相手").locator("option:checked")).toHaveText(b.displayName);
   await expect(create.getByText("ここどう？", { exact: true })).toBeVisible();
