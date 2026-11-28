@@ -186,6 +186,7 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
   // 同時に使われて交換に負けた場合は、最新の状態で判定し直す（救済できることがある）。
   // やり直しは系列をたどる本数まで（N 個が同時に来ると、最後の要求は N-1 回負けうる）
   let first: RefreshDecision["kind"] | undefined;
+  let sessionId: string | undefined;
   for (let attempt = 0; attempt < 1 + RACED_CHAIN_LIMIT; attempt++) {
     const found = await repo.findRefreshToken(db, tokenHash);
     if (!found) return { kind: "unauthenticated" };
@@ -195,6 +196,7 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
 
     const decision = decideRefresh(token, session, successor, now);
     first ??= decision.kind;
+    sessionId = session.id;
     if (decision.kind === "reject") return { kind: "unauthenticated" };
 
     let usedTokenId: string;
@@ -230,6 +232,8 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
       return { kind: "ok", session: { refreshToken, refreshExpiresAt, ...access } };
     }
   }
+  // やり直しを使い切った：最初が rotate なら、6つ以上が同時に来た（たどる上限を超えた）ので再利用として失効させる
+  if (first === "rotate" && sessionId) return revokeAsReuse(sessionId);
   return { kind: "unauthenticated" };
 }
 

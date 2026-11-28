@@ -450,6 +450,17 @@ describe("更新", () => {
     },
   );
 
+  it("6つ以上が同時に来たら、たどる上限を超えるので再利用として系列ごと失効させる（盗まれた今のトークンを大量に送られても検知を消さない）", async () => {
+    const r = await h.login("google", uniq());
+    const responses = await Promise.all(Array.from({ length: 6 }, () => h.refresh(r.refreshToken)));
+    expect(responses.map((res) => res.status)).toContain(401);
+    expect(await sessionRevokedAt(r.refreshToken)).not.toBeNull();
+    for (const res of responses) {
+      const issued = cookieValue(res, "__Host-kh_rt");
+      if (issued) expect((await h.refresh(issued)).status).toBe(401);
+    }
+  });
+
   it.each([
     ["古いトークンが先", true],
     ["今のトークンが先", false],

@@ -62,7 +62,9 @@ export type RacedRefreshDecision =
  * 系列をたどって救済するのは、最初の判定（attempt 0）が rotate で、提示されたトークンに救済の印がないときだけ。
  * それ以外（1世代前のトークンを正規の更新とぶつけた・印の付いたトークン）は、今までどおり再利用とする。
  * chain は提示されたトークンの次から `replaced_by` をたどった順（最大 RACED_CHAIN_LIMIT 本）。
- * 最初の未使用のトークンを救済する。見つからない・期限切れ・失効済みなら拒否する（docs/specs/T-01-auth.md「更新」）
+ * 最初の未使用のトークンを救済する。たどった範囲に未使用のトークンがない（上限を超えた）なら、6つ以上が同時に来た＝盗まれた今のトークンを
+ * 大量に同時に送られたとみなして再利用とする（失効させずに401にすると、正規の利用者の Cookie だけが消えて検知が消えるため）。
+ * 救済する先が期限切れ・セッションが失効や期限切れなら拒否する（docs/specs/T-01-auth.md「更新」）
  */
 export function decideRacedRefresh(params: {
   /** 同じリクエストの最初の判定 */
@@ -77,7 +79,7 @@ export function decideRacedRefresh(params: {
   if (first !== "rotate" || presented.rescuedAt != null) return { kind: "reuse" };
   if (session.revokedAt !== null || session.expiresAt <= now) return { kind: "reject" };
   const index = chain.slice(0, RACED_CHAIN_LIMIT).findIndex((t) => t.usedAt === null);
-  if (index < 0) return { kind: "reject" };
+  if (index < 0) return { kind: "reuse" };
   const latest = chain[index];
   return latest && latest.expiresAt > now ? { kind: "rescue", index } : { kind: "reject" };
 }

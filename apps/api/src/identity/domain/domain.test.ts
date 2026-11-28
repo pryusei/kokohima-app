@@ -196,11 +196,14 @@ describe("decideRacedRefresh（交換に負けたやり直し。issue #115）", 
     });
   });
 
-  it("未使用のトークンが見つからない・上限を超える・期限切れ・セッションの失効は拒否（再利用にはしない）", () => {
-    expect(raced([]).kind).toBe("reject");
-    expect(raced([used, used]).kind).toBe("reject");
+  it("たどった範囲に未使用のトークンがない（上限を超える＝6つ以上が同時）なら、再利用として失効させる", () => {
+    expect(raced([]).kind).toBe("reuse");
+    expect(raced([used, used]).kind).toBe("reuse");
     const long = [...Array.from({ length: RACED_CHAIN_LIMIT }, () => used), unused];
-    expect(raced(long).kind).toBe("reject");
+    expect(raced(long).kind).toBe("reuse");
+  });
+
+  it("救済する先が期限切れ・セッションの失効や期限切れは拒否（再利用にはしない）", () => {
     expect(raced([used, { expiresAt: now, usedAt: null }]).kind).toBe("reject");
     expect(raced([unused], { expiresAt: now + 1, revokedAt: now - 1 }).kind).toBe("reject");
     expect(raced([unused], { expiresAt: now, revokedAt: null }).kind).toBe("reject");
