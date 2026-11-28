@@ -51,20 +51,30 @@ export const RACED_CHAIN_LIMIT = 4;
 export type RacedRefreshDecision =
   /** chain[index] のトークンを、印を付けずに救済で交換する */
   | { kind: "rescue"; index: number }
+  /** 再利用：セッションごと失効させる */
+  | { kind: "reuse" }
   /** 拒否するだけ（失効させない） */
   | { kind: "reject" };
 
 /**
  * 交換に負けたやり直し（同じリクエストの中で、同時に使われたことを確認済み）で、`decideRefresh` が再利用と判定したときの判定。
- * 3つ以上の更新が同時に来ると、提示されたトークンもその次も使用済みに見えるが、再利用ではないので失効させない。
+ * 同じ未使用のトークンで3つ以上の更新が同時に来ると、提示されたトークンもその次も使用済みに見えるが、再利用ではないので失効させない。
+ * 系列をたどって救済するのは、最初の判定（attempt 0）が rotate で、提示されたトークンに救済の印がないときだけ。
+ * それ以外（1世代前のトークンを正規の更新とぶつけた・印の付いたトークン）は、今までどおり再利用とする。
  * chain は提示されたトークンの次から `replaced_by` をたどった順（最大 RACED_CHAIN_LIMIT 本）。
  * 最初の未使用のトークンを救済する。見つからない・期限切れ・失効済みなら拒否する（docs/specs/T-01-auth.md「更新」）
  */
-export function decideRacedRefresh(
-  chain: readonly TokenState[],
-  session: SessionState,
-  now: number,
-): RacedRefreshDecision {
+export function decideRacedRefresh(params: {
+  /** 同じリクエストの最初の判定 */
+  first: RefreshDecision["kind"];
+  /** 提示されたトークン（やり直しで読み直した状態） */
+  presented: TokenState;
+  chain: readonly TokenState[];
+  session: SessionState;
+  now: number;
+}): RacedRefreshDecision {
+  const { first, presented, chain, session, now } = params;
+  if (first !== "rotate" || presented.rescuedAt != null) return { kind: "reuse" };
   if (session.revokedAt !== null || session.expiresAt <= now) return { kind: "reject" };
   const index = chain.slice(0, RACED_CHAIN_LIMIT).findIndex((t) => t.usedAt === null);
   if (index < 0) return { kind: "reject" };

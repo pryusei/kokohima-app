@@ -436,6 +436,44 @@ describe("更新", () => {
     },
   );
 
+  it.each([4, 5])(
+    "%i つが同時に来ても、すべて新しいトークンを返し、セッションを失効させない（Cookieを消す401を返さない）",
+    async (count) => {
+      const r = await h.login("google", uniq());
+      const responses = await Promise.all(Array.from({ length: count }, () => h.refresh(r.refreshToken)));
+      expect(responses.map((res) => res.status)).toEqual(Array.from({ length: count }, () => 200));
+      expect(await sessionRevokedAt(r.refreshToken)).toBeNull();
+      const issued = responses.map((res) => cookieValue(res, "__Host-kh_rt") ?? "");
+      const ordered = await inChainOrder(r.refreshToken, issued);
+      expect(ordered).toHaveLength(count);
+      expect((await h.refresh(ordered[count - 1])).status).toBe(200);
+    },
+  );
+
+  it.each([
+    ["古いトークンが先", true],
+    ["今のトークンが先", false],
+  ])(
+    "1世代前のトークンを、今のトークンの更新と同時に送ると、系列ごと失効する（%s）",
+    async (_label, oldFirst) => {
+      const r = await h.login("google", uniq());
+      const first = await h.refresh(r.refreshToken);
+      expect(first.status).toBe(200);
+      const old = r.refreshToken;
+      const current = cookieValue(first, "__Host-kh_rt") ?? "";
+      const responses = await Promise.all(
+        oldFirst ? [h.refresh(old), h.refresh(current)] : [h.refresh(current), h.refresh(old)],
+      );
+      expect(responses.map((res) => res.status)).toContain(401);
+      expect(await sessionRevokedAt(old)).not.toBeNull();
+      // どの応答のトークンでも続けられない
+      for (const res of responses) {
+        const issued = cookieValue(res, "__Host-kh_rt");
+        if (issued) expect((await h.refresh(issued)).status).toBe(401);
+      }
+    },
+  );
+
   it("交換に負けていない再利用は、従来どおり系列ごと失効する（同時の更新の後に古いトークンが来た）", async () => {
     const r = await h.login("google", uniq());
     const responses = await Promise.all([h.refresh(r.refreshToken), h.refresh(r.refreshToken)]);
