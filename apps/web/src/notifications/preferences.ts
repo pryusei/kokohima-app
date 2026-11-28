@@ -26,9 +26,20 @@ export function useUpdatePreferences(onFailed?: () => void) {
       onFailed?.();
       const previous = context?.previous;
       if (!previous) return;
-      // この PATCH の項目だけを戻す。ほかの項目の楽観的な変更は消さない
+      // この PATCH の項目だけを戻す。ほかの項目の楽観的な変更は消さない。
+      // あとに並んでいる PATCH が触る項目も戻さない（その表示のほうが新しい）。
+      // 自分は context で除く（onMutate が実行ごとに新しく作るので、同じ patch のオブジェクトを使い回されても取り違えない）
+      const later = new Set(
+        queryClient
+          .getMutationCache()
+          .findAll({ mutationKey: prefKey, status: "pending" })
+          .filter((m) => m.state.context !== context)
+          .flatMap((m) => Object.keys((m.state.variables ?? {}) as object)),
+      );
       const revert = Object.fromEntries(
-        (Object.keys(patch) as (keyof NotificationPreferences)[]).map((k) => [k, previous[k]]),
+        (Object.keys(patch) as (keyof NotificationPreferences)[])
+          .filter((k) => !later.has(k))
+          .map((k) => [k, previous[k]]),
       ) as Partial<NotificationPreferences>;
       queryClient.setQueryData<NotificationPreferences>(prefKey, (p) => p && { ...p, ...revert });
     },

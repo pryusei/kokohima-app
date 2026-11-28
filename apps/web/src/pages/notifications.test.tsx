@@ -266,6 +266,53 @@ describe("通知の設定", () => {
     expect(maxInFlight).toBe(1);
   });
 
+  it("同じスイッチを続けて押して前の PATCH が失敗しても、あとに並んだ PATCH の値を古い値に戻さない（#116）", async () => {
+    window.history.replaceState(null, "", "/settings/notifications");
+    let server: Record<string, unknown> = { ...prefs };
+    const pending: { body: Record<string, unknown>; resolve: (ok: boolean) => void }[] = [];
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/notifications/unread-count": json({ count: 0 }),
+      "/api/v1/me/notification-preferences": ({ init }) => {
+        if (init.method !== "PATCH") return json(server)();
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return new Promise<Response>((resolve) => {
+          pending.push({
+            body,
+            resolve: (ok) => {
+              if (!ok) return resolve(json({ code: "internal" }, 500)());
+              server = { ...server, ...body };
+              resolve(json(server)());
+            },
+          });
+        });
+      },
+    });
+    renderApp();
+    const invites = await screen.findByRole("switch", { name: "誘い" });
+    // オフ → オン → オフ
+    await userEvent.click(invites);
+    await userEvent.click(invites);
+    await userEvent.click(invites);
+    expect(invites).not.toBeChecked();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0]?.body).toEqual({ invites: false });
+
+    // 最初の PATCH だけ失敗：あとに並んだ「オフ」の表示を「オン」に戻さない
+    pending[0]?.resolve(false);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[1]?.body).toEqual({ invites: true });
+    expect(invites).not.toBeChecked();
+
+    pending[1]?.resolve(true);
+    await waitFor(() => expect(pending).toHaveLength(3));
+    expect(pending[2]?.body).toEqual({ invites: false });
+    expect(invites).not.toBeChecked();
+    pending[2]?.resolve(true);
+    await waitFor(() => expect(server).toEqual({ ...prefs, invites: false }));
+    expect(invites).not.toBeChecked();
+  });
+
   it("スイッチとロック画面を続けて変えても、PATCH は1つずつ順に送り、どちらの変更も残る（#116・T-35）", async () => {
     window.history.replaceState(null, "", "/settings/notifications");
     let server: Record<string, unknown> = { ...prefs };
