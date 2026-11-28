@@ -1,10 +1,17 @@
-# T-62 仕様書：ログの許可リスト（共通のロガー）
+# T-64 仕様書：ログの許可リスト（共通のロガー）
 
 - 状態：下書き
-- タスク票：docs/tasks/T-62-log-allowlist.md
+- タスク票：docs/tasks/T-64-log-allowlist.md
 - 関係する要件：NF-02・NF-03（監視）、CLAUDE.md「セキュリティ」（ログとエラーメッセージに、個人情報・トークン・カレンダーの認証情報を出さない）
 - 関係する issue：pryusei/kokohima-app#87
-- 関係する仕様書：T-13（docs/specs/T-13-monitoring.md「3.」ログの重さ、「4.」アラートの一覧）、T-12（docs/specs/T-12-data-growth.md「ログの一覧」）、T-18（docs/specs/T-18-client-errors.md「1.」。下書き）、T-06（決定事項14。呼び出しのログを切っている）
+- 関係する仕様書：T-13（docs/specs/T-13-monitoring.md「3.」ログの重さ、「4.」アラートの一覧）、T-12（docs/specs/T-12-data-growth.md「ログの一覧」）、T-18（docs/specs/T-18-client-errors.md「1.」。下書き）、T-17（docs/specs/T-17-retention.md「9.」。`cleanup_capped` の step）、T-06（決定事項14。呼び出しのログを切っている）
+
+## 決めたこと（仕様書PRのレビューの回答）
+1. 今の項目の名前の揺れ（例外の名前が `error` と `name`、回数の上限が `group` と `limiter`）は揃えない。これから足すログだけ `name` にする。手順書（docs/runbooks/monitoring.md「2.」「3.」）と T-13 が `error` の値を読んでいるので、この実装PRは「出力を変えない置き換え」にする（「5.」）。
+2. 落とした項目があったら、落とした数を `rejectedFields` で残す。項目の名前は出さない（「2.」）。許可リストや定数の欠けにも、本番のログで気づけるようにする。
+3. `requestId` は `unhandled_error` にだけ今のまま付け、UUID の形だけを許す（「3.」）。利用者が `X-Request-Id` で送った文字列をログに入れない。応答は変えない。すべてのログに自動で付けることはしない（スコープ外）。
+4. `enum` の値は実行時の定数から作る。今は定数がない定期処理の `step`・outbox の `type` と、型だけの回数の上限の `group` は、この実装PRで定数（`CRON_STEPS`・`OUTBOX_TYPES`・`RATE_LIMIT_GROUPS`）を作り、引数の型をその定数から作る（「3.」）。
+5. `console` の直接の利用は lint（`no-restricted-globals` と `no-restricted-properties`）で止める（「7.」）。ソースの中の `console` という語を探すテストは置かない。
 
 ## 概要
 - 今の API のログは、`apps/api/src` の18のファイルにある35か所の `console.*` が、それぞれ `JSON.stringify({ event, ... })` を組み立てている（ほかに、ファイルの中の小さな関数 `log()` が2つ。`notification/application/delivery.ts` と `calendar/application/connections.ts`）。
@@ -12,8 +19,8 @@
 - この仕様書では、次の4つを決める。
   1. **ロガー**：`event` ごとに、出してよい項目の名前と値の型を1か所（許可リスト）に書き、それ以外を落とす共通の関数 `logEvent`。
   2. **置き換え**：今の35か所と2つの `log()` を、出力を変えずに `logEvent` に置き換える。
-  3. **lint**：`apps/api/src` で `console` の直接の利用を止める（ロガーとテストを除く）。
-  4. **テスト**：落とすことの単体テストと、ソースに `console` が残っていないことを確かめるテスト。
+  3. **lint**：`apps/api/src` で `console` の直接の利用を止める（ロガーとテストを除く）。`globalThis.console`・`const c = console` も止める。
+  4. **テスト**：落とすことの単体テスト、許可リストの `event` がコードで使われていることと、Monitors が絞る値が定数に入っていることを確かめるテスト。
 - ログの書き方（1行の JSON、先頭が `event`）、`event` の名前、項目の名前、ログの重さは変えない。Monitors（T-13）の条件と手順書はそのまま効く。
 
 ## API
@@ -46,7 +53,7 @@
 - 許可リストにない `event`：`{"event":"log_event_unknown"}` だけを `warn` で出す（渡された名前は出さない。名前に値が混ざることがあるため）。
 - 許可リストにない項目：落とす。
 - 許可リストにある項目でも、値が型に合わない：その項目だけ落とす（1行全部は落とさない。残りの項目で原因を追えるように）。
-- 落とした項目があったら、`rejectedFields`（落とした数。項目の名前は出さない）を末尾に足す。判断してほしいこと2。
+- 落とした項目があったら、`rejectedFields`（落とした数。項目の名前は出さない）を末尾に足す（決めたこと2）。
 - `undefined` の項目は出さない（今の `JSON.stringify` と同じ）。`null` は、許可リストで「`null` を許す」とした項目だけ出す（今の `wish_suggest_call` が `null` を出している）。
 
 ### 3. 値の型
@@ -55,15 +62,27 @@
 | 型 | 決まり | 使う項目の例 |
 | --- | --- | --- |
 | `uuid` | 小文字の UUID（`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`） | `sessionId`、`id`（outbox の行・お知らせ・受付番号）、`requestId` |
-| `enum` | 許可リストに並べた値のどれか。コードに定数や union の型があるもの（定期処理の `step`、outbox の `type`、お知らせの `kind`、回数の上限の `group` など）は、その定数から作る | `reason`、`kind`、`type`、`step`、`provider`、`outcome`、`channel`、`group`、`limiter`、`stopReason` |
+| `enum` | 許可リストに並べた値のどれか。値は実行時の定数から作る。今は定数がないもの（定期処理の `step`、outbox の `type`）と、型だけのもの（回数の上限の `group`。`contact_messages`・`reports` も足す）は、実装PRで定数（`CRON_STEPS`・`OUTBOX_TYPES`・`RATE_LIMIT_GROUPS`）を作り、引数の型をその定数から作る（`runStep(step: CronStep)` など）。Monitors が本文で絞る値（手順書 1-3 の `step`、2. の `type`）が定数に入っていることを単体テストで確かめる | `reason`、`kind`、`type`、`step`、`provider`、`outcome`、`channel`、`group`、`limiter`、`stopReason` |
 | `count` | 0以上の整数（`Number.isSafeInteger`） | `sent`、`count`、`assigned`、`attempts`、`inputTokens`、`candidates`、`ms` |
 | `httpStatus` | 100〜599 の整数 | `status` |
 | `errorName` | 例外の名前（`^[A-Za-z][A-Za-z0-9_]{0,63}$`）か `unknown` | `name`、`error` |
 | `label` | 設定から来る短い記号（`^[A-Za-z0-9._-]{1,64}$`）。使ってよい項目は許可リストで決めた2つだけ | `model`（AI 提案のモデル名）、`kid`（鍵のID） |
 | `enumCounts` | キーが決まった値、値が `count` のオブジェクト | `dropped`（AI 提案で捨てた候補の、理由ごとの数） |
 
-- `requestId` は `uuid` だけを許す。Hono の `requestId` ミドルウェアは、要求の `X-Request-Id`（英数字・`_`・`-`・`=` の255文字まで）をそのまま使うので、利用者が送った文字列がログに入りうるため。UUID でない `requestId` は落とす（応答の `X-Request-Id` は変えない）。判断してほしいこと3。
+- `requestId` は `uuid` だけを許す（決めたこと3）。Hono の `requestId` ミドルウェアは、要求の `X-Request-Id`（英数字・`_`・`-`・`=` の255文字まで）をそのまま使うので、利用者が送った文字列がログに入りうるため。UUID でない `requestId` は落とす（応答の `X-Request-Id` は変えない）。
 - `errorName` に合わない例外の名前は、落とさずに `unknown` にする（今の `e instanceof Error ? e.name : "unknown"` と同じ）。
+
+#### enum の定数（実装PRで作る）
+今の main では、次の3つの値が実行時の一覧になっていない。一覧から欠けた値は「2.」の決まりで黙って落ちる（`rejectedFields` の数だけが残る）ので、定数を作り、値を使う側の型をその定数から作る。定数にない値は型チェックで止まる。
+
+| 定数 | 今の main | 実装PRでやること |
+| --- | --- | --- |
+| `CRON_STEPS`（`apps/api/src/jobs/`） | `runStep(step: string, …)`・`runCappedStep(step: string, …)`（`jobs/dispatch.ts`）。名前は `jobs/dispatch.ts` の `cleanupExpired` と `worker.ts` の `scheduled` に文字列で散らばっている | 今の名前をすべて並べた定数を作り、`type CronStep = (typeof CRON_STEPS)[number]` にして `runStep(step: CronStep, …)`・`runCappedStep(step: CronStep, …)` にする。`heartbeat` のように2か所で使う名前は1つにまとめる |
+| `OUTBOX_TYPES`（`apps/api/src/shared/outbox/`） | `JobMessage` の outbox の `type: string`（`env.ts`）。全部をまとめた定数はない（一部だけの `PERSONAL_OUTBOX_TYPES` が `identity/infra/repository.ts` にある） | 今の outbox の行の `type` をすべて並べた定数を作り、outbox の行を作る関数（`shared/outbox/schema.ts`）と `JobMessage` の `type` をその型にする。`PERSONAL_OUTBOX_TYPES` は `OUTBOX_TYPES` の部分であることを型で示す |
+| `RATE_LIMIT_GROUPS`（`apps/api/src/http/rateLimit.ts`） | `RateLimitGroup` は union の型だけ。問い合わせと通報（`contact/routes.ts`）が `rate_limited` に出す `contact_messages`・`reports` が入っていない | 今の `RateLimitGroup` の値に `contact_messages`・`reports` を足した定数を作り、`RateLimitGroup` をその定数から作る |
+
+- ほかの enum の項目も、実行時の一覧から作る。お知らせの `kind` は `CATEGORY_OF`（`notification/domain/kinds.ts`。`Record<NotificationKind, …>` なので値がすべてそろう）のキーから作る。定数がないもの（`reason` の値など）は `events.ts` に並べる。
+- 定数を足すときに値を変えない（今のログ・D1 の行・Monitors の条件に出ている名前のまま）。
 
 ### 4. 許可リストの中身（今のログ）
 今のログを、名前・項目・重さを変えずに載せる。実装PRで、この表と `LOG_EVENTS` を同じにする。表にない項目を足すときは、この仕様書（または、その機能の仕様書と、この表）を同じPRで直す。
@@ -107,12 +126,12 @@
 | `log_event_unknown`・`log_failed` | warn | なし | shared/log/log.ts（上の「1.」「2.」） |
 
 - `stopReason` は Anthropic の応答の値。今の SDK の型にある値（`end_turn`・`max_tokens`・`stop_sequence`・`tool_use`・`pause_turn`・`refusal` など）を並べ、知らない値は「2.」のとおり落とす。
-- enum の値の一覧はコードの定数から作るので、この表には並べない（`reason` の値など、定数がないものは `events.ts` に並べる）。
+- enum の値の一覧は実行時の定数（上の「enum の定数」）から作るので、この表には並べない（`reason` の値など、定数がないものは `events.ts` に並べる）。
 
 ### 5. 名前の決まり（これから足すログ）
 - `event`：小文字の英数字と `_`（`^[a-z][a-z0-9_]{2,63}$`）。「何が・どうした」の順（`calendar_connected`、`notification_mail_rejected`）。今の名前は変えない。
-- 項目：小文字で始まる camelCase。例外の名前は `name` にする（今の `job_failed`・`job_dead_lettered`・`withdrawal_retry_failed` の `error` は変えない。判断してほしいこと1）。
-- 共通の項目は `event` だけ。`requestId` は、要求の中で起きた想定外の例外（`unhandled_error`）にだけ付ける（今のまま）。ほかのログに自動で付けることはしない（判断してほしいこと3）。
+- 項目：小文字で始まる camelCase。例外の名前は `name` にする（今の `job_failed`・`job_dead_lettered`・`withdrawal_retry_failed` の `error` は変えない。決めたこと1）。
+- 共通の項目は `event` だけ。`requestId` は、要求の中で起きた想定外の例外（`unhandled_error`）にだけ付ける（今のまま）。ほかのログに自動で付けることはしない（決めたこと3）。
 - ログを足すときは、`LOG_EVENTS` に1行足し、その機能の仕様書のログの欄と、上の「4.」の表を同じPRで直す。Monitors で数えたいものは T-13「4.」にも足す。
 
 ### 6. 置き換え
@@ -120,11 +139,15 @@
 - 出力は変えない（同じ `event`・同じ項目・同じ重さ。項目の並びだけは許可リストの順になる）。今の単体テストは `console.log`・`console.warn` などを `vi.spyOn` で見て JSON を読んでいるので、そのまま通ることで確かめる。
   - 項目の並びに頼るテスト（本文の文字列を丸ごと比べるもの）があれば、`JSON.parse` して比べる形に直す。
 - `apps/api/src/e2e/` も対象にする（今は `console` がない）。
+- `job_failed`・`job_dead_lettered` は、今のとおり第1引数を式で選ぶ（`logEvent(message.attempts > MAX_RETRIES ? "job_dead_lettered" : "job_failed", …)`。`jobs/consumer.ts`）。式の型が `LOG_EVENTS` のキーの union になるので、型チェックはそのまま効く。
 
 ### 7. lint
-- `eslint.config.js` に、`apps/api/src/**/*.ts` を対象に `no-console: "error"` を足す。
+- `eslint.config.js` に、`apps/api/src/**/*.ts` を対象に次の2つを足す（決めたこと5）。
+  - `no-restricted-globals: ["error", "console"]`：`console.log(...)` だけでなく、`const c = console` のように `console` を値として使うところも止める（`no-console` は `console.x()` の形しか見ないので使わない）。
+  - `no-restricted-properties`：`globalThis.console` と `self.console`（Workers では `self` もグローバル）を止める。`globalThis["console"]` のような文字列の書き方も、この規則で止まる。
   - 除くもの：`apps/api/src/shared/log/log.ts`、テスト（`**/*.test.ts`）。
-- `no-console` は `console.log(...)` の形だけを見る。`globalThis.console`・`const c = console` などのすり抜けは、下の「テスト計画」のソースを読むテストで止める。
+- 今の `no-restricted-syntax`（zod の読み方）と `no-restricted-imports`（E2E 用のコード）の設定は変えない（同じ規則を別のブロックで上書きしない）。
+- lint の外のすり抜け（`eslint-disable` のコメント）は、PR のレビューで見る（`security-reviewer`。下の「実装PRで書き換える仕様書と文書」）。
 
 ## 認可と秘匿
 - 閲覧者IDの使い方：変えない（API を足さない）。
@@ -145,9 +168,10 @@
 - [ ] ロガー：`calendar_connect_failed` は `reason: "unexpected"` で `console.error`、ほかの `reason` で `console.log`
 - [ ] ロガー：許可リストにない `event` は `{"event":"log_event_unknown"}` だけが出て、渡した名前は出ない
 - [ ] ロガー：検査の途中で例外が起きる値（読むと例外を投げる getter、`BigInt`）でも例外を投げず、`{"event":"log_failed"}` だけが出る
-- [ ] ソースを読むテスト：`apps/api/src` の `.ts`（テストと `shared/log/log.ts` を除く）に `console` という語がない（`import.meta.glob` の `?raw` で読む。Workers のランタイムで使えなければ、`vitest.config.ts` の `define` で渡す。今の `__WAF_TF__` と同じ）
-- [ ] ソースを読むテスト：`LOG_EVENTS` のどの `event` も、`apps/api/src` のどこかで `logEvent("<名前>"` として使われている（使わなくなった `event` を許可リストに残さない。`log_event_unknown`・`log_failed` を除く）
-- [ ] lint の設定：ESLint の `calculateConfigForFile` で、`apps/api/src` のファイルに `no-console` が `error` で効き、`shared/log/log.ts` とテストでは効かない（`scripts/ci` のテストと同じ node のプロジェクトに置く）
+- [ ] ソースを読むテスト：`LOG_EVENTS` のどの `event` も、`apps/api/src`（テストと、許可リストを置く `shared/log/` を除く）のどこかに `"<名前>"` の文字列として現れる（`job_failed`・`job_dead_lettered` のように `logEvent` の第1引数を式で選ぶところがあるため）。使わなくなった `event` を許可リストに残さない。`log_event_unknown`・`log_failed` を除く。ソースは `import.meta.glob` の `?raw` で読む（Workers のランタイムで使えなければ、`vitest.config.ts` の `define` で渡す。今の `__WAF_TF__` と同じ）
+- [ ] 定数：Monitors と手順書が本文で絞る値が定数に入っている。`CRON_STEPS` に、手順書（docs/runbooks/monitoring.md）1-3 の `cleanup_capped_minutely`・`cleanup_capped_15min` の `step`（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`）。`OUTBOX_TYPES` に、手順書 2. の `job_dead_lettered` の `type`（`ContactMessageSubmitted`）。`RATE_LIMIT_GROUPS` に `contact_messages`・`reports`
+- [ ] 定数：`cron_step_failed`・`cleanup_capped` の `step`、`job_failed` の `type`、`rate_limited` の `group` が、定数の値で落ちずに出る（今の値を1つずつ通す）
+- [ ] lint の設定：ESLint の `calculateConfigForFile` で、`apps/api/src` のファイルに `no-restricted-globals`（`console`）と `no-restricted-properties`（`globalThis.console`・`self.console`）が `error` で効き、`shared/log/log.ts` とテストでは効かない。`lintText` で `console.log(1)`・`const c = console`・`globalThis.console.log(1)`・`globalThis["console"]`・`self.console` が、どれもエラーになる（`scripts/ci` のテストと同じ node のプロジェクトに置く）
 - [ ] 置き換え：今のログのテスト（T-12・T-13・T-16・T-17・T-24・T-27・T-29 など）が、手を入れずに通る（並びに頼るものは `JSON.parse` の形に直してから）
 
 ### E2Eテスト（対象にする利用者の流れ）
@@ -156,38 +180,28 @@
 ## 実装PRで書き換える仕様書と文書
 - docs/specs/T-13-monitoring.md「3.」：「これから足すログも、この分け方に従う」に、重さは `LOG_EVENTS` で決めることと、この仕様書への参照を足す。
 - docs/specs/T-12-data-growth.md「ログの一覧」：この仕様書の「4.」への参照を足す。
-- docs/specs/T-18-client-errors.md「1.」（下書き）：`console.warn(JSON.stringify(...))` を `logEvent("client_error", ...)` に直し、`client_error` の項目（`kind`・`name`・`route`・`appVersion`。型は T-18 の表）を、T-18 を実装するときに許可リストに足すと書く。
-- CLAUDE.md「セキュリティ」：「API のログは `apps/api/src/shared/log/` の `logEvent` だけで出す。出す項目は許可リスト（docs/specs/T-62-log-allowlist.md）に足す」を1行足す。
+- docs/specs/T-18-client-errors.md「1.」（下書き）：`client_error` と `client_error_dropped` の `console.warn(JSON.stringify(...))` を `logEvent` に直す。`appVersion`（`^([0-9a-f]{7,12}|\d{12})$`）の型は、T-18 の実装PRでこの仕様書の「3.」の表に1行足す、と書く。T-18 で足す回数の上限の `client_errors` は `RATE_LIMIT_GROUPS` に足す、とも書く（開いている仕様書PR #254 も T-18 を書き換えているので、先にマージされた方に合わせる）。
+- `.claude/agents/security-reviewer.md`：差分に `console` の直接の利用や、許可リストにない項目の追加がないかを見る、を1行足す。
+- CLAUDE.md「セキュリティ」：「API のログは `apps/api/src/shared/log/` の `logEvent` だけで出す。出す項目は許可リスト（docs/specs/T-64-log-allowlist.md）に足す」を1行足す。
 - `.claude/skills/new-api-endpoint/SKILL.md` のチェックリスト：ログを足すときは許可リストに足す、を1行足す。
-- 書き換えた日と T-62 を、それぞれの変更履歴に足す。
+- 書き換えた日と T-64 を、それぞれの変更履歴に足す。
 
 ## スコープ外
 - 画面（`apps/web`）のログ。画面のエラーは T-18 で API に送り、API の側でこのロガーを通る。
 - `apps/api/scripts/` などのビルドと検査のスクリプト（Node で手元と CI で動き、Workers のログに出ない）。
-- 今の `event` の名前と項目の名前を揃え直すこと（判断してほしいこと1）。
-- `requestId` をすべてのログに自動で付けること（判断してほしいこと3）。
+- 今の `event` の名前と項目の名前を揃え直すこと（決めたこと1）。
+- `requestId` をすべてのログに自動で付けること（決めたこと3。`AsyncLocalStorage` を使い、要求の外（Cron・Queue）との違いとテストの書き直しが増えるので、別のタスクにする）。
 - Workers Issues に上がる例外の要約・スタック・要求の URL（アプリのログを通らない。T-13「4.」の確かめ方のまま）。
 - 呼び出しのログ（T-06 決定事項14 で切っている）。
 - 監査ログ（#41）、ログを7日より長く残す仕組み（T-13 のスコープ外のまま）。
 - `log_event_unknown`・`log_failed`・`rejectedFields` を Monitors で数えること（出たら単体テストの漏れ。T-13「4.」の表を直すときに足すかを決める）。
 
 ## 確認事項（合意前に解消する）
-- ID がすべて UUID か：`job_*` の `id`（outbox の行、`notification_deliver` の `notificationId`）、受付番号、`sessionId` が `crypto.randomUUID()` で作られていることを実装PRで確かめる。違うものがあれば、その形の型を足してこの表を直す。
 - `kid` の形：`secretKid` が返す鍵のIDが、設定で決めた短い記号（`label` の形）であることを実装PRで確かめる。
 - `import.meta.glob` の `?raw` が `@cloudflare/vitest-pool-workers` で使えるか（使えなければ `define` で渡す）。
-
-## 判断してほしいこと
-1. **今の項目の名前の揺れを揃えるか**（例外の名前が `error` と `name`、回数の上限が `group` と `limiter`）
-   - A：揃えない。これから足すログだけ `name` にする（推奨。Monitors は `event` だけで絞るので揃えても困らないが、T-13 の手順書と退避キューの調べ方が `error` を読むので、直す範囲が広がる。この PR は「出力を変えない置き換え」にしておく）
-   - B：この実装PRで `name`・`group` に揃え、T-13 の仕様書と手順書も直す
-2. **落とした項目があったことを、ログに残すか**
-   - A：落とした数を `rejectedFields` で残す（推奨。名前は出さないので漏れず、Workers Logs で `rejectedFields` を探せば漏れに気づける）
-   - B：黙って落とす（ログの形が今と完全に同じになる）
-3. **`requestId` の扱い**
-   - A：`unhandled_error` にだけ今のまま付け、UUID の形だけを許す（推奨。利用者が `X-Request-Id` で送った文字列がログに入らない。応答は変えない）
-   - B：A に加えて、要求の中のすべてのログに `requestId` を自動で付ける（`AsyncLocalStorage`。障害の追いやすさは上がるが、要求の外（Cron・Queue）との違いと、テストの書き直しが増える。別のタスクにする）
 
 ## 変更履歴
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
 | 2026-11-28 | 初版 | #87 |
+| 2026-11-28 | タスク番号を T-62 から T-64 に変えた。判断してほしいことの回答を「決めたこと」に移した。`enum` を実行時の定数から作り、今はない `CRON_STEPS`・`OUTBOX_TYPES`・`RATE_LIMIT_GROUPS`（`contact_messages`・`reports` を足す）を実装PRで作ることにした。ソースを読むテストを `"<名前>"` の文字列が現れることにし、`console` の語を探すテストをやめて lint を `no-restricted-globals`・`no-restricted-properties` にした。書き換える文書に T-18 の `client_error_dropped`・`appVersion` の型と `security-reviewer` を足した。確認事項から ID の形を消した（すべて `crypto.randomUUID()`） | 仕様書PRのレビュー（#251） |
