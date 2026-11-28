@@ -1219,8 +1219,8 @@ describe("退会した人の連携（T-16「退会した人を扱わない処理
     await tick(15 * MIN);
     h.google.state.busy = [busy(T("11:00", "11"), T("12:00", "11"))];
     // freeBusy の応答の間に退会する（入口を止める段の users の更新だけを再現する）
-    h.google.state.freeBusyOverride = () => {
-      void env.DB.prepare("UPDATE users SET withdrawn_at = ?2 WHERE id = ?1").bind(a.id, h.clock.now).run();
+    h.google.state.freeBusyOverride = async () => {
+      await env.DB.prepare("UPDATE users SET withdrawn_at = ?2 WHERE id = ?1").bind(a.id, h.clock.now).run();
       return Response.json({ calendars: { primary: { busy: h.google.state.busy } } });
     };
     await syncConnection(h.ctx, a.id, "google");

@@ -245,7 +245,7 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 ### アクセストークンの取得と失効の検知
 - アクセストークンは、使うたびに更新用トークンで取る。同じ処理の中では使い回す。
 - トークンエンドポイントが `invalid_grant` を返したら、連携が失効したとして扱う。
-  - 書き方：`WHERE status = 'active'` の条件付き UPDATE で、`status = 'needs_reauth'`、`refresh_token_enc = NULL` にする。埋まりの記録と確認の権利も消す（連携し直すまで使わないため）。退会した人（`withdrawn_at` あり）の連携は変えず、次の outbox も書かない（T-16。入口を止める段のあとに書いた行は消されずに残るため）。
+  - 書き方：`WHERE status = 'active'` の条件付き UPDATE で、`status = 'needs_reauth'`、`refresh_token_enc = NULL` にする。埋まりの記録と確認の権利も消す（連携し直すまで使わないため）。退会した人（`withdrawn_at` あり）の連携は変えず、CalendarReauthRequired も書かない（T-16。入口を止める段のあとに書いた行は消されずに残るため）。
   - outbox に `CalendarReauthRequired`（`{ userId, provider, occurredAt }`）を書く。通知は T-07。
   - それ以外の失敗は一時的な失敗として扱い、再試行する。
 - `active` でない人については、候補・確認・書き込みのどれでもGoogleを呼ばない。
