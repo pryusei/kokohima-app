@@ -39,7 +39,7 @@ const count = async (sql: string, ...binds: unknown[]) =>
 const userRow = (id: string) =>
   env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first<{
     display_name: string | null;
-    avatar_url: string | null;
+    avatar_id: string | null;
     email: string | null;
     timezone: string;
     withdrawn_at: number | null;
@@ -114,7 +114,7 @@ describe("入口を止める段", () => {
     expect(cookieValue(res, "__Host-kh_rt")).toBe("");
 
     const row = await userRow(a.id);
-    expect(row).toMatchObject({ display_name: null, avatar_url: null, email: null, timezone: "Asia/Tokyo", withdrawal_completed_at: null });
+    expect(row).toMatchObject({ display_name: null, avatar_id: null, email: null, timezone: "Asia/Tokyo", withdrawal_completed_at: null });
     expect(row?.withdrawn_at).toBe(h.clock.now);
     for (const [table, column] of [
       ["sessions", "user_id"],
@@ -220,6 +220,8 @@ describe("退会のあと", () => {
       ["PATCH", "/api/v1/me/notification-preferences", { invites: true }],
       ["DELETE", "/api/v1/push/subscriptions", { endpoint: "https://fcm.googleapis.com/fcm/send/x" }],
       ["POST", "/api/v1/calendar/google/authorizations"],
+      ["PUT", "/api/v1/me/avatar", {}],
+      ["DELETE", "/api/v1/me/avatar"],
     ];
     for (const [method, path, body] of writes) {
       expect((await u.call(method, path, { token: a.token, body })).status, `${method} ${path}`).toBe(401);
@@ -321,9 +323,10 @@ describe("後始末の段", () => {
       });
       await u.befriend(a, b);
       const meetupId = await meetupOf(b, a);
-      await deliver("MeetupConfirmed", meetupId);
-      const calendarId = (await env.DB.prepare("SELECT calendar_id FROM calendar_connections WHERE user_id = ?").bind(a.id).first<{ calendar_id: string }>())?.calendar_id ?? "";
-      expect(h.google.state.calendars.has(calendarId)).toBe(true);
+      // 前に（T-59 より前に）作った「ここ暇」カレンダーがある連携
+      const calendarId = `cal-legacy-${a.id}`;
+      h.google.seedLegacyCalendar(calendarId, [meetupId]);
+      await env.DB.prepare("UPDATE calendar_connections SET calendar_id = ?2 WHERE user_id = ?1").bind(a.id, calendarId).run();
       if (fail) {
         h.google.state.failNext.set(`DELETE /calendar/v3/calendars/${calendarId}`, 500);
         h.google.state.failNext.set("POST /revoke", 500);

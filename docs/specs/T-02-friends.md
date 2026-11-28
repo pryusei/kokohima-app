@@ -18,7 +18,7 @@
   - 他人の表示名とアイコンは、`identity` の `getPublicProfiles(ids)` で取る。この関数は閲覧者の条件を持たないので、閲覧者で絞ったSQLの結果のID（友達一覧の相手、招待リンクの発行者）だけを渡す。パスやbodyのIDをそのまま渡さない（「データ取得は閲覧者IDを引数に取る」の例外。users を読むのは identity だけにするため）
   - 友達関係の確認は、閲覧者側の行（`user_id = 閲覧者`）で行う。両方向の行は `accept` の1つのバッチで一緒に書かれ、解除も1つのバッチで一緒に消すので、片方向の行は残らない。それでもT-03で「ここ暇を見せてよいか」を判定するときは、防御として両方向の行がそろっていることを条件にする
 - 認証は T-01 の `requireAuth` を使い、閲覧者IDは `c.var.viewer.userId` からだけ得る
-- 他人の情報は公開プロフィール（`id`、`displayName`、`avatarUrl`）だけを返す（api-conventions）。履歴の相手（誘い・募集・予定・お知らせ）には、退会したかの `withdrawn` を足した `historyProfileSchema` を使う（T-16）。友達に関わる応答には `withdrawn` を出さない
+- 他人の情報は公開プロフィール（`id`、`displayName`、`avatarUrl`）だけを返す（api-conventions）。`avatarUrl` は署名つきの URL で、閲覧者自身・友達・招待リンクの発行者（`lookup`・`accept`）にだけ入り、それ以外は `null`（T-27）。そのため `getPublicProfiles`・`getHistoryProfiles` は閲覧者 ID を取り、招待の受け口は `getInviterProfile` を使う。履歴の相手（誘い・募集・予定・お知らせ）には、退会したかの `withdrawn` を足した `historyProfileSchema` を使う（T-16）。友達に関わる応答には `withdrawn` を出さない
 
 ## API
 `api-conventions` スキルに従う。例外は「例外」の欄に書く。
@@ -29,7 +29,7 @@
 | GET | `/api/v1/invite-links` | Bearer | query：`limit`、`cursor` | 200：`{ items: inviteLinkSchema[], nextCursor }`（`url` は含まない） | 400 |
 | POST | `/api/v1/invite-links/{id}/revoke` | Bearer | なし | 204（自分のリンクなら、無効化済み・期限切れでも204。期限から30日を過ぎて掃除で消えたリンクは404。T-17） | 404 `not_found`（他人のリンク・存在しない・掃除で消えた） |
 | POST | `/api/v1/invite-links/lookup` | なし（Origin） | JSON：`inviteLookupRequestSchema` `{ token? }`（省略時は招待Cookieのトークン） | 200：`inviteLookupResponseSchema` `{ linkId, inviter: { displayName, avatarUrl } }`（招待Cookieを発行） | 404 `not_found`、401（Origin不一致） |
-| POST | `/api/v1/invite-links/accept` | Bearer＋Origin | JSON：`acceptInviteRequestSchema` `{ linkId }`（`lookup` で表示したリンク。トークンは招待Cookieのものを使う） | 201（友達になった）／200（すでに友達）：`acceptInviteResponseSchema` `{ friend: publicProfile, alreadyFriends }` | 404 `not_found`、409 `invalid_state`（自分のリンク） |
+| POST | `/api/v1/invite-links/accept` | Bearer＋Origin | JSON：`acceptInviteRequestSchema` `{ linkId }`（`lookup` で表示したリンク。トークンは招待Cookieのものを使う） | 201（友達になった）／200（すでに友達）：`acceptInviteResponseSchema` `{ friend: publicProfile, alreadyFriends }` | 404 `not_found`、409 `invalid_state`（自分のリンク、閲覧者の表示名が未設定。T-31） |
 | PATCH | `/api/v1/me` | Bearer | JSON：`updateMeRequestSchema` `{ displayName }`（1〜20文字） | 200：`meResponseSchema` | 400 |
 | GET | `/api/v1/friends` | Bearer | query：`limit`、`cursor` | 200：`{ items: friendSchema[], nextCursor }` | 400 |
 | PATCH | `/api/v1/friends/{friendId}` | Bearer | JSON：`updateFriendRequestSchema` `{ sharesMyAvailability: boolean }` | 200：`friendSchema` | 400、404 `not_found` |
@@ -77,13 +77,15 @@
 - `POST /invite-links/lookup` で発行者の表示名とアイコンを表示する。表示名が未設定なら「友達」と表示する
 - トークンはブラウザのストレージ（localStorage・sessionStorage）に置かない。ログインをはさんでも失わないよう、`lookup` が有効なリンクのときに、サーバーが招待Cookieを発行する（決定事項2）
   - `__Host-kh_invite=<トークン>`、HttpOnly、Secure、`SameSite=Lax`、Path=/、Max-Age=3600
-  - `accept` はこのCookieのトークンを使い、201・200・404・409 のときにCookieを消す。ただし、本文の `linkId` が招待Cookieのリンクと違う404（手順2）では消さない。401（アクセストークンの失効・Originの不一致）では消さない（APIクライアントが更新して再送するため）。`lookup` が404のときも消す
+  - `accept` はこのCookieのトークンを使い、201・200・404・409（自分のリンク）のときにCookieを消す。ただし、本文の `linkId` が招待Cookieのリンクと違う404（手順2）と、閲覧者の表示名が未設定の409（手順3。T-31）では消さない。401（アクセストークンの失効・Originの不一致）では消さない（APIクライアントが更新して再送するため）。`lookup` が404のときも消す
   - T-01の `logout`・`logout-all` も招待Cookieを消す（共有の端末で、次の人に前の人の招待を引き継がないため）
   - `lookup`・`accept` はCookieを扱うので、T-01と同じく `Origin` が `APP_ORIGIN` と一致しなければ401
 - 未ログインなら「Googleでログイン」「Appleでログイン」を出す（`returnTo=/invite`）。ログイン後に `/invite` に戻ったら（フラグメントはない）、本文なしの `lookup` で招待Cookieから発行者を引き、表示名とアイコンを表示してから「友達になる」を出す。誰と友達になるのかを見せずに確定させない
+- LINEのアプリ内ブラウザ（UA に「 Line/」）で、発行者が出ていて（`lookup` が成功）、未ログインでトークンを読めたときは、ログインのボタンの上に「ブラウザで開き直す」の案内の帯を出す。行き先は `/invite?openExternalBrowser=1#t=<トークン>`（トークンは画面のメモリにだけ持つ。docs/specs/T-28-line-share.md）
 - ログイン済みでも、友達になるのは「友達になる」を1回押したとき（決定事項8）
 - 招待Cookieがない（1時間たった、別のブラウザ）ときは、`accept` が404になり「このリンクは使えません」と同じ表示になる
 - ログイン済みなら「友達になる」ボタンで `accept` を呼ぶ。友達になったら友達タブへ移る
+- ログイン済みで閲覧者の表示名が未設定なら、「友達になる」の代わりに、表示名の欄と「これで友達になる」を出す（名前の保存 → `accept` を1回押すだけで行い、友達になったら直後の1画面 `/welcome` へ移る）。詳しくは docs/specs/T-31-display-name-first-step.md
 - 使えないリンク（404）は、静かな文言1種類で表示する（赤を使わない）
 - `lookup` が終わったら（読み込み中は出さない）、画面の下に利用規約とプライバシー ポリシーへのリンクを出す。未ログインなら同意の1行（ログイン画面と同じ）、ログイン済みならリンクだけ。開いて「戻る」で `/invite` に戻ると、招待Cookieで `lookup` し直して続けられる（T-19「4.」）
 - 自分のリンク（`accept` が409）は「これはあなたが作ったリンクです。友達に送ってください」と静かに表示する
@@ -93,6 +95,7 @@
 1. 招待Cookieのトークンのハッシュでリンクを取得する。Cookieがない・リンクがない・期限切れ・無効化・上限に達している、のどれでも404
 2. 取得したリンクの `id` が本文の `linkId` と一致しなければ404。別のタブで別のリンクを開いて招待Cookieが上書きされたときに、画面に出ていない相手と友達になるのを防ぐ（Cookieは消さない。正しいタブから開き直せば続けられる）
 3. 発行者が閲覧者自身なら409 `invalid_state`
+   - 続けて、発行者の確認（発行者がいなければ404）のあとで、閲覧者の表示名が未設定（`null`）なら409 `invalid_state`。招待Cookieは消さない（名前を決めてからやり直すため。docs/specs/T-31-display-name-first-step.md）
 4. 次の5つの文を1つのバッチ（トランザクション）で実行する。途中で落ちれば全部戻るので、片方向の関係や「人数だけ消費」は残らない。D1は書き込みを直列に処理するので、同じ人の同時の `accept` もバッチの途中に割り込まない
    1. `UPDATE invite_links SET uses = uses + 1 WHERE id = ? AND uses < max_uses AND revoked_at IS NULL AND expires_at > ? AND NOT EXISTS (閲覧者→発行者の行)`
    2. 閲覧者→発行者の行を書く（直前の文が1行を書いたとき＝`changes() = 1` のときだけ）
@@ -101,6 +104,7 @@
    - 1が1行を書いたら201。0行なら、閲覧者→発行者の行があれば200（すでに友達。人数は消費しない）、なければ404（同時に使われて上限に達した、無効化された）
 - `FriendshipEstablished` のペイロード：`{ userId（通知の受け取り手）, friendId, occurredAt }`。メールアドレスや表示名は入れない。通知と「公開をオフにする」導線は通知タスクで作る
 - 解除した相手が同じリンクを再び開いた場合も、通常どおり人数を1消費して友達に戻る（F-09）
+- どちらかがもう一方をブロックしている間は、手順4の1の `UPDATE` の条件に「どちらの向きの `blocks` の行もない」を足すので0行になり、ほかの使えないリンクと同じ404（招待Cookieも消す）。`lookup` も、Bearer があって正しければ閲覧者として読み、ブロックがあれば使えないリンクと同じ404にする（未ログインでは確かめられないので、発行者が出る）。受け口は、ログインの確かめが終わってから、ログインしていればアクセストークンを付けて `lookup` を送る（docs/specs/T-33-block-report.md「振る舞い 2.」）
 
 ### 友達の解除
 - `DELETE /friends/{friendId}`：両方向の `friendships` を1つのバッチで消す。相手には通知しない。outboxにも何も書かない
@@ -113,20 +117,20 @@
 - 友達一覧の `sharesMyAvailability` は `sharing_policies.visible`（行がなければ `true`）
 
 ### 表示名
-- T-01では、表示名は初回設定（別のタスク）まで全員 `null`。このままでは、受け口で「誰と友達になるのか」を確かめられない（決定事項8）
+- T-01では、表示名は初回設定（T-31 で、最初のログインで必須にした）まで全員 `null`。このままでは、受け口で「誰と友達になるのか」を確かめられない（決定事項8）
 - そのため、このタスクで表示名の設定だけを先に作る：`PATCH /api/v1/me` `{ displayName }`。NFCで正規化して前後の空白を除き、コードポイントで1〜20文字。制御文字（C0・C1）、書式文字（書字方向の上書き、幅のない文字など）、私用領域、孤立サロゲート、行・段落の区切りは不可（見た目を偽装した名前を作らせないため）。identity コンテキストに置く。アイコンや初回設定の流れは別タスク
-- 招待リンクは、表示名を設定した人だけが発行できる（未設定なら409）。友達タブの招待リンクの節は、表示名が未設定のあいだは表示名の入力に置き換える（保存すると「招待リンクを作る」が出る）
-- それでも友達一覧には、表示名が未設定の相手（リンクを受けただけの人）が出うる。APIは `null` のまま返し、画面では「名前未設定の友達」と表示する
+- 招待リンクは、表示名を設定した人だけが発行できる（未設定なら409）。表示名が未設定の人は名前の画面（T-31）から先に進めないので、友達タブの招待リンクの節を表示名の入力に置き換える処理は T-31 でなくした
+- T-31 より前に、表示名が未設定のまま友達になった相手は、友達一覧に出うる。APIは `null` のまま返し、画面では「名前未設定の友達」と表示する（T-31 からは、表示名が未設定なら `accept` が409になり、新しくは生まれない）
 - 表示名は本人が自由に決められる値なので、「偽の招待ページ」（なりすまし）への対策としては弱い。受け口の表示は「この名前の人のリンク」以上を保証しないことを受け入れる（決定事項9）。取り違えたときは、友達追加の通知から公開をオフにでき、静かに解除もできる（要求定義書の受容したリスク）
 - E2Eで相手を見分けるため、`/__e2e__/login` に任意の `displayName`（`PATCH /me` と同じ1〜20文字）を受け付けさせ、テスト用ユーザーに表示名を入れる（E2E用のエントリだけの変更）
 
 ### 画面（仮。最終的なデザインはデザインのタスクで差し替える）
 - 最終的な見た目と画面のつながりは T-11（docs/specs/T-11-design.md）で置き換えた。下の記述は機能の決まりとして残し、置き場所が変わったものは注記する。
-- 友達タブ（`/friends`）：友達一覧（表示名、「自分の暇を見せる」スイッチ、解除）、「招待リンクを作る」（T-11：解除は友達の詳細だけに置く）
-- 招待リンクの発行（T-11：URL を持たないシートで開く）：期限と人数を選んで作り、URLをコピー（`navigator.clipboard`）またはWeb Share APIで共有する。作ったURLはこの画面でしか表示できないことを伝える
+- 友達タブ（`/friends`）：友達一覧（表示名、「自分の暇を見せる」スイッチ、解除）、「招待リンクを作る」（T-11：解除は友達の詳細だけに置く）。友達が0人のときは、「みんな」の「友達を招待する」からも同じシートを開く（T-34）
+- 招待リンクの発行（T-11：URL を持たないシートで開く）：期限と人数を選んで作り、URLをコピー（`navigator.clipboard`）またはWeb Share APIで共有する。「LINEで送る」で、`openExternalBrowser=1` を付けたURLをLINEの共有の画面に渡す（T-28）。作ったURLはこの画面でしか表示できないことを伝える
 - 自分の有効なリンクの一覧と「無効にする」
 - スイッチは楽観的更新にする（data-fetching スキル）。失敗したら元に戻し、静かな文言を出す
-- 解除は確認を1回だけはさむ（「解除しても相手には通知されません」）
+- 解除は確認を1回だけはさむ（「解除しても相手には通知されません」）。T-33 で、友達の詳細の「…」のシートに移し、上の1行「どれを選んでも〇〇さんには知らせません。」で知らせる（docs/specs/T-33-block-report.md「振る舞い 1.」）
 
 ## 認可と秘匿
 - 友達関係を作る・変える経路（`POST /invite-links`、`POST /invite-links/accept`、`PATCH /friends/:friendId`）は `requireActiveSession` を付け、失効したセッションのアクセストークン（最長10分）では使えない。全端末ログアウト（`POST /auth/logout-all`）は、セッションの失効のあと、その人の未使用の招待リンクもすべて無効にする
@@ -168,7 +172,7 @@
 - [x] 解除：両方向が消え、outboxに何も書かれない。友達でない・存在しないユーザーは同じ404
 - [x] 公開設定：切り替えが保存され、一覧に反映される。解除して友達に戻っても残る。友達でない人には404
 - [x] 他人のIDでは取得・更新できない：AのトークンでBのリンクを無効化できない。Aの一覧にBの友達が出ない。AがB–C間の解除・公開設定を変えられない
-- [x] 招待Cookie：`lookup` が有効なら発行し（HttpOnly、Secure、SameSite=Lax、`__Host-`、1時間）、404なら消す。`accept` は201・200・404・409で消す（`linkId` が違う404と401では消さない）。Cookieがなければ `accept` は404
+- [x] 招待Cookie：`lookup` が有効なら発行し（HttpOnly、Secure、SameSite=Lax、`__Host-`、1時間）、404なら消す。`accept` は201・200・404・409（自分のリンク）で消す（`linkId` が違う404、表示名が未設定の409（T-31）、401では消さない）。Cookieがなければ `accept` は404
 - [x] `lookup`・`accept` は Origin がない・別のOriginなら401
 - [x] フロント：受け口でトークンをURLから消し、localStorage・sessionStorage に置かない
 - [x] フロント：未ログインで `/invite#t=...` を開いても `/login` へ移さずに受け口を描画する。ログインのボタンは `returnTo=/invite` でログインを始める
@@ -187,7 +191,7 @@
 - 通知の送信（`FriendshipEstablished` を outbox に書くだけ）
 - ここ暇の表示への公開設定の適用（T-03）
 - 監査ログ（公開設定の変更の30日保持）。T-01と同じく監査ログのタスクでまとめて行う
-- ブロック（要件でなし）、退会（F-17）
+- 退会（F-17）。ブロックは T-33（docs/specs/T-33-block-report.md）
 - `Idempotency-Key`（決定事項6。T-10 で対象外にした）
 - 最終的な画面デザイン
 - 友達の詳細の画面（相手が見せているここ暇を含むため、T-03で作る）
@@ -220,3 +224,8 @@
 | 2026-11-21 | 画面の最終デザイン（T-11）に合わせ、画面の節に注記を足し、置き場所が変わった画面（お知らせ・設定・ログアウト・プリセット・招待リンクの発行など）を直した | T-11 実装PR |
 | 2026-11-23 | 期限から30日を過ぎた招待リンクの掃除と、その無効化が404になること、友達の解除で両方向の「見せる」の公開設定を消すこと（「見せない」は残す）を足した | T-17 実装PR（docs/specs/T-17-retention.md） |
 | 2026-11-23 | 招待リンクの受け口に、利用規約とプライバシー ポリシーへのリンクを足した | T-19 実装PR（docs/specs/T-19-privacy-terms.md） |
+| 2026-11-23 | 公開プロフィールの `avatarUrl` を T-27 の署名つき URL にし、入る相手を書いた | T-27 実装PR（docs/specs/T-27-avatar-upload.md） |
+| 2026-11-23 | 招待リンクの発行に「LINEで送る」、受け口にLINEのアプリ内ブラウザ向けの案内の帯を足した | T-28 実装PR（docs/specs/T-28-line-share.md） |
+| 2026-11-23 | 友達が0人のときの「みんな」の「友達を招待する」から、招待リンクの発行のシートを開く入口を注記した | T-34 実装PR（docs/specs/T-34-kokodou-entry.md） |
+| 2026-11-23 | 表示名が未設定の閲覧者の `accept` を409にし、受け口で表示名の入力と「これで友達になる」を1つにした。友達タブの表示名の入力をなくした | T-31（docs/specs/T-31-display-name-first-step.md） |
+| 2026-11-24 | 招待リンクの `lookup`・`accept` で、どちらかの向きのブロックを使えないリンクと同じ404にすることと、受け口の `lookup` にアクセストークンを付けることを足した。友達の詳細の解除は「…」のシートに移した | T-33 実装PR（docs/specs/T-33-block-report.md） |

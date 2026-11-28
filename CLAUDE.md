@@ -16,7 +16,7 @@
 - `apps/api/src/<context>/{domain,application,infra}`。contextは invitation / availability / social / wish / calendar / notification / link-preview / identity / contact
 - IMPORTANT: `domain/` はCloudflare・D1・Hono・fetchをimportしない。純粋なTypeScriptに保つ
 - 状態遷移は集約のメソッド経由のみ。D1の更新は `WHERE status = ?` の条件付きUPDATEにする
-- 外部連携（通知・OGP・カレンダー書き込み）はoutboxテーブル経由でQueuesへ。APIハンドラから直接呼ばない
+- 外部連携（通知・OGP・カレンダー書き込み）はoutboxテーブル経由でQueuesへ。APIハンドラから直接呼ばない（例外は、本人がその場で待つ読み取り：カレンダーの空きの候補（T-06）と行きたいのAI提案（T-29））
 - 誘い・募集のルールは `invitation-domain` スキルを読んでから触る
 - 入力検証のZodスキーマは `packages/shared` に置き、APIとフロントで共有する
 - APIのパス・ID・日時・ページング・エラー形式は `api-conventions` スキルに従う
@@ -42,13 +42,23 @@
 - IMPORTANT: 1タスクはPRを2つに分ける。①仕様書PR：`docs/specs/` に仕様書を追加するだけ（`_TEMPLATE.md` を使う）②実装PR：①がマージされてから作る
 - 実装中に仕様の変更が必要になったら、実装PRの中で仕様書（必要なら `docs/requirements.md` も）を一緒に修正し、コードと仕様書の齟齬を残さない
 - 仕様書に書かれていない振る舞いを実装しない
+- 本格稼働（一般公開）までは、プライバシー ポリシーと利用規約の改定に予告（7日前）を付けない。本文は同じPRで実際に合わせ、改定日と機能を始める日はマージしてデプロイする日にする（docs/specs/T-19-privacy-terms.md 決めたこと17）
 
 ## テスト
 - IMPORTANT: 実装PRには単体テストの追加が必須。テストを追加しないPRは出さない
 - E2Eテストは、仕様書で対象にした利用者の流れ（ログイン、誘い〜成立など）について追加・更新する。書く前に `e2e-testing` スキルを読む
-- CIはpushごとに型チェック・lint・単体テスト、mainへのPRでE2Eを実行する。PRの説明は `.github/pull_request_template.md` に沿って書く
+- CIは、PRごとと main への push で型チェック・lint・単体テスト・本番のビルド、main への PR と main への push で E2E を実行する。PR が文書（`docs/` と、`apps/`・`packages/`・`e2e/`・`scripts/` の外の `.md`）だけを変えるときは飛ばす（main への push では常に回す）。E2E は CI では flaky も失敗にする（docs/specs/T-30-ci-review.md）。PRの説明は `.github/pull_request_template.md` に沿って書く
 
 ## 進め方
-- ブランチは仕様書PRが `spec/T-01-auth`、実装PRが `feat/T-01-auth` のようにタスクIDを含める。コミットは小さく
+- タスクID（`T-xx`）は `docs/tasks/REGISTRY.md`（タスク番号の台帳）で取り、使う前に台帳に行を足す
+- ブランチは仕様書PRが `spec/T-01-auth`、実装PRが `feat/T-01-auth` のようにタスクIDを含める。コミットは小さく。単体テストの検査（CI の `require-unit-tests`）はブランチ名ではなく差分で判定する（`scripts/ci/changes.mjs`）
 - 完了と言う前に typecheck・lint・関連テストを実行し、コマンドと結果を示す
 - コンパクション時は、変更したファイルの一覧・実行中のタスクID・仕様書のパス・テストコマンドを必ず残す
+
+## 報告の書き方（人の判断を速くする）
+- IMPORTANT: チャットの返事・報告・PRの説明・コミットは、すべて日本語で書く。英語で書かない
+- 結論が3行を超える報告や、表を1つでも使う報告は、HTML1枚にまとめる。Artifact で公開できる環境ならそこに出し、できなければ `.reports/`（コミットしない）に書いてパスを示す。チャットには、結論・リンク・私が決めることだけを書く
+- 私に判断してほしい点は、末尾にまとめず、該当する箇所の横に置く。選択肢と推奨を1つ付ける。返事をしなかった点は推奨のとおり進めてよい
+- 修正を見せるときは、左に修正前、右に修正後を並べる。変えた1文だけでなく、前後の段落とその節が何の話かも載せる
+- 書き換え案は、推奨を1つ決めて反映したものを見せる。迷うときだけ2案まで
+- 報告とPRの説明に、経緯・言い訳・却下した案を書かない。同じ一覧を繰り返さない（仕様書の「確認事項」や変更履歴に要るものは仕様書に書く）

@@ -524,18 +524,6 @@ export async function allParticipantsOf(d1: D1Database, meetupId: string) {
   return results;
 }
 
-/** その人が参加者（抜けた人を含む）で、終了が now より後の予定の ID。id の昇順で after より後を limit 件 */
-export async function upcomingMeetupIdsOf(d1: D1Database, userId: string, now: number, limit: number, after: string) {
-  const { results } = await d1
-    .prepare(
-      `SELECT m.id FROM meetups m JOIN meetup_participants p ON p.meetup_id = m.id AND p.user_id = ?1
-       WHERE m.ends_at > ?2 AND m.id > ?3 ORDER BY m.id LIMIT ?4`,
-    )
-    .bind(userId, now, after, limit)
-    .all<{ id: string }>();
-  return results.map((r) => r.id);
-}
-
 /** 閲覧者が抜けていない参加者の予定だけ（.ics） */
 export async function findMeetupForActiveParticipant(d1: D1Database, viewerId: string, meetupId: string) {
   return d1
@@ -590,6 +578,24 @@ export async function findInviteActor(d1: D1Database, inviteId: string) {
     .first<{ sender_id: string; recipient_id: string; decided_at: number | null }>();
   if (!row) return null;
   return row.decided_at !== null ? row.sender_id : row.recipient_id;
+}
+
+/**
+ * お知らせのプッシュに出す日時（T-35。ロック画面に中身を出すと選んだ人だけ）。開始の時刻だけを返す。
+ * counter は「この時間なら」の代わりの時間。行がなければ null
+ */
+export async function findSlotStart(
+  d1: D1Database,
+  subject: { type: "direct_invite" | "counter" | "broadcast" | "meetup"; id: string },
+) {
+  const sql = {
+    direct_invite: "SELECT starts_at AS s FROM direct_invites WHERE id = ?1",
+    counter: "SELECT counter_starts_at AS s FROM direct_invites WHERE id = ?1",
+    broadcast: "SELECT starts_at AS s FROM broadcasts WHERE id = ?1",
+    meetup: "SELECT starts_at AS s FROM meetups WHERE id = ?1",
+  }[subject.type];
+  const row = await d1.prepare(sql).bind(subject.id).first<{ s: number | null }>();
+  return row?.s ?? null;
 }
 
 // ---- 退会の後始末（T-16） ----

@@ -38,14 +38,31 @@ export type Bindings = {
   RL_USER?: RateLimit;
   /** リンクのプレビューの画像（R2。docs/specs/T-08-link-preview.md） */
   OGP_IMAGES: R2Bucket;
+  /** アイコンの画像（R2。docs/specs/T-27-avatar-upload.md） */
+  AVATARS: R2Bucket;
+  /** アイコンの画像の URL の署名の鍵（32バイトの base64url。secret。T-27「署名」） */
+  AVATAR_URL_KEY: string;
   /** アプリ自身の登録ドメイン（カンマ区切りの小文字のホスト名）。このドメインとそのサブドメインは取りに行かない */
   LINK_PREVIEW_OWN_DOMAINS: string;
+  /**
+   * LINE ログインのチャネル ID とチャネルシークレット（どちらも secret。docs/specs/T-32-line-login.md「設定値」）。
+   * 両方が入っているときだけ LINE ログインを動かす
+   */
+  LINE_CHANNEL_ID?: string;
+  LINE_CHANNEL_SECRET?: string;
   /** Sign in with Apple を動かすか（"1" のときだけ。docs/specs/T-12-release.md） */
   APPLE_LOGIN_ENABLED?: string;
   /** 画面（apps/web のビルド）の静的アセット。prod と、ローカル専用の assets の環境にだけある（docs/specs/T-12-release.md「振り分け」） */
   ASSETS?: Fetcher;
   /** 問い合わせを届ける Slack の Incoming Webhook の URL（secret。docs/specs/T-24-contact.md「8.」）。ないと consumer は送らずに失敗する */
   CONTACT_SLACK_WEBHOOK_URL?: string;
+  /** 行きたいのAI提案の Claude API のキー（secret。docs/specs/T-29-wish-suggestion.md「設定値」）。ないと機能を止める */
+  ANTHROPIC_API_KEY?: string;
+  /** モデルの ID（既定 claude-haiku-5-5）と回数の上限（既定 5・10・100）。省略できる */
+  WISH_SUGGEST_MODEL?: string;
+  WISH_SUGGEST_USER_DAILY_LIMIT?: string;
+  WISH_SUGGEST_USER_DAILY_ATTEMPTS?: string;
+  WISH_SUGGEST_GLOBAL_DAILY_LIMIT?: string;
   E2E_MODE?: string;
 };
 
@@ -70,11 +87,18 @@ export type AppDeps = {
   jwks: { google: JWTVerifyGetKey; apple: JWTVerifyGetKey };
   now: () => number;
   google: { endpoints: GoogleEndpoints };
+  /** LINE ログインの各エンドポイント。E2E では偽の経路に向ける（docs/specs/T-32-line-login.md「E2E用の偽の LINE」） */
+  line: { endpoints: LineEndpoints };
   notification: {
     /** メール配信の送信先 */
     resendUrl: string;
     /** プッシュの endpoint として追加で許可するホスト（E2E の偽のホストだけ。本番は空） */
     extraPushHosts: readonly string[];
+    /**
+     * 夜（日本時間の22時〜7時）にプッシュを鳴らさないか（T-35）。本番は true。
+     * E2E だけ false にする（CI がいつ走っても、プッシュの流れを確かめられるように）
+     */
+    quietHours: boolean;
   };
   /** 回数の上限の判定（T-10）。E2E では上限を実質なしにする */
   rateLimit: (env: Bindings, limiter: RateLimiterName, key: string) => Promise<boolean>;
@@ -95,6 +119,10 @@ export type AppDeps = {
   contactWebhookTarget: ContactWebhookTarget;
   /** 問い合わせの公開の日（Unix ミリ秒。null は未定）。既定は packages/shared の contactStartAt()。E2E のエントリだけが 0 にする */
   contactStartAt: number | null;
+  /** ブロックと通報を始める日（Unix ミリ秒。null は未定。T-33「振る舞い 8.」）。既定は packages/shared の safetyStartAt()。E2E のエントリだけが 0 にする */
+  safetyStartAt: number | null;
+  /** 行きたいのAI提案（T-29）。全体の時間の上限（ミリ秒）。テストでだけ短くする */
+  wishSuggest: { timeoutMs: number };
 };
 
 export type ContactWebhookTarget = { hostname: string; pathPrefix: string };
@@ -120,4 +148,19 @@ export const GOOGLE_ENDPOINTS: GoogleEndpoints = {
   token: "https://oauth2.googleapis.com/token",
   revoke: "https://oauth2.googleapis.com/revoke",
   calendar: "https://www.googleapis.com/calendar/v3",
+};
+
+/** LINE ログイン（v2.1）の各エンドポイント（docs/specs/T-32-line-login.md） */
+export type LineEndpoints = {
+  /** 利用者のブラウザが画面遷移する認可の画面 */
+  authorize: string;
+  token: string;
+  /** IDトークンの検証 */
+  verify: string;
+};
+
+export const LINE_ENDPOINTS: LineEndpoints = {
+  authorize: "https://access.line.me/oauth2/v2.1/authorize",
+  token: "https://api.line.me/oauth2/v2.1/token",
+  verify: "https://api.line.me/oauth2/v2.1/verify",
 };
