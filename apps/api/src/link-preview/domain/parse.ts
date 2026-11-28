@@ -105,13 +105,20 @@ function tagEnd(text: string, from: number): number {
     const c = text[j];
     if (quote !== null) {
       if (c === quote) quote = null;
-    } else if (c === '"' || c === "'") {
+    } else if ((c === '"' || c === "'") && afterEquals(text, j)) {
       quote = c;
     } else if (c === ">") {
       return j;
     }
   }
   return -1;
+}
+
+/** j の前の、空白でない最後の文字が = か（属性の値の始まりの引用符だけを囲みとみなす。HTML と同じ） */
+function afterEquals(text: string, j: number): boolean {
+  let k = j - 1;
+  while (k >= 0 && /\s/.test(text[k] ?? "")) k--;
+  return text[k] === "=";
 }
 
 /** 最初の <title> の中身。閉じがなければ null */

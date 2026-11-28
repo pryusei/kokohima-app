@@ -187,6 +187,9 @@ describe("解析", () => {
     });
     // 文字参照の &gt; は今までどおり戻す
     expect(parseOgp(page(`<meta property="og:title" content="A &gt; B">`))?.title).toBe("A > B");
+    // 引用符は = の直後（空白を挟んでも）だけを囲みの始まりとみなす。引用符のない値の途中の ' では囲まない
+    expect(parseOgp(page(`<meta property=og:title content=Rock'n'Roll><meta property="og:description" content="説">`))?.description).toBe("説");
+    expect(parseOgp(page(`<meta property = "og:title" content = "A > B">`))?.title).toBe("A > B");
   });
 
   it("閉じのない引用符があれば、そこで読むのを終える", () => {
