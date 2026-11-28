@@ -26,8 +26,9 @@
   --kh-meet-ink: #0b6166;
   --kh-quiet-bg: #edebe8;
   --kh-quiet-ink: #65625b;
-  --kh-action: #0077c7;
-  --kh-action-hover: #006bb3;
+  /* 主な操作は墨色。黄は灯り（暇）、緑青は成立の意味だけに使う。フォーカスの輪は青のまま（docs/specs/T-62-ui-polish.md「U-07」） */
+  --kh-action: #23221e;
+  --kh-action-hover: #3a3833;
   --kh-on-action: #ffffff;
   --kh-focus: #0077c7;
   --kh-scrim: #03030280;
@@ -65,9 +66,9 @@
     --kh-meet-ink: #7fd6db;
     --kh-quiet-bg: #2e2c28;
     --kh-quiet-ink: #b3afa8;
-    --kh-action: #4da3e8;
-    --kh-action-hover: #66b1ec;
-    --kh-on-action: #0b1b29;
+    --kh-action: #f2f1f0;
+    --kh-action-hover: #d6d3d0;
+    --kh-on-action: #1b1a17;
     --kh-focus: #4da3e8;
     --kh-scrim: #000000a0;
     --kh-shadow-card: 0 1px 2px 0 #00000099;
@@ -175,6 +176,15 @@
     line-height: 1.5;
     /* 押したときの反応は、行・カードの押した感触で出す（docs/specs/T-56-motion.md「M-11」） */
     -webkit-tap-highlight-color: transparent;
+    /* 文節で折り返し、行の終わりの1〜2文字だけが次の行に落ちないようにする。対応しないブラウザは今のまま。
+       紹介のページ（landing.css）もこのファイルを読むので効く（docs/specs/T-62-ui-polish.md「U-06」） */
+    word-break: auto-phrase;
+  }
+  h1,
+  h2,
+  h3,
+  button {
+    text-wrap: balance;
   }
   /* フォーカスは2pxの隙間の外に focus の2pxの輪（docs/specs/T-46-countered-card-focus-ring.md）。
      box-shadow だと shadow-card などの影のクラスに上書きされ、強制カラーのモードでは消えるので outline で描く */
