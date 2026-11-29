@@ -106,6 +106,11 @@ export type Draft = {
   subjectId: string | null;
   count: number | null;
   device: string | null;
+  /**
+   * 鳴らさない（プッシュもメールも送らず、お知らせ一覧にだけ残す）。種類によらず、この1件だけ。
+   * 輪に入った人の側の「友達になりました」（docs/specs/T-38-ring-link.md「振る舞い 7.」）。行を作るときに届け終えた印を付ける
+   */
+  quiet?: boolean;
 };
 
 /**

@@ -3,7 +3,7 @@
 タスクID（`T-xx`）は、この台帳で取る。T-12・T-26・T-28・T-30 で、別々の作業が同じ番号を使ってしまったため（pryusei/kokohima-app#198）。
 
 ## 番号の取り方
-1. 下の「使っている番号」の一番大きい番号の次を、**次に使える番号**として取る（今は **T-72**）。
+1. 下の「使っている番号」の一番大きい番号の次を、**次に使える番号**として取る（今は **T-76**。T-69〜T-71 は開いている仕様書PRが使っている）。
 2. 仕様書やタスク票を書く前に、この表に1行足す PR を出すか、仕様書PRの最初のコミットで行を足す。どちらでも、**main に先に入った方がその番号を持つ**。
 3. 取った PR がマージされる前に main で同じ番号が使われたら、取り直す（番号を変えて、表の行も直す）。
 4. 欠番は詰めない。やめたタスクも行を残し、状態を「やめた」にする。
@@ -54,7 +54,7 @@
 | T-35 | 通知の見え方を本人が選ぶ | 済み | docs/specs/T-35-notification-visibility.md | #183 |
 | T-36 | プライバシー ポリシーと規約の改定 | 予約 | | #184 |
 | T-37 | 誘いから始まる招待 | 作業中 | docs/specs/T-37-invite-from-invitation.md・docs/tasks/T-37-invite-from-invitation.md | #185。仕様書 #253 |
-| T-38 | 輪のリンク | 作業中 | docs/specs/T-38-ring-link.md・docs/tasks/T-38-ring-link.md | #186。仕様書 #258 |
+| T-38 | 輪のリンク | 作業中 | docs/specs/T-38-ring-link.md・docs/tasks/T-38-ring-link.md | #186。仕様書 #258、実装PR #269 |
 | T-39 | LINE グループに貼る募集 | 予約 | | #187 |
 | T-40 | 「今ひま」ワンタップ | 済み | docs/specs/T-40-ima-hima.md | #188 |
 | T-41 | 学生向けの時間帯プリセット | 作業中 | docs/specs/T-41-student-presets.md | #189。仕様書PR |
@@ -86,6 +86,10 @@
 | T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 予約 | | #256 |
 | T-68 | グループ（T-38 の輪を続く集まりにする） | 作業中 | docs/specs/T-68-ring-group.md・docs/tasks/T-68-ring-group.md | #178・#260。仕様書PR |
 | T-71 | 掃除の上限の監視とテストの一覧の漏れを直す | 作業中 | docs/specs/T-71-cleanup-monitor-lists.md・docs/tasks/T-71-cleanup-monitor-lists.md | 仕様書PR |
+| T-72 | iOS アプリの土台（Capacitor・TestFlight・Universal Links） | 作業中 | docs/specs/T-72-ios-app.md・docs/tasks/T-72-ios-app.md | 仕様書 #291 |
+| T-73 | iOS アプリのログイン（Sign in with Apple を戻す・Universal Links を有効にする） | 予約 | | #291 で予約 |
+| T-74 | iOS アプリのプッシュ（APNs） | 予約 | | #291 で予約 |
+| T-75 | App Store への公開 | 予約 | | #291 で予約 |
 
 ## 重なり（番号が2回使われたもの）
 
