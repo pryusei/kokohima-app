@@ -1,5 +1,6 @@
-import { friendSchema } from "@kokohima/shared";
+import { friendSchema, type Friend } from "@kokohima/shared";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { ApiError, apiGet } from "../api/client";
 import { keys } from "../api/keys";
 import { formatDate, formatSlot, localDateOf } from "../availability/format";
@@ -28,8 +29,12 @@ export function FriendDetailPage({ friendId }: { friendId: string }) {
   });
   const slots = useQuery({ ...friendSlotsQuery(friendId, date), enabled: friend.isSuccess });
   const { acting, open: openActions, close: closeActions, moreRef } = usePersonActionsToggle();
+  // 「…」のシートを開いたときの友達。解除・ブロックのあとは詳細を読み直して404になるが、
+  // シートの「戻る」を押すまでは、開いたときの名前とシートを出したままにする
+  const [opened, setOpened] = useState<Friend | null>(null);
+  const shown = friend.data ?? (acting ? opened : null) ?? undefined;
 
-  if (friend.error instanceof ApiError && friend.error.status === 404) {
+  if (!acting && friend.error instanceof ApiError && friend.error.status === 404) {
     return (
       <SheetScreen title="友達" label="友達" parent="/friends">
         <p role="status">この友達は見つかりませんでした。</p>
@@ -37,7 +42,7 @@ export function FriendDetailPage({ friendId }: { friendId: string }) {
       </SheetScreen>
     );
   }
-  const name = friend.data ? displayNameOf(friend.data.displayName) : "友達";
+  const name = shown ? displayNameOf(shown.displayName) : "友達";
 
   return (
     <SheetScreen
@@ -45,13 +50,22 @@ export function FriendDetailPage({ friendId }: { friendId: string }) {
       parent="/friends"
       title={
         <div className="flex items-center gap-4">
-          {friend.data && <Avatar name={friend.data.displayName} src={friend.data.avatarUrl} size="l" />}
+          {shown && <Avatar name={shown.displayName} src={shown.avatarUrl} size="l" />}
           <h2 className="min-w-0 flex-1 truncate text-xl font-bold">{name}</h2>
-          {friend.data && !acting && <MoreButton ref={moreRef} name={name} onClick={openActions} />}
+          {friend.data && !acting && (
+            <MoreButton
+              ref={moreRef}
+              name={name}
+              onClick={() => {
+                setOpened(friend.data ?? null);
+                openActions();
+              }}
+            />
+          )}
         </div>
       }
     >
-      {acting && friend.data && (
+      {acting && shown && (
         <PersonActions
           person={{ id: friendId, name }}
           onBack={closeActions}

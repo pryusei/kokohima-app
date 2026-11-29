@@ -175,6 +175,7 @@
 ### 入力
 - `notificationPreferencesSchema`：`{ invites, broadcasts, meetups, friends, calendar }`（すべて boolean、strict）。行がなければすべて `true`。
 - `notificationPreferencesPatchSchema`：同じ項目のうち、1つ以上（strict）。
+  - パッチにある項目だけを1つの文で書く（`INSERT … ON CONFLICT DO UPDATE`）。行がなければ、パッチにない種別は `true`、`lockScreen` は `"hidden"` で作る（T-35）。今の設定を読んでから全部を書き直さない（同時に来た別の項目の部分更新を上書きしないため）。応答は書いた後の設定。
 - `upTo`：閲覧者のお知らせの `id`。閲覧者のものでなければ400。`(inserted_at, id)` がその行以下のお知らせを既読にする。
 - `endpoint`
   - 2048字まで。URL として解析してから、次をすべて満たすときだけ受け付ける（SSRF 対策。サーバーがこの URL に POST するため）。
@@ -380,6 +381,7 @@
 - 設定（`/settings/notifications`）
   - 友達タブの「アカウント」節からリンクする（T-11：設定のトップ `/settings` からリンクする）。
   - 種別ごとのスイッチを5つ置く。
+    - 押したらすぐ切り替えて見せ（楽観的更新）、PATCH は押した順に1つずつ送る（ロック画面の見え方の選択も同じ列に並ぶ。T-35）。失敗したら、その PATCH の項目だけを元に戻す（ほかのスイッチの変更は消さない）。あとに並んでいる PATCH が同じ項目を変えるときは、その項目は戻さない（新しい変更の表示を残す）。
   - この端末でプッシュ通知を受け取る・やめる。
   - 「新しい端末でのログインのお知らせは止められません」と書く。
 - 初回設定の「通知の許可」の案内（docs/design/README.md の「入口・初回」）は、初回設定のタスクで作る。このタスクでは設定画面だけ。
@@ -596,3 +598,4 @@
 | 2026-11-24 | メールアドレスがない人（LINE でログインした人）の扱いを書いた。送り先の決め方は変えない | T-32 実装PR（docs/specs/T-32-line-login.md 決めたこと6） |
 | 2026-11-28 | メールを送る口を1つにし、Resend と Cloudflare Email Service を `MAIL_PROVIDER` で選ぶようにした（どの環境も Resend のまま）。`notification_mail_rejected` は `status` でなく `code` を出す。E2E の偽のメールは送る口で差し替える | T-60 実装PR①（docs/specs/T-60-cloudflare-email.md） |
 | 2026-11-28 | 「外部とのつなぎ方」で、Resend の項目（再試行で二重に送らない・公式で確かめたこと・429）と送る口の項目を分け、Cloudflare はまれな二重送信を受け入れると書いた。E2E のメールは送る口で差し替えると書いた。E2E の drain は `notification_deliver` を Queue に流さない | T-60 実装PR①のレビュー（PR #237） |
+| 2026-11-28 | 設定の部分更新を、パッチにある項目だけを1つの文で書くと明記した。設定画面の PATCH を順に送り、失敗時はその項目だけを戻し、あとに並んだ PATCH が変える項目は戻さないと書いた（T-35 の `lockScreen` も同じ扱い） | pryusei/kokohima-app#116（同時の部分更新で変更が失われる） |

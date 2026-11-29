@@ -1,6 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keys } from "../api/keys";
+import { App } from "../App";
+import { AuthProvider } from "../auth/AuthProvider";
 import { tokenStore } from "../auth/tokenStore";
 import { json, mockFetch, renderApp, tokenBody } from "../test/helpers";
 
@@ -297,6 +301,44 @@ describe("友達タブ", () => {
     await userEvent.click(toggle as HTMLElement);
     expect(toggle).not.toBeChecked();
     resolve(new Response(JSON.stringify(friend({ sharesMyAvailability: false })), { status: 200 }));
+  });
+
+  it("友達の詳細で解除したら、詳細の読み直しが404でも「戻る」を出したままにし、押すと友達一覧へ移る", async () => {
+    const id = "22222222-2222-4222-8222-222222222222";
+    let unfriended = false;
+    renderFriends({
+      [`/api/v1/friends/${id}`]: ({ init }) => {
+        if (init.method === "DELETE") {
+          unfriended = true;
+          return new Response(null, { status: 204 });
+        }
+        return unfriended ? json({}, 404)() : json(friend())();
+      },
+      [`/api/v1/friends/${id}/availabilities`]: json({ items: [] }),
+      [`/api/v1/friends/${id}/wishes`]: json({ items: [], nextCursor: null }),
+    });
+    window.history.replaceState(null, "", `/friends/${id}`);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={client}>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    await userEvent.click(await screen.findByRole("button", { name: /あきさんへの操作/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /友達を解除/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "あきさんとの友達を解除する" }));
+    expect(await screen.findByText("友達を解除しました。")).toBeVisible();
+    // 解除のあとに画面が描き直されると、消した詳細を読み直して404になる。それでも結果と「戻る」を残す
+    view.rerender(tree());
+    await waitFor(() => expect(client.getQueryState(keys.friends.detail(id))?.status).toBe("error"));
+    expect(screen.queryByText("この友達は見つかりませんでした。")).toBeNull();
+    expect(screen.getByText("友達を解除しました。")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "あき" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "戻る" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/friends"));
   });
 
   it("「自分の暇を見せる」の保存に失敗したら元に戻し、静かな文言を出す", async () => {
