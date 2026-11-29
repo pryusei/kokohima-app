@@ -1,6 +1,6 @@
 import type { CreateInviteLinkRequest } from "@kokohima/shared";
 import { getSharingFor, setSharing, unfriendPurgeSharingStatements } from "../../availability/application/sharing";
-import type { AppDeps, Bindings } from "../../env";
+import type { AppDeps, Bindings, Viewer } from "../../env";
 import { getInviterProfile, getPublicProfiles } from "../../identity/application/auth";
 import { decodeCursor, encodeCursor } from "../../shared/cursor";
 import { randomToken, sha256 } from "../../shared/crypto";
@@ -183,11 +183,12 @@ export async function listFriends(ctx: Ctx, viewerId: string, limit: number, cur
 }
 
 /** 友達のときだけ公開設定を変える。友達でなければ null */
-export async function updateFriend(ctx: Ctx, viewerId: string, friendId: string, sharesMyAvailability: boolean) {
+export async function updateFriend(ctx: Ctx, viewer: Viewer, friendId: string, sharesMyAvailability: boolean) {
+  const viewerId = viewer.userId;
   const db = repo.db(ctx.env.DB);
   const friendship = await repo.findFriendship(db, viewerId, friendId);
   if (!friendship) return null;
-  await setSharing(ctx.env.DB, viewerId, friendId, sharesMyAvailability, ctx.deps.now());
+  await setSharing(ctx.env.DB, viewer, friendId, sharesMyAvailability, ctx.deps.now());
   const profile = (await getPublicProfiles(ctx, viewerId, [friendId])).get(friendId);
   if (!profile) return null;
   return {
