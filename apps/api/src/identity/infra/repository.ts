@@ -301,7 +301,7 @@ export async function findMe(db: Db, viewerId: string) {
 /**
  * 公開プロフィール（ID・表示名・アイコン）。他のコンテキストはこの関数を通してだけ users を読む。
  * avatarId は、閲覧者自身か、閲覧者と友達である相手（friendships に user_id = 閲覧者 の行がある）のときだけ入れる（T-27 決めたこと2）。
- * viewerId が "inviter" のときは、招待リンクを確かめたあとの発行者として、条件なしで入れる
+ * viewerId が "inviter" のときは、招待リンクを確かめたあとの発行者（と、輪のリンクを確かめたあとの輪の人。T-38）として、条件なしで入れる
  */
 export type PublicProfileRow = { id: string; displayName: string | null; avatarId: string | null; withdrawn: boolean };
 
