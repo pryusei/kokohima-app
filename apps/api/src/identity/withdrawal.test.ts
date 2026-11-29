@@ -14,6 +14,7 @@ import { WITHDRAWAL_BATCH } from "../invitation/application/withdrawal";
 import { REAUTH_WINDOW_MS } from "./application/withdrawal";
 import * as repo from "./infra/repository";
 import { insertManualWithinLimits } from "../availability/infra/repository";
+import type { OutboxType } from "../shared/outbox/types";
 
 // 退会（docs/specs/T-16-withdrawal.md）。時計は 2026-10-10T00:00:00Z
 // テストの間で DB は共有されるので、関係する ID だけを読む
@@ -47,7 +48,7 @@ const userRow = (id: string) =>
   }>();
 
 /** outbox の行を consumer に直接渡す（Queue を通さない） */
-async function deliver(type: string, id: string) {
+async function deliver(type: OutboxType, id: string) {
   const { results } = await env.DB.prepare("SELECT id, payload FROM outbox WHERE type = ? AND payload LIKE ? ORDER BY created_at, rowid")
     .bind(type, `%${id}%`)
     .all<{ id: string; payload: string }>();
@@ -477,7 +478,7 @@ describe("後始末の段", () => {
     await env.DB.batch(stmts);
     await withdraw(a);
     const row = await env.DB.prepare("SELECT id, payload FROM outbox WHERE type = 'UserWithdrew' AND json_extract(payload, '$.userId') = ?").bind(a.id).first<{ id: string; payload: string }>();
-    const job = { kind: "outbox" as const, id: row?.id ?? "", type: "UserWithdrew", payload: row?.payload ?? "" };
+    const job = { kind: "outbox" as const, id: row?.id ?? "", type: "UserWithdrew" as const, payload: row?.payload ?? "" };
     await expect(handleJob(h.ctx, job)).rejects.toThrow();
     expect((await userRow(a.id))?.withdrawal_completed_at).toBeNull();
     await handleJob(h.ctx, job);

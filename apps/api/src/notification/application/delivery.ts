@@ -20,6 +20,7 @@ import {
   parseNotificationStartAt,
   SILENT_KINDS,
   type DailyLimits,
+  type NotificationKind,
 } from "../domain/kinds";
 import { pushBodyFor, pushPayloadOf, SLOT_OF, type LockScreen, type PushActor } from "../domain/push-message";
 import { mailFor } from "../domain/mail";
@@ -28,13 +29,13 @@ import * as repo from "../infra/repository";
 import { mailSenderFor } from "../infra/mail-sender";
 import { encryptWebPush, PADDED_LENGTH } from "../infra/webpush-encryption";
 import { pushAad, pushKeysAad } from "./subscriptions";
+import { logEvent } from "../../shared/log/log";
 
 // お知らせを作って届ける（docs/specs/T-07-notification.md「振る舞い」）
 // ログには、お知らせの種類・送り先の種類・結果・状態コード（メールは code）だけを出す
 
 type Ctx = { env: Bindings; deps: AppDeps };
 
-const log = (event: string, fields: Record<string, unknown>) => console.log(JSON.stringify({ event, ...fields }));
 const str = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : null);
 
 /**
@@ -108,7 +109,7 @@ async function pushPlaintext(ctx: Ctx, n: repo.NotificationRow, mode: LockScreen
 }
 
 /** 購読の鍵を読み、中身を暗号化する。鍵がない・読めないときは null（本文なしで送る） */
-async function encryptFor(ctx: Ctx, sub: repo.SubscriptionRow, plaintext: Uint8Array | null, kind: string) {
+async function encryptFor(ctx: Ctx, sub: repo.SubscriptionRow, plaintext: Uint8Array | null, kind: NotificationKind) {
   if (!plaintext || !sub.keys_enc) return null;
   try {
     const raw = JSON.parse(await decryptSecret(sub.keys_enc, ctx.env.NOTIFICATION_KEYS, pushKeysAad(sub.user_id))) as {
@@ -117,13 +118,13 @@ async function encryptFor(ctx: Ctx, sub: repo.SubscriptionRow, plaintext: Uint8A
     };
     return await encryptWebPush(plaintext, { p256dh: fromBase64Url(raw.p256dh), auth: fromBase64Url(raw.auth) });
   } catch {
-    log("notification_push_plain", { kind, reason: "keys" });
+    logEvent("notification_push_plain", { kind, reason: "keys" });
     return null;
   }
 }
 
 /** 使える購読すべてに送る。1つでも送れたら sent。1つも使えなければ none_usable。一時的な失敗は投げる */
-async function pushToAll(ctx: Ctx, userId: string, kind: string, plaintext: Uint8Array | null): Promise<SendOutcome> {
+async function pushToAll(ctx: Ctx, userId: string, kind: NotificationKind, plaintext: Uint8Array | null): Promise<SendOutcome> {
   const now = ctx.deps.now();
   const subscriptions = await repo.subscriptionsOf(ctx.env.DB, userId);
   const active = await activeSessionIds(
@@ -142,7 +143,7 @@ async function pushToAll(ctx: Ctx, userId: string, kind: string, plaintext: Uint
     try {
       endpoint = await decryptSecret(sub.endpoint_enc, ctx.env.NOTIFICATION_KEYS, pushAad(userId));
     } catch {
-      log("notification_push_skipped", { kind, reason: "decrypt" });
+      logEvent("notification_push_skipped", { kind, reason: "decrypt" });
       continue;
     }
     // 購読ごとに鍵が違うので、購読ごとに暗号化する（送るたびに一時的な鍵と salt も変わる）
@@ -153,7 +154,7 @@ async function pushToAll(ctx: Ctx, userId: string, kind: string, plaintext: Uint
     } else if (result.outcome === "gone") {
       await repo.deleteSubscriptionById(ctx.env.DB, sub.id);
     } else {
-      log("notification_push_rejected", { kind, status: result.status });
+      logEvent("notification_push_rejected", { kind, status: result.status });
     }
   }
   return sent ? "sent" : "none_usable";
@@ -179,7 +180,7 @@ async function sendByEmail(
   const utcDay = new Date(now).toISOString().slice(0, 10);
   if (!(await repo.claimGlobalEmailCount(ctx.env.DB, n.id, utcDay, globalLimit))) {
     // サービス全体の上限で送らなかった。種類だけを出す（宛先・利用者IDは出さない。docs/specs/T-13-monitoring.md「3.」）
-    log("notification_mail_global_limit", { kind: n.kind });
+    logEvent("notification_mail_global_limit", { kind: n.kind });
     return "limited";
   }
 
@@ -188,10 +189,10 @@ async function sendByEmail(
   if (result.outcome === "sent") return "sent";
   if (result.outcome === "limited") {
     // 配信サービス（Cloudflare）の1日の枠に当たった。種類だけを出す（docs/specs/T-60-cloudflare-email.md「2.」）
-    log("notification_mail_provider_limit", { kind: n.kind });
+    logEvent("notification_mail_provider_limit", { kind: n.kind });
     return "limited";
   }
-  log("notification_mail_rejected", { kind: n.kind, code: result.code });
+  logEvent("notification_mail_rejected", { kind: n.kind, code: result.code });
   return "failed";
 }
 
@@ -202,7 +203,7 @@ export async function deliver(ctx: Ctx, notificationId: string) {
   const now = ctx.deps.now();
   const done = async (channel: repo.Channel | "none", outcome: repo.Outcome) => {
     await repo.markDelivered(ctx.env.DB, n.id, channel, outcome, ctx.deps.now());
-    log("notification_delivered", { kind: n.kind, channel, outcome });
+    logEvent("notification_delivered", { kind: n.kind, channel, outcome });
   };
 
   // 断り・見送り・取り消し・抜けたは、どちらの見え方を選んでもプッシュもメールも送らない（一覧には残る。T-35）

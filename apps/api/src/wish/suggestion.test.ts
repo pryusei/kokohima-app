@@ -93,6 +93,9 @@ describe("domain", () => {
     expect(readSuggestConfig({ ANTHROPIC_API_KEY: "k", WISH_SUGGEST_USER_DAILY_LIMIT: "0" })).toBeNull();
     expect(readSuggestConfig({ ANTHROPIC_API_KEY: "k", WISH_SUGGEST_GLOBAL_DAILY_LIMIT: "abc" })).toBeNull();
     expect(readSuggestConfig({ ANTHROPIC_API_KEY: "k", WISH_SUGGEST_MODEL: "claude-sonnet-5-5" })?.model).toBe("claude-sonnet-5-5");
+    // モデルの ID は64文字まで（ログの label と同じ上限。docs/specs/T-64-log-allowlist.md「3.」）
+    expect(readSuggestConfig({ ANTHROPIC_API_KEY: "k", WISH_SUGGEST_MODEL: "a".repeat(64) })?.model).toBe("a".repeat(64));
+    expect(readSuggestConfig({ ANTHROPIC_API_KEY: "k", WISH_SUGGEST_MODEL: "a".repeat(65) })).toBeNull();
   });
 
   it("URL の正規化：ホストを小文字、末尾の / と # 以降を外す。http・https 以外は null", () => {

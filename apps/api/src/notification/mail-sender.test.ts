@@ -6,6 +6,7 @@ import { stripJsonc } from "../../test/jsonc";
 import { makeUsers, type User } from "../../test/users";
 import { handleJob } from "../jobs/consumer";
 import type { Bindings } from "../env";
+import type { OutboxType } from "../shared/outbox/types";
 import { deliver } from "./application/delivery";
 import { parseMailFrom } from "./domain/mail-from";
 import { mailSenderFor, MailUnavailable, type MailSender } from "./infra/mail-sender";
@@ -83,7 +84,7 @@ async function dispatch(idPart: string, types?: string[]) {
     "SELECT id, type, payload FROM outbox WHERE payload LIKE ?1 AND processed_at IS NULL ORDER BY created_at, rowid",
   )
     .bind(`%${idPart}%`)
-    .all<{ id: string; type: string; payload: string }>();
+    .all<{ id: string; type: OutboxType; payload: string }>();
   for (const r of results) {
     if (types && !types.includes(r.type)) continue;
     await handleJob(h.ctx, { kind: "outbox", id: r.id, type: r.type, payload: r.payload });

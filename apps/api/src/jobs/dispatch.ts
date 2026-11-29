@@ -20,6 +20,9 @@ import { MAX_LENGTH_MS } from "../availability/domain/validation";
 import { retryIncompleteWithdrawals } from "../identity/application/withdrawal";
 import { deleteOldAttempts as deleteOldWishSuggestionAttempts } from "../wish/application/suggestions";
 import { deleteOldPosts as deleteOldWishPosts } from "../wish/application/wishes";
+import { logEvent } from "../shared/log/log";
+import type { OutboxType } from "../shared/outbox/types";
+import type { CronStep } from "./cronSteps";
 
 // outbox を Queues に流す（docs/specs/T-06-calendar.md「outbox を Queues に流す」）
 // 送ってから処理済みにする。途中で止まっても行は未処理のまま残り、次の実行で送り直す（少なくとも1回は届く）
@@ -42,7 +45,7 @@ export const CALENDAR_TYPES = [
   "ContactMessageSubmitted",
   // 通報を Slack に届ける（docs/specs/T-33-block-report.md「振る舞い 5.」）
   "UserReported",
-] as const;
+] as const satisfies readonly OutboxType[];
 
 /**
  * Queue のメッセージに payload を載せない型（docs/specs/T-24-contact.md「振る舞い 2.」）。
@@ -55,7 +58,8 @@ export function toJobMessage(row: { id: string; type: string; payload: string; c
   return {
     kind: "outbox",
     id: row.id,
-    type: row.type,
+    // 読む行は dispatchedTypes（OUTBOX_TYPES の部分）で絞っている
+    type: row.type as OutboxType,
     payload: ID_ONLY_TYPES.includes(row.type) ? "{}" : row.payload,
     createdAt: row.created_at,
   };
@@ -102,14 +106,14 @@ export async function dispatchOutbox(ctx: Ctx) {
   let sent = 0;
   for (let round = 0; round < DISPATCH_MAX_ROUNDS; round++) {
     if (round > 0 && ctx.deps.now() - startedAt >= DISPATCH_TIME_BUDGET_MS) {
-      console.log(JSON.stringify({ event: "outbox_dispatch_capped", reason: "time", sent }));
+      logEvent("outbox_dispatch_capped", { reason: "time", sent });
       return sent;
     }
     const n = await dispatchOnce(ctx);
     sent += n;
     if (n < DISPATCH_BATCH) return sent;
   }
-  console.log(JSON.stringify({ event: "outbox_dispatch_capped", reason: "count", sent }));
+  logEvent("outbox_dispatch_capped", { reason: "count", sent });
   return sent;
 }
 
@@ -229,12 +233,12 @@ export async function deleteProcessedOutbox(d1: D1Database, processedBefore: num
  * 定期処理の1つを走らせる。例外は投げ直さず、処理の名前と例外の名前だけをログに出す
  * （メッセージ・スタック・SQL の値は個人情報やトークンを含みうるので出さない）
  */
-export async function runStep(step: string, fn: () => Promise<unknown>) {
+export async function runStep(step: CronStep, fn: () => Promise<unknown>) {
   try {
     await fn();
   } catch (e) {
     // warn で出す（Monitors が数える。Workers Issues と二重にしない。docs/specs/T-13-monitoring.md「3.」）
-    console.warn(JSON.stringify({ event: "cron_step_failed", step, name: e instanceof Error ? e.name : "unknown" }));
+    logEvent("cron_step_failed", { step, name: e instanceof Error ? e.name : "unknown" });
   }
 }
 
@@ -242,10 +246,10 @@ export async function runStep(step: string, fn: () => Promise<unknown>) {
  * 上限つきの掃除を runStep で走らせ、上限いっぱいまで処理した（残っている見込み）ときは件数だけのログを出す
  * （docs/specs/T-17-retention.md「9.」。ID は出さない）
  */
-export async function runCappedStep(step: string, limit: number, fn: () => Promise<number>) {
+export async function runCappedStep(step: CronStep, limit: number, fn: () => Promise<number>) {
   await runStep(step, async () => {
     const count = await fn();
-    if (count >= limit) console.log(JSON.stringify({ event: "cleanup_capped", step, count }));
+    if (count >= limit) logEvent("cleanup_capped", { step, count });
   });
 }
 

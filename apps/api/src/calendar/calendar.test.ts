@@ -7,7 +7,11 @@ import { handleJob } from "../jobs/consumer";
 import { dispatchOutbox } from "../jobs/dispatch";
 import { runScheduled } from "../worker";
 import { viewersWhoCanSee } from "../availability/application/sharing";
+import { accessTokenFor } from "./application/connections";
 import { syncConnection } from "./application/sync";
+import { ReauthRequired } from "./domain/provider";
+import * as calendarRepo from "./infra/repository";
+import type { OutboxType } from "../shared/outbox/types";
 
 // カレンダー連携（docs/specs/T-06-calendar.md）。時計は 2026-10-10T00:00:00Z（土曜、東京は 09:00）
 
@@ -74,7 +78,7 @@ async function outbox(type: string, id: string) {
 }
 
 /** outbox の行を consumer に直接渡す（Queue を通さない） */
-async function deliver(type: string, id: string) {
+async function deliver(type: OutboxType, id: string) {
   for (const e of await outbox(type, id)) {
     const row = await env.DB.prepare("SELECT payload FROM outbox WHERE id = ?1").bind(e.id).first<{ payload: string }>();
     await handleJob(h.ctx, { kind: "outbox", id: e.id, type, payload: row?.payload ?? "{}" });
@@ -1076,6 +1080,26 @@ describe("成立した予定は Google に自動で書かない。前に書い�
     }
   });
 
+  it("退会した参加者（後始末の段の前）のカレンダーは触らない。退会していない人の分だけ消す（T-16）", async () => {
+    const a = await authenticated();
+    const b = await authenticated("べに");
+    await connect(a);
+    await connect(b);
+    const meetupId = await meetupOf(a, b);
+    const calendarOfA = await legacyCalendar(a, [meetupId]);
+    await legacyCalendar(b, [meetupId]);
+    await u.call("POST", `/api/v1/meetups/${meetupId}/cancel`, { token: a.token });
+    // 入口を止める段の users の更新だけを再現する（連携の行と更新用トークンは残っている）
+    await env.DB.prepare("UPDATE users SET withdrawn_at = ?2 WHERE id = ?1").bind(b.id, h.clock.now).run();
+    h.google.state.requests.length = 0;
+    await deliver("MeetupCancelled", meetupId);
+    const calls = calendarCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.path).toBe(`/calendar/v3/calendars/${encodeURIComponent(calendarOfA)}/events/${eventId(meetupId)}`);
+    // b の分は残る（後始末の段が「ここ暇」カレンダーごと消す）
+    expect(h.google.liveEvents()).toHaveLength(1);
+  });
+
   it("書いていない予定の削除（410）は成功で calendar_id を残す。解除した人には何もしない", async () => {
     const a = await authenticated();
     const b = await authenticated("べに");
@@ -1161,6 +1185,92 @@ describe("成立した予定は Google に自動で書かない。前に書い�
   });
 });
 
+describe("退会した人の連携（T-16「退会した人を扱わない処理」）", () => {
+  /** 入口を止める段だけを進める（後始末の UserWithdrew は流さない。連携の行と更新用トークンが残っている間） */
+  async function withdraw(who: User) {
+    // 直前のログイン（10分以内）を満たすよう、セッションの作成時刻を今にする
+    await env.DB.prepare("UPDATE sessions SET created_at = ?2 WHERE user_id = ?1").bind(who.id, h.clock.now).run();
+    const res = await u.call("POST", "/api/v1/me/withdrawal", {
+      token: who.token,
+      body: { confirm: "withdraw" },
+      cookie: `__Host-kh_rt=${who.refreshToken}`,
+    });
+    expect(res.status).toBe(204);
+    expect((await connectionRow(who))?.status).toBe("active");
+  }
+
+  it("退会より前に割り当てた確認が退会のあとに届いても、権利を取らず Google を呼ばない", async () => {
+    const a = await authenticated();
+    await u.advance(MIN, a);
+    await connect(a);
+    expect(await syncConnection(h.ctx, a.id, "google")).toBe("recorded");
+    const before = await connectionRow(a);
+    await tick(15 * MIN);
+    await withdraw(a);
+    const count = h.google.state.requests.length;
+    await handleJob(h.ctx, { kind: "calendar_sync", userId: a.id, provider: "google" });
+    expect(await syncConnection(h.ctx, a.id, "google")).toBe("skipped");
+    expect(h.google.state.requests.length).toBe(count);
+    const after = await env.DB.prepare("SELECT sync_lease_until, busy_snapshot FROM calendar_connections WHERE user_id = ?1")
+      .bind(a.id)
+      .first<{ sync_lease_until: number | null; busy_snapshot: string | null }>();
+    expect(after).toEqual({ sync_lease_until: null, busy_snapshot: before?.busy_snapshot ?? null });
+  });
+
+  it("確認の途中で退会したら、記録を進めず何も取り消さない", async () => {
+    const a = await authenticated();
+    await u.call("POST", "/api/v1/availabilities", { token: a.token, body: { date: "2026-10-11", preset: "night" } });
+    await u.advance(MIN, a);
+    await connect(a);
+    expect(await syncConnection(h.ctx, a.id, "google")).toBe("recorded");
+    const before = await connectionRow(a);
+    await tick(15 * MIN);
+    h.google.state.busy = [busy(T("11:00", "11"), T("12:00", "11"))];
+    // freeBusy の応答の間に退会する（入口を止める段の users の更新だけを再現する）
+    h.google.state.freeBusyOverride = async () => {
+      await env.DB.prepare("UPDATE users SET withdrawn_at = ?2 WHERE id = ?1").bind(a.id, h.clock.now).run();
+      return Response.json({ calendars: { primary: { busy: h.google.state.busy } } });
+    };
+    await syncConnection(h.ctx, a.id, "google");
+    expect((await connectionRow(a))?.busy_snapshot).toBe(before?.busy_snapshot);
+    expect(await outbox("AvailabilityCancelledByCalendar", a.id)).toHaveLength(0);
+  });
+
+  it("カレンダーの空きは、退会のあとはアクセストークンが残っていても none で、Google を呼ばない", async () => {
+    const a = await authenticated();
+    await connect(a);
+    const count = h.google.state.requests.length;
+    await withdraw(a);
+    const res = await u.call("GET", `/api/v1/calendar/free-slots?from=${T("00:00")}&to=${T("00:00", "12")}`, { token: a.token });
+    expect(res.status).toBe(200);
+    expect(freeSlotsSchema.parse(await res.json())).toEqual({ status: "none", items: [], nextCursor: null });
+    expect(h.google.state.requests.length).toBe(count);
+  });
+
+  it("退会のあとに invalid_grant が返っても、needs_reauth にせず CalendarReauthRequired を書かない", async () => {
+    const a = await authenticated();
+    await connect(a);
+    const row = await calendarRepo.findConnection(env.DB, a.id, "google");
+    await withdraw(a);
+    for (let n = 0; n <= h.google.state.refreshCounter; n++) h.google.state.revoked.add(`refresh-${n}`);
+    // 退会の前に読んだ行で、トークンを取りに行った場合（同時に進んでいた処理）
+    await expect(accessTokenFor(h.ctx, row!)).rejects.toBeInstanceOf(ReauthRequired);
+    expect((await connectionRow(a))?.status).toBe("active");
+    expect(await outbox("CalendarReauthRequired", a.id)).toHaveLength(0);
+  });
+
+  it("退会していない人は今までどおり（他人の退会に影響されない）", async () => {
+    const a = await authenticated();
+    const b = await authenticated("べに");
+    await connect(a);
+    await connect(b);
+    await withdraw(b);
+    const res = await u.call("GET", `/api/v1/calendar/free-slots?from=${T("00:00")}&to=${T("00:00", "12")}`, { token: a.token });
+    expect(freeSlotsSchema.parse(await res.json()).status).toBe("ok");
+    expect(await syncConnection(h.ctx, a.id, "google")).toBe("recorded");
+  });
+});
+
 describe("outbox を Queue に流す", () => {
   it("処理する型だけを送り、送ってから処理済みにする。知らない型は未処理のまま", async () => {
     const a = await authenticated();
@@ -1175,7 +1285,7 @@ describe("outbox を Queue に流す", () => {
       await dispatchOutbox(h.ctx);
     }
     expect(h.jobs.some((j) => j.kind === "outbox" && j.type === "CalendarConnected" && j.payload.includes(a.id))).toBe(true);
-    expect(h.jobs.some((j) => j.kind === "outbox" && j.type === "SomethingElse")).toBe(false);
+    expect(h.jobs.some((j) => j.kind === "outbox" && (j.type as string) === "SomethingElse")).toBe(false);
     expect((await outbox("CalendarConnected", a.id))[0]?.processedAt).toBe(h.clock.now);
     const other = await env.DB.prepare("SELECT processed_at FROM outbox WHERE id = ?1").bind(unknownId).first<{ processed_at: number | null }>();
     expect(other?.processed_at).toBeNull();
@@ -1348,7 +1458,7 @@ describe("ログ", () => {
     await tick(15 * MIN);
     await syncConnection(h.ctx, a.id, "google").catch(() => {});
     const message = {
-      body: { kind: "outbox" as const, id: "m1", type: "AvailabilityCancelledByCalendar", payload: '{"userId":"secret-user"}' },
+      body: { kind: "outbox" as const, id: "0f8b6a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b", type: "AvailabilityCancelledByCalendar", payload: '{"userId":"secret-user"}' },
       attempts: 6,
       ack: vi.fn(),
       retry: vi.fn(),
@@ -1359,6 +1469,8 @@ describe("ログ", () => {
     await u.call("DELETE", "/api/v1/calendar/connections/google", { token: a.token });
     const logged = [...log.mock.calls, ...err.mock.calls, ...warn.mock.calls].flat().join("\n");
     expect(warn.mock.calls.flat().join("\n")).toContain("job_dead_lettered");
+    // 許可リストで項目が落ちていない（docs/specs/T-64-log-allowlist.md「2.」）
+    expect(warn.mock.calls.flat().join("\n")).not.toContain("rejectedFields");
     expect(logged).not.toMatch(/secret-user|refresh-|access-|v1\.cal-1|Bearer/);
     log.mockRestore();
     err.mockRestore();

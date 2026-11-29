@@ -4,6 +4,7 @@ import { hmacTag, timingSafeEqual } from "../../shared/crypto";
 import { sanitizeAvatarJpeg, type AvatarJpegError } from "../domain/avatarJpeg";
 import { avatarPath, avatarSigningInput, avatarUrlExpiry, isAvatarExpiryAcceptable } from "../domain/avatarUrl";
 import * as repo from "../infra/repository";
+import { logEvent } from "../../shared/log/log";
 
 // アイコンの画像（docs/specs/T-27-avatar-upload.md）。置く・外す・配信・署名つき URL・掃除
 
@@ -28,7 +29,7 @@ export async function avatarUrlFor(ctx: Ctx, avatarId: string | null): Promise<s
     const signature = await hmacTag(ctx.env.AVATAR_URL_KEY ?? "", avatarSigningInput(avatarId, expiry));
     return avatarPath(avatarId, expiry, signature);
   } catch {
-    console.log(JSON.stringify({ event: "avatar_url_key_invalid" }));
+    logEvent("avatar_url_key_invalid");
     return null;
   }
 }
@@ -65,7 +66,7 @@ export async function avatarImageFor(ctx: Ctx, avatarId: string, expiryText: str
   try {
     expected = await hmacTag(ctx.env.AVATAR_URL_KEY ?? "", avatarSigningInput(avatarId, expiry));
   } catch {
-    console.log(JSON.stringify({ event: "avatar_url_key_invalid" }));
+    logEvent("avatar_url_key_invalid");
     return null;
   }
   if (!timingSafeEqual(expected, signature)) return null;
@@ -83,7 +84,7 @@ export async function cleanupAvatars(ctx: Ctx) {
     await ctx.env.AVATARS.delete(orphans.map(avatarKey));
   } catch (e) {
     // R2 の削除に失敗したら台帳の行を残し、次の回でやり直す
-    console.log(JSON.stringify({ event: "avatar_cleanup_failed", name: (e as Error).name }));
+    logEvent("avatar_cleanup_failed", { name: (e as Error).name });
     return;
   }
   await repo.deleteAvatarLedger(d1, orphans);

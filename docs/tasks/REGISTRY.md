@@ -53,7 +53,7 @@
 | T-34 | 「ここどう？」の入口 | 済み | docs/specs/T-34-kokodou-entry.md | #182・#202 |
 | T-35 | 通知の見え方を本人が選ぶ | 済み | docs/specs/T-35-notification-visibility.md | #183 |
 | T-36 | プライバシー ポリシーと規約の改定 | 予約 | | #184 |
-| T-37 | 誘いから始まる招待 | 予約 | | #185 |
+| T-37 | 誘いから始まる招待 | 作業中 | docs/specs/T-37-invite-from-invitation.md・docs/tasks/T-37-invite-from-invitation.md | #185。仕様書 #253 |
 | T-38 | 輪のリンク | 作業中 | docs/specs/T-38-ring-link.md・docs/tasks/T-38-ring-link.md | #186。仕様書 #258 |
 | T-39 | LINE グループに貼る募集 | 予約 | | #187 |
 | T-40 | 「今ひま」ワンタップ | 済み | docs/specs/T-40-ima-hima.md | #188 |
@@ -79,7 +79,7 @@
 | T-60 | メールの送信を Cloudflare Email Service に移す | 作業中 | docs/specs/T-60-cloudflare-email.md | 仕様書 #234（T-59 から番号を変えた）、実装PR① #237 |
 | T-61 | 紹介のページを「窓の灯り」に作り直す | 作業中 | docs/specs/T-61-landing-lamps.md | 仕様書 #238・実装 #240 |
 | T-63 | 監査ログ（30日・追記専用） | 作業中 | docs/specs/T-63-audit-log.md | #41・仕様書 #249 |
-| T-64 | ログの許可リスト（共通のロガー） | 作業中 | docs/specs/T-64-log-allowlist.md | 仕様書 #251（issue #87。T-62 から番号を変えた） |
+| T-64 | ログの許可リスト（共通のロガー） | 作業中 | docs/specs/T-64-log-allowlist.md | 仕様書 #251・実装 #263（issue #87。T-62 から番号を変えた） |
 | T-65 | 辛口レビューの小さな直し | 作業中 | docs/specs/T-65-review-small-fixes.md | 仕様書 #257 |
 | T-66 | 誘いタブと「みんな」の並び・誘うフォームの作り直し | 予約 | | #255 |
 | T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 予約 | | #256 |

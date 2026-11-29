@@ -173,7 +173,7 @@ flowchart LR
 | `WISH_SUGGEST_USER_DAILY_ATTEMPTS` | vars | 1人1日の試せる回数（既定10） |
 | `WISH_SUGGEST_GLOBAL_DAILY_LIMIT` | vars | サービス全体の1日の回数（既定100） |
 
-- キーがない・モデルの ID の形が違う（英小文字・数字・`.`・`-` の100文字まで）・上限が正の整数でないときは、`POST` が503 `unavailable`、`quota` が `limit: 0` を返し、画面は「AIで探す」を出さない。ほかの機能は止めない。ログは `wish_suggest_config_invalid` だけ。
+- キーがない・モデルの ID の形が違う（英小文字・数字・`.`・`-` の64文字まで。ログの `model` の型 `label` の上限と同じ。docs/specs/T-64-log-allowlist.md「3.」）・上限が正の整数でないときは、`POST` が503 `unavailable`、`quota` が `limit: 0` を返し、画面は「AIで探す」を出さない。ほかの機能は止めない。ログは `wish_suggest_config_invalid` だけ。
 - Anthropic の Console で、このキーの使用料の月の上限を設定する（人が行う。利用料の急増への備え。#42 の利用料アラートに足す）。
 
 ### E2E用の偽の Claude
@@ -250,3 +250,4 @@ flowchart LR
 | 2026-11-23 | 本番での試し（Haiku で3件のうち2件が「検索の結果にない URL」で落ち、ひとことが長かった）を受けて、system を強めた（URL の書き写し、ひとことの20文字と例、理由はひとことと違う情報）。ログに捨てた数・モデル・キャッシュのトークン数を足した。Web検索のツールの版をモデルで選ぶようにした | 本番での試し |
 | 2026-11-23 | 本番での試し（`notInResults`・`invalid` で候補が減り、0件の回もあった）を受けて、URL のゆるい突き合わせ（検索の結果の URL に差し替える）と、名前・理由の切り詰めを足した。候補に `area`（店の地域名・最寄り駅）を足し、置くシートのエリアに入れるようにした（利用者の要望） | 本番での試し |
 | 2026-11-24 | 入口を「AIでお店を探す」のカード（行きたいの欄の頭）に改めた | T-55（docs/specs/T-55-availability-week-grid.md） |
+| 2026-11-29 | モデルの ID の上限を100文字から64文字にした（65文字以上だと `wish_suggest_call` から `model` が落ちるため） | T-64（docs/specs/T-64-log-allowlist.md） |
