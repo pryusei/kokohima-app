@@ -510,6 +510,26 @@ describe("カレンダーの空き（候補）", () => {
     expect(body.items.map((i) => i.preset)).toEqual(["day", "evening"]);
   });
 
+  it("時間帯の名前を変えても preset は何行めかのまま、時刻は今の行の時刻（T-41）", async () => {
+    const a = await authenticated();
+    await connect(a);
+    const put = await u.call("PUT", "/api/v1/me/presets", {
+      token: a.token,
+      body: {
+        day: { start: "12:00", end: "13:00", label: "lunch_break" },
+        evening: { start: "16:15", end: "19:00", label: "after_4th_period" },
+        night: { start: "19:00", end: "23:00", label: "night" },
+      },
+    });
+    expect(put.status).toBe(200);
+    const body = freeSlotsSchema.parse(await (await get(a, `from=${T("00:00")}&to=${T("00:00", "11")}`)).json());
+    expect(body.items.filter((i) => i.date === "2026-10-10").map((i) => [i.preset, i.startsAt, i.endsAt])).toEqual([
+      ["day", T("03:00"), T("04:00")],
+      ["evening", T("07:15"), T("10:00")],
+      ["night", T("10:00"), T("14:00")],
+    ]);
+  });
+
   it("Google の失敗・エラー付きの200・primary がないときは unavailable", async () => {
     const a = await authenticated();
     await connect(a);
