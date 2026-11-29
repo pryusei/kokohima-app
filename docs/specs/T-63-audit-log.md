@@ -1,6 +1,6 @@
 # T-63 仕様書：監査ログ（30日・追記専用）
 
-- 状態：下書き
+- 状態：実装済み（実装PR。仕様書PR pryusei/kokohima-app#249。実装PR pryusei/kokohima-app#265。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
 - タスク票：docs/tasks/T-63-audit-log.md
 - 関係する要件：要求定義書「想定する脅威（STRIDE）」の否認（監査ログを30日保持。追記専用）、「悪用対策と運用」の監査ログ（ログイン、カレンダー連携、公開設定の変更を30日間保持）、F-17（退会）。issue pryusei/kokohima-app#41。T-01 決定事項6・T-02・T-03・T-06 のスコープ外で先送りしたもの
 
@@ -25,6 +25,9 @@
 5. **追記専用の担保**：アプリのコードには、表への INSERT（1つの関数）と30日の掃除の DELETE（1つの関数）だけを置き、ソースを読むテストで確かめる。加えて、データベースのトリガーで、UPDATE と、29日より新しい行の DELETE を止める（手での操作の誤りも止める）。
    - トリガーを30日でなく29日にするのは、掃除（アプリの時計）とトリガー（データベースの時計）の時刻のずれで、掃除の文が止まらないようにするため。
    - トリガーは、本番で `wrangler d1 execute` から外さない（手順書に書く。「6.」）。マイグレーションを当てたあとに、`sqlite_master` に2つのトリガーがあることを単体テストで確かめる。
+6. **追記専用を確かめるテストでのソースの読み方**：Vite の `import.meta.glob(["../**/*.ts", "!../**/*.test.ts"], { query: "?raw", import: "default", eager: true })` で読む（確認事項1の（a））。
+   - 選択肢：（a）`import.meta.glob` の `?raw`（b）`apps/api/vitest.config.ts` で `node:fs` から読み、`define` で渡す（`__WEB_INDEX_CSS__`・`__WAF_TF__` と同じ形）
+   - **（a）に決めた**。（b）を推奨した理由（Workers のランタイムで動くかを確かめていない）がなくなったため。apps/api では、すでに `.ts` のソースを `?raw` で読むテストがあり（`contact/contact.test.ts`）、`import.meta.glob` の `?raw` も Workers のランタイムのテストで動くことを、この実装PRのテストと T-64 の実装PR（#263）で確かめた。（b）は、ディレクトリをたどって全ファイルを1つの値にする処理を設定に足すことになる。型は `apps/api/test/raw.d.ts` に `ImportMeta.glob` を足す（T-64 と同じ宣言）。
 
 ## API
 変更なし。読む API も書く API も足さない（記録は、今ある API の中で、状態を変える文と同じ batch に足す）。
@@ -75,7 +78,7 @@ BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END;
 ## 振る舞い
 
 ### 1. 書き方
-- 文を作る関数を `apps/api/src/shared/audit.ts` に1つ置く：`auditStatement(d1, event, condition)`。`INSERT INTO audit_events (...) SELECT ... WHERE <condition>` の D1 の文を返す。各コンテキストは、状態を変える文と同じ `d1.batch` に入れる（T-16 の `withdrawalPurgeSharingStatements` と同じ形）。
+- 文を作る関数を `apps/api/src/shared/audit.ts` に1つ置く：`auditStatement(d1, event, condition)`。`INSERT INTO audit_events (...) SELECT ... WHERE <condition>` の D1 の文を返す。`event` は `AuditEvent`（起きた時刻 `occurredAt` を含む）、`condition` は `{ sql, params }`（`sql` は名前のない `?` だけを使う固定の断片。`?` の数が `params` と合わなければ文を作らずに例外を投げる）。各コンテキストは、状態を変える文と同じ `d1.batch` に入れる（T-16 の `withdrawalPurgeSharingStatements` と同じ形）。
 - 記録の文は、変更の文の前に置き、変更の文の WHERE を `EXISTS` で書く（例：ログアウトは `EXISTS (SELECT 1 FROM sessions WHERE id = ? AND revoked_at IS NULL)`、退会は `withdrawn_at IS NULL`、解除は `status != 'disconnected'`）。`session_started` だけは、セッションの INSERT のあとに置く。`revokeSession`・`revokeAllSessions` は `d1.batch` に書き直す。`condition` は固定の SQL の断片と bind の値だけで組み立てる（`changes()` には頼らない）。
 - 今 1つの文だけを実行している `setSharing`（`sharing_policies` の INSERT）も、記録の文と合わせて `d1.batch` にする。
 - 値の型は `packages/shared` に置かない（API の中だけで使う）。`apps/api/src/shared/audit.ts` に `AuditEvent` の型（判別共用体）を置く。
@@ -95,21 +98,21 @@ BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END;
 | `account_withdrawn` | identity の退会の入口を止める段の batch（T-16） | `withdrawn_at` を書く UPDATE の前に置き、`EXISTS (SELECT 1 FROM users WHERE id = ?userId AND withdrawn_at IS NULL)` |
 
 - 記録しないもの：更新用トークンの交換（多すぎるうえ、ログインの記録で足りる）、ログインの失敗、休眠の判定と戻し（T-17）、Google 側の許可の取り消し（`needs_reauth`）、友達の解除・ブロック・退会で消える「見せる」の行（T-17「7.」。利用者の操作は解除・ブロック・退会のほう）、ブロック・通報（決めたこと1）。
-- `setSharing`・`revokeSession` などに `sessionId` を渡すため、呼び出し元（ルート）から閲覧者のセッション ID を渡す（今の `Viewer` に入っている）。
+- `setSharing`・`revokeSession` などに `sessionId` を渡すため、呼び出し元（ルート）から閲覧者のセッション ID を渡す（今の `Viewer` に入っている）。`social` の `updateFriend`・calendar の `disconnectGoogle` は `Viewer` を受け、`setSharing(d1, { userId, sessionId }, targetId, visible, now)`・`disconnect(d1, { userId, sessionId }, provider, now)` に渡す。`revokeSession(db, { id, userId }, reason, now)` は失効させるセッションの行（ログアウトと再利用の検知では、Cookie の更新用トークンから見つけたセッション）を受け、`revokeAllSessions(db, viewer, now)` は閲覧者を受ける。`createSessionRows` はログインの方法（`provider`）を受ける。
 
 ### 3. 追記専用
-- アプリのコード（`apps/api/src` のテスト以外）で `audit_events` を書くのは、`apps/api/src/shared/audit.ts` の INSERT 1つと、掃除の DELETE 1つだけ。UPDATE・ほかの DELETE・`REPLACE`・`ON CONFLICT`・SELECT は置かない。Drizzle の表の定義も作らない（`db.update(...)` の経路を作らない）。
+- アプリのコード（`apps/api/src` のテスト以外）で `audit_events` を書くのは、`apps/api/src/shared/audit.ts` の INSERT 1つ（`auditStatement`）と、掃除の DELETE 1つ（`deleteExpiredAuditEvents`）だけ。表の名前 `audit_events` は、ほかのファイルには書かない（掃除の step の名前 `cleanup_audit_events` は数えない）。UPDATE・ほかの DELETE・`REPLACE`・`ON CONFLICT`・SELECT は置かない。Drizzle の表の定義も作らない（`db.update(...)` の経路を作らない）。
 - トリガー（「データ」）：UPDATE はいつも止める。DELETE は、データベースの今の時刻から29日より新しい行を止める。トリガーは、本番で `wrangler d1 execute` から外さない（手順書に書く。「6.」）。マイグレーションを当てたあとに、`sqlite_master` に2つのトリガーがあることを単体テストで確かめる。
 - 運営が手で消す必要があるとき（取り違えて入った値など）も、30日の掃除を待つ。
 
 ### 4. 30日の掃除
-- 毎分の掃除（`apps/api/src/jobs/dispatch.ts` の `cleanupExpired`）に、`runCappedStep("cleanup_audit_events", CLEANUP_BATCH, ...)` を足す（T-17「9.」。`cleanup_capped` を出し、T-13 のモニター `cleanup_capped_minutely` の並びに足す）。T-64（ログの許可リスト。#251）の定期処理の step の定数 `CRON_STEPS` にも `cleanup_audit_events` を足す。
+- 毎分の掃除（`apps/api/src/jobs/dispatch.ts` の `cleanupExpired`）に、`runCappedStep("cleanup_audit_events", CLEANUP_BATCH, ...)` を足す（T-17「9.」。`cleanup_capped` を出し、T-13 のモニター `cleanup_capped_minutely` の並びに足す）。T-64（ログの許可リスト。#251・#263）の定期処理の step の定数 `CRON_STEPS`（`apps/api/src/jobs/cronSteps.ts`）にも `cleanup_audit_events` を足す（#263 が先にマージされたので、この実装PRで足した）。
   ```sql
   DELETE FROM audit_events WHERE id IN (
     SELECT id FROM audit_events WHERE occurred_at < ?cutoff ORDER BY occurred_at LIMIT 1000
   )
   ```
-  `?cutoff` は今から30日前（ちょうど30日の行は残る）。
+  `?cutoff` は今から30日前（ちょうど30日の行は残る）。消す関数 `deleteExpiredAuditEvents(d1, occurredBefore, limit)` と期間の定数 `AUDIT_EVENTS_RETENTION_MS` も `apps/api/src/shared/audit.ts` に置く（「3.」）。
 - 期間は `packages/shared/src/retention.ts` の `RETENTION.auditEventsDays`（30）に置く。トリガーの29日は、`auditEventsDays - 1` と一致することをテストで確かめる（マイグレーションの文を読む）。
 - T-17「1. 保持期間の一覧」に1行足す：「監査ログ（`audit_events`）｜起きてから30日（退会しても消さない）｜T-63」。
 
@@ -126,7 +129,7 @@ BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END;
   - 読んだ結果を Slack・issue に貼らない。
 
 ### 7. プライバシー ポリシーの本文（`/privacy`）
-- T-19 決めたこと17のとおり、予告（7日前）を付けずに改定する。本文は実装PRで直し、改定日はその実装PRをマージしてデプロイする日（`legal.ts` の改定日）。保存の期間の数は `RETENTION.auditEventsDays` から出す（T-19「9.」）。利用規約は変えない。
+- T-19 決めたこと17のとおり、予告（7日前）を付けずに改定する。本文は実装PRで直し、改定日はその実装PRをマージしてデプロイする日（`legal.ts` の改定日。実装PRでは2026年11月29日にした。デプロイの日がずれたら、デプロイの前に `legal.ts` の日付だけを直す）。保存の期間の数は `RETENTION.auditEventsDays` から出す（T-19「9.」）。利用規約は変えない。
 - T-19「9.」の「次のタスクが入るときは」の一覧の監査ログ（#41）に「T-63。本文の2.・3.・8.・12.・退会を直した」と書き足す。
 - 直す文（文案）：
 
@@ -150,17 +153,17 @@ BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END;
 ## テスト計画
 
 ### 単体テスト（実装PRで必須）
-- [ ] 正常系：ログイン（Google・LINE・E2E 用）で `session_started` が1行（`provider`・`session_id`）。ログアウト・全端末ログアウト・再利用の検知で `sessions_revoked`（`reason`）。カレンダーの連携・連携し直し・解除で `calendar_connected`・`calendar_disconnected`。見せる／見せないの変更で `sharing_changed`（`subject_id`・`visible`）。退会で `account_withdrawn`
-- [ ] 変わらなかったときは書かない：失効済みのセッションのログアウト、連携していないときの解除、退会した人のログイン（セッションができない）・連携の callback・公開設定
-- [ ] 同じ batch：変更の文が失敗したら記録も残らない（記録の文を失敗させたら、変更も残らない）
-- [ ] 中身：どの行にもメールアドレス・名前・トークンのハッシュ・ブラウザの要約が入らない（列が決まった値だけであること。CHECK に外れる値は INSERT できない）
-- [ ] 追記専用（ソースを読むテスト）：`apps/api/src` のテスト以外のすべての `.ts` を読み（読み方は確認事項1）、`audit_events` を含む SQL が `shared/audit.ts` の INSERT 1つと掃除の DELETE 1つだけ（UPDATE・SELECT・REPLACE・ON CONFLICT・ほかの DELETE がない）こと。Drizzle の表の定義がないこと
-- [ ] トリガー：マイグレーションを当てたあと、`sqlite_master` に `audit_events_no_update`・`audit_events_no_early_delete` の2つがある。UPDATE は止まる。29日より新しい行の DELETE は止まる。30日を過ぎた行は掃除で消える。トリガーはデータベースの時計で判定するので、「止まる」テストの行は、テストの時計（`2026-10-10` に固定）ではなく `Date.now()` を基準に作る
-- [ ] 境界値・期限：ちょうど30日の行は残り、30日を過ぎた行は消える。1回に1000行まで消し、上限に届いたら `cleanup_capped`（`step: "cleanup_audit_events"`）
-- [ ] 数：`RETENTION.auditEventsDays` が30で、マイグレーションのトリガーの日数が `auditEventsDays - 1`（`retention-constants.test.ts`）。`packages/shared/src/retention.test.ts` の `RETENTION` 全体を比べるテストに `auditEventsDays: 30` を足す
-- [ ] 退会：退会の両方の段のあとも、本人の記録が残る（`actor_id` は同じ ID）
-- [ ] 他人のIDでは取得・更新できない：読む API がないこと（上のソースを読むテストで、SELECT がない）。公開設定は今のテストのとおり、友達でない相手には書けない（記録も残らない）
-- [ ] プライバシー ポリシー：本文の2.・3.・8.・12.・退会に監査の記録が出て、期間は `RETENTION.auditEventsDays` から出る（`legal.test.tsx`）
+- [x] 正常系：ログイン（Google・LINE・E2E 用）で `session_started` が1行（`provider`・`session_id`）。ログアウト・全端末ログアウト・再利用の検知で `sessions_revoked`（`reason`）。カレンダーの連携・連携し直し・解除で `calendar_connected`・`calendar_disconnected`。見せる／見せないの変更で `sharing_changed`（`subject_id`・`visible`）。退会で `account_withdrawn`
+- [x] 変わらなかったときは書かない：失効済みのセッションのログアウト、連携していないときの解除、退会した人のログイン（セッションができない）・連携の callback・公開設定
+- [x] 同じ batch：変更の文が失敗したら記録も残らない（記録の文を失敗させたら、変更も残らない）
+- [x] 中身：どの行にもメールアドレス・名前・トークンのハッシュ・ブラウザの要約が入らない（列が決まった値だけであること。CHECK に外れる値は INSERT できない）
+- [x] 追記専用（ソースを読むテスト）：`apps/api/src` のテスト以外のすべての `.ts` を読み（読み方は確認事項1）、`audit_events` を含む SQL が `shared/audit.ts` の INSERT 1つと掃除の DELETE 1つだけ（UPDATE・SELECT・REPLACE・ON CONFLICT・ほかの DELETE がない）こと。Drizzle の表の定義がないこと
+- [x] トリガー：マイグレーションを当てたあと、`sqlite_master` に `audit_events_no_update`・`audit_events_no_early_delete` の2つがある。UPDATE は止まる。29日より新しい行の DELETE は止まる。30日を過ぎた行は掃除で消える。トリガーはデータベースの時計で判定するので、「止まる」テストの行は、テストの時計（`2026-10-10` に固定）ではなく `Date.now()` を基準に作る
+- [x] 境界値・期限：ちょうど30日の行は残り、30日を過ぎた行は消える。1回に1000行まで消し、上限に届いたら `cleanup_capped`（`step: "cleanup_audit_events"`）
+- [x] 数：`RETENTION.auditEventsDays` が30で、マイグレーションのトリガーの日数が `auditEventsDays - 1`（`retention-constants.test.ts`）。`packages/shared/src/retention.test.ts` の `RETENTION` 全体を比べるテストに `auditEventsDays: 30` を足す
+- [x] 退会：退会の両方の段のあとも、本人の記録が残る（`actor_id` は同じ ID）
+- [x] 他人のIDでは取得・更新できない：読む API がないこと（上のソースを読むテストで、SELECT がない）。公開設定は今のテストのとおり、友達でない相手には書けない（記録も残らない）
+- [x] プライバシー ポリシー：本文の2.・3.・8.・12.・退会に監査の記録が出て、期間は `RETENTION.auditEventsDays` から出る（`legal.test.tsx`）
 
 ### E2Eテスト（対象にする利用者の流れ）
 - 対象なし。画面も応答も変わらず、記録は API の外から見えないため。単体テストで確かめる。
@@ -173,9 +176,9 @@ BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END;
 - 記録の改ざんの検知（ハッシュの鎖など）。運営は Cloudflare のアカウントでトリガーを外せる立場にあるが、本番で外さないことを手順書に書き、トリガーがあることを単体テストで確かめることで足りるとする（決めたこと5）。
 
 ## 確認事項（合意前に解消する）
-1. 追記専用のソースを読むテスト（「テスト計画」）で、`apps/api/src` のファイルをどう読むか。
+1. （解消。決めたこと6）追記専用のソースを読むテスト（「テスト計画」）で、`apps/api/src` のファイルをどう読むか。
    - 選択肢：（a）`import.meta.glob(..., { query: "?raw", eager: true })`（apps/web のテストでは使っているが、apps/api ではまだ使っていない。Workers のランタイムのテストで動くかは確かめていない）（b）`apps/api/vitest.config.ts` で `node:fs` から読み、`define` で渡す（今の `__WEB_INDEX_CSS__`・`__WAF_TF__` と同じ形。Workers には fs がないため）
-   - **推奨（b）**。apps/api に同じ形の前例があり、Workers のランタイムで動くかを確かめる必要がない。
+   - 推奨（b）だったが、実装PRで（a）が Workers のランタイムで動くことを確かめ、（a）にした（決めたこと6）。
 
 ## 実装PRで書き換える仕様書と文書
 - docs/requirements.md：F-17（退会）に「監査ログは消さず、起きてから30日で消える（docs/specs/T-63-audit-log.md）」を足す。「悪用対策と運用」の監査ログの行に、ログアウト・再利用の失効・退会を足し、この仕様書への参照を付ける。
@@ -192,3 +195,4 @@ BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END;
 | --- | --- | --- |
 | 2026-11-28 | 下書きを作った | issue #41 |
 | 2026-11-28 | 開示の求めで答える行、記録の文の置き方、トリガーの扱い、プライバシー ポリシーの12.、実装PRで書き換える文書を足した。決めたこと1〜3を決めた | 仕様書PR #249 のレビュー |
+| 2026-11-29 | 実装した。確認事項1を（a）`import.meta.glob` の `?raw` に決めた（決めたこと6）。関数の引数（`auditStatement` の条件、`revokeSession`・`setSharing`・`disconnect` に渡す閲覧者）、掃除の関数の置き場所、`CRON_STEPS` を T-64 とあとからマージする方で足すこと、改定日を書いた | 実装PR |

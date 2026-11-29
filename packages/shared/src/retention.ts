@@ -40,6 +40,8 @@ export const RETENTION = {
   wishPostsDays: 2,
   /** 行きたいのAI提案の回数の記録（いつ・結果の種類だけ。入力の言葉と候補は持たない）：日付が UTC の今日のこの日数前より前なら消す（T-29） */
   wishSuggestionAttemptsDaysBefore: 3,
+  /** 監査ログ（ログイン・ログアウト・カレンダーの連携と解除・公開設定の変更・退会）：起きてから。退会しても消さない（T-63） */
+  auditEventsDays: 30,
   /** 冪等キー */
   idempotencyKeysHours: 24,
   /** カレンダーの埋まりのキャッシュ（KV） */

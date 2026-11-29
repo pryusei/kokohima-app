@@ -240,7 +240,7 @@ export function socialRoutes() {
     if (!friendId.success) return notFound(c);
     const body = updateFriendRequestSchema.safeParse(await json(c));
     if (!body.success) return validationFailed(c, body.error);
-    const friend = await social.updateFriend(ctx(c), c.var.viewer.userId, friendId.data, body.data.sharesMyAvailability);
+    const friend = await social.updateFriend(ctx(c), c.var.viewer, friendId.data, body.data.sharesMyAvailability);
     return friend ? c.json(friend) : notFound(c);
   });
 

@@ -47,6 +47,7 @@ D1 の batch は前の文の結果で後続を止められない（T-01）。ど
 - 行を消す：`sessions`（更新用トークンも CASCADE で消える）、`user_identities`、`login_codes`、`invite_links`、輪（T-38：本人が作った `rings` と、その `ring_members`・`ring_connections`。本人が入っていた `ring_members` の行と、本人が入った `ring_connections` の行。入っていた人の輪の一覧から消え、リンクは404。`users` の行は残るので CASCADE には頼らない）、`friendships`（両方向）、`blocks`（本人がした・された、の両方向。T-33）、`sharing_policies`（両方向）、`presets`、`availabilities`、`recurrence_rules`（例外も）、`push_subscriptions`、`notification_preferences`、`notification_daily_counts`（本人の行）、`notifications`（本人あて）、`idempotency_keys`、`ics_tokens`、`calendar_oauth_states`、行きたい（本人の `wishes`。`wish_exclusions` と `link_preview_refs` の参照は CASCADE で消える。本人が見せない相手になっている `wish_exclusions`、本人の `wish_posts`。T-22。友達関係と同じ batch で消すので、相手からはすぐに見えなくなる）。行きたいのAI提案の回数の記録（本人の `wish_suggestion_attempts`。T-29）は、消さずに `user_id` を NULL にする（サービス全体の1日の上限を、退会とログインし直しで戻せないようにするため。行は3日で掃除される）。
 - outbox の本人だけに関わる行を消す：`type IN ('SessionStarted','CalendarConnected','CalendarReauthRequired','AvailabilityCancelledByCalendar','ContactMessageSubmitted','UserReported') AND json_extract(payload, '$.userId') = ?`（処理済み・未処理とも。端末の情報やここ暇の時刻、問い合わせ・通報の内容が入るため。`ContactMessageSubmitted` は T-24、`UserReported`（通報した人の ID）は T-33。まだ届けていない問い合わせ・通報も届かなくなる。本人について他の人がした通報は消さない）。
 - outbox に `UserWithdrew` `{ userId, occurredAt }` を書く（後始末の段のきっかけ。dispatch の「常に流す型」に足す）。
+- 監査ログは消さない（T-63）。この段の batch の最初に `account_withdrawn` の1行を足すだけ（まだ退会していないときだけ書く）。記録は利用者の ID のまま、起きてから30日で掃除で消える（docs/specs/T-63-audit-log.md「5.」）。
 - `calendar_connections` は、この段では消さない（後始末でカレンダーを消して revoke するのに、トークンが要る）。定期の確認と書き込みは、退会した人の連携を扱わない（下の「退会した人を扱わない処理」）。
 - 応答で Cookie を消す。ログを `user_withdrew`（warn 未満の情報のログ。利用者の ID・メール・名前は出さない）で出す。
 
@@ -200,7 +201,7 @@ D1 の batch は前の文の結果で後続を止められない（T-01）。ど
 ## スコープ外
 - 退会の取り消し・猶予期間。
 - D1 のバックアップ（Time Travel）と、外部サービス（Resend の送信の記録、Google）に残るデータ（#89）。
-- 成立数の集計（NF-08。#46）・監査ログ（#41）。作るときに退会の扱いを決める。
+- 成立数の集計（NF-08。#46）。作るときに退会の扱いを決める。監査ログは T-63（docs/specs/T-63-audit-log.md。退会しても消さず、起きてから30日で消える）。
 - 相手の Google カレンダーに残る、過去の予定のタイトル（相手のカレンダーの中身なので触らない。受け入れるリスク）。
 - アカウント連携（#45）。
 
@@ -243,4 +244,5 @@ D1 の batch は前の文の結果で後続を止められない（T-01）。ど
 | 2026-11-28 | 募集者の退会による打ち切りを、期限前の `decided` の募集にも行う（決定事項11の提案）。区別させない応答・テスト計画・確認事項・実装PRで直すものを足した | バグの点検（pryusei/kokohima-app#112） |
 | 2026-11-28 | 退会した人を扱わない処理のカレンダーに、確認の権利・記録を進める文・失効の検知・カレンダーの空きを足した。前に書いた予定の削除も退会した人の連携を扱わないと書いた（T-59 のあと） | pryusei/kokohima-app#114 |
 | 2026-11-28 | 後始末のカレンダーの失敗を、一時的なもの（投げて行を残す）と、やり直しても変わらないもの（続ける）に分け、72時間で諦めること、1 の失敗でも 2〜5 を進めること、毎分の掃除の順番（`withdrawal_retried_at`）を足した（決定事項12の提案）。テスト計画・認可と秘匿・確認事項を直した。T-59 に合わせ、カレンダーの削除（とアクセストークンの取得）は `calendar_id` を持つ連携だけ、revoke はすべての連携に行うことを書いた。遅れて通った revoke が登録し直した人の連携を失効させるリスクを受け入れるリスクに足し、毎分の掃除は15分以内に呼び直した人を選ばないことにした | 一時的な失敗のあとも連携の行を消し、revoke できなくなる（pryusei/kokohima-app#113） |
+| 2026-11-29 | 入口を止める段で監査ログを消さず、`account_withdrawn` の1行を足すことを書いた。スコープ外の監査ログを T-63 への参照にした | T-63 実装PR（docs/specs/T-63-audit-log.md「5.」） |
 | 2026-11-29 | 入口を止める段で消すものに、作った輪と入っていた輪の行を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
