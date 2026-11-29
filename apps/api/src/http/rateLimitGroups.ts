@@ -4,6 +4,8 @@
 export const RATE_LIMIT_GROUPS = [
   "auth_start",
   "invite_lookup",
+  // 誘いのリンクを開く（docs/specs/T-37-invite-from-invitation.md「振る舞い 2.」）
+  "link_invite_lookup",
   "ics",
   "free_slots",
   "link_image",

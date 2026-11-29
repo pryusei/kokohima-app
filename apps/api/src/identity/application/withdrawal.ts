@@ -5,6 +5,7 @@ import {
   withdrawalPurgeStatements as calendarPurge,
 } from "../../calendar/application/connections";
 import type { AppDeps, Bindings, Viewer } from "../../env";
+import { withdrawalPurgeLinkInviteStatements } from "../../invitation/application/linkInvites";
 import { cleanupInvitationsForWithdrawal } from "../../invitation/application/withdrawal";
 import { withdrawalPurgeStatements as notificationPurge } from "../../notification/application/subscriptions";
 import { withdrawalPurgeIdempotencyStatements } from "../../shared/idempotency";
@@ -51,6 +52,8 @@ export async function withdraw(ctx: Ctx, viewer: Viewer): Promise<WithdrawResult
     // 最初に抜け殻にする（同時に進む要求は、ここから先 withdrawn_at の条件で止まる）
     ...repo.withdrawalStatements(d1, userId, now),
     ...socialPurge(d1, userId),
+    // 送った誘いのリンク（T-37）：返事待ちのリンクも開くと使えないリンクになる
+    ...withdrawalPurgeLinkInviteStatements(d1, userId),
     ...withdrawalPurgeSharingStatements(d1, userId),
     // 行きたい（T-22）：友達の行と同じ batch で消し、後始末を待たずに見えなくする
     ...wishPurge(d1, userId),
