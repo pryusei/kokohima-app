@@ -446,3 +446,71 @@ describe("友達の一覧の「今」の印", () => {
     expect(calls.length).toBe(before);
   });
 });
+
+// 夜中は押す前のボタンを出さない（docs/specs/T-65-review-small-fixes.md「3.」）
+describe("夜中（東京の 0:00〜5:59）", () => {
+  it("2:00 に開くと押す前のボタンを節ごと出さず、一番上は「誰を誘う？」", async () => {
+    vi.setSystemTime(new Date("2026-10-10T17:00:00Z")); // 東京 10/11 2:00
+    everyoneTab();
+    renderApp();
+    expect(await screen.findByRole("heading", { name: "誰を誘う？" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "今ひま" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /今から3時間ひま/ })).toBeNull();
+    const main = screen.getByRole("main");
+    expect(within(main).getAllByRole("region")[0]).toHaveAccessibleName("誰を誘う？");
+  });
+
+  it("2:00 でも、灯っている今ひまがあれば帯と「やめる」を出す。やめたら「元に戻す」も出す", async () => {
+    vi.setSystemTime(new Date("2026-10-10T17:00:00Z")); // 東京 10/11 2:00
+    const item = mineItem({ startsAt: "2026-10-10T16:00:00.000Z", endsAt: "2026-10-10T19:00:00.000Z" });
+    let list = [item];
+    everyoneTab({
+      "/api/v1/availabilities": () => json({ items: list, nextCursor: null })(),
+      [`/api/v1/availabilities/${item.id}`]: () => {
+        list = [];
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp();
+    const lit = await card();
+    expect(within(lit).getByText("今ひま 〜04:00まで")).toBeVisible();
+    await userEvent.click(within(lit).getByRole("button", { name: "やめる" }));
+    expect(await screen.findByText("今ひまをやめました")).toBeVisible();
+    expect(screen.getByRole("button", { name: "元に戻す" })).toBeVisible();
+  });
+
+  it("2:00 に「元に戻す」が失敗すると（500）、ボタンは出さず、静かな「元に戻せませんでした」だけを出す", async () => {
+    vi.setSystemTime(new Date("2026-10-10T17:00:00Z")); // 東京 10/11 2:00
+    const item = mineItem({ startsAt: "2026-10-10T16:00:00.000Z", endsAt: "2026-10-10T19:00:00.000Z" });
+    let list = [item];
+    everyoneTab({
+      "/api/v1/availabilities": (req) =>
+        req.init.method === "POST"
+          ? json({ type: "about:blank", title: "Internal Server Error", status: 500 }, 500)()
+          : json({ items: list, nextCursor: null })(),
+      [`/api/v1/availabilities/${item.id}`]: () => {
+        list = [];
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp();
+    await userEvent.click(await within(await card()).findByRole("button", { name: "やめる" }));
+    const undo = await screen.findByRole("button", { name: "元に戻す" });
+    await waitFor(() => expect(undo).toBeEnabled());
+    await userEvent.click(undo);
+    const region = await card();
+    const text = await within(region).findByText("元に戻せませんでした");
+    expect(text.className).not.toMatch(/red|rose|danger/);
+    expect(within(region).queryByRole("button")).toBeNull();
+  });
+
+  it("5:59 に開いたままでも、6:00 を過ぎると取り直しでボタンが出る", async () => {
+    fakeAllTimers("2026-10-10T20:59:40Z"); // 東京 10/11 5:59:40
+    everyoneTab();
+    renderApp();
+    expect(await screen.findByRole("heading", { name: "誰を誘う？" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "今ひま" })).toBeNull();
+    await advance(30_000); // 6:00:10
+    expect(await lightButton()).toHaveTextContent("06:15〜09:15");
+  });
+});
