@@ -75,7 +75,8 @@ jobs:
 
   testflight:
     needs: bundle
-    if: github.event_name == 'workflow_dispatch'
+    # Environment のブランチの制限（main だけ）に加えて、ここでも main に限る
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: macos-15
     timeout-minutes: 45
     environment: ios-release

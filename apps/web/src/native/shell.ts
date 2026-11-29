@@ -4,6 +4,9 @@
 
 export const isAppShell = (): boolean => import.meta.env.MODE === "app";
 
+/** iOS のアプリの通知（APNs）が入るまで（T-74）の案内（docs/specs/T-72-ios-app.md「3.」） */
+export const APP_PUSH_PENDING = "アプリの通知は、次の更新で使えるようになります。メールでは届きます";
+
 /** iOS のアプリの公開のオリジン（.env.app の VITE_API_ORIGIN） */
 const APP_PUBLIC_ORIGIN = "https://kokohima.app";
 

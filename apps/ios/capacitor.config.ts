@@ -13,7 +13,6 @@ const config: CapacitorConfig = {
   ios: {
     // ノッチ・ホームバーの安全領域を WebView の外に出す（見え方は実機で確かめる）
     contentInset: "automatic",
-    backgroundColor: "#f8f7f6",
   },
   plugins: {
     // fetch をネイティブに置き換えない（T-73 で CORS を前提にする）

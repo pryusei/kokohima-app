@@ -1,13 +1,20 @@
-import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LoginButtons } from "../auth/LoginButtons";
 import { refreshAccessToken } from "../auth/refresh";
 import { tokenStore } from "../auth/tokenStore";
+import { IcsButton } from "../calendar/IcsButton";
+import { redirectTo } from "../pages/CalendarSettingsPage";
+import { goBack } from "../router";
+import { json, mockFetch } from "../test/helpers";
 import { lineShareHref, withOpenExternalBrowser } from "../line/line";
 import { registerServiceWorker } from "../notifications/push";
 import { pathFromAppUrl, startAppLinkListener } from "./appLinks";
 import { externalTarget, interceptExternalLinkClick, openExternal } from "./openExternal";
 import { isAppShell, publicOrigin } from "./shell";
+import { startAppShell } from "./startAppShell";
 
 // iOS のアプリの中の画面の違い（docs/specs/T-72-ios-app.md「3.」「4.」「5.」）。
 // アプリかどうかは import.meta.env.MODE で決まるので、vi.stubEnv で "app" にして確かめる
@@ -39,7 +46,7 @@ describe("アプリかどうか", () => {
     expect(publicOrigin()).toBe("https://kokohima.app");
   });
 
-  it("アプリの LINE の共有は、相対の招待リンクを公開のオリジンで解く", () => {
+  it("アプリの LINE の共有も、招待リンク（公開のオリジンの URL）をそのまま入れる", () => {
     asApp();
     expect(withOpenExternalBrowser("https://kokohima.app/invite#t=abc")).toBe("https://kokohima.app/invite?openExternalBrowser=1#t=abc");
     expect(decodeURIComponent(lineShareHref("https://kokohima.app/ring#t=x"))).toContain("https://kokohima.app/ring?openExternalBrowser=1#t=x");
@@ -165,5 +172,79 @@ describe("T-73・T-74 が入るまでのアプリ", () => {
     render(<LoginButtons returnTo="/" />);
     expect(screen.getByRole("link", { name: "LINEでログイン" })).toHaveAttribute("href", "/api/v1/auth/line/start?returnTo=%2F");
     expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("アプリの起動のときの登録（startAppShell）", () => {
+  it("Web では何も登録しない", () => {
+    const add = vi.spyOn(document, "addEventListener");
+    startAppShell();
+    expect(add).not.toHaveBeenCalledWith("click", expect.any(Function));
+    expect(capacitor.listenAppUrls).not.toHaveBeenCalled();
+    add.mockRestore();
+  });
+
+  it("アプリでは、外のリンクの押下を横取りし、届いた経路を外から開いた扱いで開く（閉じると fallback へ）", async () => {
+    asApp();
+    window.history.replaceState(null, "", "/");
+    let deliver: (url: string) => void = () => undefined;
+    capacitor.listenAppUrls.mockImplementation(async (onUrl: (url: string) => void) => {
+      deliver = onUrl;
+    });
+    const add = vi.spyOn(document, "addEventListener");
+    startAppShell();
+    await waitFor(() => expect(capacitor.listenAppUrls).toHaveBeenCalled());
+
+    const click = add.mock.calls.find(([type]) => type === "click")?.[1] as EventListener;
+    document.body.innerHTML = '<a id="ext" href="https://example.com/x" target="_blank">外</a>';
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "target", { value: document.getElementById("ext") });
+    click(event);
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => expect(capacitor.openWith).toHaveBeenCalledWith("browser", "https://example.com/x"));
+
+    deliver("https://kokohima.app/invites/1");
+    expect(window.location.pathname).toBe("/invites/1");
+    expect((window.history.state as { inApp?: boolean } | null)?.inApp).toBeUndefined();
+    goBack("/invites");
+    expect(window.location.pathname).toBe("/invites");
+
+    document.removeEventListener("click", click);
+    add.mockRestore();
+    document.body.innerHTML = "";
+  });
+});
+
+describe(".ics（IcsButton）", () => {
+  const MEETUP = "55555555-5555-4555-8555-555555555555";
+  const renderIcs = () =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <IcsButton meetupId={MEETUP} label="端末のカレンダーに追加" className="" />
+      </QueryClientProvider>,
+    );
+  const icsUrl = "https://kokohima.app/api/v1/ics/abc";
+
+  it("アプリでは発行した URL を Safari の画面で開き、WebView の中で移らない", async () => {
+    asApp();
+    tokenStore.set("access-1", new Date(Date.now() + 600_000).toISOString());
+    mockFetch({ [`/api/v1/meetups/${MEETUP}/ics-links`]: json({ url: icsUrl, expiresAt: new Date(Date.now() + 300_000).toISOString() }) });
+    const go = vi.spyOn(redirectTo, "go").mockImplementation(() => undefined);
+    renderIcs();
+    await userEvent.click(screen.getByRole("button", { name: "端末のカレンダーに追加" }));
+    await waitFor(() => expect(capacitor.openWith).toHaveBeenCalledWith("browser", icsUrl));
+    expect(go).not.toHaveBeenCalled();
+    go.mockRestore();
+  });
+
+  it("Web では今までどおり画面遷移する", async () => {
+    tokenStore.set("access-1", new Date(Date.now() + 600_000).toISOString());
+    mockFetch({ [`/api/v1/meetups/${MEETUP}/ics-links`]: json({ url: icsUrl, expiresAt: new Date(Date.now() + 300_000).toISOString() }) });
+    const go = vi.spyOn(redirectTo, "go").mockImplementation(() => undefined);
+    renderIcs();
+    await userEvent.click(screen.getByRole("button", { name: "端末のカレンダーに追加" }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith(icsUrl));
+    expect(capacitor.openWith).not.toHaveBeenCalled();
+    go.mockRestore();
   });
 });

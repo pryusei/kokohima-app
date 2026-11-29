@@ -80,6 +80,33 @@ describe("アプリの中の設定", () => {
   });
 });
 
+describe("アプリの中の友達になった直後の画面（/welcome）", () => {
+  it("お知らせを受け取るの欄に、ホーム画面に追加する案内と購読のボタンを出さず、案内の一文を出す", async () => {
+    window.history.replaceState(null, "", "/welcome");
+    mockFetch({
+      "/api/v1/me": json(me),
+      "/api/v1/me/presets": json({
+        day: { start: "11:00", end: "15:00" },
+        evening: { start: "16:00", end: "19:00" },
+        night: { start: "19:00", end: "23:00" },
+      }),
+      "/api/v1/me/notification-preferences": json({
+        invites: true,
+        broadcasts: true,
+        meetups: true,
+        friends: true,
+        calendar: true,
+        lockScreen: "hidden",
+      }),
+    });
+    renderApp();
+    expect(await screen.findByRole("heading", { name: "お知らせを受け取る" })).toBeVisible();
+    expect(screen.getByText("アプリの通知は、次の更新で使えるようになります。メールでは届きます")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /ホーム画面に追加/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "お知らせを受け取る" })).toBeNull();
+  });
+});
+
 describe("アプリの中のカレンダーに追加", () => {
   it("Google カレンダーの追加の URL を公開のオリジンで作る", async () => {
     const meetup = {

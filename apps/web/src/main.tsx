@@ -6,21 +6,14 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { AuthProvider } from "./auth/AuthProvider";
 import { startInstallListener } from "./install/install";
-import { startAppLinkListener } from "./native/appLinks";
-import { interceptExternalLinkClick } from "./native/openExternal";
-import { isAppShell } from "./native/shell";
+import { startAppShell } from "./native/startAppShell";
 import { registerServiceWorker } from "./notifications/push";
 import { createQueryClient } from "./queryClient";
-import { navigate } from "./router";
 import "./index.css";
 
 registerServiceWorker();
 startInstallListener();
-// iOS のアプリの中だけ：外のリンクを WebView で開かない・Universal Links で届いた経路を開く（docs/specs/T-72-ios-app.md「4.」「5.」）
-if (isAppShell()) {
-  document.addEventListener("click", (event) => interceptExternalLinkClick(event));
-  void startAppLinkListener((path) => navigate(path)).catch(() => undefined);
-}
+startAppShell();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("root element not found");

@@ -10,7 +10,7 @@
 ## スコープ
 - やること：
   - `apps/ios`（Capacitor の iOS のプロジェクト）と、画面のアプリ用のビルド（`vite build --mode app`）
-  - アプリの中の画面の違い（API の宛先、Service Worker を登録しない、外のリンクの開き方、ログイン・プッシュの「次の更新で使えるようになります」）
+  - アプリの中の画面の違い（起動のときの更新を送らない、Service Worker を登録しない、外に渡す URL のオリジン、外のリンクの開き方、ログイン・プッシュの「次の更新で使えるようになります」）。API の宛先は T-73
   - Universal Links（`/.well-known/apple-app-site-association` を Worker から出す）とアプリでの受け取りのコード（Associated Domains の entitlement は T-73）
   - GitHub Actions の macOS でのビルドと TestFlight への送信（手動で起動）
   - 技術検証（Workers から本番の APNs へ直接送れるか）と、その結果の決定記録 `docs/decisions/0002-ios-app.md`。ログインの検証は T-73 の実装PRで行う
