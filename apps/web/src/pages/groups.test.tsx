@@ -165,20 +165,21 @@ describe("グループの画面（作った人）", () => {
   const openOwner = (link = { expiresAt: "2026-10-12T00:00:00.000Z", active: true }, over: Routes = {}) =>
     openRing({ [`/api/v1/rings/${RING_ID}`]: json(ownerDetail(link)), [`/api/v1/rings/${RING_ID}/members`]: ownerMembers, ...over });
 
-  it("名前を変えると PATCH を送り、見出しが変わって「保存しました」", async () => {
+  it("名前を変えると PATCH を送り、見出しが変わって、保存のボタンが「✓ 保存しました」になる", async () => {
     const renamed = ownerDetail({ expiresAt: "2026-10-12T00:00:00.000Z", active: true });
     const { calls } = openOwner(undefined, {
       [`/api/v1/rings/${RING_ID}`]: (req) => (req.init.method === "PATCH" ? json({ ...renamed, name: "いつもの4人" })() : json(renamed)()),
     });
     renderApp();
-    expect(await screen.findByText("あなたが作ったグループ")).toBeVisible();
+    expect(await screen.findByText("ゆうさんのグループ")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "名前を変える" }));
     const input = screen.getByLabelText("グループの名前");
     await userEvent.clear(input);
     await userEvent.type(input, "いつもの4人");
     await userEvent.click(screen.getByRole("button", { name: "保存する" }));
     expect(await screen.findByRole("heading", { name: "いつもの4人" })).toBeVisible();
-    expect(screen.getByText("保存しました")).toBeVisible();
+    // 保存できたことはボタンそのもので伝える（T-54）
+    expect(screen.getByRole("button", { name: /保存しました/ })).toBeVisible();
     const req = calls.find((c) => c.init.method === "PATCH");
     expect(JSON.parse(String(req?.init.body))).toEqual({ name: "いつもの4人" });
   });

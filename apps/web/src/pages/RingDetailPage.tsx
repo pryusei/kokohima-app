@@ -7,7 +7,7 @@ import { displayNameOf } from "../account/me";
 import { RingLinkSheet } from "../account/RingLinkSheet";
 import { formatDate, localDateOf } from "../availability/format";
 import { ringDetailQuery, ringFriendIds, ringMembersQuery } from "../rings/queries";
-import { goBack } from "../router";
+import { navigate } from "../router";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { Button, ButtonLink, SendButton } from "../ui/Button";
@@ -16,6 +16,7 @@ import { Field, inputClass } from "../ui/form";
 import { Link } from "../ui/Link";
 import { Section, SubScreen } from "../ui/Navigation";
 import { useResultBand } from "../ui/ResultBand";
+import { SaveButton, useSaveState } from "../ui/SaveButton";
 import { Switch } from "../ui/Switch";
 
 // グループの画面（docs/specs/T-68-ring-group.md「振る舞い 1.」「2.」。T-38「振る舞い 8.」「9.」を改めた）。友達タブの節「グループ」から開く。
@@ -138,16 +139,16 @@ function RingName({ ring }: { ring: RingDetail }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(ring.name);
-  const [saved, setSaved] = useState(false);
   const rename = useMutation({
     mutationFn: () => apiSend("PATCH", `/api/v1/rings/${ring.id}`, { name }, ringDetailSchema),
     onSuccess: (updated) => {
       if (updated) queryClient.setQueryData(keys.rings.detail(ring.id), updated);
       void queryClient.invalidateQueries({ queryKey: keys.rings.list() });
-      setEditing(false);
-      setSaved(true);
+      // 保存できたことはボタンそのもので伝える（T-54）
+      save.markSaved();
     },
   });
+  const save = useSaveState({ changed: name.trim() !== "" && name.trim() !== ring.name, pending: rename.isPending });
   if (editing) {
     return (
       <form
@@ -161,11 +162,9 @@ function RingName({ ring }: { ring: RingDetail }) {
           <input className={inputClass} value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
         </Field>
         <div className="flex gap-2">
-          <SendButton type="submit" variant="primary" disabled={name.trim() === ""} pending={rename.isPending}>
-            保存する
-          </SendButton>
+          <SaveButton state={save.state}>保存する</SaveButton>
           <Button variant="ghost" onClick={() => setEditing(false)}>
-            やめる
+            {save.state === "saved" || save.state === "unchanged" ? "閉じる" : "やめる"}
           </Button>
         </div>
         {rename.isError && quietText(FAILED)}
@@ -175,14 +174,13 @@ function RingName({ ring }: { ring: RingDetail }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-start gap-2">
-        <p className="min-w-0 flex-1 text-s text-ink-muted">{ring.isOwner ? "あなたが作ったグループ" : `${displayNameOf(ring.owner.displayName)}さんのグループ`}</p>
+        <p className="min-w-0 flex-1 text-s text-ink-muted">{`${displayNameOf(ring.owner.displayName)}さんのグループ`}</p>
         {ring.isOwner && (
           <Button
             variant="ghost"
             size="s"
             onClick={() => {
               setName(ring.name);
-              setSaved(false);
               setEditing(true);
             }}
           >
@@ -190,7 +188,6 @@ function RingName({ ring }: { ring: RingDetail }) {
           </Button>
         )}
       </div>
-      {saved && quietText("保存しました")}
     </div>
   );
 }
@@ -220,7 +217,7 @@ function LinkSection({ ring, memberCount }: { ring: RingDetail; memberCount: num
             ? `${formatDate(localDateOf(link.expiresAt))}まで入れます`
             : // 作った人の一覧（自分を除く）と自分で10人
               memberCount !== null && memberCount + 1 >= RING_MAX_MEMBERS
-              ? "10人になったので、もう入れません"
+              ? `${RING_MAX_MEMBERS}人になったので、もう入れません`
               : "今はこのリンクで入れません"}
         </p>
         {!link.active && <Note>入っている人は、そのままグループに残ります。</Note>}
@@ -269,7 +266,7 @@ function DeleteRing({ ring }: { ring: RingDetail }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.rings.all() });
       showBand({ text: "グループをなくしました。" });
-      goBack("/friends");
+      navigate("/friends", { replace: true });
     },
   });
   return (
@@ -285,7 +282,7 @@ function DeleteRing({ ring }: { ring: RingDetail }) {
           </Button>
         </>
       ) : (
-        <Button variant="ghost" block onClick={() => setConfirming(true)}>
+        <Button block onClick={() => setConfirming(true)}>
           グループをなくす
         </Button>
       )}
@@ -304,7 +301,7 @@ function LeaveRing({ ring }: { ring: RingDetail }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.rings.all() });
       showBand({ text: "抜けました。" });
-      goBack("/friends");
+      navigate("/friends", { replace: true });
     },
   });
   return (

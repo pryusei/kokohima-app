@@ -1,5 +1,6 @@
 import { MAX_LENGTH_MS } from "../domain/validation";
 import { MINUTE_MS } from "../domain/zonedTime";
+import { ringMembersVisibleTo } from "../../social/application/rings";
 
 // 手動の枠は長さが最大 MAX_LENGTH_MS（24時間）。範囲 [from, to) と重なる枠は必ず from - MAX_LENGTH_MS < starts_at < to を満たすので、
 // 重なりの条件にこの条件を足して、インデックス (user_id, starts_at, id) の範囲だけを読む（結果は変わらない。docs/specs/T-12-data-growth.md）
@@ -193,38 +194,39 @@ function chunk<T>(items: T[], size: number): T[][] {
 
 /**
  * 閲覧者に見せてよい相手（friendId を渡すとその1人だけ）の、範囲と重なる未来の手動の枠。
- * onlyIds を渡すと、その人たちに絞る（グループの絞り込み。見せてよい相手の条件はそのまま。docs/specs/T-68-ring-group.md）
+ * ringId を渡すと、そのグループの人（social の ringMembersVisibleTo）に絞る。見せてよい相手の条件はそのままで、
+ * グループの条件は同じ文の副問い合わせで足すだけ（docs/specs/T-68-ring-group.md「前提」）
  */
 export async function visibleManual(
   d1: D1Database,
   viewerId: string,
   range: { from: number; to: number; now: number },
   friendId?: string,
-  onlyIds?: string[],
+  ringId?: string,
 ) {
   const { results } = await d1
     .prepare(
       `SELECT * FROM availabilities
        WHERE user_id IN (${VISIBLE_OWNERS})
          AND (?6 IS NULL OR user_id = ?6)
-         AND (?8 IS NULL OR user_id IN (SELECT value FROM json_each(?8)))
+         AND (?8 IS NULL OR user_id IN (${ringMembersVisibleTo("?8", "?1")}))
          AND starts_at > ?2 - ?7 AND starts_at < ?3
          AND MIN(ends_at, ?3) - MAX(starts_at, ?2) >= ?5 AND ends_at > ?4`,
     )
-    .bind(viewerId, range.from, range.to, range.now, MINUTE_MS, friendId ?? null, MAX_LENGTH_MS, onlyIds ? JSON.stringify(onlyIds) : null)
+    .bind(viewerId, range.from, range.to, range.now, MINUTE_MS, friendId ?? null, MAX_LENGTH_MS, ringId ?? null)
     .all<ManualRow>();
   return results;
 }
 
-/** 閲覧者に見せてよい相手（friendId を渡すとその1人だけ。onlyIds を渡すとその人たちに絞る）のくり返しのルール */
-export async function visibleRules(d1: D1Database, viewerId: string, friendId?: string, onlyIds?: string[]) {
+/** 閲覧者に見せてよい相手（friendId を渡すとその1人だけ。ringId を渡すとそのグループの人に絞る）のくり返しのルール */
+export async function visibleRules(d1: D1Database, viewerId: string, friendId?: string, ringId?: string) {
   const { results } = await d1
     .prepare(
       `SELECT * FROM recurrence_rules
        WHERE user_id IN (${VISIBLE_OWNERS}) AND (?2 IS NULL OR user_id = ?2)
-         AND (?3 IS NULL OR user_id IN (SELECT value FROM json_each(?3)))`,
+         AND (?3 IS NULL OR user_id IN (${ringMembersVisibleTo("?3", "?1")}))`,
     )
-    .bind(viewerId, friendId ?? null, onlyIds ? JSON.stringify(onlyIds) : null)
+    .bind(viewerId, friendId ?? null, ringId ?? null)
     .all<RuleRow>();
   return results;
 }

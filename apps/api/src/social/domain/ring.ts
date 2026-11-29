@@ -89,3 +89,23 @@ export function leaveOutcome(row: { isOwner: boolean; left: boolean; removed: bo
   if (row.isOwner) return "owner";
   return row.left ? "already_left" : "not_found";
 }
+
+// ---- グループ（docs/specs/T-68-ring-group.md「前提」） ----
+
+/** 作った人だけの操作（名前を変える・新しいリンクを作る・なくす）を、その閲覧者がしてよいか */
+export function canManageRing(ring: { ownerId: string }, viewerId: string): boolean {
+  return ring.ownerId === viewerId;
+}
+
+/** リンクで今入れるか（作った人の画面の「〇〇まで入れます」。止めていない・期限内・10人に達していない） */
+export function isLinkActive(ring: { expiresAt: number; revokedAt: number | null; seats: number }, now: number): boolean {
+  return ring.revokedAt === null && ring.expiresAt > now && ring.seats < RING_MAX_MEMBERS;
+}
+
+/**
+ * 新しいリンクを作ったあとのリンクの状態（止めたのを戻し、期限を新しくする。前のトークンは使えなくなる）。
+ * 状態の遷移はこの関数で決め、infra の条件付きの UPDATE が同じ値を書く
+ */
+export function renewedLink(params: { now: number; expiresInDays: 1 | 3 | 7 }): { expiresAt: number; revokedAt: null } {
+  return { expiresAt: params.now + params.expiresInDays * 24 * 60 * 60 * 1000, revokedAt: null };
+}

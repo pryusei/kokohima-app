@@ -5,7 +5,7 @@ import { getPublicProfiles, getRingMemberProfiles } from "../../identity/applica
 import { decodeCursor, encodeCursor } from "../../shared/cursor";
 import { randomToken, sha256 } from "../../shared/crypto";
 import { DAY_MS, expiresAt, ISSUE_LIMIT_PER_DAY, issueRetryAfterSeconds } from "../domain/inviteLink";
-import { connectTargets, isRingUsable, leaveOutcome, RING_MAX_MEMBERS, removalOutcome, type LeaveOutcome, type RemoveOutcome } from "../domain/ring";
+import { canManageRing, connectTargets, isLinkActive, isRingUsable, leaveOutcome, removalOutcome, renewedLink, type LeaveOutcome, type RemoveOutcome } from "../domain/ring";
 import * as repo from "../infra/repository";
 import * as rings from "../infra/ringRepository";
 
@@ -96,7 +96,7 @@ export async function getRing(ctx: Ctx, viewerId: string, ringId: string) {
   if (!row) return null;
   // 作った人の ID は、閲覧者が入っているグループの行から SQL で引いたものだけ
   const owner = (await getRingMemberProfiles(ctx, [row.ownerId])).get(row.ownerId);
-  const isOwner = row.ownerId === viewerId;
+  const isOwner = canManageRing(row, viewerId);
   const now = ctx.deps.now();
   return {
     id: row.id,
@@ -105,7 +105,7 @@ export async function getRing(ctx: Ctx, viewerId: string, ringId: string) {
     owner: { displayName: owner?.displayName ?? null, avatarUrl: owner?.avatarUrl ?? null },
     // リンクの状態は作った人にだけ返す。URL は返さない（作ったときの応答でだけ返す）
     link: isOwner
-      ? { expiresAt: iso(row.expiresAt), active: row.revokedAt === null && row.expiresAt > now && row.seats < RING_MAX_MEMBERS }
+      ? { expiresAt: iso(row.expiresAt), active: isLinkActive(row, now) }
       : null,
   };
 }
@@ -138,13 +138,16 @@ export async function listRingMembers(ctx: Ctx, viewerId: string, ringId: string
   };
 }
 
-/**
- * 他のコンテキスト向け：「みんな」をグループで絞るときの候補の人（docs/specs/T-68-ring-group.md「前提」）。
- * 入っていなければ null（404）。ここ暇の条件は呼び出し側の SQL のまま確かめる
- */
-export async function ringFilterMemberIds(env: Bindings, viewerId: string, ringId: string) {
-  return rings.visibleMemberIds(env.DB, ringId, viewerId);
+/** 他のコンテキスト向け：閲覧者がそのグループに今も入っているか（「みんな」の絞り込みの404。docs/specs/T-68-ring-group.md「API」） */
+export async function isRingMember(env: Bindings, viewerId: string, ringId: string) {
+  return (await rings.ringDetailFor(env.DB, ringId, viewerId)) !== null;
 }
+
+/**
+ * 他のコンテキスト向け：閲覧者に見せるグループの人を返す SQL の部品（docs/specs/T-68-ring-group.md「前提」）。
+ * 「みんな」の絞り込みは、枠を読む文に `user_id IN (この部品)` を足す。ring・viewer はバインドの名前
+ */
+export const ringMembersVisibleTo = rings.ringMembersVisibleTo;
 
 /** 名前を変える（誰にも知らせない）。作った人のグループでなければ null（404） */
 export async function renameRing(ctx: Ctx, viewerId: string, ringId: string, input: UpdateRingRequest) {
@@ -181,7 +184,7 @@ export async function renewRingLink(
   if (issueRetryAfterSeconds(await repo.recentInviteCreatedAts(db, viewerId, since), now) !== null) return rateLimited();
 
   const token = randomToken();
-  const exp = expiresAt(now, input.expiresInDays);
+  const exp = renewedLink({ now, expiresInDays: input.expiresInDays }).expiresAt;
   const renewed = await rings.renewLinkWithinLimit(d1, {
     issueId: crypto.randomUUID(),
     ringId,

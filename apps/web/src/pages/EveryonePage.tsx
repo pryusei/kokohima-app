@@ -172,8 +172,9 @@ export function EveryonePage({ search = "" }: { search?: string }) {
 
   return (
     <TabScreen title="みんな">
-      <FreeNowCard />
+      {/* グループのチップは見出しのすぐ下（docs/specs/T-68-ring-group.md「4.」） */}
       {rings.data && rings.data.items.length > 0 && <RingFilter rings={rings.data.items} ringId={ringId} />}
+      <FreeNowCard />
       {faces && faces.length > 0 && <WhoToInvite friends={faces} />}
       {friends.isError && <LoadError text="友達を読み込めませんでした" retry={() => void friends.refetch()} />}
       <ButtonLink to={ringId ? `/broadcasts/new?ring=${encodeURIComponent(ringId)}` : "/broadcasts/new"} variant="lamp" block>

@@ -342,19 +342,6 @@ export async function membersFor(d1: D1Database, ringId: string, viewerId: strin
   );
 }
 
-/**
- * 「みんな」の絞り込みの候補（ringMembersVisibleTo の人）。閲覧者が入っていなければ null（404）。
- * ここ暇の条件（友達・見せる・ブロックなし）は、availability の SQL がこのあとそのまま確かめる
- */
-export async function visibleMemberIds(d1: D1Database, ringId: string, viewerId: string): Promise<string[] | null> {
-  const [own, rows] = await d1.batch([
-    d1.prepare(`SELECT 1 AS ok FROM rings r WHERE r.id = ?1 AND ${VIEWER_ACTIVE("?1", "?2")}`).bind(ringId, viewerId),
-    d1.prepare(ringMembersVisibleTo("?1", "?2")).bind(ringId, viewerId),
-  ]);
-  if ((own?.results.length ?? 0) === 0) return null;
-  return (rows?.results as { user_id: string }[]).map((r) => r.user_id);
-}
-
 // ---- 名前・なくす・新しいリンク（作った人。T-68） ----
 
 /** 名前を変える。作った人のグループなら（同じ名前でも）true */

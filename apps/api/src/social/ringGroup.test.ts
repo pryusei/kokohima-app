@@ -277,6 +277,23 @@ describe("「みんな」の絞り込み（friend-availabilities?ringId=）", ()
     expect(names(await everyoneIn(a, ring.id))).toEqual(["ちか"]);
   });
 
+  it("作った人でない人どうしのブロックの相手は、互いの一覧と絞り込みに出ない（ほかの経路で友達でも）", async () => {
+    const a = await u.user("あき");
+    const b = await u.user("べに");
+    const c = await u.user("ちか");
+    const ring = await createRing(a);
+    await joinRing(b, ring);
+    await joinRing(c, ring);
+    await addNight(b);
+    await addNight(c);
+    expect(names(await everyoneIn(c, ring.id))).toEqual(["べに"]);
+    await blocks.blockConfirmed(h.ctx, b.id, c.id);
+    expect((await members(c, ring.id)).map((m) => m.displayName)).toEqual(["あき"]);
+    expect((await members(b, ring.id)).map((m) => m.displayName)).toEqual(["あき"]);
+    expect(await everyoneIn(c, ring.id)).toEqual([]);
+    expect(await everyoneIn(b, ring.id)).toEqual([]);
+  });
+
   it("作った人の絞り込みに、抜けた友達は出ない（作った人の一覧には出る）", async () => {
     const a = await u.user("あき");
     const b = await u.user("べに");
