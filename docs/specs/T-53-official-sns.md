@@ -1,7 +1,7 @@
-# T-30 仕様書：公式のXとInstagram
+# T-53 仕様書：公式のXとInstagram
 
-- 状態：下書き
-- タスク票：docs/tasks/T-30-official-sns.md
+- 状態：保留（一般公開を決めるまでマージしない。決めたこと14）
+- タスク票：docs/tasks/T-53-official-sns.md
 - 関係する要件：NF-01、NF-03、NF-04、NF-05、セキュリティ設計（開発・運営アカウントの保護、外に出ている窓口、ログに秘密情報を出さない）、概要の「広告は入れない」
 
 ## 概要
@@ -14,10 +14,11 @@
 
 ## 決めたこと
 1. **公開の承認は PR のマージ**（利用者の回答）。Worker が読むのは `main` だけで、`main` に入っていない投稿は出ない（X の知らせも送らない）。Claude Code は案の PR を作るが、マージはしない。
+   - 受け入れるリスク：リポジトリは公開なので、案の文と画像は、PR を出した時点で公開される。まだ出していない機能や、出すかどうか決めていない話は案に書かない。
 2. **案は毎日その日の分を作る**（利用者の回答）。毎朝8時の少し前（JST）に、Claude Code のスケジュールのタスクがクラウドのセッションを起こし、その日の投稿の案の PR を1つ作る（「Claude Code での操作」）。
 3. **予約の時刻を過ぎてからマージされた投稿は、その日の22時（JST）まではすぐ出し、22時を過ぎたら出さない。** 古い話題を夜中や翌日に出さないため。22時から翌朝8時までは何も出さない（X の知らせも送らない）。
 4. **投稿は専用の Worker（`apps/sns`、`kokohima-sns`）が扱う。** アプリの Worker（`kokohima-api`）には入れない。理由：Instagram・GitHub のトークンをアプリの Worker に持たせない、SNS の失敗をアプリに波及させない、SNS の Worker からアプリの利用者のデータに届かないようにする（アプリの D1・KV・R2 のバインディングを持たせない）。D1 も専用（`kokohima-<env>-sns`）にする。
-5. **投稿の中身はリポジトリのファイル（`marketing/posts/`）が正。** Worker は5分ごとに GitHub の API で `main` から今日の分を読む（読むだけのトークン）。投稿を受け付ける API は作らない（書き込みの窓口を外に出さない）。マージのたびにデプロイしない。
+5. **投稿の中身はリポジトリのファイル（`marketing/posts/`）が正。** Worker は5分ごとに GitHub の API で `main` から今日の分を読む（リポジトリは公開なので誰でも読める。トークンは回数の上限のためだけに使う）。投稿を受け付ける API は作らない（書き込みの窓口を外に出さない）。マージのたびにデプロイしない。
 6. **Outbox と Queues は使わない。** API のハンドラから外部を呼ぶのではなく、Cron（scheduled）の中で1件ずつ扱う。1日数件のため。二重に出さないことは、D1 の条件付きの UPDATE で守る（NF-03）。
 7. **アプリの URL は両方ともプロフィールに置く。** Instagram はキャプションのリンクを押せないので、キャプションに URL を入れない。X は手で投稿するので、本文に URL を入れても料金は変わらない（`https://` で始まる形で1つまで）。
 8. **画像は Claude Code がテンプレートから作る。** `marketing/templates/` の HTML を Playwright で JPEG に書き出し、リポジトリに入れる。写真のような人物の画像は作らない（実在の人と取り違えられるため）。アプリの画面を載せるときは、E2E の偽のデータで撮ったものだけを使う。
@@ -26,6 +27,9 @@
 11. **X は人が手で投稿する**（利用者の回答）。Worker は X の API を呼ばない。予約の時刻に、文と画像を Slack に送る（「X の知らせ」）。理由：X の API は従量の料金と開発者の登録・トークンの管理が要る。また X は返信などのやりとりが大事な場所で、どうせ人が見るため。文の案は Claude Code が作り、PR とリポジトリに残す（同じ話題のくり返しを確かめるため）。投稿したかどうかは記録しない。
 12. **投稿にアプリの利用者のデータを使わない。** 人数・成立数・エリアの分布も出さない（NF-08 の集計の方法がまだ決まっていない。#46）。機能の紹介は、`docs/specs/` で「実装済み」になっている機能だけにする。
 13. **広告・アフィリエイト・ほかのサービスとのタイアップの投稿はしない**（概要の「広告は入れない」）。
+14. **投稿を始めるのは一般公開のあと。** その前に、T-19 決めたこと17を外し、改定の予告（7日前）に戻す。それまでアカウントは作っても投稿しない。
+    - 今は友達だけに向けたリリース（T-12）で、プライバシー ポリシーと利用規約を予告なしで改定できるのは、使っているのが運営者の知り合いだけだから（T-19 決めたこと17、CLAUDE.md）。公開の SNS で知らない人を呼ぶと、この前提が崩れる。
+    - 実装とデプロイは一般公開の前でもよい。そのときは `marketing/sns.yaml` を `paused: true` で入れておき（Worker は何も出さない）、一般公開のときに `false` にする PR をマージする。毎朝のスケジュールのタスクも、一般公開のあとに作る。
 
 ## 構成
 
@@ -64,11 +68,12 @@ flowchart LR
    - Meta for Developers でアプリを作り、「Instagram ログインによる Instagram API」を加える。公式アカウントをアプリのテスターにして、Instagram の設定で招待を受ける。アプリのダッシュボードで長期のトークンを発行する。
    - 自分のアカウントにだけ出すので、アプリの審査は受けない前提（確認事項1）。
 4. **GitHub**：
-   - fine-grained の個人のアクセストークンを作る。対象は `pryusei/kokohima-app` だけ、権限は Contents の読み取り（Metadata の読み取りは自動で付く）だけ、期限は1年。
-   - `main` のブランチ保護で、直接の push を禁じ、CI（`ci`・`e2e`）の成功を必須にする（今の設定のままなら確かめるだけ）。
+   - fine-grained の個人のアクセストークンを作る。リポジトリは公開なので、読むのにトークンは要らない。トークンは回数の上限のためだけに使う（トークンなしの API は IP ごとに1時間60回までで、Workers の出口の IP はほかの利用者と共有のため）。Repository access は「Public repositories」（読み取りだけ）にし、権限を何も足さない。期限は1年。
+   - `main` のブランチ保護で、直接の push を禁じ、必須のチェックの成功を求める（今の設定のままなら確かめるだけ）。
 5. **Slack**：運営者だけが入る非公開のチャンネル `#kokohima-sns` を作り、Incoming Webhook の URL を発行する。スマートフォンの Slack で、このチャンネルの知らせを受けるようにする（X の投稿の合図になる）。
 6. **Cloudflare**：`terraform apply`（D1）、`wrangler d1 migrations apply`、`wrangler secret put`（「設定値」の secret）、`pnpm --filter sns deploy:prod`。
-7. **Claude Code**：スケジュールのタスクを作る（「Claude Code での操作」。開発者が頼めば Claude Code が作る）。
+7. **Claude Code**：一般公開のあとに、スケジュールのタスクを作る（決めたこと14、「Claude Code での操作」。開発者が頼めば Claude Code が作る）。
+8. **一般公開のとき**：T-19 決めたこと17を外して改定の予告に戻したあとで、`marketing/sns.yaml` を `paused: false` にする PR をマージする（決めたこと14）。
 
 ## API で調べたこと
 2026-11-23 に Web の検索で調べた。公式の資料（developers.facebook.com）は、この作業環境から開けず読めていない。実装の最初に公式の資料で確かめ、違えばこの仕様書を直す（確認事項1）。
@@ -226,6 +231,7 @@ stateDiagram-v2
 - prod の設定に `SNS_DRY_RUN` がないこと、staging は `"1"` であることを、本番のビルドの検査（`apps/sns/scripts/check-wrangler-config.mjs`）で確かめる。
 
 ### ログ
+- 出し方は T-64 の `logEvent` の形に合わせる（`event` ごとの許可リストにある項目だけを出し、それ以外を落とす。docs/specs/T-64-log-allowlist.md）。SNS の Worker の許可リストは `apps/sns` の中に置き、アプリの許可リストと混ぜない。T-64 の共通の部分を `packages/shared` に移して両方で使えるなら移す（実装PRで決める）。
 - `sns_sync`（読んだファイルの数・変わった数）、`sns_publish`（投稿の ID・チャンネル・結果・`error_kind`・状態コード）、`sns_token_refresh`（結果）。
 - 出さないもの：トークン・Webhook の URL・API の応答の本文・リクエストのヘッダー・画像の URL（`token` を含むため）。投稿の本文も出さない（公開の内容だが、ログには要らない）。
 - `observability.issues` を有効にし、T-13 と同じく Workers Issues から Slack に送る。
@@ -241,9 +247,9 @@ stateDiagram-v2
 
 ### 毎朝の案（スケジュールのタスク）
 - Claude Code のスケジュールのタスク（claude.ai のクラウドの、発火のたびに新しいセッションを作る形）。このリポジトリで、毎日 JST の8時の少し前に起こす。終わったらスマートフォンに知らせる。
-- 作るのは、Worker のデプロイと両方のアカウントの準備が済んでから（「人が行う準備」の7.）。
+- 作るのは、一般公開のあとで、Worker のデプロイと両方のアカウントの準備が済んでから（決めたこと14、「人が行う準備」の7.）。
 - セッションが行うこと（`sns-posting` スキルに書く）：
-  1. 前日までに開いたままの「SNS：」の PR を閉じる（出ないまま残るため）。
+  1. 前日までに開いたままの「SNS：」の PR を閉じる（出ないまま残るため）。閉じるのは、このリポジトリのブランチから出した PR だけ。フォークからの PR は、題が同じでも閉じず、中身も読まない（リポジトリは公開なので、誰でも PR を出せる）。
   2. その日の分を作る：X は1件（既定 12:00。この時刻に Slack に届く）、Instagram は月曜と木曜に1件（既定 20:00）。
   3. 画像が要れば、テンプレートから書き出す（`pnpm --filter sns render <ファイル>`）。
   4. 検査を通す（`pnpm --filter sns check:posts`）。
@@ -271,10 +277,13 @@ stateDiagram-v2
 - 書き出し：`apps/sns/scripts/render.mjs`。Playwright の Chromium で、決まった大きさ（1080×1350 など）・`deviceScaleFactor: 1`・JPEG（品質85）。テンプレートには外のサイトを読ませない（オフラインで書き出す。`page.route` で外への要求を止める）。
 
 ## CI
-- `pnpm test` に、`marketing/posts/` のすべてのファイルを `snsPostSchema` と画像の検査に通すテストを入れる（今の `ci` の `unit` のジョブで動く）。
+- `pnpm test` に、`marketing/posts/` のすべてのファイルを `snsPostSchema` と画像の検査に通すテストを入れる（今の `ci` の `unit` のジョブで動く）。`marketing/` の下のファイルは文書に入らないので、毎日の PR でも `unit` は回る。
 - PR で足した・変えた投稿のファイルの日付の検査（「投稿のファイル」）は、`pnpm --filter sns check:posts --changed origin/main` で行い、`ci` の `unit` のジョブに足す（PR のときだけ）。
-- `e2e` のジョブ：変わったファイルが `marketing/` の下だけなら、手順を飛ばしてジョブを成功にする。`paths-ignore` は使わない（必須のチェックが「待っている」のまま残り、マージできなくなるため）。
-- `require-unit-tests`（`feat/*` だけ）は変えない。毎朝の PR は `feat/` のブランチにしない。
+- E2E を飛ばす分類を、変更の分類（`scripts/ci/changes.mjs`。docs/specs/T-30-ci-review.md「1. 変更の分類」）に足す。
+  - `contentOnly`（新規）：変更がすべて、文書（今の `isDoc`）か `marketing/` の下のファイルのとき true。名前の変更は、移動元と移動先の両方が当てはまるときだけ。差分が空のときは false。`docsOnly` が true なら `contentOnly` も true。
+  - 出力に `content_only` を足す。E2E（`.github/workflows/e2e.yml`）の `prepare` がそれを出し、`e2e` のジョブは `prepare` が成功して `content_only` のときだけ `if:` で飛ばす（今の `docs_only` の条件を置き換える）。ci の `unit` は今のまま `docs_only` のときだけ飛ばす（投稿の検査を回すため）。
+  - 飛ばしてよい根拠：E2E・画面のビルド・API は `marketing/` を読まない。テストやビルドで `marketing/` を読むようにするときは、この分類も直す（T-30「1.」の文書の根拠と同じ扱い）。
+- `require-unit-tests` は変えない。`marketing/` の下のファイルは単体テストを求めるコードに当たらないので、単体テストは求められない。
 
 ## 設定値（Workers・`apps/sns/wrangler.jsonc`）
 | 名前 | 種類 | 内容 |
@@ -284,7 +293,7 @@ stateDiagram-v2
 | `INSTAGRAM_API_VERSION` | vars | Graph API の版（実装のときに公式で確かめた版） |
 | `SNS_TOKEN_KEYS` | secret | トークンの暗号化の鍵（kid → 32バイトの base64 の JSON。T-06 と同じ形。アプリの鍵とは別に作る） |
 | `SNS_TOKEN_CURRENT_KID` | vars | 暗号化に使う鍵ID |
-| `GITHUB_CONTENT_TOKEN` | secret | fine-grained の個人のアクセストークン（このリポジトリの Contents の読み取りだけ） |
+| `GITHUB_CONTENT_TOKEN` | secret | fine-grained の個人のアクセストークン（公開のリポジトリの読み取りだけ。回数の上限のためだけに使う） |
 | `GITHUB_REPO`・`GITHUB_BRANCH` | vars | `pryusei/kokohima-app`・`main` |
 | `MEDIA_ORIGIN` | vars | `https://sns.kokohima.app` |
 | `SNS_SLACK_WEBHOOK_URL` | secret | `#kokohima-sns` の Incoming Webhook。空撃ちでないときは必須（X の知らせに使うため） |
@@ -308,10 +317,11 @@ stateDiagram-v2
 - 公開の権限：`main` にマージできる人だけが Instagram に出せ、X の知らせを送らせられる。ブランチ保護で直接の push を禁じる。Claude Code はマージしない。X に投稿できるのは、X のアカウントにログインしている人だけ。
 - 秘密情報：すべて SNS の Worker の wrangler secret。アプリの Worker・GitHub の Actions・リポジトリには置かない。Instagram のトークンは D1 に暗号化して置く（NF-04）。
 - アカウントの保護：X・Instagram・Meta for Developers を、要求定義書の「開発・運営アカウントの保護」に足す（パスキーか認証アプリ。登録のアドレスは `sns@kokohima.app`）。
-- 漏れたとき：Instagram はアプリのダッシュボードでトークンを無効にし、新しいものを `INSTAGRAM_SEED_TOKEN` に入れる。GitHub のトークンは消して作り直す（読めるのはこのリポジトリのファイルだけ）。Slack の Webhook は消して作り直す（漏れると `#kokohima-sns` に書き込まれ、X の偽の知らせを送られうる。知らせの文は PR で見た文と同じかを確かめて貼る）。手順書に書く。
+- プライバシー ポリシー：本文の5.（委託）・7.（外国の事業者）・9.（安全のための取り組み）は変えない。Meta（Instagram）にも Slack にも、利用者の情報を渡さないため（決めたこと12。渡すのは公式アカウントの投稿の文と画像だけ）。
+- 漏れたとき：Instagram はアプリのダッシュボードでトークンを無効にし、新しいものを `INSTAGRAM_SEED_TOKEN` に入れる。GitHub のトークンは消して作り直す（公開のリポジトリを読めるだけで、書き込み・投稿はできない）。Slack の Webhook は消して作り直す（漏れると `#kokohima-sns` に書き込まれ、X の偽の知らせを送られうる。知らせの文は PR で見た文と同じかを確かめて貼る）。手順書に書く。
 - 受け入れるリスク：
   - マージした案に誤りがあると、そのまま出る（人の確認を1回通すことで受け入れる）。出たあとは各アプリで消す。
-  - GitHub のトークンが漏れると、このリポジトリのソースコードが読まれる（秘密情報はリポジトリにないので、書き込み・投稿はできない）。
+  - GitHub のトークンが漏れると、ほかの人にこのトークンの回数の上限を使われることがある（ソースはもともと誰でも読める。書き込み・投稿はできない）。
   - 画像の URL は、Instagram は最長60分、X は24時間、誰でも開ける。中身はこれから公開する画像なので受け入れる。
   - Instagram の `unknown` の投稿は、出ていないこともある。2回出るより出ないほうを選ぶ。
   - X は手で投稿するので、貼り間違い・出し忘れがありうる（記録しない）。
@@ -336,15 +346,22 @@ stateDiagram-v2
 - [ ] ログ：トークン・画像の URL・応答の本文・投稿の本文が出ない
 - [ ] 設定値：必須の値がないと投稿を扱わず `sns_config_invalid`。空撃ちでないときに `SNS_SLACK_WEBHOOK_URL` がないのも同じ
 - [ ] リポジトリの投稿：`marketing/posts/` のすべてのファイルが検査を通る（CI で動く）
+- [ ] 変更の分類（`changes.test.ts`）：`marketing/` だけ・`marketing/` と `docs/` だけ → `contentOnly`（`docsOnly` でない）。`docs/` だけ → 両方 true。`marketing/` と `apps/` が混じる・差分が空 → `contentOnly` でない。`marketing/` から外への名前の変更 → `contentOnly` でない。`marketing/` だけで単体テストを求めない
+- [ ] ワークフロー（`workflows.test.ts`）：`e2e` は `prepare` が成功して `content_only` のときだけ飛ぶ。ci の `unit` は `docs_only` のときだけ飛ぶ（`content_only` では飛ばない）
 
 ### E2Eテスト（対象にする利用者の流れ）
 - 対象なし。アプリの利用者の画面と流れを変えないため。投稿の流れは、偽の GitHub・Instagram・Slack の単体テストで確かめ、本物の API と Slack は人が staging（空撃ち）と prod の最初の投稿で確かめる（確認事項1・5）。
 
 ## 実装PRで直すもの
 - docs/requirements.md：非機能の図に SNS の Worker（アプリの Worker と線でつながない）、技術選定に Instagram API、セキュリティ設計の「開発・運営アカウントの保護」と「外に出ている窓口」に足す
-- CLAUDE.md：アーキテクチャに `apps/sns`（専用の Worker）と `marketing/`、仕様書と PR の流れに「`marketing/` だけを変える毎日の SNS の PR はタスクでなく、仕様書の PR を要らない。承認はマージ」
-- docs/runbooks/sns.md（新規）：人が行う準備の手順、プロフィールの文、X の知らせから投稿する手順、トークンの入れ直し・漏れたとき・止め方
-- .github/workflows/e2e.yml・ci.yml（「CI」）
+- CLAUDE.md：
+  - アーキテクチャに `apps/sns`（専用の Worker）と `marketing/`
+  - 「外部連携は outbox 経由」の例外に、SNS の専用の Worker が Cron から直接 Instagram と Slack を呼ぶこと（決めたこと6）
+  - 仕様書と PR の流れに「`marketing/` だけを変える毎日の SNS の PR はタスクでなく、仕様書の PR を要らない。承認はマージ」
+  - 「テスト」の CI の行に、`marketing/` だけの PR では E2E を飛ばすこと
+- docs/runbooks/sns.md（新規）：人が行う準備の手順、プロフィールの文、X の知らせから投稿する手順、トークンの入れ直し・漏れたとき・止め方、一般公開のときに止めるのを外す手順（決めたこと14）
+- `scripts/ci/changes.mjs`・`scripts/ci/changes.test.ts`（`contentOnly`）、`scripts/ci/workflows.test.ts` と `.github/workflows/e2e.yml`（`e2e` の飛ばす条件）、`.github/workflows/ci.yml`（投稿の日付の検査）
+- docs/specs/T-30-ci-review.md：「1. 変更の分類」に `contentOnly`、「3. E2E」の飛ばす条件、テスト計画
 
 ## スコープ外
 - アカウントの作成・トークンの発行（人が行う）
@@ -369,3 +386,4 @@ stateDiagram-v2
 | --- | --- | --- |
 | 2026-11-23 | 下書き | 公式の X と Instagram を、Claude Code で操作できる形で自動にしたい（利用者の依頼）。承認は PR のマージ、案は毎日その日の分（利用者の回答） |
 | 2026-11-23 | X は手で投稿する形に変えた（決めたこと11）。Worker は X の API を呼ばず、予約の時刻に文と画像を Slack に送る。X の本文に URL を1つまで入れてよくした。X の資格情報・署名・画像のアップロードを外した | 利用者の回答（投稿だけ手動、案は Claude Code） |
+| 2026-11-29 | 番号を T-53 にした（台帳。旧 T-30）。決めたこと14（投稿を始めるのは一般公開のあと）を足し、状態を保留にした。リポジトリが公開であることに合わせ、GitHub のトークンの目的と漏れたときの影響を直し、案の PR が出した時点で公開されるリスクを決めたこと1に足した。CI の節を今の変更の分類（`scripts/ci/changes.mjs`）に合わせ、`marketing/` だけの PR で E2E を飛ばす分類 `contentOnly` を足した。プライバシー ポリシーを変えないこと、ログを T-64 の形に合わせること、実装PRで直すものの抜けを足した | 仕様書PRのレビュー |
