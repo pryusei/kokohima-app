@@ -1,3 +1,4 @@
+import { WITHDRAWAL_CALENDAR_GIVE_UP_MS } from "../calendar/application/connections";
 import { AVATAR_GRACE_MS } from "../identity/application/avatar";
 import { RETENTION } from "@kokohima/shared";
 import { describe, expect, it } from "vitest";
@@ -54,6 +55,11 @@ describe("保存期間の定数（T-19「9.」）", () => {
   it("アイコンの画像は参照がなくなって1時間（T-27）", () => {
     expect(AVATAR_GRACE_MS).toBe(RETENTION.avatarImageGraceHours * 60 * 60 * 1000);
     expect(AVATAR_GRACE_MS).toBe(60 * 60 * 1000);
+  });
+
+  it("退会の後始末のカレンダーは、一時的な失敗のあいだ退会から72時間まで連携の行を残す（T-16 決定事項12）", () => {
+    expect(WITHDRAWAL_CALENDAR_GIVE_UP_MS).toBe(RETENTION.withdrawalCalendarRetryHours * 60 * 60 * 1000);
+    expect(WITHDRAWAL_CALENDAR_GIVE_UP_MS).toBe(72 * 60 * 60 * 1000);
   });
 
   it("行きたいを置いた記録は2日（T-22）", () => {

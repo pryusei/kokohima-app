@@ -1,4 +1,4 @@
-import type { CalendarConnections } from "@kokohima/shared";
+import { RETENTION, type CalendarConnections } from "@kokohima/shared";
 import type { AppDeps, Bindings, Viewer } from "../../env";
 import { decryptSecret, encryptSecret, pkceChallenge, randomToken, secretKid, sha256, timingSafeEqual } from "../../shared/crypto";
 import { ProviderUnavailable, ReauthRequired, type CalendarProvider } from "../domain/provider";
@@ -235,7 +235,7 @@ export async function accessTokenFor(ctx: Ctx, row: repo.ConnectionRow): Promise
 export const withdrawalPurgeStatements = (d1: D1Database, userId: string) => repo.withdrawalPurgeStatements(d1, userId);
 
 /** 退会の後始末で、カレンダーの一時的な失敗が続いても、退会からこの時間を過ぎたら諦める（T-16 決定事項12） */
-export const WITHDRAWAL_CALENDAR_GIVE_UP_MS = 72 * 60 * 60 * 1000;
+export const WITHDRAWAL_CALENDAR_GIVE_UP_MS = RETENTION.withdrawalCalendarRetryHours * 60 * 60 * 1000;
 
 /** 退会の後始末のカレンダーの手順のうち、一時的な失敗で止まったもの（ログの step） */
 export type WithdrawalCalendarStep = "decrypt" | "access_token" | "delete_calendar" | "revoke";
@@ -259,9 +259,16 @@ function failureReason(e: unknown): WithdrawalCalendarFailure {
 
 /**
  * Google 側の後始末。カレンダーの削除（calendar_id を持つ連携だけ）→ revoke の順。
- * やり直しても結果が変わらない失敗は続け、一時的な失敗は止まった手順を返す（docs/specs/T-16-withdrawal.md「カレンダーの失敗の分け方」）
+ * やり直しても結果が変わらない失敗は続け、一時的な失敗は止まった手順を返す（docs/specs/T-16-withdrawal.md「カレンダーの失敗の分け方」）。
+ * 諦める回（giveUp）は、アクセストークンの取得・カレンダーの削除の一時的な失敗も続ける側として扱い、revoke まで進める
+ * （トークンがあるうちに許可だけでも取り消す）。返すのは最初に止まった手順
  */
-async function releaseGoogleForWithdrawal(ctx: Ctx, userId: string, conn: repo.ConnectionRow): Promise<CalendarFailure | null> {
+async function releaseGoogleForWithdrawal(
+  ctx: Ctx,
+  userId: string,
+  conn: repo.ConnectionRow,
+  giveUp: boolean,
+): Promise<CalendarFailure | null> {
   const enc = conn.refresh_token_enc;
   if (!enc) return null;
   let refreshToken: string;
@@ -272,24 +279,27 @@ async function releaseGoogleForWithdrawal(ctx: Ctx, userId: string, conn: repo.C
     return { step: "decrypt", reason: "decrypt_failed", kid: secretKid(enc) };
   }
   const provider = providerFor(ctx);
+  let calendarFailure: CalendarFailure | null = null;
   if (conn.calendar_id) {
-    let accessToken: string;
     try {
-      accessToken = await provider.accessToken(refreshToken);
+      const accessToken = await provider.accessToken(refreshToken);
+      try {
+        await provider.deleteCalendar(accessToken, conn.calendar_id);
+      } catch (e) {
+        calendarFailure = { step: "delete_calendar", reason: failureReason(e) };
+      }
     } catch (e) {
       // 本人がもう許可を取り消した：カレンダーの削除も revoke もできないので飛ばす（needs_reauth にはしない）
       if (e instanceof ReauthRequired) return null;
-      return { step: "access_token", reason: failureReason(e) };
+      calendarFailure = { step: "access_token", reason: failureReason(e) };
     }
-    try {
-      await provider.deleteCalendar(accessToken, conn.calendar_id);
-    } catch (e) {
-      // revoke のあとはカレンダーを消せないので、revoke せずに止まる
-      return { step: "delete_calendar", reason: failureReason(e) };
-    }
+    // revoke のあとはカレンダーを消せないので、諦める回でなければ revoke せずに止まる
+    if (calendarFailure && !giveUp) return calendarFailure;
   }
-  if ((await provider.revoke(refreshToken)) === "unavailable") return { step: "revoke", reason: "revoke_unavailable" };
-  return null;
+  if ((await provider.revoke(refreshToken)) === "unavailable") {
+    return calendarFailure ?? { step: "revoke", reason: "revoke_unavailable" };
+  }
+  return calendarFailure;
 }
 
 /**
@@ -299,9 +309,10 @@ async function releaseGoogleForWithdrawal(ctx: Ctx, userId: string, conn: repo.C
  */
 export async function purgeCalendarForWithdrawal(ctx: Ctx, userId: string, withdrawnAt: number) {
   const conn = await repo.findConnection(ctx.env.DB, userId, "google");
-  const failure = conn ? await releaseGoogleForWithdrawal(ctx, userId, conn) : null;
+  const giveUp = ctx.deps.now() - withdrawnAt > WITHDRAWAL_CALENDAR_GIVE_UP_MS;
+  const failure = conn ? await releaseGoogleForWithdrawal(ctx, userId, conn, giveUp) : null;
   if (failure) {
-    if (ctx.deps.now() - withdrawnAt <= WITHDRAWAL_CALENDAR_GIVE_UP_MS) throw new WithdrawalCalendarPending(failure.step);
+    if (!giveUp) throw new WithdrawalCalendarPending(failure.step);
     logEvent("withdrawal_calendar_abandoned", {
       step: failure.step,
       reason: failure.reason,

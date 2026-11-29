@@ -789,16 +789,29 @@ describe("後始末のカレンダーの失敗の分け方（決定事項12）",
   const REVOKE = "POST /revoke";
   const calendarPath = (id: string) => `DELETE /calendar/v3/calendars/${id}`;
 
-  /** 連携のある人が、送った返事待ちの誘いを持ったまま退会する（2〜5 が進んだかを、その誘いの期限で確かめる） */
+  /** 連携のある人が、これからの予定・送った返事待ちの誘い・作った募集を持ったまま退会する（2〜5 が進んだかを確かめる） */
   async function withdrawnWithCalendar(opts: { legacy: boolean }) {
     const a = await u.user();
     const b = await u.user();
+    const c = await u.user();
     const { refreshToken } = await connectCalendar(a);
     const calendarId = opts.legacy ? await seedLegacy(a) : null;
     await u.befriend(a, b);
+    await u.befriend(a, c);
+    const meetupId = await meetupOf(b, a, T("15:00"), T("16:00"));
     const sent = await sendInvite(a, b);
+    const bc = await broadcastOf(a, [b, c]);
     await withdraw(a);
-    return { a, b, refreshToken, calendarId, sent };
+    return { a, b, refreshToken, calendarId, sent, meetupId, broadcastId: bc.id };
+  }
+
+  /** 2〜5（これからの予定の取り消し・返事待ち・募集・書いた内容）が進んでいる */
+  async function expectInvitationsCleaned(x: Awaited<ReturnType<typeof withdrawnWithCalendar>>, label: string) {
+    expect(await meetupStatus(x.meetupId), label).toBe("cancelled");
+    expect(await count("outbox WHERE type = 'MeetupCancelled' AND json_extract(payload, '$.meetupId') = ?", x.meetupId), label).toBe(1);
+    expect(await inviteRow(x.sent.id), label).toMatchObject({ status: "pending", expires_at: h.clock.now, area: null, message: null });
+    const bc = await env.DB.prepare("SELECT expires_at, area, message FROM broadcasts WHERE id = ?").bind(x.broadcastId).first();
+    expect(bc, label).toEqual({ expires_at: h.clock.now, area: null, message: null });
   }
 
   it("calendar_id が NULL の連携は、アクセストークンもカレンダーの削除も呼ばずに revoke し、行を消す", async () => {
@@ -848,7 +861,7 @@ describe("後始末のカレンダーの失敗の分け方（決定事項12）",
       await expect(completeWithdrawalOf(x.a), c.name).rejects.toThrow();
       expect(await connectionRow(x.a), c.name).toMatchObject({ refresh_token_enc: expect.any(String) });
       expect((await userRow(x.a.id))?.withdrawal_completed_at, c.name).toBeNull();
-      expect(await inviteRow(x.sent.id), c.name).toMatchObject({ status: "pending", expires_at: h.clock.now, area: null, message: null });
+      await expectInvitationsCleaned(x, c.name);
       if (c.noRevoke) expect(googleCalls(from), c.name).not.toContain(REVOKE);
     }
   });
@@ -913,7 +926,7 @@ describe("後始末のカレンダーの失敗の分け方（決定事項12）",
     }
   });
 
-  it("退会から72時間を過ぎても一時的な失敗が続くと、warn を出して行を消し、後始末を終える。ちょうど72時間までは投げる", async () => {
+  it("退会から72時間を過ぎても一時的な失敗が続くと、revoke まで試し、warn を出して行を消し、後始末を終える。ちょうど72時間までは投げる", async () => {
     const warn = vi.spyOn(console, "warn");
     const x = await withdrawnWithCalendar({ legacy: true });
     const withdrawnAt = h.clock.now;
@@ -925,12 +938,33 @@ describe("後始末のカレンダーの失敗の分け方（決定事項12）",
 
     h.clock.now = withdrawnAt + 72 * HOUR + 1;
     h.google.state.failNext.set(calendarPath(x.calendarId ?? ""), 503);
+    const from = h.google.state.requests.length;
     await completeWithdrawalOf(x.a);
+    // カレンダーは消せなかったが、許可は取り消す
+    expect(googleCalls(from)).toEqual([TOKEN, calendarPath(x.calendarId ?? ""), REVOKE]);
+    expect(h.google.state.revoked.has(x.refreshToken)).toBe(true);
     expect(await connectionRow(x.a)).toBeNull();
     expect((await userRow(x.a.id))?.withdrawal_completed_at).toBe(h.clock.now);
     const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("withdrawal_calendar_abandoned"));
     expect(lines).toEqual([JSON.stringify({ event: "withdrawal_calendar_abandoned", step: "delete_calendar", reason: "calendar_delete_error" })]);
     for (const secret of [x.a.id, x.refreshToken, x.calendarId ?? ""]) expect(lines.join("\n")).not.toContain(secret);
+    warn.mockRestore();
+  });
+
+  it("72時間を過ぎて、アクセストークンの取得も revoke も失敗したら、最初に止まった手順を出して諦める", async () => {
+    const warn = vi.spyOn(console, "warn");
+    const x = await withdrawnWithCalendar({ legacy: true });
+    h.clock.now += 73 * HOUR;
+    h.google.state.failNext.set(TOKEN, 500);
+    h.google.state.failNext.set(REVOKE, 503);
+    const from = h.google.state.requests.length;
+    await completeWithdrawalOf(x.a);
+    expect(googleCalls(from)).toEqual([TOKEN, REVOKE]);
+    expect(h.google.state.revoked.has(x.refreshToken)).toBe(false);
+    expect(await connectionRow(x.a)).toBeNull();
+    expect((await userRow(x.a.id))?.withdrawal_completed_at).toBe(h.clock.now);
+    const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("withdrawal_calendar_abandoned"));
+    expect(lines).toEqual([JSON.stringify({ event: "withdrawal_calendar_abandoned", step: "access_token", reason: "token_endpoint_error" })]);
     warn.mockRestore();
   });
 

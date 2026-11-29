@@ -20,6 +20,7 @@ describe("保存期間の数（T-19「9.」）", () => {
       linkPreviewsDays: 30,
       linkPreviewImageGraceHours: 1,
       avatarImageGraceHours: 1,
+      withdrawalCalendarRetryHours: 72,
       wishPostsDays: 2,
       wishSuggestionAttemptsDaysBefore: 3,
       auditEventsDays: 30,
