@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cookieHeader, createHarness, setCookies } from "../../test/identity-harness";
 import { makeUsers, type User } from "../../test/users";
 import { handleJob } from "../jobs/consumer";
+import type { OutboxType } from "../shared/outbox/types";
 import { cleanupExpired, RETENTION_MS } from "../jobs/dispatch";
 import * as blocks from "./application/blocks";
 import { DAY_MS } from "./domain/inviteLink";
@@ -856,7 +857,7 @@ describe("退会・掃除・ログアウト・お知らせ・ログ", () => {
     await joinAll(b, ring);
     const { results } = await env.DB.prepare("SELECT id, type, payload FROM outbox WHERE type = 'FriendshipEstablished' AND processed_at IS NULL").all<{
       id: string;
-      type: string;
+      type: OutboxType;
       payload: string;
     }>();
     for (const r of results) await handleJob(h.ctx, { kind: "outbox", id: r.id, type: r.type, payload: r.payload });
