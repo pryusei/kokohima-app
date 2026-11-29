@@ -13,8 +13,8 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 今ひま | FreeNow | 1回押すと今（15分で切り上げ）から3時間のここ暇を作る（`freeNow`。手動の枠の1つ。友達には作り方を返さない。docs/specs/T-40-ima-hima.md） |
 | 誘い（個別） | DirectInvite | 枠と重なれば kind=asobo（あそぼ）、重ならなければ kind=kokodou（ここどう？） |
 | 募集 | Broadcast | 複数人への「暇な人いる？」 |
-| 行く／今回は難しい／この時間なら | Accept / Decline / CounterProposal | 返答は3種のみ |
-| 決める／見送る（この時間なら） | Decide（accept）/ Skip | 「この時間なら」への送信者の決定（docs/specs/T-04-direct-invite.md） |
+| 行く／今回は難しい／別の時間なら | Accept / Decline / CounterProposal | 返答は3種のみ。別の時間の状態（counter_proposed）は、送った側に「別の時間が届いています」、返した側に「別の時間を返しました」（docs/specs/T-67-first-time-copy.md） |
+| 決める／見送る（別の時間なら） | Decide（accept）/ Skip | 「別の時間なら」で返ってきた時間への送信者の決定（docs/specs/T-04-direct-invite.md） |
 | 決める | Decide | 募集の締め |
 | 応じる／応じるのをやめる | Respond / Withdraw | 募集の宛先の人の操作。断る操作はない |
 | 締め切りました | （画面の状態 closed） | 宛先の人に、決まったか期限切れかを区別させずに出す |
