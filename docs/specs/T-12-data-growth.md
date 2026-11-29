@@ -91,6 +91,8 @@
 | `cron_step_failed` | 定期処理の1つが例外を投げた | `step`、`name` |
 | `cleanup_capped` | 保持期間の掃除・休眠の処理が上限いっぱいまで処理した（T-17「9.」。アラートは毎分の step と15分ごとの step の2つに分ける。T-13） | `step`、`count` |
 
+- ログは `logEvent` で出し、項目の型と重さは許可リスト（docs/specs/T-64-log-allowlist.md「4.」）で決める。`step` の値は `CRON_STEPS`（`apps/api/src/jobs/cronSteps.ts`）に並べる。
+
 ## 認可と秘匿
 - 閲覧者IDの使い方：変えない。友達の空き（`visibleManual`）は、いままでどおり `VISIBLE_OWNERS`（両方向の友達と「見せない」の設定）で絞る。足すのは時刻の条件だけ。
 - 他人のデータに届かないことの保証：API を追加しないので、既存の「他人のIDでは取得できない」テストがそのまま通ることで確かめる。
@@ -155,3 +157,4 @@
 | 2026-11-21 | ちょうど1000件のときのログ、`Error` でない例外の `name`、掃除の期間の決め方を書き、T-07・T-08 のインデックスの記述も直す対象に足す | 実装PRの仕様レビュー |
 | 2026-11-21 | アラートと退避キューの調べ方の参照を T-13 に直し、`cron_step_failed` を warn で出すことを書いた | T-13 の実装PR（docs/specs/T-13-monitoring.md） |
 | 2026-11-23 | 掃除の一覧と step の名前に T-17 の掃除を足し、スコープ外のくり返しの例外と #38 の残りを T-17 への参照に直した | T-17 実装PR（docs/specs/T-17-retention.md） |
+| 2026-11-28 | 「ログの一覧」に、許可リスト（T-64「4.」）と `CRON_STEPS` への参照を足した | T-64 実装PR（docs/specs/T-64-log-allowlist.md） |

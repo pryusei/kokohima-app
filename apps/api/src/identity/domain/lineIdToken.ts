@@ -11,7 +11,7 @@ export type LineClaims = { sub: string; nonce: string };
 export function checkLineClaims(
   payload: unknown,
   expected: { channelId: string; now: number },
-): { ok: true; claims: LineClaims } | { ok: false; reason: string } {
+): { ok: true; claims: LineClaims } | { ok: false; reason: "id_token_invalid" | "nonce_mismatch" | "sub_invalid" } {
   if (!payload || typeof payload !== "object") return { ok: false, reason: "id_token_invalid" };
   const p = payload as Record<string, unknown>;
   if (p.iss !== LINE_ISSUER) return { ok: false, reason: "id_token_invalid" };

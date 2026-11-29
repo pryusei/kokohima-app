@@ -54,7 +54,7 @@ export function readSuggestConfig(env: {
   const userDailyLimit = positiveInt(env.WISH_SUGGEST_USER_DAILY_LIMIT, SUGGEST_DEFAULTS.userDailyLimit);
   const userDailyAttempts = positiveInt(env.WISH_SUGGEST_USER_DAILY_ATTEMPTS, SUGGEST_DEFAULTS.userDailyAttempts);
   const globalDailyLimit = positiveInt(env.WISH_SUGGEST_GLOBAL_DAILY_LIMIT, SUGGEST_DEFAULTS.globalDailyLimit);
-  if (apiKey === "" || !/^[a-z0-9.-]{1,100}$/.test(model)) return null;
+  if (apiKey === "" || !/^[a-z0-9.-]{1,64}$/.test(model)) return null;
   if (userDailyLimit === null || userDailyAttempts === null || globalDailyLimit === null) return null;
   return { apiKey, model, userDailyLimit, userDailyAttempts, globalDailyLimit };
 }

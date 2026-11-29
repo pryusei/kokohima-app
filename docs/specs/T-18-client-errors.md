@@ -44,8 +44,8 @@
   4. `Content-Type` が `application/json`（`; charset=utf-8` などの引数は許す）でなければ400 `validation_failed`。
   5. `clientErrorReportSchema` で検証。違えば400 `validation_failed`。
   6. 全体の回数の上限（検証を通った要求だけで数える。検証に落ちた要求・IP ごとで落ちた要求は全体の枠を使わない）。超えたら429。
-- この経路では、上限を超えたときの `rate_limited` のログを出さない（`rateLimit` に、超えたときのログを止める設定を足す）。偽の報告でログを増やさせないため。代わりに、全体の上限で落としたときだけ、`logEvent("client_error_dropped")` を、1つの Worker の実行環境（isolate）で60秒に1行まで出す（本物の報告が落ちていることに運用者が気づけるように。60秒の判定は `deps.now()` の時刻で行い、テストでは時刻を差し替え、isolate の中の状態をテストの間で戻す関数を用意する）。
-- 上限を判定できないとき（バインディングがない・`limit()` の例外・`CF-Connecting-IP` が読めない）は、ほかの経路と違って通さずに204で捨て、`client_error` は出さない（この経路は落としても利用者に害がないため）。ただし `rate_limit_skipped`（`reason`）は今までどおり出す（外からは起こせない設定の漏れ・障害に気づけるように）。このため `AppDeps.rateLimit` の戻り値（今は `boolean`。判定できないときも `true`）を `"allowed" | "limited" | "unavailable"` に変え、`rateLimit` のミドルウェアが「判定できない」をほかの経路では今までどおり通し、この経路では捨てられるようにする（ほかの経路の振る舞いは変えない）。
+- この経路では、上限を超えたときの `rate_limited` のログを出さない（`rateLimit` に、超えたときのログを止める設定を足す）。偽の報告でログを増やさせないため。代わりに、全体の上限で落としたときだけ、`logEvent("client_error_dropped")`（重さは warn。docs/specs/T-64-log-allowlist.md）を、1つの Worker の実行環境（isolate）で60秒に1行まで出す（本物の報告が落ちていることに運用者が気づけるように。60秒の判定は `deps.now()` の時刻で行い、テストでは時刻を差し替え、isolate の中の状態をテストの間で戻す関数を用意する）。
+- 上限を判定できないとき（バインディングがない・`limit()` の例外・`CF-Connecting-IP` が読めない）は、ほかの経路と違って通さずに204で捨て、`client_error` は出さない（この経路は落としても利用者に害がないため）。ただし `rate_limit_skipped`（`reason`）は今までどおり出す（外からは起こせない設定の漏れ・障害に気づけるように）。このため `AppDeps.rateLimit` の戻り値を `"allowed" | "limited" | "unavailable"` に変え、`rateLimit` のミドルウェアが「判定できない」をほかの経路では通し、この経路では捨てられるようにする。
 - `Idempotency-Key` は受け付けない（同じ報告が2回届いてもログが1行増えるだけ。T-10 の「受け付けない経路と理由」の「何度送っても結果が同じ」に足す）。
 
 `clientErrorReportSchema`（`packages/shared`。`.strict()`。知らない項目があれば400）。自由な文字列は受けず、どの項目も決めた値の一覧から選ぶ（画面の側の誤りで個人情報が入っても、サーバーで止まるように）：
@@ -78,7 +78,10 @@
 ## 振る舞い
 
 ### 1. API の側
-- 検証に通った項目だけを、`logEvent("client_error", { kind, name, route, appVersion })` で出す（この4項目だけ。`requestId`・IP・User-Agent・利用者 ID は出さない）。T-18 の実装PRで、`LOG_EVENTS` に `client_error`（warn。`kind`・`name`・`route` は enum、`appVersion` は下の型）と `client_error_dropped`（warn。項目なし）を足し、T-64「4.」の表にも足す。`appVersion` の型は T-64「3.」の表に1行足す。
+- 検証に通った項目だけを、`logEvent("client_error", { kind, name, route, appVersion })` で出す（この4項目だけ。`requestId`・IP・User-Agent・利用者 ID は出さない）。
+  - ログは許可リスト（docs/specs/T-64-log-allowlist.md）を通る。T-18 の実装PRで、`LOG_EVENTS` に `client_error`（warn。`kind`・`name`・`route` は enum、`appVersion` は下の型）と `client_error_dropped`（warn。項目なし）を足し、T-64「4.」の表にも足す。
+  - `appVersion` の型（`^([0-9a-f]{7,12}|\d{12})$`）は、T-18 の実装PRで T-64「3.」の値の型の表に1行足す（自由な文字列の型は作らない）。
+  - 回数の上限の `client_errors` は、`RATE_LIMIT_GROUPS`（`apps/api/src/http/rateLimitGroups.ts`）に足す。
 - 検証に落ちた要求（400）と、回数の上限を超えた要求（429）は、ログを出さない。
 - 何も保存しない。Workers Logs の保持（7日。T-13）で消える。
 
@@ -193,4 +196,5 @@
 | 2026-11-22 | `client_error_dropped` を warn で出してアラートを足す、判定できないときも `rate_limit_skipped` は出す（`AppDeps.rateLimit` を3つの値に）、wrangler の5つの環境と `namespace_id` の番号 | 仕様書PRのレビュー（2回目） |
 | 2026-11-23 | `route` の一覧に `/settings/contact` を足した（T-18 の実装PRで `packages/shared` にも足す） | T-24 実装PR（docs/specs/T-24-contact.md） |
 | 2026-11-28 | 今の main に合わせた：`route` に `/welcome`・`/settings/install`・`/settings/blocks`・`/privacy`・`/terms` を足して表にした、T-12 リリースの前提を済みにした、本文の上限に `bodyLimit` を使う、`rateLimit` の今の形（`by`・戻り値）と `RateLimitGroup`・`RateLimiterName`、リスナーの登録の位置（`zodConfig` の後）、`appVersion` の `define` の置き場所、壊れたときの画面に `LoadError` を使う、`chunk_load` を足す、紹介のページは集めない、プライバシー ポリシーの扱い、確認事項を3つにして案と推奨を付けた | issue pryusei/kokohima-app#88 の実装の前に、下書き（#109）のあとに入った T-19・T-24・T-25・T-31・T-33・T-44・T-49 に合わせる |
+| 2026-11-28 | 「1.」と回数の上限の `client_error`・`client_error_dropped` を `logEvent` で出す形に直し、`appVersion` の型を T-64「3.」の表に足すこと、`client_errors` を `RATE_LIMIT_GROUPS` に足すことを書いた | T-64 実装PR（docs/specs/T-64-log-allowlist.md） |
 | 2026-11-29 | API のログを T-64 の `logEvent` で出す形にした（`client_error`・`client_error_dropped` を `LOG_EVENTS` と T-64「3.」「4.」の表に足す、`RATE_LIMIT_GROUPS` に `client_errors`、`rate_limit_skipped` の `limiter` に2つのバインディング、「実装PRで直すもの」に T-64）。`appVersion` の行を項目の表に戻した。`chunk_load` の `name` は読めなかったときの例外から決め、`lazyPage` がその例外を受け取る。確認事項1〜3を推奨の案Aで「決めたこと」4〜6に移した | 仕様書PRのレビュー（#254） |

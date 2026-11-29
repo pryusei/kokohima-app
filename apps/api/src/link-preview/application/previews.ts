@@ -3,6 +3,7 @@ import type { AppDeps, Bindings } from "../../env";
 import { IMAGE_TYPES, type ImageType } from "../domain/image";
 import * as repo from "../infra/repository";
 import { imageKey } from "./fetchPreview";
+import { logEvent } from "../../shared/log/log";
 
 // プレビューの読み取り・画像の配信・掃除（docs/specs/T-08-link-preview.md「API」「配信」「掃除」）
 
@@ -81,7 +82,7 @@ export async function cleanupLinkPreviews(ctx: Ctx) {
     await ctx.env.OGP_IMAGES.delete(orphans.map(imageKey));
   } catch (e) {
     // R2 の削除に失敗したら台帳の行を残し、次の回でやり直す
-    console.log(JSON.stringify({ event: "link_preview_cleanup_failed", name: (e as Error).name }));
+    logEvent("link_preview_cleanup_failed", { name: (e as Error).name });
     return;
   }
   await repo.deleteImageLedger(d1, orphans);

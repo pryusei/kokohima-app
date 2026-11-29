@@ -12,6 +12,7 @@ import {
 } from "../domain/suggestion";
 import { searchCandidates } from "../infra/claude";
 import * as repo from "../infra/suggestionRepository";
+import { logEvent } from "../../shared/log/log";
 
 // 行きたいのAI提案（docs/specs/T-29-wish-suggestion.md）。本人がその場で待つ読み取りなので、API から Claude を直接呼ぶ（決めたこと5）
 
@@ -50,7 +51,7 @@ type Input = { [K in keyof CreateWishSuggestionRequest]-?: string };
 export async function startSuggestion(ctx: Ctx, viewerId: string, input: Input): Promise<Started> {
   const config = readSuggestConfig(ctx.env);
   if (!config) {
-    console.log(JSON.stringify({ event: "wish_suggest_config_invalid" }));
+    logEvent("wish_suggest_config_invalid");
     return { kind: "unavailable" };
   }
   const d1 = ctx.env.DB;
@@ -60,7 +61,7 @@ export async function startSuggestion(ctx: Ctx, viewerId: string, input: Input):
     const why = admission(await repo.countAttempts(d1, viewerId, b), config);
     if (why.kind === "in_flight") return { kind: "in_flight" };
     if (why.kind === "global_limited") {
-      console.log(JSON.stringify({ event: "wish_suggest_global_limit" }));
+      logEvent("wish_suggest_global_limit");
       return { kind: "unavailable" };
     }
     // ok（同時に消えた・退会した）も、上限と同じ扱いにする
@@ -86,25 +87,22 @@ export async function startSuggestion(ctx: Ctx, viewerId: string, input: Input):
       const outcome = result.kind === "failed" ? "failed" : candidates.length > 0 ? "found" : "empty";
       await repo.finishAttempt(d1, id, outcome, ctx.deps.now());
       // ログは結果の種類と数だけ。入力の言葉・候補・URL・応答の本文は出さない
-      console.log(
-        JSON.stringify({
-          event: "wish_suggest_call",
-          outcome,
-          reason: result.kind === "failed" ? result.reason : null,
-          status: result.kind === "failed" ? result.status : null,
-          stopReason: result.kind === "failed" ? result.stopReason : null,
-          model: config.model,
-          inputTokens: result.usage?.inputTokens ?? null,
-          outputTokens: result.usage?.outputTokens ?? null,
-          cacheReadTokens: result.usage?.cacheReadTokens ?? null,
-          cacheWriteTokens: result.usage?.cacheWriteTokens ?? null,
-          searches: result.usage?.searches ?? null,
-          candidates: candidates.length,
-          // 捨てた候補の数（理由ごと。URL・文は出さない）
-          dropped: review?.dropped ?? null,
-          ms: ctx.deps.now() - startedAt,
-        }),
-      );
+      logEvent("wish_suggest_call", {
+        outcome,
+        reason: result.kind === "failed" ? result.reason : null,
+        status: result.kind === "failed" ? result.status : null,
+        stopReason: result.kind === "failed" ? result.stopReason : null,
+        model: config.model,
+        inputTokens: result.usage?.inputTokens ?? null,
+        outputTokens: result.usage?.outputTokens ?? null,
+        cacheReadTokens: result.usage?.cacheReadTokens ?? null,
+        cacheWriteTokens: result.usage?.cacheWriteTokens ?? null,
+        searches: result.usage?.searches ?? null,
+        candidates: candidates.length,
+        // 捨てた候補の数（理由ごと。URL・文は出さない）
+        dropped: review?.dropped ?? null,
+        ms: ctx.deps.now() - startedAt,
+      });
       // 時間切れは0件の result で閉じる。画面が閉じたときは送らない
       if (!clientSignal.aborted) await emit.result(candidates);
     },

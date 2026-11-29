@@ -1,4 +1,5 @@
 import type { JWTVerifyGetKey } from "jose";
+import type { OutboxType } from "./shared/outbox/types";
 
 // Workers のバインディングと設定値（docs/specs/T-01-auth.md「設定値」）
 export type Bindings = {
@@ -70,7 +71,7 @@ export type RateLimiterName = "RL_PUBLIC" | "RL_USER";
 
 export type JobMessage =
   /** createdAt は outbox の行を作った時刻（T-07 の「古い outbox の行」の線引きに使う） */
-  | { kind: "outbox"; id: string; type: string; payload: string; createdAt?: number }
+  | { kind: "outbox"; id: string; type: OutboxType; payload: string; createdAt?: number }
   | { kind: "calendar_sync"; userId: string; provider: "google" }
   | { kind: "notification_deliver"; notificationId: string };
 
