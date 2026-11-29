@@ -122,3 +122,30 @@ test("毎週のくり返しを作ると週の帯に点線で出て、押すと�
   await page.getByRole("button", { name: /^くり返し/ }).click();
   await expect(sheet(page, "くり返し").getByText(`${tomorrow.label}は外しています`)).toBeVisible();
 });
+
+// T-41 学生向けの時間帯プリセット（docs/specs/T-41-student-presets.md「E2Eテスト」）
+test("Aが時間帯プリセットで「大学」を押して保存すると、週の帯に「4限のあと」が出て、そのマスを押すと友達Bの「みんな」に「4限のあと 16:15〜19:00」が出る", async ({ browser }) => {
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  await befriend(a, b);
+
+  await a.page.goto("/settings/presets");
+  await expect(a.page.getByRole("heading", { name: "時間帯プリセット", level: 1 })).toBeVisible();
+  await a.page.getByRole("button", { name: "大学" }).click();
+  await expect(a.page.getByRole("combobox", { name: "2つめの時間帯の名前" })).toHaveValue("after_4th_period");
+  const saved = a.page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/v1/me/presets"));
+  await a.page.getByRole("button", { name: "時間帯を保存" }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(a.page.getByRole("button", { name: "保存しました" })).toBeVisible();
+
+  const tomorrow = tokyoDate(1);
+  await a.page.goto("/availability");
+  await expect(a.page.getByRole("rowheader", { name: /^4限のあと/ })).toBeVisible();
+  await addAvailability(a.page, tomorrow.date, "4限のあと");
+  await expect(availabilityCell(a.page, tomorrow.date, "4限のあと")).toHaveAccessibleName(/ ここ暇 16:15〜19:00/);
+
+  await b.page.goto("/");
+  const day = b.page.getByRole("heading", { name: tomorrow.label }).locator("..");
+  const item = day.getByRole("listitem").filter({ hasText: a.displayName });
+  await expect(item).toContainText("4限のあと 16:15〜19:00");
+});
