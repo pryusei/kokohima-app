@@ -101,6 +101,7 @@ const READS = (friend: User) => [
   "/api/v1/friends",
   `/api/v1/friends/${friend.id}`,
   "/api/v1/invite-links",
+  "/api/v1/rings",
   "/api/v1/calendar/connections",
   "/api/v1/calendar/free-slots?from=2026-10-10T00:00:00.000Z&to=2026-10-11T00:00:00.000Z",
   "/api/v1/friend-availabilities",

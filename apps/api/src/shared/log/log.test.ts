@@ -275,6 +275,7 @@ describe("enum の定数（Monitors と手順書が本文で絞る値）", () =>
         "cleanup_invitations",
         "cleanup_broadcasts",
         "cleanup_invite_links",
+        "cleanup_rings",
         "cleanup_recurrence_exceptions",
         "cleanup_stale_notification_outbox",
         "mark_dormant_connections",
