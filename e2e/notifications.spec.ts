@@ -137,8 +137,8 @@ test("友達追加と「見せない」：お知らせ一覧の「この人に�
 
 test("種別を止める：「誘い」を止めると、お知らせ一覧には出るがメールは届かない", async ({ browser }) => {
   const { a, b } = await friends(browser);
-  await b.page.goto("/friends");
-  await b.page.getByRole("link", { name: /設定/ }).click();
+  await b.page.goto("/");
+  await b.page.getByRole("banner").getByRole("link", { name: "設定" }).click();
   await b.page.getByRole("link", { name: /通知の設定/ }).click();
   const invites = b.page.getByRole("switch", { name: "誘い" });
   await expect(invites).toBeChecked();
