@@ -1,4 +1,4 @@
-import { ringMemberListSchema, ringPageSchema, RING_MAX_MEMBERS, type Ring, type RingMember } from "@kokohima/shared";
+import { ringMemberListSchema, ringPageSchema, type Ring, type RingMember } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiGet, apiSend } from "../api/client";
@@ -105,8 +105,8 @@ function OwnerView({ ring, now }: { ring: Ring; now: number }) {
   });
   const [result, setResult] = useState<null | "removed" | "revoked" | "failed">(null);
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
-  const full = (members.data?.items.length ?? 0) >= RING_MAX_MEMBERS;
-  const open = ring.revokedAt === null && Date.parse(ring.expiresAt) > now && !full;
+  // 10人に達したかは表示の判定に入れない（一覧の行数はサーバーの人数と同じとは限らない）
+  const open = ring.revokedAt === null && Date.parse(ring.expiresAt) > now;
   // 外した直後のリンクの状態（外すと席が空くので、外す前の「使えるか」を覚える）
   const [openWhenRemoved, setOpenWhenRemoved] = useState(false);
 

@@ -20,6 +20,8 @@ export type RingViewerFacts = {
   removed: boolean;
   /** 作った人と閲覧者の間に、どちらかの向きのブロックがあるか */
   blockedWithOwner: boolean;
+  /** 閲覧者がこの輪から抜けた人か（外されていない）。抜けた人は席を持ったままなので、人数の判定から外す（決めたこと18） */
+  left: boolean;
 };
 
 /**
@@ -28,7 +30,8 @@ export type RingViewerFacts = {
  */
 export function isRingUsable(ring: RingState, now: number, viewer?: RingViewerFacts): boolean {
   if (ring.revokedAt !== null || ring.expiresAt <= now || ring.ownerWithdrawn) return false;
-  if (ring.seats >= RING_MAX_MEMBERS) return false;
+  // 抜けた人の席は空かない（決めたこと18）ので、抜けた人が入り直すときは人数で止めない
+  if (ring.seats >= RING_MAX_MEMBERS && !viewer?.left) return false;
   if (viewer && (viewer.removed || viewer.blockedWithOwner)) return false;
   return true;
 }

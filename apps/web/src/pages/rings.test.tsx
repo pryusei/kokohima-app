@@ -330,7 +330,7 @@ describe("友達タブの節「輪」と輪の画面", () => {
     expect(screen.queryByRole("button", { name: "リンクも止める" })).toBeNull();
   });
 
-  it("10人に達した輪では、期限内でも「もう入れません」", async () => {
+  it("10人に達したかは一覧の行数で決めない（期限内で止めていなければ「〇〇まで入れます」）", async () => {
     window.history.replaceState(null, "", `/rings/${RING_ID}`);
     const items = Array.from({ length: RING_MAX_MEMBERS }, (_, i) => ({
       ref: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
@@ -344,8 +344,8 @@ describe("友達タブの節「輪」と輪の画面", () => {
       [`/api/v1/rings/${RING_ID}/members`]: json({ items, nextCursor: null }),
     });
     renderApp();
-    expect(await screen.findByText("もう入れません")).toBeVisible();
-    expect(screen.queryByText(/まで入れます$/)).toBeNull();
+    expect(await screen.findByText(/まで入れます$/)).toBeVisible();
+    expect(screen.queryByText("もう入れません")).toBeNull();
   });
 
   it("作った人：リンクを止めるの確認", async () => {
