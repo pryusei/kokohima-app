@@ -123,9 +123,10 @@
 - LINE のトーク画面から押したとき、LINE のアプリ内ブラウザで開いてアプリが開かないことがある。そのときは今の「外のブラウザで開き直す」の帯（T-28 決めたこと3）がそのまま出る。
 
 ### 6. ビルドと TestFlight への送信（`.github/workflows/ios.yml`）
-- `workflow_dispatch`（`main` からだけ。Environment のブランチの制限で守る）：`macos` のランナーで、依存の取得 → `pnpm --filter ios build` → `xcodebuild archive`（自動の署名。`-allowProvisioningUpdates` と App Store Connect API キーで認証）→ `xcodebuild -exportArchive`（`ExportOptions.plist` の `method: app-store-connect`、`destination: upload`）で App Store Connect に送る。Environment `ios-release` で動かし、持ち主の承認を待つ。
+- `workflow_dispatch`（`main` からだけ。Environment のブランチの制限で守る）：ジョブを2つに分ける。`bundle`（secret なし）で依存の取得 → `pnpm --filter ios build` を行い、`cap sync` が作ったもの（同梱する画面・Capacitor の設定・`Package.swift`）を成果物で渡す。`testflight`（Environment `ios-release`）は、依存をインストールのスクリプトなしで置き（`--ignore-scripts`。プラグインの Swift のソースのため）、成果物を受け取ってから鍵を書き、`xcodebuild archive`（自動の署名。`-allowProvisioningUpdates` と App Store Connect API キーで認証）→ `xcodebuild -exportArchive`（`ExportOptions.plist` の `method: app-store-connect`、`destination: upload`）で App Store Connect に送る。Environment `ios-release` で動かし、持ち主の承認を待つ。
 - `pull_request`（`apps/ios/**` を変えたときだけ）：署名なしで、シミュレーター向けに `xcodebuild build` するだけ。secret を使わない。必須のチェックにしない。
 - secret（Environment `ios-release`）：`ASC_KEY_ID`、`ASC_ISSUER_ID`、`ASC_KEY_P8`（`.p8` の中身）。`APPLE_TEAM_ID` は Environment の変数（秘密ではない）。鍵はランナーの一時ファイルに書き、ジョブの最後に消す。ログに出さない。
+- 鍵を持つジョブでは、依存のパッケージの JavaScript（ビルドの道具・インストールのスクリプト）を動かさない（乗っ取られた依存が、常駐したプロセスや `$GITHUB_ENV` への書き足しで鍵を読めないようにするため）。鍵の ID は、使うステップの env にだけ渡す。
 - アクションは今の CI と同じく、コミットの SHA で固定する。`permissions: contents: read`。
 - `ci.yml` の型チェック・lint・単体テストは `apps/ios` の TypeScript（`capacitor.config.ts`）も対象にする。
 
@@ -188,3 +189,4 @@
 | 2026-11-29 | 初版 | iOS のアプリを App Store に出すと持ち主が決めた |
 | 2026-11-29 | Associated Domains を T-73 へ、API キーを Admin・`main` だけに、APNs の検証を本番の環境に、ログインの検証を T-73 へ。T-73〜T-75 を台帳で予約 | #291 のレビュー |
 | 2026-11-29 | 起動の画面の画像・輸出の確認・共有のスキーム・CSP の作り方・`isAppShell` を実装に合わせて書いた。実装PRを①（Apple の登録なしで作れるもの）と②に分けた | 実装PR① |
+| 2026-11-29 | TestFlight への送信を `bundle` と `testflight` の2つのジョブに分け、鍵を持つジョブで依存の JavaScript を動かさない | 実装PR①のセキュリティレビュー |
