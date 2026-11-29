@@ -189,21 +189,32 @@ export function swapSheet(to: string) {
   const height = dialog?.offsetHeight ?? 0;
   // 移った先の描画より先に覚える
   swapped = height > 0 ? { to, height } : null;
-  go(to, true);
+  go(to, "replace");
 }
 
 export function navigate(to: string, { replace = false } = {}) {
   swapped = null;
-  go(to, replace);
+  go(to, replace ? "replace" : "push");
 }
 
-function go(to: string, replace: boolean) {
+/**
+ * アプリの外（iOS のアプリの Universal Links）から開く（docs/specs/T-72-ios-app.md「振る舞い 5.」）。
+ * メール・プッシュから直接開いたのと同じく inApp・behind を付けないので、閉じると goBack の fallback へ移る
+ */
+export function openFromOutside(to: string) {
+  swapped = null;
+  go(to, "outside");
+}
+
+function go(to: string, mode: "push" | "replace" | "outside") {
   ensureKey();
   const from = entryNow();
   remember(from);
-  if (replace) {
+  if (mode === "replace") {
     // 置き換えるときは深さはそのまま、エントリの印は引き継がない
     window.history.replaceState({ ...(state() ?? {}), depth: from.depth, key: newKey() }, "", to);
+  } else if (mode === "outside") {
+    window.history.pushState({ depth: from.depth + 1, key: newKey() }, "", to);
   } else {
     const here = window.location.pathname;
     const behind = isTabPath(here) ? here + window.location.search : (state()?.behind ?? null);

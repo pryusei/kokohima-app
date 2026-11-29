@@ -6,6 +6,7 @@ import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
 import { addDays, localDateOf, localInstant, PRESET_LABELS, PRESET_NAMES } from "../availability/format";
 import { presetsQuery } from "../availability/queries";
+import { APP_PUSH_PENDING, isAppShell } from "../native/shell";
 import { LockScreenPicker } from "../notifications/LockScreenPicker";
 import { enablePush, pushEnabled, pushSupported } from "../notifications/push";
 import { navigate } from "../router";
@@ -116,6 +117,18 @@ function OneAvailability() {
 }
 
 function ReceiveNotifications() {
+  // iOS のアプリでは、ホーム画面に追加する案内と Web Push の購読を出さない（docs/specs/T-72-ios-app.md「3.」。アプリの通知は T-74）
+  if (isAppShell()) {
+    return (
+      <Section title="お知らせを受け取る">
+        <Note>{APP_PUSH_PENDING}</Note>
+      </Section>
+    );
+  }
+  return <WebReceiveNotifications />;
+}
+
+function WebReceiveNotifications() {
   const supported = pushSupported();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [message, setMessage] = useState<string | null>(null);

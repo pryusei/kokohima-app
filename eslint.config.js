@@ -18,6 +18,9 @@ export default tseslint.config(
     ignores: [
       "**/node_modules/**",
       "**/dist/**",
+      // iOS のアプリ用の画面のビルドと、それを写した Xcode のプロジェクトの中（docs/specs/T-72-ios-app.md）
+      "**/dist-app/**",
+      "apps/ios/ios/**",
       "**/.wrangler/**",
       "**/worker-configuration.d.ts",
       "playwright-report/**",
