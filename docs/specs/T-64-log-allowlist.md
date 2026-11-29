@@ -92,6 +92,7 @@
 | --- | --- | --- | --- |
 | `user_withdrew` | info | なし | identity/application/withdrawal.ts |
 | `withdrawal_retry_failed` | warn | `error`（errorName） | 同上 |
+| `withdrawal_calendar_abandoned` | warn | `step`（enum）、`reason`（enum）、`kid?`（label、null。復号の失敗のときだけ） | calendar/application/connections.ts（T-16 決定事項12） |
 | `avatar_url_key_invalid` | log | なし | identity/application/avatar.ts |
 | `avatar_cleanup_failed` | log | `name`（errorName） | 同上 |
 | `login_failed` | warn | `provider`（enum）、`reason`（enum：`LoginFailed` の理由と `unexpected`） | identity/application/auth.ts |
@@ -122,7 +123,6 @@
 | `calendar_revoke_skipped` | log | `kid?`（label、null） | 同上 |
 | `calendar_decrypt_failed` | log | `kid`（label、null） | 同上 |
 | `calendar_reauth_required` | log | `provider`（enum） | 同上 |
-| `calendar_delete_skipped` | log | なし | 同上 |
 | `calendar_sync_assign_full` | log | `assigned`（count） | calendar/application/sync.ts |
 | `calendar_sync_held` | log | `count`（count） | 同上 |
 | `log_event_unknown`・`log_failed` | warn | なし | shared/log/log.ts（上の「1.」「2.」） |
@@ -210,3 +210,4 @@
 | 2026-11-28 | タスク番号を T-62 から T-64 に変えた。判断してほしいことの回答を「決めたこと」に移した。`enum` を実行時の定数から作り、今はない `CRON_STEPS`・`OUTBOX_TYPES`・`RATE_LIMIT_GROUPS`（`contact_messages`・`reports` を足す）を実装PRで作ることにした。ソースを読むテストを `"<名前>"` の文字列が現れることにし、`console` の語を探すテストをやめて lint を `no-restricted-globals`・`no-restricted-properties` にした。書き換える文書に T-18 の `client_error_dropped`・`appVersion` の型と `security-reviewer` を足した。確認事項から ID の形を消した（すべて `crypto.randomUUID()`） | 仕様書PRのレビュー（#251） |
 | 2026-11-28 | `httpStatus` に 0（送る前に断ったとき。今の `notification_push_rejected` が出している）を足した。3つの定数の置き場所を、import が輪にならないファイル（`jobs/cronSteps.ts`・`shared/outbox/types.ts`・`http/rateLimitGroups.ts`）にした。`BigInt` は型に合わない値として落ちる（`log_failed` にはならない）ことをテスト計画に書いた。確認事項を解消した | T-64 実装PR |
 | 2026-11-29 | テスト計画の「置き換え」に、UUID でない仮の `id` を UUID に直すことと、`calendar.test.ts` で `rejectedFields` が出ないことを確かめることを書いた。ソースを読むテストを `logEvent(` の第1引数の中で探す形にした。`INSERT INTO outbox` に直接書いた `type` が `OUTBOX_TYPES` に入っていることを確かめるテストを足した。AI 提案のモデルの ID の上限を `label` と同じ64文字にした（T-29 も直した） | 実装PRのレビュー（#263） |
+| 2026-11-29 | `withdrawal_calendar_abandoned` を足し、使わなくなった `calendar_delete_skipped` を消した | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |

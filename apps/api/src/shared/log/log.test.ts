@@ -52,7 +52,6 @@ describe("ロガーの形", () => {
     ["user_withdrew", "info"],
     ["avatar_url_key_invalid", "log"],
     ["wish_suggest_global_limit", "log"],
-    ["calendar_delete_skipped", "log"],
   ] as const)("%s は console.%s", (event, level) => {
     logEvent(event);
     expect(only()).toEqual({ level, text: JSON.stringify({ event }) });

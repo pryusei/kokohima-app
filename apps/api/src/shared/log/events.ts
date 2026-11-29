@@ -83,6 +83,17 @@ export const CALENDAR_CONNECT_FAILURES = [
   "unexpected",
 ] as const;
 export type CalendarConnectFailure = (typeof CALENDAR_CONNECT_FAILURES)[number];
+// 退会の後始末で諦めたカレンダーの手順と失敗の理由（T-16 決定事項12。calendar/application/connections.ts）
+const WITHDRAWAL_CALENDAR_STEPS = ["decrypt", "access_token", "delete_calendar", "revoke"] as const;
+const WITHDRAWAL_CALENDAR_FAILURES = [
+  "decrypt_failed",
+  "unreachable",
+  "token_endpoint_error",
+  "calendar_delete_error",
+  "revoke_unavailable",
+  "unexpected",
+] as const;
+export type WithdrawalCalendarFailure = (typeof WITHDRAWAL_CALENDAR_FAILURES)[number];
 const JOB_KINDS = ["outbox", "calendar_sync", "notification_deliver"] as const;
 const HEALTH_REASONS = ["db", "cron_minutely", "cron_calendar_sync", "outbox_backlog"] as const;
 const RATE_LIMITERS = ["RL_PUBLIC", "RL_USER"] as const;
@@ -109,6 +120,14 @@ export const LOG_EVENTS = {
   // identity
   user_withdrew: { level: "info", fields: {} },
   withdrawal_retry_failed: { level: "warn", fields: { error: errorName() } },
+  withdrawal_calendar_abandoned: {
+    level: "warn",
+    fields: {
+      step: oneOf(WITHDRAWAL_CALENDAR_STEPS),
+      reason: oneOf(WITHDRAWAL_CALENDAR_FAILURES),
+      kid: label({ optional: true, nullable: true }),
+    },
+  },
   avatar_url_key_invalid: { level: "log", fields: {} },
   avatar_cleanup_failed: { level: "log", fields: { name: errorName() } },
   login_failed: {
@@ -213,7 +232,6 @@ export const LOG_EVENTS = {
   calendar_revoke_skipped: { level: "log", fields: { kid: label({ optional: true, nullable: true }) } },
   calendar_decrypt_failed: { level: "log", fields: { kid: label({ nullable: true }) } },
   calendar_reauth_required: { level: "log", fields: { provider: oneOf(CALENDAR_PROVIDERS) } },
-  calendar_delete_skipped: { level: "log", fields: {} },
   calendar_sync_assign_full: { level: "log", fields: { assigned: count() } },
   calendar_sync_held: { level: "log", fields: { count: count() } },
   // ロガーそのもの（shared/log/log.ts。許可リストにない event・検査の途中の例外。名前も項目も出さない）
