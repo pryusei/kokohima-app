@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { befriend, expect, newUser, sheet, test, type E2EUser } from "./fixtures";
+import { befriend, expect, newUser, sheet, test, type E2EUser, fillDate, openExtras, receivedCard } from "./fixtures";
 
 // T-05 募集（docs/specs/T-05-broadcast.md「E2Eテスト」）
 // 夜の時間が過去にならないよう、日付は明日（Asia/Tokyo）を使う
@@ -12,10 +12,13 @@ function tomorrow() {
 async function createBroadcast(owner: E2EUser, opts: { expiresIn?: string; area?: string } = {}) {
   await owner.page.goto("/broadcasts/new");
   await expect(owner.page.getByRole("list", { name: "宛先" })).toBeVisible();
-  await owner.page.getByLabel("日付").fill(tomorrow());
+  await fillDate(owner.page, tomorrow());
   await owner.page.getByLabel("開始", { exact: true }).fill("10:00");
   await owner.page.getByLabel("終了", { exact: true }).fill("12:00");
-  if (opts.area) await owner.page.getByLabel("エリア（任意）").fill(opts.area);
+  if (opts.area) {
+    await openExtras(owner.page);
+    await owner.page.getByLabel("エリア（任意）").fill(opts.area);
+  }
   if (opts.expiresIn) await owner.page.getByLabel("返事の期限").selectOption(opts.expiresIn);
   await owner.page.getByRole("button", { name: "募集する" }).click();
   await expect(owner.page).toHaveURL(/\/broadcasts\/[0-9a-f-]+$/);
@@ -23,8 +26,9 @@ async function createBroadcast(owner: E2EUser, opts: { expiresIn?: string; area?
 }
 
 async function openReceived(page: Page, owner: E2EUser) {
-  await page.goto("/invites?tab=broadcasts");
-  await page.getByRole("list", { name: "受け取った募集" }).getByRole("link").filter({ hasText: owner.displayName }).click();
+  // 受け取った募集は「受信」にある（docs/specs/T-66-invites-and-form.md「1.」）
+  await page.goto("/invites");
+  await receivedCard(page, `${owner.displayName}さんの募集`).click();
   await expect(sheet(page).getByText(`募集した人：${owner.displayName}`)).toBeVisible();
 }
 

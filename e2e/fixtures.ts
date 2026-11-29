@@ -1,4 +1,4 @@
-import { test as base, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { test as base, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 // 認証状態はテストの間で使い回さない。更新用トークンはページを開くたびに交換され、
 // 同じトークンを別のテストが送ると再利用として系列ごと失効するため（docs/specs/T-01-auth.md）
@@ -121,3 +121,28 @@ export const test = base.extend<{ loggedInPage: Page }>({
 });
 
 export { expect };
+
+/**
+ * 誘い・募集の作成の日付（docs/specs/T-66-invites-and-form.md「6.」）。「ほかの日」を押して日付の入力欄に入れる。
+ * 明日なら「明日」のチップを押す（scope はシートなど）
+ */
+export async function fillDate(scope: Page | Locator, date: string) {
+  const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(new Date(Date.now() + 24 * 60 * 60 * 1000));
+  if (date === tomorrow) {
+    await scope.getByRole("button", { name: "明日", exact: true }).click();
+    return;
+  }
+  await scope.getByRole("button", { name: "ほかの日", exact: true }).click();
+  await scope.getByLabel("ほかの日の日付").fill(date);
+}
+
+/** 畳まれているエリア・ひとこと・リンクを開く（値が入って開いたときは何もしない） */
+export async function openExtras(scope: Page | Locator) {
+  const more = scope.getByRole("button", { name: "＋ 場所やひとことを足す" });
+  if (await more.isVisible()) await more.click();
+}
+
+/** 誘いタブの「受信」（届いた誘いと受け取った募集。docs/specs/T-66-invites-and-form.md「1.」）で、text を含むカード */
+export function receivedCard(page: Page, text: string) {
+  return page.getByRole("main").getByRole("link").filter({ hasText: text });
+}

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { befriend, expect, friendList, newUser, sheet, test, type E2EUser } from "./fixtures";
+import { befriend, expect, friendList, newUser, sheet, test, type E2EUser, fillDate, openExtras, receivedCard } from "./fixtures";
 
 // T-08 リンクのプレビュー（docs/specs/T-08-link-preview.md「E2Eテスト」）。取得先は E2E のエントリの偽のサイト（ogp.e2e.invalid）
 // 並んで走るテストが同じ URL を取り合わないよう、URL にテストごとの値を付ける。日付は明日（Asia/Tokyo）
@@ -24,10 +24,11 @@ async function inviteWithLink(page: Page, to: E2EUser, url: string) {
   await page.goto("/friends");
   await friendList(page).getByRole("link", { name: to.displayName }).click();
   await sheet(page).getByRole("link", { name: "誘う", exact: true }).click();
-  await expect(page.getByLabel("相手")).toHaveValue(/.+/);
-  await page.getByLabel("日付").fill(tomorrow());
+  await expect(page.getByRole("radiogroup", { name: "相手" }).getByRole("radio", { checked: true })).toHaveCount(1);
+  await fillDate(page, tomorrow());
   await page.getByLabel("開始", { exact: true }).fill("10:00");
   await page.getByLabel("終了", { exact: true }).fill("12:00");
+  await openExtras(page);
   await page.getByLabel("リンク（任意）").fill(url);
   await page.getByRole("button", { name: "誘う", exact: true }).click();
   await expect(page).toHaveURL(/\/invites\/[0-9a-f-]+$/);
@@ -35,7 +36,7 @@ async function inviteWithLink(page: Page, to: E2EUser, url: string) {
 
 async function openReceived(page: Page, from: E2EUser) {
   await page.goto("/invites?tab=received");
-  await page.getByRole("list", { name: "受信した誘い" }).getByRole("link").filter({ hasText: from.displayName }).click();
+  await receivedCard(page, from.displayName).click();
 }
 
 test("AがBにリンク付きで誘う → outbox を処理する → Bの誘いの詳細にタイトル・説明・画像のカードが出る", async ({ browser }) => {
@@ -63,16 +64,17 @@ test("Aがリンク付きで募集する → outbox を処理する → 宛先�
   for (const f of [b, c]) await befriend(a, f);
   await a.page.goto("/broadcasts/new");
   await expect(a.page.getByRole("list", { name: "宛先" })).toBeVisible();
-  await a.page.getByLabel("日付").fill(tomorrow());
+  await fillDate(a.page, tomorrow());
   await a.page.getByLabel("開始", { exact: true }).fill("10:00");
   await a.page.getByLabel("終了", { exact: true }).fill("12:00");
+  await openExtras(a.page);
   await a.page.getByLabel("リンク（任意）").fill(pageUrl());
   await a.page.getByRole("button", { name: "募集する" }).click();
   await expect(a.page).toHaveURL(/\/broadcasts\/[0-9a-f-]+$/);
   await drain(a);
 
-  await b.page.goto("/invites?tab=broadcasts");
-  await b.page.getByRole("list", { name: "受け取った募集" }).getByRole("link").filter({ hasText: a.displayName }).click();
+  await b.page.goto("/invites");
+  await receivedCard(b.page, `${a.displayName}さんの募集`).click();
   await expect(b.page.getByRole("link", { name: /E2E のお店/ })).toBeVisible();
 });
 
