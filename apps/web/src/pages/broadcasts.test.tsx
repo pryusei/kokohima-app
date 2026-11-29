@@ -48,6 +48,14 @@ beforeEach(() => {
   tokenStore.clear();
 });
 
+/** 動きを止める設定（matches）を差し替える。PC の幅の問い合わせは false */
+function stubReducedMotion(matches: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((q: string) => ({ matches: q === "(prefers-reduced-motion: reduce)" ? matches : false, media: q, addEventListener: () => {}, removeEventListener: () => {} })),
+  );
+}
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -83,6 +91,23 @@ describe("募集の作成", () => {
       endsAt: "2026-10-10T03:15:00.000Z",
       expiresIn: "until_start",
     });
+  });
+
+  it("送ると「募っています…」、「✓ 募りました」を見せてから詳細へ置き換わる（送る操作のボタンと同じ部品。T-56 M-03）", async () => {
+    stubReducedMotion(false);
+    newPage("", [friend(1), friend(2)], {
+      "/api/v1/broadcasts": json(broadcast(), 201),
+      [`/api/v1/broadcasts/${ID}`]: json(broadcast()),
+    });
+    renderApp();
+    await screen.findByRole("list", { name: "宛先" });
+    await userEvent.click(screen.getByRole("button", { name: "募集する" }));
+    const done = await screen.findByRole("button", { name: "募りました" });
+    expect(done).toHaveTextContent("✓募りました");
+    expect(done.className).toContain("text-action");
+    expect(window.location.pathname).toBe("/broadcasts/new");
+    await waitFor(() => expect(window.location.pathname).toBe(`/broadcasts/${ID}`));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
   it("1人以下では送れず、100人を超える友達がいるときは100人まで選んだ状態で開く", async () => {
@@ -191,5 +216,25 @@ describe("募集の詳細", () => {
     const closed = await screen.findByText("締め切りました");
     expect(closed.className).not.toMatch(/red|rose/);
     expect(screen.queryByRole("button", { name: "応じる" })).toBeNull();
+  });
+});
+
+describe("募集の詳細の見出し（docs/specs/T-56-motion.md「V-1」）", () => {
+  it("受け取った募集：バッジは名前の行ではなく、「暇な人いる？」の横に置く", async () => {
+    window.history.replaceState(null, "", `/broadcasts/${ID}`);
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/broadcasts": json({ items: [], nextCursor: null }),
+      "/api/v1/meetups": json({ items: [], nextCursor: null }),
+      [`/api/v1/broadcasts/${ID}`]: json(received()),
+    });
+    renderApp();
+    const sheet = await screen.findByRole("dialog", { name: "あきさんの募集" });
+    const name = await within(sheet).findByRole("heading", { name: "あきさんの募集" });
+    const badge = within(sheet).getByText("募集中");
+    const row = badge.parentElement as HTMLElement;
+    expect(within(row).getByText("暇な人いる？")).toBeVisible();
+    expect(row.parentElement).toBe(name.parentElement);
+    expect([...(name.parentElement?.parentElement?.children ?? [])]).not.toContain(badge);
   });
 });

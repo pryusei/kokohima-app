@@ -28,9 +28,9 @@ export function PrivacyPage() {
       <Clause title="2. 預かる情報">
         <SubClause title="ログインで受け取るもの">
           <Bullets>
-            <li>Google アカウントの識別子（Google がアカウントごとに発行する番号）</li>
-            <li>Google で確認済みのメールアドレス</li>
-            <li>Google アカウントの名前・プロフィール写真・パスワードは受け取りません。</li>
+            <li>Google でログインした人：Google アカウントの識別子（Google がアカウントごとに発行する番号）と、Google で確認済みのメールアドレス</li>
+            <li>LINE でログインした人：LINE の識別子（LINE がこのサービスに対して発行する番号）だけ。メールアドレスは受け取りません。</li>
+            <li>Google・LINE のアカウントの名前・プロフィール写真・パスワードは受け取りません。LINE の友だちやトークも受け取りません。</li>
           </Bullets>
         </SubClause>
         <SubClause title="あなたが入力するもの">
@@ -42,23 +42,25 @@ export function PrivacyPage() {
             <li>行きたい（ひとこと、エリア、リンク）と、行きたいごとの見せない相手。置いた回数の記録（中身は持ちません）</li>
             <li>行きたいをAIで探すときに入力したエリアと「何をしたい？」の言葉（AIに渡して候補を作るためだけに使い、このサービスには残しません）と、探した回数と結果の種類の記録（1日に探せる回数を数えるため。入力した言葉と候補は持ちません）</li>
             <li>友達の関係と、発行した招待リンク（リンクの鍵は、元に戻せない形でだけ保存します）</li>
+            <li>ブロックした相手と、ブロックした時刻</li>
             <li>タイムゾーン（今は、すべての人が日本時間です）</li>
             <li>
-              問い合わせの種類と内容。送るときに、ログインに使っているメールアドレスと、利用者を区別する番号を一緒に運営に届けます。
+              問い合わせの種類と内容。送るときに、ログインに使っているメールアドレス（LINE でログインした人にはありません）と、利用者を区別する番号を一緒に運営に届けます。
             </li>
+            <li>通報の理由と、くわしく（書いたときだけ）、通報した相手。誘い・募集から通報したときは、その誘い・募集の日時・エリア・ひとこと・リンクも一緒に運営に届けます（メールアドレスは届けません）。</li>
           </Bullets>
         </SubClause>
         <SubClause title="カレンダーを連携した人から受け取るもの">
           <Bullets>
             <li>Google カレンダーの、空き／埋まりの時刻だけ。予定のタイトル・場所・参加者・説明は、取得も保存もしません。</li>
             <li>Google から受け取る許可（更新用のトークン）。暗号化して保存します。</li>
-            <li>このサービスがあなたの Google カレンダーに作った「ここ暇」カレンダーの識別子</li>
+            <li>このサービスが前にあなたの Google カレンダーに作った「ここ暇」カレンダーの識別子（作った人だけ。今は新しく作りません）</li>
           </Bullets>
         </SubClause>
         <SubClause title="通知のためのもの">
           <Bullets>
-            <li>お知らせ（アプリの中で読む通知）と、通知の設定</li>
-            <li>プッシュ通知の宛先（ブラウザが発行する URL）。暗号化して保存します。</li>
+            <li>お知らせ（アプリの中で読む通知）と、通知の設定（ロック画面に名前と日時を出すかを含みます）</li>
+            <li>プッシュ通知の宛先（ブラウザが発行する URL）と、通知の中身を暗号化するための鍵（ブラウザが発行するもの）。どちらも暗号化して保存します。</li>
           </Bullets>
         </SubClause>
         <SubClause title="使うときに自動で生まれるもの">
@@ -73,7 +75,7 @@ export function PrivacyPage() {
             <li>
               動作の記録（ログ）：障害や不正に気づくための記録です。利用者を区別する番号が入ることがありますが、メールアドレス・名前・ひとこと・トークン・カレンダーの認証情報は入れません。
             </li>
-            <li>処理の記録：通知やカレンダーへの書き込みなど、あとで行う処理の記録です。誰がどの誘いに返事をしたかなどが入ります。</li>
+            <li>処理の記録：通知など、あとで行う処理の記録です。誰がどの誘いに返事をしたかなどが入ります。</li>
             <li>
               二重の送信を防ぐための記録：同じ操作が2回届いたときに、1回目と同じ結果を返すための記録です。送った誘いなどの内容が入ります。
             </li>
@@ -85,13 +87,13 @@ export function PrivacyPage() {
         <Numbered>
           <li>ログインと、本人の確認のため</li>
           <li>友達どうしで「ここ暇」を見せ合い、誘い・募集・返事をやりとりするため</li>
-          <li>成立した予定を、連携したカレンダーに書き込み、カレンダーのファイル（.ics）で渡すため</li>
+          <li>成立した予定を、あなたが選んだときに、Google カレンダーの追加の画面やカレンダーのファイル（.ics）で渡すため</li>
           <li>連携したカレンダーに予定が入ったとき、重なる「ここ暇」を自動で取り消し、空いている時間を候補として出すため</li>
           <li>
-            誘い・予定・友達の追加などを、お知らせ・プッシュ通知・メールで知らせるため。新しい端末でのログインを、メールで知らせるため
+            誘い・予定・友達の追加などを、お知らせ・プッシュ通知・メールで知らせるため。新しい端末でのログインを、メールで知らせるため（メールアドレスがない人には、お知らせ一覧にだけ出します）
           </li>
           <li>誘い・募集に付けたリンクの、タイトルと画像のプレビューを作るため</li>
-          <li>不正な利用を防ぎ、障害に気づいて直すため。問い合わせで知らせてもらった不具合を直すため</li>
+          <li>不正な利用を防ぎ、障害に気づいて直すため。問い合わせで知らせてもらった不具合を直すため。通報を受けて、危ない使い方や規約に反する使い方に対応するため</li>
           <li>この規約・ポリシーの大事な変更など、運営からの大事なお知らせを送り、問い合わせに答えるため</li>
           <li>問い合わせでもらったご意見をもとに、このサービスを良くするため</li>
           <li>行きたいを置くときに、入力したエリアとしたいことから、AIで店や場所の候補を探すため</li>
@@ -118,11 +120,14 @@ export function PrivacyPage() {
           </li>
           <li>招待リンクを開いた人には、リンクを発行した人の表示名とアイコンの画像が見えます。</li>
           <li>
-            予定が成立すると、Google カレンダーを連携している参加者の「ここ暇」カレンダーに、ほかの参加者の表示名・日時・エリアを書き込みます。.ics
-            のファイルにも同じ内容が入ります。書き込んだ予定は、その参加者の Google
-            アカウントの中にあります。終わった予定は消さないので、あとから運営が消すことはできません。
+            成立した予定の「Googleカレンダーに追加」を押すと、ほかの参加者の表示名・日時・エリア・アプリと誘いのリンクを入れた Google
+            カレンダーの追加の画面を開きます。保存するかは、その参加者が Google の画面で決めます。.ics
+            のファイルにも同じ内容が入ります。保存した予定はその参加者の Google アカウントやカレンダーの中にあり、運営は消せません。
           </li>
           <li>退会すると、相手の履歴には「退会したユーザー」と出ます。</li>
+          <li>
+            ブロックや通報をしたことは、相手に知らせません。ブロックした相手には、友達を解除したときと同じに見えます。ブロックしている間は、どちらの招待リンクからも友達になれません。ログインして開くと、使えないリンクと同じ表示になります（ログインせずに開くと、ほかの招待リンクと同じく、発行した人の表示名とアイコンの画像が見えます）。
+          </li>
         </Bullets>
       </Clause>
 
@@ -140,8 +145,14 @@ export function PrivacyPage() {
           <Bullets>
             <li>任せること：ログインと、カレンダーの連携</li>
             <li>
-              渡すもの：ログインの手続き。連携した人のカレンダーへの、空き／埋まりの問い合わせ。成立した予定の書き込み（ほかの参加者の表示名、日時、エリア、アプリと誘いのリンク。ひとことは書きません）
+              渡すもの：ログインの手続き。連携した人のカレンダーへの、空き／埋まりの問い合わせ。前に「ここ暇」カレンダーに書いた予定の、キャンセル・抜けたときの削除（予定を区別する番号だけ）
             </li>
+          </Bullets>
+        </SubClause>
+        <SubClause title="LINEヤフー株式会社（日本）">
+          <Bullets>
+            <li>任せること：LINE でのログイン</li>
+            <li>渡すもの：ログインの手続き（LINE から受け取ったログインの確認の結果を、LINE に問い合わせて確かめることを含みます）</li>
           </Bullets>
         </SubClause>
         <SubClause title="Resend（米国の事業者。メールは東京の拠点から送ります）">
@@ -155,8 +166,11 @@ export function PrivacyPage() {
         </SubClause>
         <SubClause title="Slack Technologies, LLC（米国）">
           <Bullets>
-            <li>任せること：問い合わせを運営者に届けて、保管すること</li>
+            <li>任せること：問い合わせと通報を運営者に届けて、保管すること</li>
             <li>渡すもの：問い合わせの種類・内容・受け付けた時刻・利用者を区別する番号・返信先のメールアドレス</li>
+            <li>
+              通報で渡すもの：理由・くわしく・受け付けた時刻・通報した人と通報された人を区別する番号・ブロックもしたか。誘い・募集から通報したときは、その誘い・募集の日時・エリア・ひとこと・リンク。メールアドレスと名前は渡しません。
+            </li>
           </Bullets>
         </SubClause>
         <SubClause title="Anthropic, PBC（米国）">
@@ -168,7 +182,9 @@ export function PrivacyPage() {
         <SubClause title="ブラウザのプッシュ通知の事業者（Google・Apple・Mozilla・Microsoft）">
           <Bullets>
             <li>任せること：プッシュ通知の配信</li>
-            <li>渡すもの：通知の宛先と、中身のない合図だけ。誰から何が届いたかは渡しません。</li>
+            <li>
+              渡すもの：通知の宛先と、暗号化した通知の中身。中身は、あなたの端末だけが読めるように暗号化し、事業者は読めません。中身はお知らせの種類（例：「誘いが届きました」）で、ロック画面に名前と日時を出すと選んだときだけ、相手の表示名と予定の日時も入ります。ひとこと・エリア・リンクは入れません。
+            </li>
           </Bullets>
         </SubClause>
         <SubClause title="監視のためのサービス">
@@ -207,7 +223,7 @@ export function PrivacyPage() {
           「5.」の事業者のうち、Cloudflare・Google・Resend・Slack・Anthropic・ブラウザのプッシュ通知の事業者は、外国の事業者です。運営は、個人情報保護法の基準に適合する体制（日本の法律の定めに沿った措置を続けてとるための体制）を整えている事業者にだけ、個人データの取り扱いを任せます。本人の同意によらずに任せるため、外国にある第三者に個人データを渡すときに本人の求めに応じて知らせることになっている事項を、求めを待たずにここに書きます。
         </p>
         <p>
-          監視のための障害の知らせ（Slack）と外からの動作の確認（Better Stack）は、「5.」のとおり、利用者の情報を渡さない使い方にしているので、ここには含めません（問い合わせを届ける Slack は含めます）。
+          監視のための障害の知らせ（Slack）と外からの動作の確認（Better Stack）は、「5.」のとおり、利用者の情報を渡さない使い方にしているので、ここには含めません（問い合わせと通報を届ける Slack は含めます）。
         </p>
         <SubClause title="外国の名称">
           <Bullets>
@@ -229,7 +245,7 @@ export function PrivacyPage() {
             <li>Slack：Slack のデータ処理に関する契約（DPA）</li>
             <li>Anthropic：Anthropic のデータ処理に関する契約（DPA）</li>
             <li>
-              ブラウザのプッシュ通知の事業者：それぞれの事業者が、プッシュ通知の配信について定める条件。渡すのは、その事業者が発行した宛先と、中身のない合図だけです。
+              ブラウザのプッシュ通知の事業者：それぞれの事業者が、プッシュ通知の配信について定める条件。渡すのは、その事業者が発行した宛先と、事業者が読めないように暗号化した通知の中身だけです。
             </li>
           </Bullets>
         </SubClause>
@@ -276,7 +292,7 @@ export function PrivacyPage() {
       <Clause title="8. 保存する期間">
         <Bullets>
           <li>
-            アカウント（メールアドレス・表示名・タイムゾーン・Google の識別子）、友達、設定、くり返し：退会したときに消します。
+            アカウント（メールアドレス・表示名・タイムゾーン・Google と LINE の識別子）、友達、設定、くり返し：退会したときに消します。
           </li>
           <li>
             ここ暇の枠：始まってから{availabilityDays}日で消します（枠は最長{R.availabilityMaxLengthDays}日なので、終わってから
@@ -299,14 +315,15 @@ export function PrivacyPage() {
             名の要約も同じです。
           </li>
           <li>招待リンク：期限から{R.inviteLinksDays}日で消します。</li>
+          <li>ブロック：ブロックをやめたとき、どちらかが退会したときに消します（期限はありません）。</li>
           <li>
             ログインの記録：使えなくなってから{R.deadSessionsDays}
             日で消します。新しい端末でのログインに気づくため、最初のログインの記録だけは退会まで残します。
           </li>
-          <li>プッシュ通知の宛先：ログアウトしたとき、届けられなくなったとき、ログインが切れたとき、退会したときに消します。</li>
+          <li>プッシュ通知の宛先と暗号化の鍵：ログアウトしたとき、届けられなくなったとき、ログインが切れたとき、退会したときに消します。</li>
           <li>カレンダーの許可：連携を解除したとき、Google 側で許可が取り消されたとき、退会したときに消します。</li>
           <li>
-            カレンダーの連携の記録（連携したことと、その状態）と、「ここ暇」カレンダーの識別子：連携を解除しても残し、退会したときに消します（もう一度連携したときに、同じ「ここ暇」カレンダーを使うため）。
+            カレンダーの連携の記録（連携したことと、その状態）と、「ここ暇」カレンダーの識別子：連携を解除しても残し、退会したときに消します（もう一度連携したときに、前に書いた予定をキャンセル・抜けたときに消せるようにするため）。
           </li>
           <li>
             カレンダーの空き／埋まりの記録：連携を解除したとき、{R.dormantAfterDays}日アプリを開かなかったとき、退会したときに消します。
@@ -330,6 +347,11 @@ export function PrivacyPage() {
             {R.processedOutboxDays}日で消えます。運営の連絡用の Slack に届いたものは、対応を終えたら消し、遅くとも Slack に届いてから
             {P.contactSlackDays}日で消えます。
           </li>
+          <li>
+            通報：問い合わせと同じです。運営に届けたら、このサービスのデータベースから内容を消し、うまく届かなかったものは
+            {R.processedOutboxDays}日で消えます。Slack に届いたものは、対応を終えたら消し、遅くとも Slack に届いてから{P.contactSlackDays}
+            日で消えます。
+          </li>
           <li>ログ：{P.workersLogsDays}日で消えます。</li>
           <li>データベースの復元用の記録：消したあとも、最大{P.databaseRestoreDays}日は復元のための記録に残ります。</li>
           <li>外部の事業者（「5.」）が持つ記録（メールの送信の記録など）は、それぞれの事業者の定めによります。</li>
@@ -337,7 +359,7 @@ export function PrivacyPage() {
         <SubClause title="退会したとき">
           <Bullets>
             <li>
-              退会すると、すぐに名前・メールアドレス・ログイン・友達・ここ暇・行きたい・設定・あなたあてのお知らせ・プッシュ通知の宛先を消します。取り消しはできません。
+              退会すると、すぐに名前・メールアドレス・ログイン・友達・ブロック（あなたがした・あなたがされた）・ここ暇・行きたい・設定・あなたあてのお知らせ・プッシュ通知の宛先を消します。取り消しはできません。
             </li>
             <li>アイコンの画像は、退会してから{R.avatarImageGraceHours}時間で消します。</li>
             <li>AIで探した回数の記録は、退会したときにあなたとのつながりを切り、上の期間で消します（サービス全体の1日の回数を数えるため、時刻と結果の種類だけが残ります）。</li>
@@ -359,7 +381,7 @@ export function PrivacyPage() {
               </Bullets>
             </li>
             <li>
-              まだ運営に届いていない問い合わせは、届けずに消します。退会とほぼ同時（数秒のうち）に届いたものと、退会の前に届いたものは、上の「問い合わせ」の期間で消えます（運営が気づいたものは、その時点で消します）。
+              まだ運営に届いていない問い合わせと通報は、届けずに消します。退会とほぼ同時（数秒のうち）に届いたものと、退会の前に届いたものは、上の「問い合わせ」「通報」の期間で消えます（運営が気づいたものは、その時点で消します）。あなたについての通報は、通報した人のものなので、あなたが退会しても上の期間で消えるまで残ります。
             </li>
             <li>利用者を区別する番号と、退会した時刻だけは残します（相手の履歴を「退会したユーザー」と出すため）。</li>
           </Bullets>
@@ -377,7 +399,7 @@ export function PrivacyPage() {
             技術：
             <Bullets>
               <li>通信はすべて暗号化（HTTPS）します。</li>
-              <li>カレンダーの許可とプッシュ通知の宛先は暗号化して、ログインと招待リンクの鍵は元に戻せない形で保存します。</li>
+              <li>カレンダーの許可とプッシュ通知の宛先・鍵は暗号化して、ログインと招待リンクの鍵は元に戻せない形で保存します。</li>
               <li>情報を読む処理では、友達の関係と「見せる／見せない」を必ず確かめます。</li>
               <li>ログに、個人情報やトークンを出しません。</li>
               <li>使っているソフトウェアを更新し続け、異常を監視します。</li>
@@ -401,6 +423,9 @@ export function PrivacyPage() {
           <li>追跡・広告・アクセス解析の Cookie は使いません。ほかのサイトのスクリプトも読み込みません。</li>
           <li>ログイン中の鍵は、画面のメモリにだけ置き、ブラウザのストレージには保存しません。</li>
           <li>
+            成立の演出を同じ予定で何度も出さないために、演出を見た予定の番号（新しいものから50件まで）を、ブラウザのストレージに置きます。予定の時間・名前・中身は置かず、運営には送りません。ログアウトと退会で消します。
+          </li>
+          <li>
             プッシュ通知のために、ブラウザに Service Worker
             を登録します。通知を許可したときは、ブラウザにプッシュ通知の購読を作ります。どちらも通知を届けるためだけに使い、追跡には使いません。
           </li>
@@ -417,11 +442,53 @@ export function PrivacyPage() {
             （限定使用の要件を含みます）に従います。
           </li>
           <li>
-            カレンダーの情報とカレンダーへの書き込みの許可は、「3.」の3と4のためだけに使います。広告、情報の販売、汎用の AI
-            のモデルの学習には使いません。
+            カレンダーの情報は、「3.」の4のためだけに使います。前に「ここ暇」カレンダーへの書き込みを許可した人の許可は、そこに書いた予定をキャンセル・抜けたときに消すためと、退会したときに「ここ暇」カレンダーを消すためだけに使います。広告、情報の販売、汎用の
+            AI のモデルの学習には使いません。
           </li>
           <li>運営の人がカレンダーの情報を読むのは、あなたの同意があるとき、セキュリティの調査、法令に従うときだけです。</li>
         </Bullets>
+        {/* Google の審査をする人が読めるように（docs/specs/T-19-privacy-terms.md 決めたこと18、docs/specs/T-44-landing.md「7.」）。
+            日本語の本文に書いていないことを書かない。本文を変えたら、ここも同じ PR で直す */}
+        <SubClause title="In English" lang="en">
+          <p>The Japanese text above is the authoritative version. This section summarizes how we handle Google user data.</p>
+          <p>
+            ここ暇 (Kokohima)&apos;s use and transfer to any other app of information received from Google APIs will adhere to the{" "}
+            <External href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</External>,
+            including the Limited Use requirements.
+          </p>
+          <Bullets>
+            <li>
+              Sign-in: we receive only your Google account ID and email address (scopes openid and email). We use your email address only
+              for notification emails (sent via our email provider), for important notices from us and replies to your inquiries (when you
+              contact us, it is delivered to our support Slack as the reply address), and to verify your identity when you make a request
+              about your personal information.
+            </li>
+            <li>
+              Google Calendar (only if you connect it): we read only free/busy times (the start and end of busy periods) on your primary
+              calendar. We never read event titles, locations, descriptions or attendees.
+            </li>
+            <li>
+              We do not write plans to your Google Calendar automatically. &quot;Googleカレンダーに追加&quot; (Add to Google Calendar)
+              only opens Google Calendar&apos;s own add-event screen with the plan filled in, and you decide whether to save it there. If you
+              connected before we stopped writing, we use the permission you gave for the &quot;ここ暇&quot; calendar the app created only
+              to delete plans already written there when they are cancelled or you leave them, and to delete that calendar when you delete
+              your account. We never read, create or change events in any other calendar.
+            </li>
+            <li>
+              Calendar data (free/busy times and, for earlier connections, the permission for the &quot;ここ暇&quot; calendar) is used
+              only to provide these calendar features. We do not use it for advertising, do not sell it, and do not use it to train generalized AI or
+              machine learning models. Our staff read calendar data only with your consent, for security purposes, or to comply with the
+              law.
+            </li>
+            <li>
+              You can disconnect Google Calendar at any time in the app (設定 → カレンダー連携). When you disconnect, we delete the
+              stored token and the stored free/busy data (a temporary cache expires within {R.freeBusyCacheMinutes} minutes). We keep
+              only the record that you connected and the ID of the &quot;ここ暇&quot; calendar (if the app created one) until you delete
+              your account, so that plans already written there can be deleted if you reconnect. The &quot;ここ暇&quot; calendar and the
+              plans already written to it stay in your Google Calendar. You can also remove access in your Google Account.
+            </li>
+          </Bullets>
+        </SubClause>
       </Clause>
 
       <Clause title="12. 開示・訂正・削除などの求め">
@@ -431,10 +498,11 @@ export function PrivacyPage() {
           </li>
           <li>
             <Mail /> に、ログインに使っている Google
-            のメールアドレスから送ってください。本人であることを確かめてから、遅滞なく答えます。手数料はかかりません。
+            のメールアドレスから送ってください。本人であることを確かめてから、遅滞なく答えます。手数料はかかりません。LINE
+            でログインしている人は、登録のメールアドレスがないので、次のアプリの問い合わせから求めてください。
           </li>
           <li>
-            ログインしているなら、アプリの「設定 → 問い合わせ」（種類「個人情報の開示・削除の請求」）からも求められます。答えは登録のメールアドレスにお送りします。
+            ログインしているなら、アプリの「設定 → 問い合わせ」（種類「個人情報の開示・削除の請求」）からも求められます。答えは登録のメールアドレスにお送りします（LINE でログインしている人は、求めの内容に書いたメールアドレスにお送りします）。
           </li>
           <li>表示名・ここ暇・「見せる／見せない」・通知の設定は、アプリで変えられます。退会すれば、アプリからいつでも消せます。</li>
           <li>取り扱いへの苦情や問い合わせも、同じ連絡先で受け付けます。</li>

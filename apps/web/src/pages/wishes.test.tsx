@@ -43,6 +43,14 @@ beforeEach(() => {
   tokenStore.clear();
 });
 
+/** 動きを止める設定（matches）を差し替える。PC の幅の問い合わせは false */
+function stubReducedMotion(matches: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((q: string) => ({ matches: q === "(prefers-reduced-motion: reduce)" ? matches : false, media: q, addEventListener: () => {}, removeEventListener: () => {} })),
+  );
+}
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -90,6 +98,30 @@ describe("自分の行きたい（ここ暇のタブ）", () => {
       excludedUserIds: [uuid(2)],
     });
     expect(new Headers(post?.init.headers).get("Idempotency-Key")).toBeTruthy();
+  });
+
+  it("置くと「置いています…」、「✓ 置きました」を見せてから、出る動きでシートを閉じる（T-56 M-03）", async () => {
+    stubReducedMotion(false);
+    let respond: (r: Response) => void = () => {};
+    availabilityTab({
+      "/api/v1/wishes": [
+        json({ items: [], nextCursor: null }),
+        () => new Promise<Response>((resolve) => (respond = resolve)),
+        json({ items: [wish({ message: "キャンプ" })], nextCursor: null }),
+      ],
+    });
+    renderApp();
+    await screen.findByText("行きたいはまだありません");
+    await userEvent.click(screen.getByRole("button", { name: "＋ 行きたいを置く" }));
+    const dialog = await screen.findByRole("dialog", { name: "行きたいを置く" });
+    await userEvent.type(within(dialog).getByLabelText("ひとこと"), "キャンプ");
+    await userEvent.click(within(dialog).getByRole("button", { name: "置く" }));
+    expect(await within(dialog).findByRole("button", { name: "置いています…" })).toHaveAttribute("aria-disabled", "true");
+    respond(new Response(JSON.stringify(wish({ message: "キャンプ" })), { status: 201, headers: { "Content-Type": "application/json" } }));
+    expect(await within(dialog).findByRole("button", { name: "置きました" })).toHaveTextContent("✓置きました");
+    // 500ms のあと、出る動き（data-exiting）で閉じる
+    await waitFor(() => expect(screen.getByTestId("sheet-scrim")).toHaveAttribute("data-exiting"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "行きたいを置く" })).toBeNull());
   });
 
   it("リンク付きの行きたいに OGP のカードが出る。取れなければドメインだけ", async () => {
@@ -223,6 +255,7 @@ const everyoneTab = (over: Routes = {}) => {
   return mockFetch({
     "/api/v1/auth/refresh": json(tokenBody()),
     "/api/v1/friend-availabilities": empty,
+    "/api/v1/friends": json({ items: [friend(1, "あき")], nextCursor: null }),
     ...over,
   });
 };
@@ -401,5 +434,43 @@ describe("作成画面の ?wish=<id>", () => {
     renderApp();
     expect(await screen.findByDisplayValue("前の募集")).toBeVisible();
     expect(calls.some((c) => c.url.startsWith("/api/v1/wishes"))).toBe(false);
+  });
+});
+
+describe("ここ暇タブの行きたいの並べ方（docs/specs/T-55-availability-week-grid.md「振る舞い 5.」）", () => {
+  it("横にめくるカード。各カードに「誘う」「募集する」「見せる相手」「消す」を2列で置く。頭に「AIでお店を探す」と何を探すか", async () => {
+    availabilityTab({
+      "/api/v1/wishes": json({
+        items: [
+          wish(),
+          wish({
+            id: uuid(501),
+            message: "紅葉見に散歩したい",
+            area: null,
+            url: "https://example.com/a",
+            linkPreview: { status: "ok", title: "紅葉の名所", description: "説明", imageUrl: "https://img.example.com/a.jpg", siteName: null },
+          }),
+        ],
+        nextCursor: null,
+      }),
+      "/api/v1/wish-suggestions/quota": json({ limit: 5, remaining: 4 }),
+    });
+    renderApp();
+    const list = await screen.findByRole("list", { name: "自分の行きたい" });
+    expect(list.className).toMatch(/overflow-x-auto/);
+    const cards = within(list).getAllByRole("listitem");
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      const actions = [...within(card).getAllByRole("button"), ...within(card).getAllByRole("link").filter((l) => !l.getAttribute("target"))];
+      expect(actions.map((b) => b.textContent).sort()).toEqual(["募集する", "消す", "見せる相手", "誘う"].sort());
+      expect(card.querySelector(".grid-cols-2")).not.toBeNull();
+    }
+    // 横のカードでは画像を出さず、タイトルとドメインを1行ずつ（高さをそろえる）
+    expect(within(cards[1] as HTMLElement).getByRole("link", { name: "紅葉の名所（example.com）" })).toBeVisible();
+    expect(cards[1]?.querySelector("img")).toBeNull();
+    const ai = await screen.findByRole("button", { name: "AIでお店を探す" });
+    expect(ai).toHaveAccessibleDescription("エリアとしたいことから、お店や場所の候補を探します");
+    // 行きたいの欄の頭（一覧より前）
+    expect(ai.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

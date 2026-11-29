@@ -1,7 +1,20 @@
-import { createInviteUrl, expect, friendList, loginAs, newUser, test, uniqueName } from "./fixtures";
+import { createInviteUrl, expect, friendList, loginAs, newUser, sheet, test, uniqueName } from "./fixtures";
 
 // T-02 友達と招待リンク（docs/specs/T-02-friends.md「E2Eテスト」）
 // 相手を見分けるため、テスト用ユーザーに一意な表示名を付ける
+
+test("友達が0人なら「みんな」は「友達を招待する」の1つのボタンだけで、押すと招待リンクの発行のシートが開く", async ({ browser }) => {
+  // docs/specs/T-34-kokodou-entry.md「E2Eテスト」。招待リンクを作れるよう、表示名つきのユーザーにする
+  const { page } = await newUser(browser, "A");
+  await page.goto("/");
+  await expect(page.getByText("まだ友達はいません")).toBeVisible();
+  await expect(page.getByRole("link", { name: "暇な人いる？と募る" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "誰を誘う？" })).toHaveCount(0);
+  await page.getByRole("button", { name: "友達を招待する" }).click();
+  const dialog = sheet(page, "招待リンクを作る");
+  await dialog.getByRole("button", { name: "招待リンクを作る" }).click();
+  await expect(dialog.getByLabel("招待リンクのURL")).toHaveValue(/\/invite#t=/);
+});
 
 test("リンクを開いて「友達になる」と、双方の友達一覧に相手が出る", async ({ browser }) => {
   const a = await newUser(browser, "A");
@@ -38,6 +51,52 @@ test("未ログインでリンクを開くとログインを求められ、ロ�
   await expect(friendList(page).getByText(a.displayName)).toBeVisible();
 });
 
+// T-31 表示名を最初のログインで必須にし、友達になった直後の1画面を出す（docs/specs/T-31-display-name-first-step.md「E2Eテスト」）
+test("名前のないユーザーが招待を開くと、名前を入れて「これで友達になる」→ 直後の画面でここ暇を1つ出す → 友達一覧に発行者が出る", async ({ browser }) => {
+  const a = await newUser(browser, "A");
+  const url = await createInviteUrl(a.page);
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(url);
+  await expect(page.getByText(a.displayName)).toBeVisible();
+  // 表示名のないテスト用ユーザーでログインする（招待Cookieが残っている）
+  await loginAs(context, "n");
+  await page.goto("/invite");
+  await expect(page.getByText(a.displayName)).toBeVisible();
+  await expect(page.getByRole("button", { name: "友達になる", exact: true })).toHaveCount(0);
+  const name = uniqueName("N");
+  await page.getByLabel("あなたの表示名").fill(name);
+  await page.getByRole("button", { name: "これで友達になる" }).click();
+
+  await expect(page).toHaveURL(/\/welcome$/);
+  await expect(page.getByRole("heading", { name: "友達になりました" })).toBeVisible();
+  // 今日のプリセットがすべて終わっていれば明日になる。押せる最初のチップを押す
+  await page.getByRole("button", { name: /^(昼|夕方|夜) ?\d/, disabled: false }).first().click();
+  await expect(page.getByText("出しました")).toBeVisible();
+  await page.getByRole("button", { name: "友達の一覧へ" }).click();
+  await expect(page).toHaveURL(/\/friends$/);
+  await expect(friendList(page).getByText(a.displayName)).toBeVisible();
+
+  // 発行者の友達一覧には、入れた名前が出る（「名前未設定の友達」にならない）
+  await a.page.keyboard.press("Escape");
+  await a.page.reload();
+  await expect(friendList(a.page).getByText(name)).toBeVisible();
+  await context.close();
+});
+
+test("名前のないユーザーでアプリを開くと名前の画面が出て、決めると「みんな」が開く", async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await loginAs(context, "n");
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "表示名を決めてください" })).toBeVisible();
+  await page.getByLabel("表示名").fill(uniqueName("N"));
+  await page.getByRole("button", { name: "これで始める" }).click();
+  await expect(page.getByRole("heading", { name: "みんな" })).toBeVisible();
+  await context.close();
+});
+
 test("無効化したリンクを開くと「このリンクは使えません」が表示される", async ({ browser }) => {
   const a = await newUser(browser, "A");
   const b = await newUser(browser, "B");
@@ -60,11 +119,13 @@ test("友達を解除すると、双方の一覧から消える", async ({ brows
   await b.page.getByRole("button", { name: "友達になる" }).click();
   await expect(friendList(b.page).getByText(a.displayName)).toBeVisible();
 
-  // 解除は友達の詳細（シート）から。確認は1回だけ
+  // 解除は友達の詳細（シート）の「…」から。確認は1回だけ（T-33）
   await a.page.goto("/friends");
   await friendList(a.page).getByRole("link", { name: b.displayName }).click();
+  await a.page.getByRole("button", { name: `${b.displayName}さんへの操作` }).click();
   await a.page.getByRole("button", { name: "友達を解除" }).click();
   await a.page.getByRole("button", { name: `${b.displayName}さんとの友達を解除する` }).click();
+  await a.page.getByRole("button", { name: "戻る" }).click();
   await expect(a.page).toHaveURL(/\/friends$/);
   await expect(a.page.getByText("まだ友達はいません")).toBeVisible();
 
@@ -101,6 +162,8 @@ test("LINEのアプリ内ブラウザで招待リンクを開くと、発行者�
     "href",
     `/invite?openExternalBrowser=1#t=${token}`,
   );
+  // LINE の中でもそのままログインできる「LINEでログイン」を最初に出す（T-32）
+  await expect(page.getByRole("link", { name: /でログイン$/ }).first()).toHaveText("LINEでログイン");
   // URLからはトークンが消えている
   expect(new URL(page.url()).hash).toBe("");
   await context.close();

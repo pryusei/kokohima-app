@@ -7,10 +7,12 @@ import {
   CONTACT_NOTICE_MARKER,
   CONTACT_POLICY_MARKER,
   contactStartProblems,
+  safetyStartProblems,
   effectiveDateProblems,
   jstToday,
   revisionNoticeLine,
 } from "./lib/effective-date.mjs";
+import { landingProblems } from "./lib/landing.mjs";
 import { findPublishedStrings, PRODUCTION_ORIGIN } from "./lib/published-notice.mjs";
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "web", "dist");
@@ -30,6 +32,10 @@ for (const m of html.matchAll(/<script\b([^>]*)>/gi)) {
 }
 if (/<style\b/i.test(html)) errors.push("index.html にインラインの style 要素があります");
 if (/\sstyle\s*=/i.test(html)) errors.push("index.html に style 属性があります");
+
+// 紹介のページ（JavaScript なし。docs/specs/T-44-landing.md「5.」）
+const landing = join(dist, "landing.html");
+errors.push(...landingProblems(existsSync(landing) ? readFileSync(landing, "utf8") : null));
 
 // ヘッダーと振り分けはコードだけで決める
 for (const name of ["_headers", "_redirects"]) {
@@ -82,6 +88,9 @@ errors.push(...effectiveDateProblems(texts, { deploy, today, noticeAlreadyPublis
 const contactStartPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "packages", "shared", "src", "contactStart.json");
 const { startDate } = JSON.parse(readFileSync(contactStartPath, "utf8"));
 errors.push(...contactStartProblems(texts, { startDate, deploy, today, noticeAlreadyPublished, production }));
+// ブロックと通報を始める日は、改定日（効力が生じる日）と同じ日（docs/specs/T-33-block-report.md「振る舞い 8.」）
+const safetyStartPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "packages", "shared", "src", "safetyStart.json");
+errors.push(...safetyStartProblems(texts, { startDate: JSON.parse(readFileSync(safetyStartPath, "utf8")).startDate, deploy, today }));
 
 if (errors.length > 0) {
   for (const e of errors) console.error(`::error::${e}`);

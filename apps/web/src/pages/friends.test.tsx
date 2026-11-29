@@ -1,6 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keys } from "../api/keys";
+import { App } from "../App";
+import { AuthProvider } from "../auth/AuthProvider";
 import { tokenStore } from "../auth/tokenStore";
 import { json, mockFetch, renderApp, tokenBody } from "../test/helpers";
 
@@ -84,6 +88,7 @@ describe("招待リンクの受け口", () => {
       "/api/v1/auth/refresh": json(tokenBody()),
       "/api/v1/invite-links/lookup": lookupOk,
       "/api/v1/invite-links/accept": json({}, status),
+      "/api/v1/me": json(me("ゆう")),
     });
     renderApp();
     await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
@@ -96,6 +101,7 @@ describe("招待リンクの受け口", () => {
       "/api/v1/auth/refresh": json(tokenBody()),
       "/api/v1/invite-links/lookup": lookupOk,
       "/api/v1/invite-links/accept": () => Promise.reject(new TypeError("Failed to fetch")),
+      "/api/v1/me": json(me("ゆう")),
     });
     renderApp();
     await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
@@ -134,7 +140,7 @@ describe("招待リンクの受け口", () => {
     it("ログイン済みなら帯を出さない", async () => {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(LINE_UA);
       window.history.replaceState(null, "", "/invite#t=x");
-      mockFetch({ "/api/v1/auth/refresh": json(tokenBody()), "/api/v1/invite-links/lookup": lookupOk });
+      mockFetch({ "/api/v1/auth/refresh": json(tokenBody()), "/api/v1/invite-links/lookup": lookupOk, "/api/v1/me": json(me("ゆう")) });
       renderApp();
       expect(await screen.findByRole("button", { name: "友達になる" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
@@ -162,6 +168,94 @@ describe("招待リンクの受け口", () => {
       renderApp();
       expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
+    });
+  });
+
+  describe("名前の画面と兼ねた「友達になる」（T-31）", () => {
+    it("名前がなければ、欄と「これで友達になる」を出し、押すと PATCH /me → accept の順に呼んで /welcome へ移る", async () => {
+      window.history.replaceState(null, "", "/invite");
+      const { calls } = mockFetch({
+        "/api/v1/auth/refresh": json(tokenBody()),
+        "/api/v1/invite-links/lookup": lookupOk,
+        "/api/v1/me": [json(me(null)), json(me("ゆう"))],
+        "/api/v1/invite-links/accept": json({ friend: friend(), alreadyFriends: false }, 201),
+        "/api/v1/me/presets": json({ day: { start: "11:00", end: "15:00" }, evening: { start: "16:00", end: "19:00" }, night: { start: "19:00", end: "23:00" } }),
+      });
+      renderApp();
+      expect(await screen.findByText("あきさんから、ここ暇の友達の招待が届いています。")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "友達になる" })).toBeNull();
+      const button = await screen.findByRole("button", { name: "これで友達になる" });
+      expect(button).toBeDisabled();
+      await userEvent.type(screen.getByLabelText("あなたの表示名"), "  ");
+      expect(button).toBeDisabled();
+      await userEvent.type(screen.getByLabelText("あなたの表示名"), "ゆう");
+      await userEvent.click(button);
+      await waitFor(() => expect(window.location.pathname).toBe("/welcome"));
+      expect(await screen.findByRole("heading", { name: "友達になりました" })).toBeVisible();
+      const order = calls.map((c) => `${c.init.method ?? "GET"} ${c.url}`).filter((c) => /PATCH \/api\/v1\/me$|accept$/.test(c));
+      expect(order).toEqual(["PATCH /api/v1/me", "POST /api/v1/invite-links/accept"]);
+      const patch = calls.find((c) => c.init.method === "PATCH");
+      expect(JSON.parse(String(patch?.init.body))).toEqual({ displayName: "  ゆう" });
+    });
+
+    it("名前を保存できなければ accept を呼ばず、静かな文言を出して欄に留まる", async () => {
+      window.history.replaceState(null, "", "/invite");
+      const { calls } = mockFetch({
+        "/api/v1/auth/refresh": json(tokenBody()),
+        "/api/v1/invite-links/lookup": lookupOk,
+        "/api/v1/me": [
+          json(me(null)),
+          json({ type: "about:blank", title: "x", status: 400, code: "validation_failed", requestId: "r" }, 400),
+        ],
+      });
+      renderApp();
+      await userEvent.type(await screen.findByLabelText("あなたの表示名"), "ゆう");
+      await userEvent.click(screen.getByRole("button", { name: "これで友達になる" }));
+      const text = await screen.findByText("保存できませんでした。1〜20文字で入力してください。");
+      expect(text.className).not.toMatch(/red|rose|error/);
+      expect(screen.getByLabelText("あなたの表示名")).toBeVisible();
+      expect(calls.some((c) => c.url === "/api/v1/invite-links/accept")).toBe(false);
+      expect(window.location.pathname).toBe("/invite");
+    });
+
+    it("名前を保存して accept が404なら、今の受け口と同じ文言を出す", async () => {
+      window.history.replaceState(null, "", "/invite");
+      mockFetch({
+        "/api/v1/auth/refresh": json(tokenBody()),
+        "/api/v1/invite-links/lookup": lookupOk,
+        "/api/v1/me": [json(me(null)), json(me("ゆう"))],
+        "/api/v1/invite-links/accept": json({}, 404),
+      });
+      renderApp();
+      await userEvent.type(await screen.findByLabelText("あなたの表示名"), "ゆう");
+      await userEvent.click(screen.getByRole("button", { name: "これで友達になる" }));
+      expect(await screen.findByText(/友達になれませんでした。招待リンクをもう一度開いてください/)).toBeVisible();
+    });
+
+    it("GET /me を読み込むあいだは、ボタンの位置に読み込み中の表示を出す", async () => {
+      window.history.replaceState(null, "", "/invite");
+      mockFetch({
+        "/api/v1/auth/refresh": json(tokenBody()),
+        "/api/v1/invite-links/lookup": lookupOk,
+        "/api/v1/me": () => new Promise<Response>(() => {}),
+      });
+      renderApp();
+      expect(await screen.findByText("あきさんから、ここ暇の友達の招待が届いています。")).toBeVisible();
+      expect(screen.getByRole("status", { name: "読み込み中" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: /友達になる/ })).toBeNull();
+    });
+
+    it("GET /me が読めなければ、ボタンを出さずに開き直しを促す", async () => {
+      window.history.replaceState(null, "", "/invite");
+      const { calls } = mockFetch({
+        "/api/v1/auth/refresh": json(tokenBody()),
+        "/api/v1/invite-links/lookup": lookupOk,
+        "/api/v1/me": () => Promise.reject(new TypeError("Failed to fetch")),
+      });
+      renderApp();
+      expect(await screen.findByText(/通信できませんでした。通信状態を確認して、リンクをもう一度開いてください/)).toBeVisible();
+      expect(screen.queryByRole("button", { name: /友達になる/ })).toBeNull();
+      expect(calls.some((c) => c.url === "/api/v1/invite-links/accept")).toBe(false);
     });
   });
 
@@ -209,6 +303,44 @@ describe("友達タブ", () => {
     resolve(new Response(JSON.stringify(friend({ sharesMyAvailability: false })), { status: 200 }));
   });
 
+  it("友達の詳細で解除したら、詳細の読み直しが404でも「戻る」を出したままにし、押すと友達一覧へ移る", async () => {
+    const id = "22222222-2222-4222-8222-222222222222";
+    let unfriended = false;
+    renderFriends({
+      [`/api/v1/friends/${id}`]: ({ init }) => {
+        if (init.method === "DELETE") {
+          unfriended = true;
+          return new Response(null, { status: 204 });
+        }
+        return unfriended ? json({}, 404)() : json(friend())();
+      },
+      [`/api/v1/friends/${id}/availabilities`]: json({ items: [] }),
+      [`/api/v1/friends/${id}/wishes`]: json({ items: [], nextCursor: null }),
+    });
+    window.history.replaceState(null, "", `/friends/${id}`);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={client}>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    await userEvent.click(await screen.findByRole("button", { name: /あきさんへの操作/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /友達を解除/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "あきさんとの友達を解除する" }));
+    expect(await screen.findByText("友達を解除しました。")).toBeVisible();
+    // 解除のあとに画面が描き直されると、消した詳細を読み直して404になる。それでも結果と「戻る」を残す
+    view.rerender(tree());
+    await waitFor(() => expect(client.getQueryState(keys.friends.detail(id))?.status).toBe("error"));
+    expect(screen.queryByText("この友達は見つかりませんでした。")).toBeNull();
+    expect(screen.getByText("友達を解除しました。")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "あき" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "戻る" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/friends"));
+  });
+
   it("「自分の暇を見せる」の保存に失敗したら元に戻し、静かな文言を出す", async () => {
     renderFriends({ "/api/v1/friends/22222222-2222-4222-8222-222222222222": json({}, 500) });
     renderApp();
@@ -216,21 +348,6 @@ describe("友達タブ", () => {
     await userEvent.click(toggle as HTMLElement);
     expect(await screen.findByText(/保存できませんでした/)).toBeVisible();
     await waitFor(() => expect(toggle).toBeChecked());
-  });
-
-  it("表示名が未設定なら、招待リンクを作る前に表示名の入力を出す", async () => {
-    renderFriends({
-      "/api/v1/me": [json(me(null)), json(me("ゆう"))],
-    });
-    renderApp();
-    // 招待リンクの発行はシートで開く（docs/specs/T-11-design.md）
-    await userEvent.click(await screen.findByRole("button", { name: "招待リンクを作る" }));
-    const sheet = screen.getByRole("dialog", { name: "招待リンクを作る" });
-    const input = await within(sheet).findByLabelText("表示名");
-    expect(within(sheet).queryByRole("button", { name: "招待リンクを作る" })).toBeNull();
-    await userEvent.type(input, "ゆう");
-    await userEvent.click(within(sheet).getByRole("button", { name: "保存する" }));
-    expect(await within(sheet).findByRole("button", { name: "招待リンクを作る" })).toBeVisible();
   });
 
   it("招待リンクを作ると、URLを一度だけ表示する", async () => {
