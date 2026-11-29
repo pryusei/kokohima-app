@@ -126,7 +126,8 @@ export function BroadcastDetailPage({ broadcastId }: { broadcastId: string }) {
   return (
     <SheetScreen
       label={ownerNamed ? `${ownerNamed}の募集` : "暇な人いる？"}
-      parent="/invites"
+      // 外から直接開いて閉じたときの行き先：自分の募集は「募集」、受け取った募集は「受信」（docs/specs/T-66-invites-and-form.md「3.」）
+      parent={b?.direction === "sent" ? "/invites?tab=broadcasts" : "/invites"}
       title={
         <div className="flex items-center gap-3">
           {b?.direction === "received" && <Avatar name={b.owner.displayName} src={b.owner.avatarUrl} />}
