@@ -7,7 +7,7 @@
 ## 概要
 - iOS のアプリを App Store に出す。最初のリリースを PWA だけにした理由（T-12・T-25 決めたこと1）のうち、Apple Developer Program の費用は持ち主が受け入れた。
 - 画面は作り直さず、今の `apps/web` のビルドを Capacitor でアプリに同梱する。Web のままでは動かないログイン（T-73）とプッシュ（T-74）は、別のタスクでネイティブにする。
-- このタスクは土台：アプリのプロジェクト、アプリ用の画面のビルド、招待リンク・輪のリンクでアプリが開く Universal Links、TestFlight への送信を作る。T-73・T-74 の仕様を決める前に、その2つの技術検証もここで行う。
+- このタスクは土台：アプリのプロジェクト、アプリ用の画面のビルド、Universal Links のサーバーの側とアプリの受け取り、TestFlight への送信を作る。リンクでアプリが開くようにするのは、アプリでログインできるようになる T-73 から（決めたこと11）。T-74 の仕様を決める前に、Workers から APNs に送れるかの技術検証もここで行う。
 - このタスクの終わりでは、開発者本人だけが TestFlight の内部テストで入れる。友達への配布は T-73・T-74 のあと（T-75）。
 
 ## 決めたこと
@@ -23,10 +23,10 @@
 8. **（推奨）アプリ用の画面は `vite build --mode app` で、Web とは別に出す（`apps/web/dist-app`）。** アプリだけのコードは `import.meta.env.MODE === "app"` の分岐の中に置き、Web の本番のビルドに Capacitor が入らないことを検査する（「振る舞い 7.」）。案：A＝ビルドを分ける（推奨。Web の本番に何も足さない）／B＝1つのビルドで実行時に `Capacitor.isNativePlatform()` で分ける。
 9. **（推奨）T-73 が入るまで、アプリの中ではログインできず、API にも要求を送らない。** ログインの画面には「アプリでのログインは、次の更新で使えるようになります」を出す。このあいだのビルドは内部テスト（開発者本人）だけに配る。案：A＝ログインを出さない（推奨）／B＝ログインのボタンで Safari の kokohima.app を開く。
 10. **（推奨）外のリンクは WebView の中で開かない。** LINE の共有（`line.me`）は Safari 経由で LINE のアプリに渡し、そのほか（OGP のカードのリンク、Google カレンダーの追加の画面、.ics、プライバシー ポリシーの外のリンク）はアプリの中の Safari の画面（SFSafariViewController）で開く。
-11. **（推奨）Universal Links でアプリが開くのは、`/api/`・`/auth/`・`/landing`・`/privacy`・`/terms`・`/.well-known/` 以外のすべての経路。** 通知のメールのリンク（誘い・予定の画面）も、入っていればアプリで開く。`/auth/` を外すのは、OAuth のコールバックを今までどおりブラウザで受けるため。
-12. **（推奨）App Store Connect の API キーは、GitHub の Environment `ios-release`（持ち主の承認が要る）の secret に置く。** CLAUDE.md の「秘密情報は `wrangler secret` だけ」は Worker の秘密の決まりで、CI から Apple に送る鍵は Worker に置けない。`terraform.yml` の Environment `terraform-plan` と同じ扱い。案：A＝Environment の secret（推奨）／B＝送信は手元で人が行い、CI ではシミュレーター向けのビルドだけ。
+11. **（推奨）Universal Links でアプリが開くのは、`/api/`・`/auth/`・`/landing`・`/privacy`・`/terms`・`/.well-known/` 以外のすべての経路。ただし、アプリの Associated Domains の entitlement は T-73 で入れ、T-72 のビルドはリンクを横取りしない。** 通知のメールのリンク（誘い・予定の画面）も、T-73 からは入っていればアプリで開く。`/auth/` を外すのは、OAuth のコールバックを今までどおりブラウザで受けるため。T-73 まではアプリでログインできないので、T-72 のうちにリンクがアプリで開くと、TestFlight を入れた端末では招待・メールのリンクからここ暇を使えなくなる。サーバーの apple-app-site-association とアプリの受け取りのコードは T-72 で作り、単体テストで確かめる。実機でリンクからアプリが開くことは T-73 で確かめる。案：A＝entitlement を T-73 で入れる（推奨。T-72 の間も端末のリンクは Safari で開き、範囲は最終の形のまま）／B＝T-72 は招待と輪の経路だけをアプリで開き、T-73 で広げる（招待と輪のリンクは T-73 まで使えない）／C＝T-72 から全部の経路（自分の端末だけの問題として受け入れる）。
+12. **（推奨）App Store Connect の API キーは、GitHub の Environment `ios-release` の secret に置く。** Environment は、承認者を持ち主にし、デプロイできるブランチを `main` だけにする。キーの役割は Admin（自動の署名で配布用の証明書とプロファイルを作るため。App Manager では作れない）。CLAUDE.md の「秘密情報は `wrangler secret` だけ」は Worker の秘密の決まりで、CI から Apple に送る鍵は Worker に置けない。実装PRで、CLAUDE.md のその行に「CI から Apple に送る鍵は GitHub の Environment `ios-release` だけ（T-72）」の例外を足す。`terraform.yml` の Environment `terraform-plan` と同じ扱い。案：A＝Environment の secret（推奨）／B＝送信は手元で人が行い、CI ではシミュレーター向けのビルドだけ。
 13. **（推奨）CI での TestFlight への送信は手動で起動する（`workflow_dispatch`）。PR では `apps/ios/` を変えたときだけ、署名なしのシミュレーター向けビルドを回し、必須のチェックにしない。** macOS のランナーは時間の消費が大きいため。案：A＝手動の送信と、`apps/ios/` を変えた PR だけのビルド（推奨）／B＝main への push ごとに送信。
-14. **（推奨）技術検証のコードは main に入れない。** 結果と判断だけを `docs/decisions/0002-ios-app.md` に残す。検証で Worker を Cloudflare に置くときは、人がデプロイし、終わったら消す（CLAUDE.md の「deploy は実行しない」のまま）。
+14. **（推奨）技術検証のコードは main に入れない。** 結果と判断だけを `docs/decisions/0002-ios-app.md` に残す。検証で Worker を Cloudflare に置くときは、人がデプロイし、終わったら消す（CLAUDE.md の「deploy は実行しない」のまま）。アプリのビルドが要る検証（ASWebAuthenticationSession でのログイン）は、TestFlight に送れるのが `main` だけ（決めたこと12）なので T-72 ではせず、T-73 の実装PRで実機で確かめる。
 
 ## 前提
 - 画面と API は同じ Worker（`kokohima.app`）から出ている（T-12）。画面は API を `/api/v1/...` の相対パスで呼び、更新用トークンは `__Host-kh_rt` の Cookie（`SameSite=Strict`）、認証の経路は `requireSameOrigin`（`Origin` が `APP_ORIGIN` と一致）で守っている（T-01）。
@@ -81,7 +81,7 @@
   - `plugins.CapacitorHttp.enabled: false`（`fetch` をネイティブに置き換えない。T-73 で CORS を前提にするため）
 - 使うプラグインは `@capacitor/app`（Universal Links の受け取り）、`@capacitor/browser`（SFSafariViewController）、`@capacitor/app-launcher`（Safari・LINE に渡す）だけ。足すときは仕様書を直す。
 - 対応する iOS は 17.4 以上（決めたこと5）。iPhone だけにし、iPad は対象外（iPad では iPhone のアプリとして動く）。画面の向きは縦だけ。
-- 署名の設定は自動（Automatic Signing）にし、Team ID はプロジェクトに書かずビルドのときに渡す。Associated Domains の entitlement に `applinks:kokohima.app` を入れる。
+- 署名の設定は自動（Automatic Signing）にし、Team ID はプロジェクトに書かずビルドのときに渡す。Associated Domains の entitlement（`applinks:kokohima.app`）は T-73 で入れる（決めたこと11）。プッシュの entitlement（`aps-environment`）は T-74 で入れる。
 - アプリのアイコンは `apps/web/public/icon.svg` から作った 1024×1024 の透過なしの PNG（`apple-touch-icon.png` と同じ全面の黄色）。作り方は `apps/ios/README.md` に1行で残す。起動の画面は Capacitor の既定の storyboard の背景を `#f8f7f6`（`--kh-bg`）にするだけで、スプラッシュのプラグインは使わない。
 - 安全領域（ノッチ・ホームバー）は `ios.contentInset: "automatic"` で WebView の外に出す。見え方は実機で確かめる（「確認事項」）。
 - バージョンは `1.0.0` で固定し、ビルド番号は CI の実行番号（`github.run_number`）。バージョンの付け方は T-52 で決める。
@@ -113,13 +113,14 @@
 - .ics を SFSafariViewController で開いたとき、iOS のカレンダーへの追加が開くかは実機で確かめる。開かなければ、.ics だけ `AppLauncher.openUrl` にする（「確認事項」）。
 
 ### 5. Universal Links の受け取り
+- 受け取りのコードは T-72 で作るが、entitlement を入れる T-73 までは、リンクからアプリが開くことはない（決めたこと11）。
 - `App.addListener("appUrlOpen")` と起動のときの `App.getLaunchUrl()` で URL を受け取る。
 - `https://kokohima.app` とオリジンが完全に一致するときだけ、`pathname + search + hash` をアプリの中のルーターで開く（`router.ts` の遷移。外から直接開いたのと同じ扱い）。それ以外のオリジン、`/api/`・`/auth/` で始まるパスは捨てる。
 - 受け取った URL（招待のトークンを含む）をログ・エラーの収集（T-18）に出さない。
 - LINE のトーク画面から押したとき、LINE のアプリ内ブラウザで開いてアプリが開かないことがある。そのときは今の「外のブラウザで開き直す」の帯（T-28 決めたこと3）がそのまま出る。
 
 ### 6. ビルドと TestFlight への送信（`.github/workflows/ios.yml`）
-- `workflow_dispatch`：`macos` のランナーで、依存の取得 → `pnpm --filter ios build` → `xcodebuild archive`（自動の署名。`-allowProvisioningUpdates` と App Store Connect API キーで認証）→ `xcodebuild -exportArchive`（`ExportOptions.plist` の `method: app-store-connect`、`destination: upload`）で App Store Connect に送る。Environment `ios-release` で動かし、持ち主の承認を待つ。
+- `workflow_dispatch`（`main` からだけ。Environment のブランチの制限で守る）：`macos` のランナーで、依存の取得 → `pnpm --filter ios build` → `xcodebuild archive`（自動の署名。`-allowProvisioningUpdates` と App Store Connect API キーで認証）→ `xcodebuild -exportArchive`（`ExportOptions.plist` の `method: app-store-connect`、`destination: upload`）で App Store Connect に送る。Environment `ios-release` で動かし、持ち主の承認を待つ。
 - `pull_request`（`apps/ios/**` を変えたときだけ）：署名なしで、シミュレーター向けに `xcodebuild build` するだけ。secret を使わない。必須のチェックにしない。
 - secret（Environment `ios-release`）：`ASC_KEY_ID`、`ASC_ISSUER_ID`、`ASC_KEY_P8`（`.p8` の中身）。`APPLE_TEAM_ID` は Environment の変数（秘密ではない）。鍵はランナーの一時ファイルに書き、ジョブの最後に消す。ログに出さない。
 - アクションは今の CI と同じく、コミットの SHA で固定する。`permissions: contents: read`。
@@ -128,17 +129,17 @@
 ### 7. Web の本番のビルドの検査
 - `apps/api/scripts/check-web-dist.mjs` に、Web の本番のビルド（`apps/web/dist`）に `@capacitor` と `Capacitor` の文字列がないことを足す。`build:prod` と `deploy:prod` が今と同じく通す。
 
-### 8. 技術検証（T-73・T-74 の仕様書の前に済ませる）
+### 8. 技術検証（T-74 の仕様書の前に済ませる）
 結果は `docs/decisions/0002-ios-app.md`（ADR）に、試したこと・結果・決めたことで残す。
-1. **Workers から APNs に直接送れるか。** Cloudflare に一時的に置いた Worker から、ES256 の JWT（`jose`）で `api.sandbox.push.apple.com` に送り、実機に届くかを見る（APNs は HTTP/2 だけを受ける）。届かなければ、FCM の HTTP v1 を経由する案の手間（Firebase のプロジェクト、サービス アカウントの秘密）を書く。
-2. **ASWebAuthenticationSession の https のコールバックでログインを終えられるか。** Google・LINE・Apple のそれぞれで、`https://kokohima.app/auth/...` に戻ったところでアプリが URL を受け取れるか、そのために要る entitlement、セッションの Cookie が WebView と分かれることを確かめる。T-73 で、結びつけ Cookie（`__Host-kh_oauth`）に代わる結びつけ（アプリが作る検証の値など）を決める材料にする。
+- **Workers から APNs に直接送れるか。** Cloudflare に一時的に置いた Worker から、ES256 の JWT（`jose`）で本番の `api.push.apple.com` に、形だけ正しい架空の端末のトークンで送る。APNs は HTTP/2 だけを受けるので、`400` と `{"reason":"BadDeviceToken"}` が返れば、HTTP/2 と鍵の認証は通っている（`403 InvalidProviderToken` なら鍵、接続のエラーなら HTTP/2 が通っていない）。TestFlight・App Store のビルドは本番の APNs の環境なので、sandbox（`api.sandbox.push.apple.com`）では確かめない。実機に届くことは T-74 で TestFlight のビルドで確かめる。直接送れなければ、FCM の HTTP v1 を経由する案の手間（Firebase のプロジェクト、サービス アカウントの秘密）を書く。APNs の鍵（`.p8`）は、検証の Worker に人が `wrangler secret` で入れ、検証のあと Worker ごと消す。
+- ASWebAuthenticationSession の https のコールバックでログインを終えられるか（Google・LINE・Apple、要る entitlement、Cookie が WebView と分かれること）は、T-73 の実装PRで実機で確かめる（決めたこと14）。
 
 ### 9. 文書を合わせる（実装PR）
 - 要求定義書「形態」：「PWA（Web）と iOS アプリ（App Store）。Android はストアに出さない」。
 - docs/roadmap.md「あとで」のストア公開の行を、iOS は T-72〜T-75 で進めていることに直す。
 - docs/specs/T-12-release.md：「Apple Developer Program を使わない」に、T-72 で使うことにしたと追記する（Sign in with Apple を止めている決まりは T-73 で直す）。
 - docs/specs/T-25-installable-pwa.md 決めたこと1：iOS は T-72 で進めると追記する。
-- CLAUDE.md の「コマンド」に `pnpm --filter ios build` を足す。
+- CLAUDE.md の「コマンド」に `pnpm --filter ios build` を足す。「セキュリティ」の「秘密情報は `wrangler secret` だけ」に、CI から Apple に送る鍵の例外を足す（決めたこと12）。
 
 ## 認可と秘匿
 - 閲覧者IDの使い方：使わない。足す経路は Apple 向けの公開のファイルだけで、利用者のデータを読み書きしない。
@@ -175,10 +176,11 @@
 - オフラインで使えること（同梱した画面は開くが、データは今までどおりサーバーから読む）
 
 ## 確認事項（合意前に解消する）
-- 持ち主の作業（実装PRの前）：Apple Developer Program に個人で登録する。App Store Connect で Bundle ID `app.kokohima` のアプリを作る。App Store Connect API のキー（App Manager の権限）を発行し、GitHub の Environment `ios-release`（承認者は持ち主）に置く。
+- 持ち主の作業（実装PRの前）：Apple Developer Program に個人で登録する。App Store Connect で Bundle ID `app.kokohima` のアプリを作る。App Store Connect API のキー（Admin の役割）を発行し、GitHub の Environment `ios-release`（承認者は持ち主、デプロイできるブランチは `main` だけ）に置く。技術検証のために APNs の鍵（`.p8`）を発行する。
 - 実機で確かめる（実装PRの中で）：安全領域の見え方（ライト・ダーク）、.ics を SFSafariViewController で開いたときにカレンダーへの追加が開くか、LINE のトーク画面からのリンクでアプリが開くか。
 
 ## 変更履歴
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
 | 2026-11-29 | 初版 | iOS のアプリを App Store に出すと持ち主が決めた |
+| 2026-11-29 | Associated Domains を T-73 へ、API キーを Admin・`main` だけに、APNs の検証を本番の環境に、ログインの検証を T-73 へ。T-73〜T-75 を台帳で予約 | #291 のレビュー |
