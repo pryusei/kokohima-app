@@ -94,6 +94,27 @@ function NowMark({ slot }: { slot: FriendAvailability }) {
   );
 }
 
+/**
+ * 「暇な人いる？と募る」の場所（docs/specs/T-65-review-small-fixes.md「2.」）。募集の宛先は2人以上なので、
+ * 友達が1人のときは代わりに「友達を招待する」。人数が分かる前（読み込み中）はどちらも出さない（あとで替わらないように）。
+ * 友達の一覧を読めないときは募るボタン（募集の作成の画面で宛先を読み直せる）
+ */
+function GatherOrInvite({ friends, failed, onInvite }: { friends: Friend[] | undefined; failed: boolean; onInvite: () => void }) {
+  if (friends?.length === 1) {
+    return (
+      <Button variant="primary" block onClick={onInvite}>
+        友達を招待する
+      </Button>
+    );
+  }
+  if (!friends && !failed) return null;
+  return (
+    <ButtonLink to="/broadcasts/new" variant="lamp" block>
+      暇な人いる？と募る
+    </ButtonLink>
+  );
+}
+
 export function EveryonePage() {
   const date = today();
   // 友達とここ暇は並列に読む（取得の連鎖を作らない。data-fetching スキル）
@@ -124,9 +145,7 @@ export function EveryonePage() {
       <FreeNowCard />
       {friends.data && <WhoToInvite friends={friends.data} />}
       {friends.isError && <LoadError text="友達を読み込めませんでした" retry={() => void friends.refetch()} />}
-      <ButtonLink to="/broadcasts/new" variant="lamp" block>
-        暇な人いる？と募る
-      </ButtonLink>
+      <GatherOrInvite friends={friends.data} failed={friends.isError} onInvite={() => setInviting(true)} />
       {everyone.isPending && <Loading variant="chips" />}
       {everyone.isError && !isRateLimited(everyone.error) && <LoadError retry={() => void everyone.refetch()} />}
       {/* 回数の上限（429。T-14）：前に読めた内容があれば出したまま。なければ静かに待ってもらう（取り直さない） */}
@@ -169,6 +188,7 @@ export function EveryonePage() {
         </section>
       )}
       <FriendWishes />
+      {inviting && <InviteLinkSheet onClose={() => setInviting(false)} />}
     </TabScreen>
   );
 }
