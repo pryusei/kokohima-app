@@ -68,17 +68,21 @@ test("AがB・C・Dに募集 → BとCが応じる → Aには人数だけ → �
   await expect(moment).toBeVisible();
   await expect(moment.getByTestId("meet-dot")).toHaveCount(3);
   await a.page.getByRole("link", { name: "成立した予定を見る" }).click();
+  // 募集のシートにも同じ名前が出るので、成立した予定のシートに替わってから名前を確かめる
+  await expect(sheet(a.page).getByRole("heading", { name: "成立した予定" })).toBeVisible();
   await expect(sheet(a.page).getByText(b.displayName)).toBeVisible();
   await expect(sheet(a.page).getByText(c.displayName)).toBeVisible();
 
   await openReceived(b.page, a);
   await expect(sheet(b.page).getByText("成立", { exact: true })).toBeVisible();
   await b.page.getByRole("link", { name: "成立した予定を見る" }).click();
+  await expect(sheet(b.page).getByRole("heading", { name: "成立した予定" })).toBeVisible();
   await expect(sheet(b.page).getByText(a.displayName)).toBeVisible();
   await expect(sheet(b.page).getByText(c.displayName)).toBeVisible();
 
   await openReceived(c.page, a);
   await c.page.getByRole("link", { name: "成立した予定を見る" }).click();
+  await expect(sheet(c.page).getByRole("heading", { name: "成立した予定" })).toBeVisible();
   await expect(sheet(c.page).getByText(a.displayName)).toBeVisible();
   await expect(sheet(c.page).getByText(b.displayName)).toBeVisible();
 
