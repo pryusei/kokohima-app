@@ -1,6 +1,6 @@
 import { broadcastSchema, type Broadcast } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLayoutEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
@@ -14,7 +14,7 @@ import { Badge } from "../ui/Badge";
 import { SheetScreen } from "../ui/BottomSheet";
 import { ButtonLink, SendButton } from "../ui/Button";
 import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
-import { keepFocus, sheetHeading } from "../ui/focus";
+import { sheetHeading, useFocusAfterAction } from "../ui/focus";
 import { HeadCount } from "../ui/HeadCount";
 import { LinkCard } from "../ui/LinkCard";
 import { MoreButton, usePersonActionsToggle } from "../safety/MoreButton";
@@ -62,8 +62,19 @@ function Actions({ b, onDecided }: { b: Broadcast; onDecided: () => void }) {
     },
   });
 
+  // 返事・決めのあと、押したボタンが消えて（外れて）フォーカスが外れたら、シートの見出しへ移す（docs/specs/T-47-a11y.md「5.」）。
+  // 押したときに1回だけ予約する（そのあとの読み直しではフォーカスを動かさない）
+  const focusAfter = useFocusAfterAction(sheetHeading);
   const button = (action: Action, label: string, primary = false) => (
-    <SendButton variant={primary ? "primary" : "ghost"} block pending={act.isPending} onClick={() => act.mutate(action)}>
+    <SendButton
+      variant={primary ? "primary" : "ghost"}
+      block
+      pending={act.isPending}
+      onClick={(e) => {
+        focusAfter(e.currentTarget);
+        act.mutate(action);
+      }}
+    >
       {label}
     </SendButton>
   );
@@ -112,8 +123,6 @@ export function BroadcastDetailPage({ broadcastId }: { broadcastId: string }) {
   const moment = useMeetMoment(broadcast.data?.status === "decided" ? broadcast.data.meetupId : null);
   // 自分の「決める」で決まったとき・成立の演出が流れるときだけ、バッジが「ぽん」とする（予定の参加者だけ。M-04）
   const [decidedByMe, setDecidedByMe] = useState(false);
-  // 返事・決めのあと、押したボタンが消えて（縮んで inert になって）フォーカスが外れたら、シートの見出しへ移す（docs/specs/T-47-a11y.md「5.」）
-  useLayoutEffect(() => keepFocus(sheetHeading), [broadcast.data, moment]);
 
   if (broadcast.error instanceof ApiError && broadcast.error.status === 404) {
     return (

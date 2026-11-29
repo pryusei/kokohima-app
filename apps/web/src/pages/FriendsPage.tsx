@@ -1,6 +1,6 @@
 import { friendPageSchema, inviteLinkPageSchema, type Friend, type InviteLink } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { apiGet, apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { InviteLinkSheet } from "../account/InviteLinkSheet";
@@ -8,7 +8,7 @@ import { displayNameOf } from "../account/me";
 import { Avatar } from "../ui/Avatar";
 import { Button, SendButton } from "../ui/Button";
 import { EmptyState, LoadError, Loading, Note } from "../ui/feedback";
-import { keepFocus } from "../ui/focus";
+import { useFocusAfterAction } from "../ui/focus";
 import { Link } from "../ui/Link";
 import { Section, TabScreen } from "../ui/Navigation";
 import { markCreatedRow, MotionRow, useRowExits } from "../ui/RowMotion";
@@ -88,13 +88,11 @@ function ActiveInviteLinks({ friendsHeading }: { friendsHeading: RefObject<HTMLH
     onError: (_error, id) => restore(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.inviteLinks.list() }),
   });
-  // 「無効にする」を押した行が閉じてフォーカスが外れたら、節の見出しへ移す。残る行がなければ「友達一覧」の見出しへ（docs/specs/T-47-a11y.md「5.」）
+  // 「無効にする」を押した行が閉じてフォーカスが外れたら、節の見出しへ移す。残る行がなければ「友達一覧」の見出しへ（docs/specs/T-47-a11y.md「5.」）。
+  // 押したときに1回だけ予約する（そのあとの読み直しではフォーカスを動かさない）
   const linksHeading = useRef<HTMLHeadingElement>(null);
   const remaining = exits.rows.filter((r) => !r.leaving).length;
-  useLayoutEffect(() => {
-    if (revoke.isIdle) return;
-    keepFocus(remaining > 0 ? linksHeading.current : friendsHeading.current);
-  });
+  const focusAfterRevoke = useFocusAfterAction(() => (remaining > 0 ? linksHeading.current : friendsHeading.current));
   if (!links.data || exits.rows.length === 0) return null;
   return (
     <Section title="有効な招待リンク" aside={`${links.data.items.length}件`} headingRef={linksHeading}>
@@ -110,7 +108,11 @@ function ActiveInviteLinks({ friendsHeading }: { friendsHeading: RefObject<HTMLH
             <span className="tabular-nums">
               {new Date(row.item.expiresAt).toLocaleDateString()}まで・{row.item.uses}/{row.item.maxUses}人
             </span>
-            <SendButton variant="ghost" size="s" onClick={() => revoke.mutate(row.item.id)}>
+            <SendButton variant="ghost" size="s" onClick={(e) => {
+                focusAfterRevoke(e.currentTarget);
+                revoke.mutate(row.item.id);
+              }}
+            >
               無効にする
             </SendButton>
           </MotionRow>

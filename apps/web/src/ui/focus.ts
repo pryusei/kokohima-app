@@ -36,14 +36,21 @@ export function sheetHeading(): HTMLElement | null {
 const usable = (el: HTMLElement | null): el is HTMLElement =>
   el !== null && el.isConnected && el.closest("[inert]") === null && !(el instanceof HTMLButtonElement && el.disabled);
 
+/** 押したボタンが消えたか（外れた、または inert の中） */
+const gone = (el: HTMLElement) => !el.isConnected || el.closest("[inert]") !== null;
+
 /**
- * 一覧の行の「消す」「戻す」など、押すと行ごと消えるボタンのあとのフォーカス（docs/specs/T-47-a11y.md「5.」の表）。
- * 押したときに、次の行の同じボタン（data-row-action が同じもの）を覚え、押したボタンが消えてフォーカスが外れたらそこへ移す。
- * 次の行がない・もう押せないときはシートの見出しへ。フォーカスをほかへ動かしたら、覚えたものは捨てる。
- * 呼び出すのは、行の出入りの状態を持つ部品（描き直しのたびに確かめる）。返す関数を、ボタンを押したときに呼ぶ
+ * 押すと消えるボタンのあとのフォーカス（docs/specs/T-47-a11y.md「5.」）。返す関数（arm）を、ボタンを押したときに呼んで1回だけ予約する。
+ * 押したボタンが消え（外れた・inert の中）、フォーカスが外れたら、予約した先（arm の to、なければ fallback）へ移して予約を捨てる。
+ * フォーカスがほかの要素へ移ったら、移さずに捨てる。予約のないときの描き直しでは何もしない（データの読み直しや時刻の描き直しでフォーカスを奪わない）。
+ * 呼び出すのは、ボタンの出入りを描く部品（描き直しのたびに確かめる）
  */
-export function useFocusNextRow() {
-  const pending = useRef<{ from: HTMLElement; to: HTMLElement | null } | null>(null);
+export function useFocusAfterAction(fallback?: Target) {
+  const pending = useRef<{ from: HTMLElement; to: Target } | null>(null);
+  const latest = useRef(fallback);
+  useLayoutEffect(() => {
+    latest.current = fallback;
+  });
   useLayoutEffect(() => {
     const p = pending.current;
     if (!p) return;
@@ -51,13 +58,30 @@ export function useFocusNextRow() {
       if (document.activeElement !== p.from) pending.current = null;
       return;
     }
+    if (!gone(p.from)) return;
     pending.current = null;
-    keepFocus(usable(p.to) ? p.to : sheetHeading);
+    keepFocus(p.to ?? latest.current);
   });
-  return useCallback((button: HTMLElement) => {
-    const action = button.dataset.rowAction;
-    const list = button.closest("ul");
-    const same = action && list ? [...list.querySelectorAll<HTMLElement>(`[data-row-action="${action}"]`)] : [];
-    pending.current = { from: button, to: same[same.indexOf(button) + 1] ?? null };
+  return useCallback((from: HTMLElement, to?: Target) => {
+    pending.current = { from, to };
   }, []);
+}
+
+/**
+ * 一覧の行の「消す」「戻す」など、押すと行ごと消えるボタンのあとのフォーカス（docs/specs/T-47-a11y.md「5.」の表）。
+ * 押したときに、次の行の同じボタン（data-row-action が同じもの）を覚え、押したボタンが消えてフォーカスが外れたらそこへ移す。
+ * 次の行がない・もう押せないときはシートの見出しへ。予約の扱いは useFocusAfterAction と同じ。返す関数を、ボタンを押したときに呼ぶ
+ */
+export function useFocusNextRow() {
+  const arm = useFocusAfterAction();
+  return useCallback(
+    (button: HTMLElement) => {
+      const action = button.dataset.rowAction;
+      const list = button.closest("ul");
+      const same = action && list ? [...list.querySelectorAll<HTMLElement>(`[data-row-action="${action}"]`)] : [];
+      const next = same[same.indexOf(button) + 1] ?? null;
+      arm(button, () => (usable(next) ? next : sheetHeading()));
+    },
+    [arm],
+  );
 }

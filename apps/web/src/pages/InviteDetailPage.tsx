@@ -1,6 +1,6 @@
 import { directInviteSchema, type DirectInvite } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLayoutEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
@@ -16,7 +16,7 @@ import { SheetScreen } from "../ui/BottomSheet";
 import { Button, ButtonLink, SendButton } from "../ui/Button";
 import { Collapse } from "../ui/Collapse";
 import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
-import { keepFocus, sheetHeading } from "../ui/focus";
+import { sheetHeading, useFocusAfterAction } from "../ui/focus";
 import { Field, inputClass } from "../ui/form";
 import { ResponseButtons } from "../ui/HeadCount";
 import { LinkCard } from "../ui/LinkCard";
@@ -37,7 +37,8 @@ function optimisticStatus(action: Action): DirectInvite["status"] {
   return action.body.response === "decline" ? "declined" : "counter_proposed";
 }
 
-function CounterForm({ invite, onSubmit }: { invite: DirectInvite; onSubmit: (startsAt: string, endsAt: string) => void }) {
+/** onSubmit の from：送ったときにフォーカスのあった、フォームの中の要素（なければフォーム） */
+function CounterForm({ invite, onSubmit }: { invite: DirectInvite; onSubmit: (startsAt: string, endsAt: string, from: HTMLElement) => void }) {
   const [date, setDate] = useState(localDateOf(invite.startsAt));
   const [start, setStart] = useState(formatTime(invite.startsAt));
   const [end, setEnd] = useState(formatTime(invite.endsAt));
@@ -49,7 +50,9 @@ function CounterForm({ invite, onSubmit }: { invite: DirectInvite; onSubmit: (st
         const startsAt = localInstant(date, start);
         let endsAt = localInstant(date, end);
         if (endsAt <= startsAt) endsAt = localInstant(addDays(date, 1), end);
-        onSubmit(new Date(startsAt).toISOString(), new Date(endsAt).toISOString());
+        const form = e.currentTarget;
+        const active = document.activeElement;
+        onSubmit(new Date(startsAt).toISOString(), new Date(endsAt).toISOString(), active instanceof HTMLElement && form.contains(active) ? active : form);
       }}
     >
       <p className="font-bold">別の時間を返す</p>
@@ -85,8 +88,9 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
   // 成立した（行く・決める）あと、または成立を知って最初に開いた1回だけ、成立の演出を出す（docs/specs/T-43-meet-moment.md）。
   // 予定の ID はサーバーの応答で入るので、楽観的更新の間は流さない
   const moment = useMeetMoment(invite.data?.status === "confirmed" ? invite.data.meetupId : null);
-  // 返事・決めのあと、押したボタンが消えて（縮んで inert になって）フォーカスが外れたら、シートの見出しへ移す（docs/specs/T-47-a11y.md「5.」）
-  useLayoutEffect(() => keepFocus(sheetHeading), [invite.data, moment, countering]);
+  // 返事・決めのあと、押したボタンが消えて（縮んで inert になって）フォーカスが外れたら、シートの見出しへ移す（docs/specs/T-47-a11y.md「5.」）。
+  // 押したときに1回だけ予約する（そのあとの読み直しではフォーカスを動かさない）
+  const focusAfter = useFocusAfterAction(sheetHeading);
 
   // 返答・決定は押したらすぐ表示を変え、失敗したら戻して静かな文言を出す。409 なら最新の状態を読み直す
   const idempotency = useIdempotencyKey();
@@ -215,10 +219,18 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
               <Collapse show={d.status === "pending"}>
                 <div className="kh-collapse-shrink flex flex-col gap-3 pt-4">
                   <ResponseButtons>
-                    <SendButton variant="primary" onClick={() => act.mutate({ path: "responses", body: { response: "accept" } })}>
+                    <SendButton variant="primary" onClick={(e) => {
+                        focusAfter(e.currentTarget);
+                        act.mutate({ path: "responses", body: { response: "accept" } });
+                      }}
+                    >
                       行く
                     </SendButton>
-                    <SendButton onClick={() => act.mutate({ path: "responses", body: { response: "decline" } })}>
+                    <SendButton onClick={(e) => {
+                        focusAfter(e.currentTarget);
+                        act.mutate({ path: "responses", body: { response: "decline" } });
+                      }}
+                    >
                       今回は難しい
                     </SendButton>
                     <Button aria-pressed={countering} onClick={() => setCountering((v) => !v)}>
@@ -229,9 +241,10 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
                   {countering && (
                     <CounterForm
                       invite={d}
-                      onSubmit={(startsAt, endsAt) =>
-                        act.mutate({ path: "responses", body: { response: "counter", startsAt, endsAt } })
-                      }
+                      onSubmit={(startsAt, endsAt, from) => {
+                        focusAfter(from);
+                        act.mutate({ path: "responses", body: { response: "counter", startsAt, endsAt } });
+                      }}
                     />
                   )}
                 </div>
@@ -244,10 +257,18 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
               <Collapse show={d.status === "counter_proposed"}>
                 <div className="kh-collapse-shrink flex flex-col gap-3 pt-4">
                   <ResponseButtons>
-                    <SendButton variant="primary" onClick={() => act.mutate({ path: "decide", body: { decision: "accept" } })}>
+                    <SendButton variant="primary" onClick={(e) => {
+                        focusAfter(e.currentTarget);
+                        act.mutate({ path: "decide", body: { decision: "accept" } });
+                      }}
+                    >
                       {d.counterProposal ? decideLabel(d.counterProposal) : "決める"}
                     </SendButton>
-                    <SendButton onClick={() => act.mutate({ path: "decide", body: { decision: "skip" } })}>
+                    <SendButton onClick={(e) => {
+                        focusAfter(e.currentTarget);
+                        act.mutate({ path: "decide", body: { decision: "skip" } });
+                      }}
+                    >
                       見送る
                     </SendButton>
                   </ResponseButtons>
