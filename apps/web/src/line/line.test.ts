@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLineInAppBrowser, lineShareHref, withOpenExternalBrowser } from "./line";
+import { isLineInAppBrowser, lineShareHref, LINK_INVITE_SHARE_TEXT, withOpenExternalBrowser } from "./line";
 
 // docs/specs/T-28-line-share.md「テスト計画」
 
@@ -33,6 +33,12 @@ describe("withOpenExternalBrowser", () => {
 });
 
 describe("lineShareHref", () => {
+  it("誘いのリンク（T-37）：本文は「ここどう？」と openExternalBrowser 付きのリンクだけ", () => {
+    const href = lineShareHref("https://example.test/kokodou#t=abc", LINK_INVITE_SHARE_TEXT);
+    const text = decodeURIComponent(href.slice("https://line.me/R/share?text=".length));
+    expect(text.split("\n")).toEqual(["ここどう？", "https://example.test/kokodou?openExternalBrowser=1#t=abc"]);
+  });
+
   it("line.me の共有のURLで、本文は固定の文と openExternalBrowser 付きの招待リンクの2行", () => {
     const href = lineShareHref("https://example.test/invite#t=abc");
     expect(href.startsWith("https://line.me/R/share?text=")).toBe(true);

@@ -3,10 +3,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiSend } from "../api/client";
 import { keys } from "../api/keys";
-import { lineShareHref } from "../line/line";
+import { ShareLinkActions } from "../line/ShareLinkActions";
 import { BottomSheet } from "../ui/BottomSheet";
-import { Button, buttonClass, SendButton } from "../ui/Button";
-import { Note } from "../ui/feedback";
+import { SendButton } from "../ui/Button";
 import { Chip, ChipRow, Field, inputClass } from "../ui/form";
 
 // 招待リンクの発行のシート（docs/specs/T-02-friends.md、T-28「LINEで送る」）。
@@ -32,11 +31,6 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
       void queryClient.invalidateQueries({ queryKey: keys.inviteLinks.list() });
     },
   });
-
-  const share = async (url: string) => {
-    if (navigator.share) await navigator.share({ url }).catch(() => undefined);
-    else await navigator.clipboard?.writeText(url).catch(() => undefined);
-  };
 
   return (
     <BottomSheet title="招待リンクを作る" label="招待リンクを作る" onClose={onClose}>
@@ -67,14 +61,7 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
       {created && (
         <div className="flex flex-col gap-2 border-t border-line pt-4">
           <input aria-label="招待リンクのURL" readOnly className={`${inputClass} text-s`} value={created.url} />
-          <Button variant="primary" onClick={() => void share(created.url)}>
-            共有する
-          </Button>
-          {/* LINEのAPIは呼ばず、共有のURLを開くだけ。外のブラウザで開くよう openExternalBrowser=1 を付ける（T-28） */}
-          <a className={buttonClass("secondary")} href={lineShareHref(created.url)} target="_blank" rel="noopener noreferrer">
-            LINEで送る
-          </a>
-          <Note>このURLはこの画面でしか表示できません。今のうちに友達に送ってください。</Note>
+          <ShareLinkActions url={created.url} />
         </div>
       )}
     </BottomSheet>

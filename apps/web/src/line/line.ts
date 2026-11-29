@@ -12,10 +12,18 @@ export function withOpenExternalBrowser(url: string): string {
   return /^https?:\/\//i.test(url) ? u.toString() : `${u.pathname}${u.search}${u.hash}`;
 }
 
-/** 「LINEで送る」の行き先。本文は固定の文と招待リンクだけ（名前・ひとことは入れない） */
-export function lineShareHref(inviteUrl: string): string {
-  const text = `ここ暇で友達になろう\n${withOpenExternalBrowser(inviteUrl)}`;
-  return `https://line.me/R/share?text=${encodeURIComponent(text)}`;
+/** 招待リンクの「LINEで送る」の本文（T-28） */
+export const INVITE_SHARE_TEXT = "ここ暇で友達になろう";
+/** 誘いのリンクの「LINEで送る」の本文（docs/specs/T-37-invite-from-invitation.md 決めたこと13） */
+export const LINK_INVITE_SHARE_TEXT = "ここどう？";
+
+/**
+ * 「LINEで送る」の行き先。本文は固定の文とリンクだけ（名前・日時・ひとことは入れない。送る本人がトークで書ける）。
+ * text は固定の文（既定は招待リンクの文）
+ */
+export function lineShareHref(url: string, text: string = INVITE_SHARE_TEXT): string {
+  const body = `${text}\n${withOpenExternalBrowser(url)}`;
+  return `https://line.me/R/share?text=${encodeURIComponent(body)}`;
 }
 
 /**

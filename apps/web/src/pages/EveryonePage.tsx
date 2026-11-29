@@ -101,7 +101,8 @@ export function EveryonePage() {
   const everyone = useQuery(everyoneQuery(date));
   const [inviting, setInviting] = useState(false);
 
-  // 友達が0人：招待の1つのボタンだけを出す（顔の列・募るボタン・ここ暇の一覧は出さない）
+  // 友達が0人：「友達を招待する」と、その下の副ボタン「ここどう？とリンクで誘う」（T-37 決めたこと11）だけを出す
+  // （顔の列・募るボタン・ここ暇の一覧は出さない）
   if (friends.data?.length === 0) {
     return (
       <TabScreen title="みんな">
@@ -109,9 +110,14 @@ export function EveryonePage() {
           title="まだ友達はいません"
           description="友達を招待すると、ここに暇な時間が並びます"
           action={
-            <Button variant="primary" onClick={() => setInviting(true)}>
-              友達を招待する
-            </Button>
+            <div className="flex flex-col items-center gap-3">
+              <Button variant="primary" onClick={() => setInviting(true)}>
+                友達を招待する
+              </Button>
+              <ButtonLink to="/invites/new?link=1" variant="secondary">
+                ここどう？とリンクで誘う
+              </ButtonLink>
+            </div>
           }
         />
         {inviting && <InviteLinkSheet onClose={() => setInviting(false)} />}

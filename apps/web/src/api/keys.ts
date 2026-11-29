@@ -64,4 +64,8 @@ export const keys = {
   inviteLinks: {
     list: () => ["invite-links", "list"] as const,
   },
+  // 誘いのリンク（docs/specs/T-37-invite-from-invitation.md）。返事待ちのものだけ
+  linkInvites: {
+    list: () => ["link-invites", "list"] as const,
+  },
 };

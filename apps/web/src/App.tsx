@@ -21,6 +21,7 @@ import { NotificationSettingsPage } from "./pages/NotificationSettingsPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { MeetupDetailPage } from "./pages/MeetupDetailPage";
 import { InvitePage } from "./pages/InvitePage";
+import { KokodouPage } from "./pages/KokodouPage";
 import { LoginPage } from "./pages/LoginPage";
 import { WelcomePage } from "./pages/WelcomePage";
 import { AccountSettingsPage, PresetSettingsPage, SettingsPage } from "./pages/SettingsPage";
@@ -125,6 +126,8 @@ function Routes() {
   if (pathname === "/auth/complete") return <AuthCompletePage />;
   // 招待リンクの受け口は未ログインでも描画する（振り分けると、フラグメントのトークンを失う）
   if (pathname === "/invite") return <InvitePage />;
+  // 誘いのリンクの受け口も同じ。名前の画面（T-31）の対象から外す（名前は受け口の中で聞く。docs/specs/T-37-invite-from-invitation.md「6.」）
+  if (pathname === "/kokodou") return <KokodouPage />;
   // プライバシー ポリシーと利用規約は、ログインの状態によらず出す（docs/specs/T-19-privacy-terms.md「1.」）
   if (pathname === "/privacy" || pathname === "/terms") {
     return <Suspense fallback={<PageLoading />}>{pathname === "/privacy" ? <PrivacyPage /> : <TermsPage />}</Suspense>;

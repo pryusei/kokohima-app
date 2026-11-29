@@ -1,6 +1,8 @@
 import {
+  createdLinkInviteSchema,
   directInviteSchema,
   isValidInviteRange,
+  type CreatedLinkInvite,
   type ExpiresIn,
   type PresetName,
   type Wish,
@@ -17,8 +19,10 @@ import {
   PRESET_NAMES,
 } from "../availability/format";
 import { friendSlotsQuery, presetsQuery, today } from "../availability/queries";
-import { EXPIRES, rangeOf, sendErrorText } from "../invitations/form";
-import { KIND_LABELS, nextQuarter } from "../invitations/format";
+import { EXPIRES, linkInviteErrorText, rangeOf, sendErrorText } from "../invitations/form";
+import { formatRange, KIND_LABELS, nextQuarter } from "../invitations/format";
+import { LINK_INVITE_SHARE_TEXT } from "../line/line";
+import { ShareLinkActions } from "../line/ShareLinkActions";
 import { swapSheet, useLocation } from "../router";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
 import { Badge } from "../ui/Badge";
@@ -27,13 +31,15 @@ import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
 import { inputClass, labelClass } from "../ui/form";
 import { everyFriendQuery } from "../account/friends";
 import { displayNameOf, meQuery } from "../account/me";
-import { Loading } from "../ui/feedback";
+import { Loading, Note } from "../ui/feedback";
 import { wishQuery } from "../wish/queries";
 
 // 誘いの作成（docs/specs/T-04-direct-invite.md「画面」、キャンバス「10 誘いの作成」）。送る前のリンクのプレビューは出さない（T-08 決定事項1）
 // 後ろに「みんな」を出したシートで開く（docs/specs/T-11-design.md「画面のつながり」）
 
 const MINUTE_MS = 60 * 1000;
+/** 「相手」の「まだ使っていない人（リンクで送る）」の値（docs/specs/T-37-invite-from-invitation.md「5.」）。友達の ID（UUID）とは重ならない */
+const LINK_RECIPIENT = "link";
 
 type Initial = { friendId: string; date: string; start: string; end: string; area: string; message: string; url: string };
 
@@ -49,7 +55,8 @@ function initialFields(search: string, wish: Wish | null, myId: string | null): 
   const end = Number.isNaN(endsAt) ? start + 2 * 60 * MINUTE_MS : endsAt;
   const friendsWish = wish !== null && myId !== null && wish.owner.id !== myId;
   return {
-    friendId: friendsWish ? wish.owner.id : (params.get("friend") ?? ""),
+    // ?link=1 は「まだ使っていない人（リンクで送る）」を選んだ状態で開く（友達が0人の「みんな」から。T-37）
+    friendId: friendsWish ? wish.owner.id : params.get("link") === "1" ? LINK_RECIPIENT : (params.get("friend") ?? ""),
     date: localDateOf(start),
     start: formatTime(start),
     end: formatTime(end),
@@ -95,6 +102,30 @@ function InviteForm({ initial }: { initial: Initial }) {
     !Number.isNaN(range.startsAt) &&
     isValidInviteRange(new Date(range.startsAt).toISOString(), new Date(range.endsAt).toISOString());
 
+  const isLink = friendId === LINK_RECIPIENT;
+  // 作った誘いのリンク（shareUrl はこの画面のメモリにだけ持つ。作ったときの応答でだけ返る）
+  const [createdLink, setCreatedLink] = useState<CreatedLinkInvite | null>(null);
+  const createLink = useMutation({
+    mutationFn: () =>
+      apiSend(
+        "POST",
+        "/api/v1/link-invites",
+        {
+          startsAt: new Date(range.startsAt).toISOString(),
+          endsAt: new Date(range.endsAt).toISOString(),
+          area: area.trim() === "" ? null : area,
+          message: message.trim() === "" ? null : message,
+          url: url.trim() === "" ? null : url.trim(),
+          expiresIn,
+        },
+        createdLinkInviteSchema,
+      ),
+    onSuccess: (link) => {
+      void queryClient.invalidateQueries({ queryKey: keys.linkInvites.list() });
+      if (link) setCreatedLink(link);
+    },
+  });
+
   const idempotency = useIdempotencyKey();
   const send = useMutation({
     mutationFn: () => {
@@ -122,7 +153,7 @@ function InviteForm({ initial }: { initial: Initial }) {
       }
     },
   });
-  const submit = useSubmitState(send.isPending);
+  const submit = useSubmitState(send.isPending || createLink.isPending);
 
   const applyPreset = (name: PresetName) => {
     const p = presets.data?.[name];
@@ -131,12 +162,27 @@ function InviteForm({ initial }: { initial: Initial }) {
     setEnd(p.end === "24:00" ? "00:00" : p.end);
   };
 
+  if (createdLink) {
+    // 送ったあと：同じシートの中で「共有する」「LINEで送る」（T-28。本文は「ここどう？」とリンクだけ）
+    return (
+      <div className="flex flex-col gap-3">
+        <p role="status" className="font-bold">
+          「ここどう？」のリンクを作りました
+        </p>
+        <p className="tabular-nums text-ink-muted">{formatRange(createdLink)}</p>
+        <ShareLinkActions url={createdLink.shareUrl} lineText={LINK_INVITE_SHARE_TEXT} />
+      </div>
+    );
+  }
+
   return (
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (submit.state === "ready") send.mutate();
+          if (submit.state !== "ready") return;
+          if (isLink) createLink.mutate();
+          else send.mutate();
         }}
       >
         <label className={labelClass}>
@@ -148,8 +194,10 @@ function InviteForm({ initial }: { initial: Initial }) {
                 {displayNameOf(f.displayName)}
               </option>
             ))}
+            <option value={LINK_RECIPIENT}>まだ使っていない人（リンクで送る）</option>
           </select>
         </label>
+        {isLink && <Note>最初に返事した1人と友達になります。</Note>}
         <label className={labelClass}>
           日付
           <input className={inputClass} type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
@@ -171,7 +219,13 @@ function InviteForm({ initial }: { initial: Initial }) {
             <input className={inputClass} type="time" step={900} value={end} onChange={(e) => setEnd(e.target.value)} />
           </label>
         </div>
-        {friendId !== "" && validRange && (
+        {/* リンクで送るときは相手のここ暇がないので、いつも「ここどう？」 */}
+        {isLink && (
+          <p>
+            <Badge tone="pending">{KIND_LABELS.kokodou}</Badge>
+          </p>
+        )}
+        {!isLink && friendId !== "" && validRange && (
           <KindPreview friendId={friendId} date={date} startsAt={range.startsAt} endsAt={range.endsAt} />
         )}
         <label className={labelClass}>
@@ -191,7 +245,7 @@ function InviteForm({ initial }: { initial: Initial }) {
           <select className={inputClass} value={expiresIn} onChange={(e) => setExpiresIn(e.target.value as ExpiresIn)}>
             {EXPIRES.map((o) => (
               <option key={o.value} value={o.value}>
-                {o.label}
+                {isLink && o.value === "until_start" ? `${o.label}（最長7日）` : o.label}
               </option>
             ))}
           </select>
@@ -199,9 +253,14 @@ function InviteForm({ initial }: { initial: Initial }) {
         <SubmitButton state={submit.state} sending="送っています…" done="送りました" disabled={friendId === "" || !validRange}>
           誘う
         </SubmitButton>
-        {send.isError && (
+        {!isLink && send.isError && (
           <p role="status" className="text-s text-ink-muted">
             {sendErrorText(send.error)}
+          </p>
+        )}
+        {isLink && createLink.isError && (
+          <p role="status" className="text-s text-ink-muted">
+            {linkInviteErrorText(createLink.error)}
           </p>
         )}
       </form>
