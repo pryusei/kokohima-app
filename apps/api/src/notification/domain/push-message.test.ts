@@ -16,7 +16,7 @@ describe("プッシュの本文", () => {
       invite_countered: "別の時間の提案があります",
       broadcast_received: "募集が届きました",
       broadcast_decided: "募集が決まりました！",
-      meetup_confirmed: "予定が成立しました！",
+      meetup_confirmed: "予定が決まりました！",
       friend_added: "友達が増えました",
       calendar_reauth: "カレンダーの連携が切れました",
     };
@@ -29,7 +29,7 @@ describe("プッシュの本文", () => {
   it("出す：相手の名前と開始の日時。退会した人・名前のない人・読めない相手", () => {
     expect(body("invite_received", "detailed", { actor: named, startsAt: START })).toBe("ゆいさんから誘いが届きました\n11月28日(土) 19:00〜");
     expect(body("broadcast_received", "detailed", { actor: named, startsAt: START })).toBe("ゆいさんが募集しています\n11月28日(土) 19:00〜");
-    expect(body("meetup_confirmed", "detailed", { actor: { displayName: null, withdrawn: false } })).toBe("名前未設定の友達さんと予定が成立しました！");
+    expect(body("meetup_confirmed", "detailed", { actor: { displayName: null, withdrawn: false } })).toBe("名前未設定の友達さんと予定が決まりました！");
     expect(body("broadcast_decided", "detailed", { actor: { displayName: null, withdrawn: true }, startsAt: START })).toBe(
       "退会したユーザーの募集が決まりました！\n11月28日(土) 19:00〜",
     );

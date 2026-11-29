@@ -178,7 +178,7 @@ describe("募集の詳細", () => {
     expect(screen.getByText("2")).toBeVisible();
     expect(screen.queryByText("友1")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "決める" }));
-    expect(await screen.findByRole("link", { name: "成立した予定を見る" })).toHaveAttribute("href", `/meetups/${MEETUP_ID}`);
+    expect(await screen.findByRole("link", { name: "決まった予定を見る" })).toHaveAttribute("href", `/meetups/${MEETUP_ID}`);
     expect(calls.some((c) => c.url.endsWith("/decide"))).toBe(true);
   });
 
