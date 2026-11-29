@@ -1,8 +1,9 @@
 # T-18 仕様書：画面（PWA）のエラーの収集
 
-- 状態：下書き（2026-11-28 に今の main に合わせた。持ち主の合意待ち。決めること：「確認事項」の3つ）
+- 状態：合意済み（仕様書PRマージ）
 - タスク票：docs/tasks/T-18-client-errors.md
 - 関係する要件：要求定義書「技術の選定」の監視、「AI時代の攻撃を前提にした運用」（異常のアラート、保存するデータを減らす）。issue pryusei/kokohima-app#88
+- 関係する仕様書：T-64（docs/specs/T-64-log-allowlist.md。API のログは `logEvent` で出し、項目は許可リスト `LOG_EVENTS` に足す）
 
 ## 概要
 `apps/web` には、画面で起きたエラーを集める仕組みがなく、描画の失敗やプッシュの購読の失敗に、友達から言われるまで気づけない。画面のエラーを、決めた値の一覧から選んだ項目だけにして自前の API に送り、Workers Logs に出す（保存はしない）。T-13 のアラートで気づけるようにする。描画が壊れたときは、真っ白にせず、静かな画面と「読み込み直す」を出す。
@@ -11,8 +12,12 @@
 1. 集め方：自前の API で受けて、Workers Logs に出すだけ。D1 には保存しない。外部のサービスは使わない（画面の CSP の `connect-src 'self'`（T-12 リリース）も変えない）。
 2. ログインしていない画面（ログインの画面・招待リンクの受け口など）のエラーも集める。IP ごとの回数の上限と、同じオリジンの確認で守る。
 3. 描画の例外で画面が壊れたら、「うまく表示できませんでした」と「読み込み直す」を出す（赤を使わない）。
+4. アラートの閾値と上限の値：`client_error` は1時間に5件以上、本文の上限は1024バイト、IP ごと60秒に10回、全体60秒に60回で始め、運用で見直す（「気づけばよい」の側なので、鳴りすぎても夜に起こされない）。（2026-11-29 の持ち主の回答）
+5. 遅延読み込みのチャンクを読めなかったこと（`chunk_load`）も、オンラインのときだけ集める。画面は今のまま（デプロイのあとに古い画面からポリシーを開けない、に気づける）。（2026-11-29 の持ち主の回答）
+6. プライバシー ポリシーの本文は変えない。T-19 の棚卸しの表だけ直す（送る4項目は利用者を区別できず、今の「動作の記録（ログ）」の一文に収まる。改定日も動かさない）。（2026-11-29 の持ち主の回答）
 
 ## 前提
+- T-64（ログの許可リスト）の仕様書は main に入っている。T-18 の API のログは、T-64 の `logEvent`（`apps/api/src/shared/log/`）で出す。T-64 の実装が先に main に入っていればその上に、入っていなければ T-18 の実装PRを T-64 の実装PRのあとに出す。
 - T-12 リリースは実装済み。画面の CSP は `connect-src 'self'`、どの応答にも `Referrer-Policy: no-referrer` が付く（`apps/api/src/http/securityHeaders.ts`）。この仕様はその上に作る。
 - 本文の上限は、T-24 で入った `bodyLimit`（`apps/api/src/http/bodyLimit.ts`）を使う。回数の上限は `rateLimit`（`apps/api/src/http/rateLimit.ts`）を広げる。
 - ログインしていない人が `/` を開くと、Worker が JavaScript なしの紹介のページ（`landing.html`。T-44）を返す。そこでは何も集めない（集める仕組みは SPA の `index.html` の側だけ）。
@@ -30,7 +35,7 @@
 - 回数の上限は、この経路のための専用のバインディングを2つ足す（`RL_PUBLIC` の値（60秒に30回）とは別に決めるため。上限の値はバインディングごとに固定）：
   - `RL_CLIENT_ERRORS_IP`：IP ごとに60秒に10回（画面は1ページ10件まで）。
   - `RL_CLIENT_ERRORS_GLOBAL`：全体で60秒に60回。鍵は固定の `client_errors:global`。`rateLimit` の `by`（今は `"ip" | "user"`）に `"global"` を足す。
-  - まとまりの名前は `client_errors`（`RateLimitGroup` に足す）。`RateLimiterName`（`apps/api/src/env.ts`。今は `RL_PUBLIC`・`RL_USER`）に2つを足す。
+  - まとまりの名前は `client_errors`（`RATE_LIMIT_GROUPS` に足す。T-64「3.」）。`RateLimiterName`（`apps/api/src/env.ts`。今は `RL_PUBLIC`・`RL_USER`）に2つを足し、`rate_limit_skipped` の `limiter` の値の一覧（T-64 の `LOG_EVENTS`）にも2つを足す（足さないと、判定できないときの `limiter` が落ちる）。
   - どちらも拠点ごとのおおよその数（T-10）。IPv6 は /64 にまとめているが、/48 を持つ相手は IP ごとの上限を避けられるので、実質の歯止めは全体の側。
 - 処理の順番（固定）：
   1. 同じオリジン（`requireSameOrigin`。`Origin` が `APP_ORIGIN` と違うか、ないと401 `unauthenticated`。T-01）。別のオリジンの要求は回数を使わない。
@@ -39,7 +44,7 @@
   4. `Content-Type` が `application/json`（`; charset=utf-8` などの引数は許す）でなければ400 `validation_failed`。
   5. `clientErrorReportSchema` で検証。違えば400 `validation_failed`。
   6. 全体の回数の上限（検証を通った要求だけで数える。検証に落ちた要求・IP ごとで落ちた要求は全体の枠を使わない）。超えたら429。
-- この経路では、上限を超えたときの `rate_limited` のログを出さない（`rateLimit` に、超えたときのログを止める設定を足す）。偽の報告でログを増やさせないため。代わりに、全体の上限で落としたときだけ、`console.warn(JSON.stringify({ event: "client_error_dropped" }))` を、1つの Worker の実行環境（isolate）で60秒に1行まで出す（本物の報告が落ちていることに運用者が気づけるように。60秒の判定は `deps.now()` の時刻で行い、テストでは時刻を差し替え、isolate の中の状態をテストの間で戻す関数を用意する）。
+- この経路では、上限を超えたときの `rate_limited` のログを出さない（`rateLimit` に、超えたときのログを止める設定を足す）。偽の報告でログを増やさせないため。代わりに、全体の上限で落としたときだけ、`logEvent("client_error_dropped")` を、1つの Worker の実行環境（isolate）で60秒に1行まで出す（本物の報告が落ちていることに運用者が気づけるように。60秒の判定は `deps.now()` の時刻で行い、テストでは時刻を差し替え、isolate の中の状態をテストの間で戻す関数を用意する）。
 - 上限を判定できないとき（バインディングがない・`limit()` の例外・`CF-Connecting-IP` が読めない）は、ほかの経路と違って通さずに204で捨て、`client_error` は出さない（この経路は落としても利用者に害がないため）。ただし `rate_limit_skipped`（`reason`）は今までどおり出す（外からは起こせない設定の漏れ・障害に気づけるように）。このため `AppDeps.rateLimit` の戻り値（今は `boolean`。判定できないときも `true`）を `"allowed" | "limited" | "unavailable"` に変え、`rateLimit` のミドルウェアが「判定できない」をほかの経路では今までどおり通し、この経路では捨てられるようにする（ほかの経路の振る舞いは変えない）。
 - `Idempotency-Key` は受け付けない（同じ報告が2回届いてもログが1行増えるだけ。T-10 の「受け付けない経路と理由」の「何度送っても結果が同じ」に足す）。
 
@@ -47,9 +52,10 @@
 
 | 項目 | 型 | 値 |
 | --- | --- | --- |
-| `kind` | enum | `error`（捕まえていない例外）・`unhandled_rejection`・`render`（描画の例外）・`push_subscribe`（プッシュの購読の失敗）・`sw_register`（Service Worker の登録の失敗）・`chunk_load`（遅延読み込みのページのチャンクを読めなかった。「確認事項」2） |
+| `kind` | enum | `error`（捕まえていない例外）・`unhandled_rejection`・`render`（描画の例外）・`push_subscribe`（プッシュの購読の失敗）・`sw_register`（Service Worker の登録の失敗）・`chunk_load`（遅延読み込みのページのチャンクを読めなかった。「決めたこと」5） |
 | `name` | enum | `TypeError`・`RangeError`・`SyntaxError`・`ReferenceError`・`AbortError`・`NotAllowedError`・`InvalidStateError`・`QuotaExceededError`・`SecurityError`・`NetworkError`・`ZodError`・`Error`・`other` |
 | `route` | enum | 下の表の値と `other` |
+| `appVersion` | string | `^([0-9a-f]{7,12}\|\d{12})$`（git の短い SHA か、ビルドの日時 `YYYYMMDDHHmm`） |
 
 `route` の値（`apps/web/src/App.tsx` と `apps/web/src/router.ts` の振り分けと同じ。2026-11-28 の main）：
 
@@ -63,16 +69,16 @@
 - `/settings/contact` と `/settings/blocks` は、始める日より前は画面の側では知らない経路と同じ扱い（みんなのタブ）になるが、`route` はパスで決めるので、始める日の前でもその値にする。
 - `/` は、ログインの Cookie がある人だけが SPA で開く（ない人には紹介のページが返る。T-44）。
 - `/install` という経路はない（ホーム画面への追加の案内は `/settings/install`）。
-| `appVersion` | string | `^([0-9a-f]{7,12}\|\d{12})$`（git の短い SHA か、ビルドの日時 `YYYYMMDDHHmm`） |
 
 - `route` と `name` の一覧は、画面の経路や集める例外が変わったら、この表と `packages/shared` を同じPRで直す。画面の経路を足す実装PRは、T-18 の実装が main に入っていれば `packages/shared` も、入っていなければこの表だけを直す（T-24 と同じ）。
+
 ## データ
 なし（保存しない。マイグレーションなし）。
 
 ## 振る舞い
 
 ### 1. API の側
-- 検証に通った項目だけを、`console.warn(JSON.stringify({ event: "client_error", kind, name, route, appVersion }))` で出す（この4項目だけ。`requestId`・IP・User-Agent・利用者 ID は出さない）。
+- 検証に通った項目だけを、`logEvent("client_error", { kind, name, route, appVersion })` で出す（この4項目だけ。`requestId`・IP・User-Agent・利用者 ID は出さない）。T-18 の実装PRで、`LOG_EVENTS` に `client_error`（warn。`kind`・`name`・`route` は enum、`appVersion` は下の型）と `client_error_dropped`（warn。項目なし）を足し、T-64「4.」の表にも足す。`appVersion` の型は T-64「3.」の表に1行足す。
 - 検証に落ちた要求（400）と、回数の上限を超えた要求（429）は、ログを出さない。
 - 何も保存しない。Workers Logs の保持（7日。T-13）で消える。
 
@@ -80,12 +86,12 @@
 - 置き場所：`apps/web/src/errors/report.ts`（送る処理と項目の組み立て）と、描画の例外の ErrorBoundary（`apps/web/src/errors/ErrorBoundary.tsx`）。
 - `window` のリスナーは、`main.tsx` の `./zodConfig` の読み込み（CSP のために最初に読む）の直後、`registerServiceWorker()` と `startInstallListener()` より前に登録する（`sw_register` を取りこぼさないため）。
 - 集めるもの：
-  - `window.addEventListener("error")`：`kind: "error"`。ブラウザの拡張の例外もここで拾われ、`name: other` などで届きうる（受け入れる。閾値は「確認事項」）。
+  - `window.addEventListener("error")`：`kind: "error"`。ブラウザの拡張の例外もここで拾われ、`name: other` などで届きうる（受け入れる。閾値は「決めたこと」4）。
   - `window.addEventListener("unhandledrejection")`：`kind: "unhandled_rejection"`。
   - ErrorBoundary：`apps/web/src/main.tsx` で、`StrictMode` の内側、`QueryClientProvider` の外側に置く（`AuthProvider` の中の例外も捕まえ、TanStack Query に頼らずに描くため）。`kind: "render"`。同じ例外を `error` としても送らない（React 19 は ErrorBoundary が捕まえた例外を `window` の `error` に流さないと理解しているが、念のため、送った例外を覚えておき重ねて送らない）。
   - プッシュの購読の失敗：`apps/web/src/notifications/push.ts` の `enablePush` の中の購読（`pushManager.subscribe`）が例外になったときと、`resendSubscription` の今の `catch` の中。`kind: "push_subscribe"`。
   - Service Worker の登録の失敗：`registerServiceWorker` の `catch`（今は `.catch(() => undefined)` で捨てている）。`kind: "sw_register"`。
-  - 遅延読み込みのチャンクを読めなかったとき：`lazyPage`（`apps/web/src/ui/lazyPage.tsx`。今はプライバシー ポリシーと利用規約。T-49）の失敗の側。`kind: "chunk_load"`。画面は今のまま `ChunkLoadError`（静かな文言と「もう一度」）を出す。デプロイでファイルの名前が変わったあとに古い画面から開いた、などに気づくため（「確認事項」2）。
+  - 遅延読み込みのチャンクを読めなかったとき：`lazyPage`（`apps/web/src/ui/lazyPage.tsx`。今はプライバシー ポリシーと利用規約。T-49）の失敗の側。`kind: "chunk_load"`。`name` は、読めなかったときの例外から決める（「3.」）。今の `lazyPage` は読めなかったときの例外を捨てている（`() => ({ default: failed })`）ので、その例外を受け取るようにする。画面は今のまま `ChunkLoadError`（静かな文言と「もう一度」）を出す。デプロイでファイルの名前が変わったあとに古い画面から開いた、などに気づくため（「決めたこと」5）。
 - 集めないもの：
   - `ApiError`（`apps/web/src/api/client.ts`。4xx・5xx・通信できない `ApiError(0)`）。API の失敗は API のログで分かり、オフラインは障害でないため。`unhandled_rejection` と `push_subscribe` でも、`reason instanceof ApiError` なら送らない。
   - 利用者が通知を許可しなかったこと（`Notification.permission` が `denied`、または `NotAllowedError` で許可がないとき）。
@@ -121,13 +127,13 @@
 - 他人のデータに届かないことの保証：読み取りがなく、何も保存しない。トークンを付けて送っても、応答とログに利用者の ID もデータも出ない。
 - 区別させない応答：応答の差は 204・400・401・429 だけで、どれも要求の形・`Origin`・送った IP で決まり、利用者の状態に左右されない。
 - 秘匿：どの項目も決めた値の一覧から選ぶので、メッセージ・スタック・URL の query とフラグメント・トークン・表示名・自由な文字列がログに入らない。API も許可した4項目だけをログに出す（ログに個人情報・トークンを出さない。CLAUDE.md）。
-- プライバシー ポリシー：本文は変えない。4項目は利用者を区別できる値を含まず、今の本文の「動作の記録（ログ）：障害や不正に気づくための記録」（`apps/web/src/pages/PrivacyPage.tsx`）に収まるため（「確認事項」3）。T-19 の「本文の出典（データの棚卸し）」のログの行にだけ、画面のエラーの4項目を足す。
+- プライバシー ポリシー：本文は変えない。4項目は利用者を区別できる値を含まず、今の本文の「動作の記録（ログ）：障害や不正に気づくための記録」（`apps/web/src/pages/PrivacyPage.tsx`）に収まるため（「決めたこと」6）。T-19 の「本文の出典（データの棚卸し）」のログの行にだけ、画面のエラーの4項目を足す。
 - 悪用：偽の報告は、IP ごとと全体の回数の上限・本文の上限・同じオリジンで抑え、上限を超えた分はログも出さない。全体の上限の範囲で偽の報告がログを増やし、`client_error` のアラート（「気づけばよい」）を鳴らせることは受け入れる。全体の上限に当たっている間は本物の報告も落ちることを受け入れ、そのことは `client_error_dropped` で運用者に分かるようにする。
 
 ## テスト計画
 
 ### 単体テスト（実装PRで必須）
-- [ ] API 正常系：正しい本文で204。ログは `event: "client_error"` と許可した4項目だけ（`requestId`・IP・User-Agent・利用者 ID が出ない）
+- [ ] API 正常系：正しい本文で204。ログは `logEvent` を通って warn で出て、`event: "client_error"` と許可した4項目だけ（`requestId`・IP・User-Agent・利用者 ID が出ない）
 - [ ] API 入力検証：知らない項目、一覧にない `kind`・`name`・`route`、形の違う `appVersion`、JSON でない本文、`Content-Type` の違いは400で、ログを出さない
 - [ ] API 境界値：本文がちょうど1024バイト（空白で埋めた正しい JSON で作る）は204、1025バイトは400。`Content-Type` に `; charset=utf-8` が付いても通る。`Content-Length` がない・偽りの本文でも、読み込んだ長さで400
 - [ ] API：同じオリジンでない・`Origin` がない要求は401で、回数の上限を使わない
@@ -139,7 +145,7 @@
 - [ ] Web：`name` の当てはめ（一覧にある名前、一覧にない名前は `other`、`Error` でない値は `other`）。例外のメッセージ・スタックを送らない（メッセージに表示名やトークンのような文字列を入れた例外で確かめる）
 - [ ] Web：同じエラーは1回、1ページで10件目まで送り、11件目は送らない。オフラインの間は送らず、枠も使わない（オンラインに戻ったあとのエラーは送る）
 - [ ] Web：`route` の表の値ごとに、当たるパスの例を1つずつ当てはめる（`/welcome`・`/settings/install`・`/settings/blocks`・`/privacy`・`/terms` を含む。`/install`・`/settings/` は `other`）
-- [ ] Web：`lazyPage` のチャンクを読めなかったとき、`chunk_load` を送り、画面は今の `ChunkLoadError` のまま。オフラインの間は送らない
+- [ ] Web：`lazyPage` のチャンクを読めなかったとき、`chunk_load` を送り、`name` は読めなかったときの例外から決まる（`TypeError` で拒否したら `TypeError`）。画面は今の `ChunkLoadError` のまま。オフラインの間は送らない
 - [ ] Web：`error`・`unhandled_rejection`・描画の例外・プッシュの購読の失敗・Service Worker の登録の失敗で送る。描画の例外は `render` として1回だけ送り、`error` で重ねて送らない
 - [ ] Web：`ApiError`（`ApiError(0)` を含む）による拒否、`enablePush`・`resendSubscription` の中の `ApiError`、通知の拒否では送らない
 - [ ] Web：送る `fetch` は `credentials: "omit"`・`keepalive: true` で、`Authorization` を付けない。送信の失敗で例外を出さない
@@ -163,6 +169,7 @@
 - T-19：「本文の出典（データの棚卸し）」のログの行に、画面のエラーの4項目（本文は変えない）。
 - T-49：「4.」のチャンクを読めなかったときに `chunk_load` を送ること。
 - T-13：「3.」に `client_error`、「4.」に `client_error` と `client_error_dropped` のアラート。手順書（`docs/runbooks/monitoring.md`）の Monitors の表と調べ方、iOS で確かめる手順。
+- T-64：「3.」の値の型の表に `appVersion`（`^([0-9a-f]{7,12}|\d{12})$`）の1行、「4.」の許可リストの表に `client_error`（warn。`kind`・`name`・`route`（enum）、`appVersion`）と `client_error_dropped`（warn。項目なし）の2行。`rate_limit_skipped` の `limiter` に `RL_CLIENT_ERRORS_IP`・`RL_CLIENT_ERRORS_GLOBAL`、`RATE_LIMIT_GROUPS` に `client_errors` を足すこと。変更履歴に T-18 を足す。
 - `api-conventions` スキル：認証なしで受ける経路（同じオリジン・IP と全体の回数の上限）の例（204 の行は T-24 で入った）。
 - wrangler の各環境（既定・e2e・assets・staging・prod）に、2つのバインディング。`namespace_id` は T-10 の「設定値」の規則で、既定 1003・1004、e2e 1103・1104、assets 1203・1204、staging 2003・2004、prod 3003・3004（2026-11-28 の `apps/api/wrangler.jsonc` で使っているのは各環境の x001・x002 だけ）。`period` は60（Workers の Rate Limiting で選べる値）。`vitest.config.ts` は wrangler の既定の環境を読むので、既定の環境に書けば単体テストでも使える。`RateLimiterName` に足す。`AppDeps.rateLimit` を差し替えている `apps/api/src/e2e/entry.ts` と `apps/api/test/identity-harness.ts` も、新しい戻り値に合わせる。任意で、`check-wrangler-config.mjs`（T-12）が各環境に `RL_*` のバインディングがあることを調べる。
 
@@ -175,17 +182,7 @@
 - 画面に問い合わせ番号を出すこと（T-13）。
 
 ## 確認事項（合意前に解消する）
-持ち主が決める3つ。返事がなければ推奨のとおり進める。「決めたこと」1〜3（2026-11-22 の利用者の回答）は今の main でもそのままでよく、決め直さない。
-
-1. アラートの閾値と上限の値（2026-11-22 から未回答）。`client_error` が1時間に5件以上・本文の上限1024バイト・IP ごと60秒に10回・全体60秒に60回。ブラウザの拡張の例外でも鳴りうるので、5件は鳴りやすいかもしれない。
-   - 案A：この値で始め、運用で見直す（**推奨**。「気づけばよい」の側なので、鳴りすぎても夜に起こされない）
-   - 案B：`client_error` の閾値を1時間に20件にして始める
-2. 遅延読み込みのチャンクを読めなかったこと（`chunk_load`）を集めるか（2026-11-22 の下書きのあとに T-49 で入った仕組み）。
-   - 案A：集める。オンラインのときだけ（**推奨**。デプロイのあとに古い画面からポリシーを開けない、に気づける。画面は今のまま）
-   - 案B：集めない（`lazyPage` が静かな画面を出すので、障害ではないとみなす）
-3. プライバシー ポリシーの本文を変えるか。
-   - 案A：変えない。T-19 の棚卸しの表だけ直す（**推奨**。送る4項目は利用者を区別できず、今の「動作の記録（ログ）」の一文に収まる。改定日も動かさない）
-   - 案B：「動作の記録」の一文に「画面で起きたエラーの種類と画面の場所」を足す（改定になる。予告なしで、改定日はデプロイの日。T-19 決めたこと17）
+なし。
 
 ## 変更履歴
 | 日付 | 変更内容 | 理由 |
@@ -196,3 +193,4 @@
 | 2026-11-22 | `client_error_dropped` を warn で出してアラートを足す、判定できないときも `rate_limit_skipped` は出す（`AppDeps.rateLimit` を3つの値に）、wrangler の5つの環境と `namespace_id` の番号 | 仕様書PRのレビュー（2回目） |
 | 2026-11-23 | `route` の一覧に `/settings/contact` を足した（T-18 の実装PRで `packages/shared` にも足す） | T-24 実装PR（docs/specs/T-24-contact.md） |
 | 2026-11-28 | 今の main に合わせた：`route` に `/welcome`・`/settings/install`・`/settings/blocks`・`/privacy`・`/terms` を足して表にした、T-12 リリースの前提を済みにした、本文の上限に `bodyLimit` を使う、`rateLimit` の今の形（`by`・戻り値）と `RateLimitGroup`・`RateLimiterName`、リスナーの登録の位置（`zodConfig` の後）、`appVersion` の `define` の置き場所、壊れたときの画面に `LoadError` を使う、`chunk_load` を足す、紹介のページは集めない、プライバシー ポリシーの扱い、確認事項を3つにして案と推奨を付けた | issue pryusei/kokohima-app#88 の実装の前に、下書き（#109）のあとに入った T-19・T-24・T-25・T-31・T-33・T-44・T-49 に合わせる |
+| 2026-11-29 | API のログを T-64 の `logEvent` で出す形にした（`client_error`・`client_error_dropped` を `LOG_EVENTS` と T-64「3.」「4.」の表に足す、`RATE_LIMIT_GROUPS` に `client_errors`、`rate_limit_skipped` の `limiter` に2つのバインディング、「実装PRで直すもの」に T-64）。`appVersion` の行を項目の表に戻した。`chunk_load` の `name` は読めなかったときの例外から決め、`lazyPage` がその例外を受け取る。確認事項1〜3を推奨の案Aで「決めたこと」4〜6に移した | 仕様書PRのレビュー（#254） |
