@@ -16,10 +16,10 @@ afterEach(() => {
 /** 受け口への送信を差し替える */
 function reports(online = true) {
   resetClientErrorReporting();
-  const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+  const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 204 })));
   vi.stubGlobal("fetch", fetchMock);
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(online);
-  return () => fetchMock.mock.calls.map((c) => JSON.parse(String((c[1] as RequestInit).body)) as Record<string, unknown>);
+  return () => fetchMock.mock.calls.map((c) => JSON.parse(String(c[1]?.body)) as Record<string, unknown>);
 }
 
 function renderFailing(error: unknown) {
