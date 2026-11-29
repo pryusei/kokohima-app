@@ -172,12 +172,13 @@ export function WelcomePage() {
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-6 py-12">
       <p className="font-bold text-ink-muted">ここ暇</p>
       <h1 className="text-xl font-bold">友達になりました</h1>
-      <Note>どちらも、あとで設定からできます。</Note>
       <OneAvailability />
       <ReceiveNotifications />
       <Button block onClick={() => navigate("/friends", { replace: true })}>
         友達の一覧へ
       </Button>
+      {/* 「どちら」が何かを読んだあとに出す。2つの節のあと、画面の一番下（docs/specs/T-67-first-time-copy.md「7.」） */}
+      <Note>どちらも、あとで設定からできます。</Note>
     </main>
   );
 }

@@ -65,7 +65,9 @@ export function CalendarSettingsPage({ search }: { search: string }) {
 
   return (
     <SubScreen title="カレンダー連携" back="/settings">
-      <p>読むのは空き／埋まりだけで、予定のタイトル・場所・参加者は読みません。決まった予定は、予定の画面から自分で追加できます。</p>
+      <p>
+        つなぐと、予定が入った時間のここ暇は自動で取り消され、空いている時間がここ暇の候補に出ます。読むのは空き／埋まりだけで、予定のタイトル・場所・参加者は読みません。決まった予定は、予定の画面から自分で追加できます。
+      </p>
       <Section title="Googleカレンダー">
         <div className="flex flex-col gap-3 rounded-l bg-surface p-4 shadow-card">
           {status && (

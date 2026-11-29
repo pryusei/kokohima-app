@@ -14,12 +14,13 @@ import { preferencesQuery } from "../notifications/queries";
 // 通知の設定（docs/specs/T-07-notification.md「お知らせ一覧」の「設定」、キャンバス「22 通知の設定」）
 // ロック画面の見え方は docs/specs/T-35-notification-visibility.md「画面」
 
-const CATEGORIES: { key: Exclude<keyof NotificationPreferences, "lockScreen">; label: string }[] = [
+// 名前で何が届くか分からない「予定」「カレンダー」にだけ説明を1行足す（docs/specs/T-67-first-time-copy.md「11.」）
+const CATEGORIES: { key: Exclude<keyof NotificationPreferences, "lockScreen">; label: string; description?: string }[] = [
   { key: "invites", label: "誘い" },
   { key: "broadcasts", label: "募集" },
-  { key: "meetups", label: "予定" },
+  { key: "meetups", label: "予定", description: "決まった予定が取り消されたときなど" },
   { key: "friends", label: "友達" },
-  { key: "calendar", label: "カレンダー" },
+  { key: "calendar", label: "カレンダー", description: "カレンダーの予定で、ここ暇が取り消されたときなど" },
 ];
 
 function PushSection() {
@@ -99,6 +100,7 @@ export function NotificationSettingsPage() {
               <div key={c.key} className="border-b border-line last:border-b-0">
                 <Switch
                   checked={preferences.data[c.key]}
+                  description={c.description}
                   onChange={(v) => {
                     setFailed(false);
                     update.mutate({ [c.key]: v });

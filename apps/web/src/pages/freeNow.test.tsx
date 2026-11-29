@@ -100,7 +100,7 @@ describe("灯す", () => {
     });
     renderApp();
     const button = await lightButton();
-    expect(button).toHaveTextContent("15:30〜18:30 ・ 押すとすぐ灯る");
+    expect(button).toHaveTextContent("15:30〜18:30 ・ 友達に出ます（通知はしません）");
     await waitFor(() => expect(button).toBeEnabled());
     // 一番上（「誰を誘う？」より前）
     const main = screen.getByRole("main");
