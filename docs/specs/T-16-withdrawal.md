@@ -46,6 +46,7 @@ D1 の batch は前の文の結果で後続を止められない（T-01）。ど
 - 行を消す：`sessions`（更新用トークンも CASCADE で消える）、`user_identities`、`login_codes`、`invite_links`、`friendships`（両方向）、`blocks`（本人がした・された、の両方向。T-33）、`sharing_policies`（両方向）、`presets`、`availabilities`、`recurrence_rules`（例外も）、`push_subscriptions`、`notification_preferences`、`notification_daily_counts`（本人の行）、`notifications`（本人あて）、`idempotency_keys`、`ics_tokens`、`calendar_oauth_states`、行きたい（本人の `wishes`。`wish_exclusions` と `link_preview_refs` の参照は CASCADE で消える。本人が見せない相手になっている `wish_exclusions`、本人の `wish_posts`。T-22。友達関係と同じ batch で消すので、相手からはすぐに見えなくなる）。行きたいのAI提案の回数の記録（本人の `wish_suggestion_attempts`。T-29）は、消さずに `user_id` を NULL にする（サービス全体の1日の上限を、退会とログインし直しで戻せないようにするため。行は3日で掃除される）。
 - outbox の本人だけに関わる行を消す：`type IN ('SessionStarted','CalendarConnected','CalendarReauthRequired','AvailabilityCancelledByCalendar','ContactMessageSubmitted','UserReported') AND json_extract(payload, '$.userId') = ?`（処理済み・未処理とも。端末の情報やここ暇の時刻、問い合わせ・通報の内容が入るため。`ContactMessageSubmitted` は T-24、`UserReported`（通報した人の ID）は T-33。まだ届けていない問い合わせ・通報も届かなくなる。本人について他の人がした通報は消さない）。
 - outbox に `UserWithdrew` `{ userId, occurredAt }` を書く（後始末の段のきっかけ。dispatch の「常に流す型」に足す）。
+- 監査ログは消さない（T-63）。この段の batch の最初に `account_withdrawn` の1行を足すだけ（まだ退会していないときだけ書く）。記録は利用者の ID のまま、起きてから30日で掃除で消える（docs/specs/T-63-audit-log.md「5.」）。
 - `calendar_connections` は、この段では消さない（後始末でカレンダーを消して revoke するのに、トークンが要る）。定期の確認と書き込みは、退会した人の連携を扱わない（下の「退会した人を扱わない処理」）。
 - 応答で Cookie を消す。ログを `user_withdrew`（warn 未満の情報のログ。利用者の ID・メール・名前は出さない）で出す。
 
@@ -160,7 +161,7 @@ D1 の batch は前の文の結果で後続を止められない（T-01）。ど
 ## スコープ外
 - 退会の取り消し・猶予期間。
 - D1 のバックアップ（Time Travel）と、外部サービス（Resend の送信の記録、Google）に残るデータ（#89）。
-- 成立数の集計（NF-08。#46）・監査ログ（#41）。作るときに退会の扱いを決める。
+- 成立数の集計（NF-08。#46）。作るときに退会の扱いを決める。監査ログは T-63（docs/specs/T-63-audit-log.md。退会しても消さず、起きてから30日で消える）。
 - 相手の Google カレンダーに残る、過去の予定のタイトル（相手のカレンダーの中身なので触らない。受け入れるリスク）。
 - アカウント連携（#45）。
 
@@ -195,3 +196,4 @@ D1 の batch は前の文の結果で後続を止められない（T-01）。ど
 | 2026-11-24 | ログインし直しの方法に `line` を足した | T-32 実装PR（docs/specs/T-32-line-login.md） |
 | 2026-11-24 | 退会のあとのログインの画面の文を「今まで使ってくれてありがとう。またいつでも待ってるね。」に変えた | T-54（docs/specs/T-54-save-and-goodbye-copy.md） |
 | 2026-11-28 | 募集者の退会による打ち切りを、期限前の `decided` の募集にも行う（決定事項11の提案）。区別させない応答・テスト計画・確認事項・実装PRで直すものを足した | バグの点検（pryusei/kokohima-app#112） |
+| 2026-11-29 | 入口を止める段で監査ログを消さず、`account_withdrawn` の1行を足すことを書いた。スコープ外の監査ログを T-63 への参照にした | T-63 実装PR（docs/specs/T-63-audit-log.md「5.」） |
