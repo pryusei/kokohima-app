@@ -491,6 +491,13 @@ describe("カレンダーの空き（候補）", () => {
     expect(req.timeMax).toBe(T("14:00", "11"));
   });
 
+  it("範囲が上限を超えると400（rangeQuerySchema。#118）", async () => {
+    const a = await authenticated();
+    await connect(a);
+    const res = await get(a, "from=9999-12-25T00:00:00Z&to=9999-12-31T00:00:00Z");
+    expect(res.status).toBe(400);
+  });
+
   it("くり返しと重なる枠も出さない", async () => {
     const a = await authenticated();
     await connect(a);
