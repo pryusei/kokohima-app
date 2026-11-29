@@ -305,7 +305,7 @@ describe("設定の「ブロックした人」", () => {
     expect(await screen.findByText("ブロックした人はいません")).toBeVisible();
   });
 
-  it("始める日より前は、設定に行を出さず、経路は設定の下の知らない経路と同じく設定のトップに置き換わる（T-77）", async () => {
+  it("始める日より前は、設定に行を出さず、経路は設定の下の知らない経路と同じく設定のトップに置き換わる（T-81）", async () => {
     safety.open = false;
     blocked({
       "/api/v1/calendar/connections": json({ google: { status: "none", connectedAt: null } }),

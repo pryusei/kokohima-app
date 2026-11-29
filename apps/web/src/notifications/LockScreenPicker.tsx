@@ -36,7 +36,7 @@ function Sample({ lines }: { lines: string[] }) {
 
 /**
  * hint：下の1行の説明を出すか（友達になった直後の画面は説明を1行に抑えるので出さない。T-31）
- * onSaved：保存できたとき（通知の設定の画面だけが渡す。docs/specs/T-77-settings-small-fixes.md「3.」）
+ * onSaved：保存できたとき（通知の設定の画面だけが渡す。docs/specs/T-81-settings-small-fixes.md「3.」）
  */
 export function LockScreenPicker({ hint = true, onSaved }: { hint?: boolean; onSaved?: () => void }) {
   const preferences = useQuery(preferencesQuery());

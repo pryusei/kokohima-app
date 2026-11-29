@@ -309,7 +309,7 @@ describe("友達になった直後の1画面（/welcome）", () => {
     // 選んでも、許可はボタンを押すまで求めない
     expect(screen.getByRole("button", { name: "お知らせを受け取る" })).toBeVisible();
     expect(notes()).toHaveLength(1);
-    // 保存できても結果の帯は出さない（帯は通知の設定の画面だけ。docs/specs/T-77-settings-small-fixes.md「3.」）
+    // 保存できても結果の帯は出さない（帯は通知の設定の画面だけ。docs/specs/T-81-settings-small-fixes.md「3.」）
     await waitFor(() => expect(calls.filter((c) => c.init.method === "PATCH")).toHaveLength(1));
     expect(screen.queryByText("保存しました")).toBeNull();
   });

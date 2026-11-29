@@ -65,7 +65,7 @@ export function CalendarSettingsPage({ search }: { search: string }) {
 
   return (
     <SubScreen title="カレンダー連携" back="/settings">
-      {/* 連携の中身（docs/specs/T-77-settings-small-fixes.md「4.」）。プライバシー ポリシーの「2.」「3.」「11.」と同じ事実だけを書く */}
+      {/* 連携の中身（docs/specs/T-81-settings-small-fixes.md「4.」）。プライバシー ポリシーの「2.」「3.」「11.」と同じ事実だけを書く */}
       <Section title="連携すると">
         <ul className="flex list-disc flex-col gap-2 rounded-l bg-surface p-4 pl-8 shadow-card">
           <li>

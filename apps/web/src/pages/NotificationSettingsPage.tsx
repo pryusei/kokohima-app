@@ -102,7 +102,7 @@ function WebPushSection() {
 export function NotificationSettingsPage() {
   const preferences = useQuery(preferencesQuery());
   const [failed, setFailed] = useState(false);
-  // 保存できたら結果の帯で知らせる。失敗はその場の文だけ（docs/specs/T-77-settings-small-fixes.md「3.」）
+  // 保存できたら結果の帯で知らせる。失敗はその場の文だけ（docs/specs/T-81-settings-small-fixes.md「3.」）
   const showBand = useResultBand();
   const saved = () => showBand({ text: "保存しました" });
   const update = useUpdatePreferences(() => setFailed(true), saved);

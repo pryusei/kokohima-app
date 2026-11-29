@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../auth/tokenStore";
 import { json, mockFetch, renderApp, tokenBody } from "../test/helpers";
 
-// 設定の画面の小さな直し（docs/specs/T-77-settings-small-fixes.md「テスト計画」）
+// 設定の画面の小さな直し（docs/specs/T-81-settings-small-fixes.md「テスト計画」）
 
 const me = { id: "6f1c1f9e-6c2a-4c55-9b7e-2d1f0b0c4a11", displayName: "ゆう", avatarUrl: null };
 const prefs = { invites: true, broadcasts: true, meetups: true, friends: true, calendar: true, lockScreen: "hidden" };

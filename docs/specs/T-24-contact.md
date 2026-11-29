@@ -290,7 +290,7 @@ Incoming Webhook の JSON：
   - 2026-11-23 からは、上の決めたこと10の変更のとおり `2026-11-23`（改定日と別の日）。本番の本文に問い合わせの文がもう出ているので、検査の「前の改定で知らせ済み」の扱いで通る
   - `packages/shared` の `contactStartAt(): number | null`：`startDate` の `Asia/Tokyo` の0時（`YYYY-MM-DDT00:00:00+09:00`）を Unix ミリ秒で返す。`null` なら `null`（いつまでも閉じたまま）。`isContactOpen(now, startAt)`：`startAt !== null && now >= startAt`。
 - API：`POST /contact-messages` の最初（`requireAuth` より前）で `isContactOpen(deps.now(), deps.contactStartAt)` を見て、閉じていれば知らない経路と同じ404（`app.notFound` と同じ本文。ログも同じ）。outbox に行はできない。`AppDeps.contactStartAt`（既定は `contactStartAt()`）を、E2E のエントリ（`apps/api/src/e2e/entry.ts`）だけが `0` に差し替える。consumer・dispatch は公開の日を見ない（閉じている間は行ができないため）。
-- 画面：端末の時刻（`Date.now()`）で `isContactOpen` を見て、閉じていれば設定のトップの「問い合わせ」の行を出さず、`/settings/contact` は `App.tsx` の振り分けで知らない経路と同じ扱い（設定の下の知らない経路として、設定のトップに置き換える。T-77 で「みんなのタブ」から変えた。docs/specs/T-77-settings-small-fixes.md「2.」）にする。端末の時刻がずれて早く出ても、API が404 を返すので受け付けない（画面は「送れませんでした。もう一度お試しください。」）。E2E の画面（`E2E=1` の vite）だけは開いた扱いにする（`apps/web/vite.config.ts` の `define` で `__CONTACT_FORCE_OPEN__` を `process.env.E2E === "1"` にする。本番のビルドでは `false`）。
+- 画面：端末の時刻（`Date.now()`）で `isContactOpen` を見て、閉じていれば設定のトップの「問い合わせ」の行を出さず、`/settings/contact` は `App.tsx` の振り分けで知らない経路と同じ扱い（設定の下の知らない経路として、設定のトップに置き換える。T-81 で「みんなのタブ」から変えた。docs/specs/T-81-settings-small-fixes.md「2.」）にする。端末の時刻がずれて早く出ても、API が404 を返すので受け付けない（画面は「送れませんでした。もう一度お試しください。」）。E2E の画面（`E2E=1` の vite）だけは開いた扱いにする（`apps/web/vite.config.ts` の `define` で `__CONTACT_FORCE_OPEN__` を `process.env.E2E === "1"` にする。本番のビルドでは `false`）。
 - デプロイの検査（`effective-date.mjs` の `contactStartProblems`。`check-web-dist.mjs` が `contactStart.json` を読み、予告の行と同じ1回の読み込みで本番の画面の JS も調べて渡す。T-19 の5節）に足す。`startDate` が `null` なら条件を足さない。`startDate` は、`null` か暦にある日付でなければ、いつもの検査（`check:release`）で止める。`--deploy` では（日本時間の今日を T とする）：
   - T が `startDate` より前：予告の行（「公表日：」）が1つあり、ビルドの出力の改定日が `startDate` と同じこと。予告がもう本番に出ている（初めて予告を出すデプロイでない）なら、本番の JS に問い合わせの「この改定で変わるところ」の行の目印（`CONTACT_NOTICE_MARKER`＝「アプリの中の問い合わせのフォームを足したことに合わせて」）が出ていること（予告の途中で問い合わせを足さない）。本番を読めなければ止める。
   - T が `startDate` 以後で、予告の行がある：改定日が `startDate` と同じこと。違うなら、問い合わせがもう本番の本文に出ている（`CONTACT_POLICY_MARKER`＝「Slack Technologies, LLC（米国）」。前の改定で知らせ済み）ときだけ通す（次の改定で問い合わせを閉じなくてよい）。本番を読めなければ止める。
@@ -340,7 +340,7 @@ Incoming Webhook の JSON：
 - [x] E2E の確かめる経路（`apps/api/src/e2e/` のテスト）：`GET /__e2e__/contact/posts` は閲覧者の `user_id` の送信だけを返し、B の送信は A に返らない。E2E のエントリでないと404
 - [x] 公開の日（API）：`contactStartAt` より前は、正しいトークンと本文でも404 `not_found`（知らない経路と同じ本文）で、outbox に行ができず、認証より前に返す（トークンなしでも同じ404）。ちょうど `contactStartAt`（日本時間の0時）からは受け付ける。`startDate` が `null` ならいつも404
 - [x] 公開の日（`packages/shared`）：`contactStartAt` が `startDate` の日本時間の0時。`isContactOpen` の境目（1ミリ秒前は閉じ、ちょうどは開く）
-- [x] 公開の日（Web）：前は設定のトップに「問い合わせ」の行がなく、`/settings/contact` は設定のトップに置き換わる（T-77）。当日からは行が出て、画面が開く。E2E の画面（`__CONTACT_FORCE_OPEN__`）では開く
+- [x] 公開の日（Web）：前は設定のトップに「問い合わせ」の行がなく、`/settings/contact` は設定のトップに置き換わる（T-81）。当日からは行が出て、画面が開く。E2E の画面（`__CONTACT_FORCE_OPEN__`）では開く
 - [x] 公開の日（デプロイの検査。`apps/api/test/effective-date.test.ts`）：今日が `startDate` より前で、改定日の行の日付が `startDate` と違う・予告の行がないと止まり、同じなら通る。予告がもう本番に出ているのに本番の予告に問い合わせの行がない・本番を読めないと止まる。今日が `startDate` 以後でも、予告の行があって改定日が違えば止まる（今日 12-03・公表日 12-03・改定日 12-10・`startDate` 12-02）。ただし問い合わせがもう本番の本文にあれば通る。予告の行がない・`null` なら条件を見ない。`startDate` が暦にない日付・形の違う文字列なら止まる。`findPublishedStrings`（`apps/api/test/published-notice.test.ts`）は文字列ごとの有無を返し、読めなければ例外。目印が `legal.ts` の行と本文にある（`legal.test.tsx`）
 - [x] 保存期間（`packages/shared/src/retention.test.ts`）：`PLATFORM_RETENTION.contactSlackDays` が90。T-17 の表と同じ
 - [x] プライバシー ポリシー（`apps/web/src/pages/legal.test.tsx`）：「2.」に問い合わせの種類と内容、「3.」に改善の目的9とメールアドレスの使い道、「5.」に Slack Technologies, LLC（米国）と渡すもの、「7.」に Slack、「8.」に問い合わせの保存期間（`retention.ts` の値から作った日数）と退会のときの扱い、「12.」に設定の問い合わせから求められること。改定日の行と予告の行（T-19 の改定の手順）
@@ -455,4 +455,4 @@ Incoming Webhook の JSON：
 | 2026-11-24 | 通報（T-33）が同じ仕組みと届け先を使うことを書いた | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-24 | メールアドレスがない人（LINE でログインした人）向けに、返信先を内容に書いてもらう文を足した | T-32 実装PR（docs/specs/T-32-line-login.md 決めたこと7） |
 | 2026-11-29 | 問い合わせの E2E の入口を、ヘッダーの自分のアイコンに直した | T-62 実装PR（docs/specs/T-62-ui-polish.md「U-13」） |
-| 2026-11-30 | 公開の日より前の `/settings/contact` を、みんなのタブではなく設定のトップに置き換えるようにした | T-77（docs/specs/T-77-settings-small-fixes.md「2.」） |
+| 2026-11-30 | 公開の日より前の `/settings/contact` を、みんなのタブではなく設定のトップに置き換えるようにした | T-81（docs/specs/T-81-settings-small-fixes.md「2.」） |

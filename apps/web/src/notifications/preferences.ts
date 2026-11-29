@@ -6,7 +6,7 @@ import { keys } from "../api/keys";
 // 通知の設定の部分更新（docs/specs/T-07-notification.md「設定」、docs/specs/T-35-notification-visibility.md）。
 // 楽観的に画面を変え、失敗したらその PATCH の項目だけを元に戻す（data-fetching スキル）。
 // 設定の画面と、友達になった直後の画面で使う。onSaved は、続けて送った変更の最後の1つが保存できたときに1回だけ呼ぶ
-// （通知の設定の画面の「保存しました」。docs/specs/T-77-settings-small-fixes.md「3.」）
+// （通知の設定の画面の「保存しました」。docs/specs/T-81-settings-small-fixes.md「3.」）
 
 export function useUpdatePreferences(onFailed?: () => void, onSaved?: () => void) {
   const queryClient = useQueryClient();

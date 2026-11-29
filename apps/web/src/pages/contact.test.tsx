@@ -103,7 +103,7 @@ describe("入口と画面の枠", () => {
 });
 
 describe("公開の日（「11.」）", () => {
-  it("前は、設定のトップに「問い合わせ」の行がなく、/settings/contact は設定のトップに置き換わる（T-77）", async () => {
+  it("前は、設定のトップに「問い合わせ」の行がなく、/settings/contact は設定のトップに置き換わる（T-81）", async () => {
     at(START - 1);
     window.history.replaceState(null, "", "/settings");
     mockFetch({
@@ -125,7 +125,7 @@ describe("公開の日（「11.」）", () => {
       "/api/v1/calendar/connections": json({ google: { status: "none", connectedAt: null } }),
     });
     renderApp();
-    // 設定の下の知らない経路と同じく、設定のトップに置き換える（docs/specs/T-77-settings-small-fixes.md「2.」）
+    // 設定の下の知らない経路と同じく、設定のトップに置き換える（docs/specs/T-81-settings-small-fixes.md「2.」）
     expect(await screen.findByRole("heading", { name: "設定", level: 1 })).toBeVisible();
     expect(window.location.pathname).toBe("/settings");
     expect(screen.queryByRole("heading", { name: "問い合わせ" })).toBeNull();

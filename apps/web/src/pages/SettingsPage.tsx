@@ -47,7 +47,7 @@ export function SettingsPage() {
     <SubScreen title="設定" back="/friends">
       <div className="flex items-center gap-4 py-2">
         <Avatar name={me.data?.displayName ?? null} src={me.data?.avatarUrl ?? null} size="l" />
-        {/* 名前とアイコンを変える入口は、下の行「アカウント」だけにする（docs/specs/T-77-settings-small-fixes.md「1.」） */}
+        {/* 名前とアイコンを変える入口は、下の行「アカウント」だけにする（docs/specs/T-81-settings-small-fixes.md「1.」） */}
         <span className="min-w-0 truncate text-l font-bold">{me.data ? (me.data.displayName ?? "表示名は未設定です") : ""}</span>
       </div>
       <ul className="rounded-l bg-surface px-4 shadow-card">
