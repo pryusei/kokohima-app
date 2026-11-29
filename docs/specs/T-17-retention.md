@@ -194,7 +194,7 @@
 - 上限いっぱいまで処理した（残っている見込み）ときは、どの step も `{ event: "cleanup_capped", step, count }` を出す（`count` は、その実行で消した行、または休眠にした・戻した行の数。件数だけで、ID は出さない。T-13 のログの一覧に足す）。
   - 対象は、この仕様書で足した・変えた step（毎分の5つと `cleanup_notifications`、15分ごとの3つ）。T-12 の `cleanup_outbox`・`cleanup_availabilities` などには付けない（ログの形を変えない）。共通の道具は `apps/api/src/jobs/dispatch.ts` の `runCappedStep`。
   - T-13 の「気づけばよい」の一覧に、モニターを2つに分けて足す（Monitors は絞った行の合計の件数で数えるので、実行の間隔が違う step を1つにまとめると、15分ごとの step は閾値に届かない）。
-    - `cleanup_capped_minutely`：毎分の step（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`cleanup_audit_events`（T-63））。1時間に30件以上。毎分の step の合計で数える。1つの step が上限に届き続けると1時間に60件になるので、半分以上の実行で上限に届く（詰まり続けている）と鳴る。
+    - `cleanup_capped_minutely`：毎分の step（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`cleanup_audit_events`（T-63）・`cleanup_daily_counts`（T-48））。1時間に30件以上。毎分の step の合計で数える。1つの step が上限に届き続けると1時間に60件になるので、半分以上の実行で上限に届く（詰まり続けている）と鳴る。
     - `cleanup_capped_15min`：15分ごとの step（`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`）。1時間に3件以上（1つの step なら、1時間の4回の実行のうち3回で上限に届く）。
     - どちらも本文の `"event":"cleanup_capped"` と、`"step":"<名前>"` のどれかを含むことで絞る（手順書の既存の「かつ」「／」の書き方。「含まない」で除く書き方は手順書で確かめていないので使わず、毎分の step も名前を並べる）。step を足したら、どちらかのモニターの並びに足す。
     - お知らせを30日に変えた直後などは、毎分のほうが一時的に鳴る。
