@@ -11,6 +11,7 @@ import { accessTokenFor } from "./application/connections";
 import { syncConnection } from "./application/sync";
 import { ReauthRequired } from "./domain/provider";
 import * as calendarRepo from "./infra/repository";
+import type { OutboxType } from "../shared/outbox/types";
 
 // カレンダー連携（docs/specs/T-06-calendar.md）。時計は 2026-10-10T00:00:00Z（土曜、東京は 09:00）
 
@@ -77,7 +78,7 @@ async function outbox(type: string, id: string) {
 }
 
 /** outbox の行を consumer に直接渡す（Queue を通さない） */
-async function deliver(type: string, id: string) {
+async function deliver(type: OutboxType, id: string) {
   for (const e of await outbox(type, id)) {
     const row = await env.DB.prepare("SELECT payload FROM outbox WHERE id = ?1").bind(e.id).first<{ payload: string }>();
     await handleJob(h.ctx, { kind: "outbox", id: e.id, type, payload: row?.payload ?? "{}" });
@@ -1284,7 +1285,7 @@ describe("outbox を Queue に流す", () => {
       await dispatchOutbox(h.ctx);
     }
     expect(h.jobs.some((j) => j.kind === "outbox" && j.type === "CalendarConnected" && j.payload.includes(a.id))).toBe(true);
-    expect(h.jobs.some((j) => j.kind === "outbox" && j.type === "SomethingElse")).toBe(false);
+    expect(h.jobs.some((j) => j.kind === "outbox" && (j.type as string) === "SomethingElse")).toBe(false);
     expect((await outbox("CalendarConnected", a.id))[0]?.processedAt).toBe(h.clock.now);
     const other = await env.DB.prepare("SELECT processed_at FROM outbox WHERE id = ?1").bind(unknownId).first<{ processed_at: number | null }>();
     expect(other?.processed_at).toBeNull();
@@ -1457,7 +1458,7 @@ describe("ログ", () => {
     await tick(15 * MIN);
     await syncConnection(h.ctx, a.id, "google").catch(() => {});
     const message = {
-      body: { kind: "outbox" as const, id: "m1", type: "AvailabilityCancelledByCalendar", payload: '{"userId":"secret-user"}' },
+      body: { kind: "outbox" as const, id: "0f8b6a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b", type: "AvailabilityCancelledByCalendar", payload: '{"userId":"secret-user"}' },
       attempts: 6,
       ack: vi.fn(),
       retry: vi.fn(),
@@ -1468,6 +1469,8 @@ describe("ログ", () => {
     await u.call("DELETE", "/api/v1/calendar/connections/google", { token: a.token });
     const logged = [...log.mock.calls, ...err.mock.calls, ...warn.mock.calls].flat().join("\n");
     expect(warn.mock.calls.flat().join("\n")).toContain("job_dead_lettered");
+    // 許可リストで項目が落ちていない（docs/specs/T-64-log-allowlist.md「2.」）
+    expect(warn.mock.calls.flat().join("\n")).not.toContain("rejectedFields");
     expect(logged).not.toMatch(/secret-user|refresh-|access-|v1\.cal-1|Bearer/);
     log.mockRestore();
     err.mockRestore();

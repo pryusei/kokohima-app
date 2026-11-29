@@ -3,6 +3,7 @@ import { decodeBusy, encodeBusy, newlyBusy } from "../domain/busy";
 import { ReauthRequired } from "../domain/provider";
 import * as repo from "../infra/repository";
 import { accessTokenFor, providerFor, type Ctx } from "./connections";
+import { logEvent } from "../../shared/log/log";
 
 // 定期の確認と自動取り消し（docs/specs/T-06-calendar.md「定期の確認と自動取り消し」決定事項5・6）
 
@@ -24,7 +25,7 @@ export async function assignSyncs(ctx: Ctx) {
     );
   }
   // 上限で埋まった：間隔が15分より延びている見込み。件数だけを出す（docs/specs/T-12-data-growth.md「ログの一覧」）
-  if (due.length >= SYNC_BATCH) console.log(JSON.stringify({ event: "calendar_sync_assign_full", assigned: due.length }));
+  if (due.length >= SYNC_BATCH) logEvent("calendar_sync_assign_full", { assigned: due.length });
   return due.length;
 }
 
@@ -74,7 +75,7 @@ export async function syncConnection(ctx: Ctx, userId: string, provider: repo.Pr
   // 多すぎる取り消しの1回目は保留にし、記録を進めずに次の確認で判定し直す
   if (count > MAX_CANCEL_PER_SYNC && row.large_change_held !== 1) {
     await repo.holdLargeChange(ctx.env.DB, userId, provider, lease);
-    console.log(JSON.stringify({ event: "calendar_sync_held", count }));
+    logEvent("calendar_sync_held", { count });
     return "held";
   }
 

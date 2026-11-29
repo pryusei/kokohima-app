@@ -196,8 +196,10 @@ describe("深い死活確認 GET /api/v1/health/ready", () => {
 describe("ログの重さ", () => {
   it("job_failed・job_dead_lettered は warn で出す。項目は変わらない", async () => {
     const err = vi.spyOn(console, "error");
+    // outbox の行の ID は crypto.randomUUID()（ログは UUID の形だけを出す。docs/specs/T-64-log-allowlist.md「3.」）
+    const id = "0f8b6a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
     const message = (attempts: number) => ({
-      body: { kind: "outbox" as const, id: "m1", type: "MeetupLeft", payload: "not-json" },
+      body: { kind: "outbox" as const, id, type: "MeetupLeft", payload: "not-json" },
       attempts,
       ack: vi.fn(),
       retry: vi.fn(),
@@ -205,8 +207,8 @@ describe("ログの重さ", () => {
     await handleBatch(h.ctx, { messages: [message(1), message(6)] } as unknown as MessageBatch<never>);
     const jobs = warns.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => String(l.event).startsWith("job_"));
     expect(jobs).toEqual([
-      { event: "job_failed", kind: "outbox", type: "MeetupLeft", id: "m1", attempts: 1, error: "SyntaxError" },
-      { event: "job_dead_lettered", kind: "outbox", type: "MeetupLeft", id: "m1", attempts: 6, error: "SyntaxError" },
+      { event: "job_failed", kind: "outbox", type: "MeetupLeft", id, attempts: 1, error: "SyntaxError" },
+      { event: "job_dead_lettered", kind: "outbox", type: "MeetupLeft", id, attempts: 6, error: "SyntaxError" },
     ]);
     expect(err).not.toHaveBeenCalled();
   });
