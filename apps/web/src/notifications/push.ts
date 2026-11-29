@@ -1,15 +1,27 @@
 import { vapidKeySchema } from "@kokohima/shared";
 import { apiGet, apiSend } from "../api/client";
+import { nameOf, reportClientError } from "../errors/report";
 
 // プッシュの購読（docs/specs/T-07-notification.md「プッシュの購読と Service Worker」）
-// サーバーに送るのは endpoint と、中身の暗号化の鍵（p256dh・auth。T-35）だけ。Service Worker にはアクセストークンを渡さない
+// サーバーに送るのは endpoint と、中身の暗号化の鍵（p256dh・auth。T-35）だけ。Service Worker にはアクセストークンを渡さない。
+// 購読と登録の失敗は、画面のエラーとして送る（docs/specs/T-18-client-errors.md「2.」。ApiError と通知の拒否は送らない）
 
 export const pushSupported = () =>
   typeof navigator !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
 export function registerServiceWorker() {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-  void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  void navigator.serviceWorker.register("/sw.js").catch((error: unknown) => reportClientError("sw_register", error));
+}
+
+/** 利用者が通知を許可しなかったこと（送らない） */
+const isPermissionDenied = (error: unknown) =>
+  Notification.permission === "denied" ||
+  (nameOf(error) === "NotAllowedError" && Notification.permission !== "granted");
+
+/** プッシュの購読の失敗を送る（ApiError は reportClientError が送らない） */
+function reportPushError(error: unknown) {
+  if (!isPermissionDenied(error)) reportClientError("push_subscribe", error);
 }
 
 async function currentSubscription(): Promise<PushSubscription | null> {
@@ -42,8 +54,9 @@ export async function resendSubscription() {
     if (!pushSupported() || Notification.permission !== "granted") return;
     const subscription = await currentSubscription();
     if (subscription) await apiSend("POST", "/api/v1/push/subscriptions", subscriptionBody(subscription));
-  } catch {
+  } catch (error) {
     // 次に開いたときに送り直す
+    reportPushError(error);
   }
 }
 
@@ -53,10 +66,16 @@ export async function enablePush() {
   if ((await Notification.requestPermission()) !== "granted") return false;
   const registration = await navigator.serviceWorker.ready;
   const { publicKey } = await apiGet("/api/v1/push/vapid-key", vapidKeySchema);
-  const subscription = await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: decodeKey(publicKey),
-  });
+  let subscription: PushSubscription;
+  try {
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: decodeKey(publicKey),
+    });
+  } catch (error) {
+    reportPushError(error);
+    throw error;
+  }
   await apiSend("POST", "/api/v1/push/subscriptions", subscriptionBody(subscription));
   return true;
 }
