@@ -1,6 +1,6 @@
 # T-65 仕様書：辛口レビューの小さな直し
 
-- 状態：下書き
+- 状態：実装中（実装PR を作成。決めたことはすべて推奨で決まり、13 はプライバシー ポリシーもあわせて改定）
 - タスク票：docs/tasks/T-65-review-small-fixes.md
 - 関係する要件：要求定義書「デザイン原則」（誘う・断る気まずさをなくす、重い確認を出さない）、F-07（公開設定）、F-08（友達追加）、F-10（個別の誘い）、F-11（募集）
 - 関係する仕様書：T-02（docs/specs/T-02-friends.md。招待リンク）、T-03（docs/specs/T-03-availability.md。「みんな」・友達の詳細）、T-04（docs/specs/T-04-direct-invite.md。誘いの画面）、T-05（docs/specs/T-05-broadcast.md。募集の画面）、T-07（docs/specs/T-07-notification.md。お知らせとメール）、T-14（docs/specs/T-14-friend-availabilities-ratelimit.md。回数の上限）、T-19（docs/specs/T-19-privacy-terms.md。プライバシー ポリシー）、T-23（docs/specs/T-23-rich-mail.md。メールの文面）、T-28（docs/specs/T-28-line-share.md。LINEで送る）、T-31（docs/specs/T-31-display-name-first-step.md。`/welcome`）、T-34（docs/specs/T-34-kokodou-entry.md。「みんな」の空の状態）、T-35（docs/specs/T-35-notification-visibility.md。プッシュの本文）、T-40（docs/specs/T-40-ima-hima.md。今ひま）、T-43（docs/specs/T-43-meet-moment.md。「決まった！」）、T-56（docs/specs/T-56-motion.md）
