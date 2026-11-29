@@ -54,7 +54,7 @@
 | T-35 | 通知の見え方を本人が選ぶ | 済み | docs/specs/T-35-notification-visibility.md | #183 |
 | T-36 | プライバシー ポリシーと規約の改定 | 予約 | | #184 |
 | T-37 | 誘いから始まる招待 | 作業中 | docs/specs/T-37-invite-from-invitation.md・docs/tasks/T-37-invite-from-invitation.md | #185。仕様書 #253 |
-| T-38 | 輪のリンク | 作業中 | docs/specs/T-38-ring-link.md・docs/tasks/T-38-ring-link.md | #186。仕様書 #258 |
+| T-38 | 輪のリンク | 作業中 | docs/specs/T-38-ring-link.md・docs/tasks/T-38-ring-link.md | #186。仕様書 #258、実装PR #269 |
 | T-39 | LINE グループに貼る募集 | 予約 | | #187 |
 | T-40 | 「今ひま」ワンタップ | 済み | docs/specs/T-40-ima-hima.md | #188 |
 | T-41 | 学生向けの時間帯プリセット | 作業中 | docs/specs/T-41-student-presets.md | #189。仕様書PR |

@@ -40,6 +40,7 @@
   - `GET /me`・`PUT /me/avatar`・`PATCH /me` の自分
   - 閲覧者と友達である相手（`friendships` に `user_id = 閲覧者, friend_id = 相手` の行がある）
   - `POST /invite-links/lookup` の `inviter`（有効な招待リンクを示した人。T-02）と、`POST /invite-links/accept` の `friend`（受けた時点で友達になる）
+  - `POST /rings/lookup` の `owner` と `members`（有効な輪のリンクを示した人に見せる輪の人）と、`GET /rings/{id}/members`（作った人が見る輪の人）。identity の `getRingMemberProfiles`（T-38 決めたこと7）
 - 退会した人は今のとおり `null`（T-16）。
 - 対象の DTO：友達の一覧・友達の詳細・友達のここ暇（`friend`）・誘い（`counterpart`）・予定（`participants`）・募集（`owner`・`recipients`）・お知らせ（`actor`）・行きたい（`owner`・`excludedUsers`）・`meResponseSchema`・招待の受け口の `inviter`。
 
@@ -149,3 +150,4 @@
 | 2026-11-23 | 実装に合わせた：署名の比べ方（`timingSafeEqual`）、`users_avatar_id` のインデックス、手順書の置き場所、プライバシー ポリシーを今の予告に含めること（決めたこと10） | 実装PR |
 | 2026-11-23 | レビューを反映：APP0 は JFIF の基本の部分だけを残す、`accept` の `friend` にも入る、`PUT` の404 | 実装PRのレビュー（security-reviewer・spec-reviewer） |
 | 2026-11-23 | 人のレビューを反映：鍵がないときはアイコンだけ null、`getHistoryNames`、APP14 の基本の部分を残す、縮めて読む、無効にするクエリを絞る、オンラインに戻ったら読み直す | 実装PRのレビュー（pryusei/kokohima-app#167） |
+| 2026-11-29 | `avatarUrl` が入る相手に、輪のリンクの受け口と作った人の一覧を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
