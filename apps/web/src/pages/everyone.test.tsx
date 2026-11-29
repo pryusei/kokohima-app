@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { keys } from "../api/keys";
 import { tokenStore } from "../auth/tokenStore";
 import { json, mockFetch, renderApp, tokenBody, type Route } from "../test/helpers";
 
@@ -174,6 +176,37 @@ describe("空の状態（友達の有無で分ける）", () => {
     const sheet = await screen.findByRole("dialog", { name: "招待リンクを作る" });
     // 開くと既定で1本作り、URL を出す（docs/specs/T-65-review-small-fixes.md「4.」）
     expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(INVITE_URL);
+  });
+
+  it("友達が0人でシートを開いたまま友達が1人になっても、シートは開いたままで、招待リンクを2本目は作らない（T-65「4.」）", async () => {
+    // POST のたびに別の URL を返す（作り直されたら URL が替わって分かるように）
+    let made = 0;
+    const countingLinks: Route = (req) => {
+      if (req.init.method !== "POST") return empty();
+      made += 1;
+      return json(
+        { id: uuid(800 + made), url: `${INVITE_URL}${made}`, expiresAt: "2026-10-13T00:00:00.000Z", maxUses: 5, uses: 0, createdAt: "2026-10-10T00:00:00.000Z" },
+        201,
+      )();
+    };
+    everyoneTab({
+      // 1回目は0人、取り直し（LINE から戻ったときの取り直しなど）では1人
+      "/api/v1/friends": [empty, json({ items: [friend(1, "あき")], nextCursor: null })],
+      "/api/v1/invite-links": countingLinks,
+      "/api/v1/me": json({ id: uuid(900), displayName: "わたし", avatarUrl: null }),
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderApp(client);
+    await userEvent.click(await screen.findByRole("button", { name: "友達を招待する" }));
+    const sheet = await screen.findByRole("dialog", { name: "招待リンクを作る" });
+    expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(`${INVITE_URL}1`);
+
+    await client.invalidateQueries({ queryKey: keys.friends.everyone() });
+    expect(within(await whoToInvite()).getByRole("link", { name: "あきを誘う" })).toBeVisible();
+
+    const still = screen.getByRole("dialog", { name: "招待リンクを作る" });
+    expect(within(still).getByLabelText("招待リンクのURL")).toHaveValue(`${INVITE_URL}1`);
+    expect(made).toBe(1);
   });
 });
 

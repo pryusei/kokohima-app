@@ -1,5 +1,5 @@
 import type { Friend, FriendAvailability } from "@kokohima/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { formatDate, formatSlot, isNow, localDateOf } from "../availability/format";
 import { FreeNowCard } from "../availability/FreeNowCard";
@@ -122,10 +122,12 @@ export function EveryonePage() {
   const everyone = useQuery(everyoneQuery(date));
   const [inviting, setInviting] = useState(false);
 
-  // 友達が0人：招待の1つのボタンだけを出す（顔の列・募るボタン・ここ暇の一覧は出さない）
-  if (friends.data?.length === 0) {
-    return (
-      <TabScreen title="みんな">
+  // 招待リンクのシートは、友達の人数で中身が替わっても木の同じ位置に置く。
+  // 0人で開いたまま友達が1人になったとき（LINE から戻って取り直したときなど）に、付け直して2本目を作らないように（T-65「4.」）
+  return (
+    <TabScreen title="みんな">
+      {friends.data?.length === 0 ? (
+        // 友達が0人：招待の1つのボタンだけを出す（顔の列・募るボタン・ここ暇の一覧は出さない）
         <EmptyState
           title="まだ友達はいません"
           description="友達を招待すると、ここに暇な時間が並びます"
@@ -135,17 +137,30 @@ export function EveryonePage() {
             </Button>
           }
         />
-        {inviting && <InviteLinkSheet onClose={() => setInviting(false)} />}
-      </TabScreen>
-    );
-  }
+      ) : (
+        <EveryoneContent friends={friends} everyone={everyone} onInvite={() => setInviting(true)} />
+      )}
+      {inviting && <InviteLinkSheet onClose={() => setInviting(false)} />}
+    </TabScreen>
+  );
+}
 
+/** 友達が1人以上（または人数が分かる前・読めないとき）の「みんな」の中身 */
+function EveryoneContent({
+  friends,
+  everyone,
+  onInvite,
+}: {
+  friends: UseQueryResult<Friend[]>;
+  everyone: UseQueryResult<FriendAvailability[], unknown>;
+  onInvite: () => void;
+}) {
   return (
-    <TabScreen title="みんな">
+    <>
       <FreeNowCard />
       {friends.data && <WhoToInvite friends={friends.data} />}
       {friends.isError && <LoadError text="友達を読み込めませんでした" retry={() => void friends.refetch()} />}
-      <GatherOrInvite friends={friends.data} failed={friends.isError} onInvite={() => setInviting(true)} />
+      <GatherOrInvite friends={friends.data} failed={friends.isError} onInvite={onInvite} />
       {everyone.isPending && <Loading variant="chips" />}
       {everyone.isError && !isRateLimited(everyone.error) && <LoadError retry={() => void everyone.refetch()} />}
       {/* 回数の上限（429。T-14）：前に読めた内容があれば出したまま。なければ静かに待ってもらう（取り直さない） */}
@@ -188,7 +203,6 @@ export function EveryonePage() {
         </section>
       )}
       <FriendWishes />
-      {inviting && <InviteLinkSheet onClose={() => setInviting(false)} />}
-    </TabScreen>
+    </>
   );
 }
