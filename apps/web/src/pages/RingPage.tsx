@@ -16,7 +16,7 @@ import { Loading, Note } from "../ui/feedback";
 import { Field, inputClass } from "../ui/form";
 import { Link } from "../ui/Link";
 import { Switch } from "../ui/Switch";
-import { readAndClearInviteToken } from "./InvitePage";
+import { AboutLink, readAndClearInviteToken } from "./InvitePage";
 import { LegalLinks } from "./LegalDocument";
 
 // 輪のリンクの受け口（docs/specs/T-38-ring-link.md「振る舞い 10.」）。/invite と同じく、ログインの振り分けと名前の画面より前に描画する。
@@ -329,6 +329,7 @@ function RingContent({
               )}
               <p className="text-ink-muted">輪に入るには、ログインしてください。</p>
               <LoginButtons returnTo="/ring" />
+              <AboutLink />
             </>
           )}
         </>
