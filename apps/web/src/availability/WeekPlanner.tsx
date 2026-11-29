@@ -495,7 +495,7 @@ export function WeekPlanner() {
         </h2>
         <div className="flex">
           {/* 端の週では aria-disabled（disabled にすると、押した直後にフォーカスが body に落ちる） */}
-          <Button variant="ghost" aria-label="前の7日" aria-disabled={week === 0 || undefined} onClick={() => setWeek((w) => Math.max(0, w - 1))}>
+          <Button variant="ghost" className="min-w-11" aria-label="前の7日" aria-disabled={week === 0 || undefined} onClick={() => setWeek((w) => Math.max(0, w - 1))}>
             ‹
           </Button>
           <Button

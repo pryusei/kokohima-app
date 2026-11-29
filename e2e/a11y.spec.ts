@@ -64,7 +64,9 @@ async function expectTargets44(page: Page, screen: string) {
       const style = doc.defaultView!.getComputedStyle(el);
       // 見えないもの（sr-only の1pxなど）は除く
       if (r.width <= 1 || r.height <= 1 || style.visibility === "hidden" || style.display === "none") continue;
-      if (r.width < 44 - 0.5 || r.height < 44 - 0.5) {
+      // ここ暇の週の帯のマス（表の中のボタン）は、7列が幅375pxの画面に収まらないので、幅は24px以上（WCAG 2.5.8）、高さは44px以上（docs/specs/T-47-a11y.md「1.」）
+      const minWidth = el.closest("td") ? 24 : 44;
+      if (r.width < minWidth - 0.5 || r.height < 44 - 0.5) {
         const name = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30);
         out.push(`${el.tagName.toLowerCase()}「${name}」 ${Math.round(r.width)}×${Math.round(r.height)}`);
       }
