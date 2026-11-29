@@ -22,13 +22,20 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | やっぱり難しい | MeetupCancel ／ MeetupLeave | 成立後の定型キャンセル。募集の予定では押した人だけが抜ける（MeetupLeave） |
 | お知らせ | Notification | アプリの中で読む通知の1件（notification コンテキスト。docs/specs/T-07-notification.md）。メールは種類だけ、プッシュは種類（本人が選んだときは相手の名前と日時も。docs/specs/T-35-notification-visibility.md）を伝える |
 | ロック画面に出す中身 | lockScreen（hidden／detailed） | 「出さない」（初期値。種類だけ）／「名前と日時を出す」。どちらでもひとこと・エリア・リンクは出さない（T-35） |
-| 鳴らさない知らせ | SILENT_KINDS | 断り・見送り・予定の取り消し・抜けた。プッシュもメールも送らず、お知らせ一覧にだけ残す（T-35） |
+| 鳴らさない知らせ | SILENT_KINDS | 断り・見送り・予定の取り消し・抜けた。プッシュもメールも送らず、お知らせ一覧にだけ残す（T-35）。種類によらず1件だけ鳴らさないもの（輪に入った人の側の「友達になりました」）は、下書きの `quiet` で表す（T-38） |
 | リンクのプレビュー | LinkPreview | 誘い・募集・行きたいに添えたリンクの OGP のカード（link-preview コンテキスト。docs/specs/T-08-link-preview.md）。取れるまでと取れなかったときはドメインだけ |
 | 見せる／見せない | SharingPolicy | 自分のここ暇を友達ごとに見せるか（初期値：見せる） |
 | 行きたい | Wish | 行きたい店やしたいことを、日時を決めずに置いておくもの（wish コンテキスト。docs/specs/T-22-wishlist.md）。状態の遷移はない |
 | 見せない相手（行きたいの） | WishExclusion | その行きたいを見せない友達。行きたいごとに選ぶ。SharingPolicy とは別 |
 | 問い合わせ | ContactMessage | 設定から運営に送る問い合わせ（contact コンテキスト。docs/specs/T-24-contact.md）。Slack の非公開のチャンネルに届く |
 | 受付番号 | receiptId | 問い合わせの outbox の id。T-13 の問い合わせ番号（requestId）とは別 |
+| 輪 | Ring | 輪のリンクで入った人の集まり。作った人を含めて10人まで。期限から30日で消える（social。docs/specs/T-38-ring-link.md）。フォーカスの輪（T-46・T-47）とは別 |
+| 輪のリンク | RingLink（`rings.token_hash`） | 輪に入るためのリンク。LINE グループなどに貼る |
+| 輪に入る | RingJoin | 作った人と、選んだ輪の人と友達になること |
+| この輪の人と友達になる | connectWithMembers | 入るときの選択（既定はオン）。オフなら作った人とだけ友達 |
+| 輪から外す | RingMemberRemoval | 作った人の操作。その輪でできた、その人との友達もなくなる。誰にも知らせない |
+| 輪から抜ける | RingLeave | 入った人の操作。友達はそのまま。あとから入る人と友達にならなくなる |
+| リンクを止める | RingRevoke | 作った人の操作。もう誰も入れない |
 | ブロック | Block | 相手を切る。友達の解除と同じことをし、ブロックの間はどちらの向きの招待リンクでも友達にならない（social。docs/specs/T-33-block-report.md）。相手には知らせない |
 | 通報 | Report | 運営に知らせる（contact。outbox の型は UserReported）。問い合わせと同じ Slack に届く。相手には知らせない |
 | 「…」のシート | PersonActions | 相手への操作（見せる／見せない → 友達を解除 → ブロック → 通報）。友達の詳細・届いた誘い・届いた募集から開く |
