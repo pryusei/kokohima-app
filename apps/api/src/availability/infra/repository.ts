@@ -191,34 +191,40 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out;
 }
 
-/** 閲覧者に見せてよい相手（friendId を渡すとその1人だけ）の、範囲と重なる未来の手動の枠 */
+/**
+ * 閲覧者に見せてよい相手（friendId を渡すとその1人だけ）の、範囲と重なる未来の手動の枠。
+ * onlyIds を渡すと、その人たちに絞る（グループの絞り込み。見せてよい相手の条件はそのまま。docs/specs/T-68-ring-group.md）
+ */
 export async function visibleManual(
   d1: D1Database,
   viewerId: string,
   range: { from: number; to: number; now: number },
   friendId?: string,
+  onlyIds?: string[],
 ) {
   const { results } = await d1
     .prepare(
       `SELECT * FROM availabilities
        WHERE user_id IN (${VISIBLE_OWNERS})
          AND (?6 IS NULL OR user_id = ?6)
+         AND (?8 IS NULL OR user_id IN (SELECT value FROM json_each(?8)))
          AND starts_at > ?2 - ?7 AND starts_at < ?3
          AND MIN(ends_at, ?3) - MAX(starts_at, ?2) >= ?5 AND ends_at > ?4`,
     )
-    .bind(viewerId, range.from, range.to, range.now, MINUTE_MS, friendId ?? null, MAX_LENGTH_MS)
+    .bind(viewerId, range.from, range.to, range.now, MINUTE_MS, friendId ?? null, MAX_LENGTH_MS, onlyIds ? JSON.stringify(onlyIds) : null)
     .all<ManualRow>();
   return results;
 }
 
-/** 閲覧者に見せてよい相手（friendId を渡すとその1人だけ）のくり返しのルール */
-export async function visibleRules(d1: D1Database, viewerId: string, friendId?: string) {
+/** 閲覧者に見せてよい相手（friendId を渡すとその1人だけ。onlyIds を渡すとその人たちに絞る）のくり返しのルール */
+export async function visibleRules(d1: D1Database, viewerId: string, friendId?: string, onlyIds?: string[]) {
   const { results } = await d1
     .prepare(
       `SELECT * FROM recurrence_rules
-       WHERE user_id IN (${VISIBLE_OWNERS}) AND (?2 IS NULL OR user_id = ?2)`,
+       WHERE user_id IN (${VISIBLE_OWNERS}) AND (?2 IS NULL OR user_id = ?2)
+         AND (?3 IS NULL OR user_id IN (SELECT value FROM json_each(?3)))`,
     )
-    .bind(viewerId, friendId ?? null)
+    .bind(viewerId, friendId ?? null, onlyIds ? JSON.stringify(onlyIds) : null)
     .all<RuleRow>();
   return results;
 }

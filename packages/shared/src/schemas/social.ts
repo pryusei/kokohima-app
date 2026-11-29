@@ -71,7 +71,10 @@ export const updateFriendRequestSchema = z.object({ sharesMyAvailability: z.bool
 
 // 輪のリンク（docs/specs/T-38-ring-link.md「API」）。どれも strict（余分な項目は400）
 
-/** 輪の人数の上限（作った人を含む。決めたこと8） */
+/**
+ * グループの人数の上限（作った人を含む。T-38 決めたこと8）。将来の有料プランで上げる候補なので、
+ * API・画面・テストはこの1つの定数を読む（docs/specs/T-68-ring-group.md 決めたこと6）
+ */
 export const RING_MAX_MEMBERS = 10;
 export const RING_DEFAULTS = { expiresInDays: 3 } as const;
 
@@ -107,17 +110,47 @@ export const ringSchema = z.strictObject({
 export type Ring = z.infer<typeof ringSchema>;
 export const ringPageSchema = pageSchema(ringSchema);
 
-/** 作った人が見る輪の人。抜けた人も、入っている人と項目で区別しない（決めたこと18） */
+/**
+ * グループの人（docs/specs/T-68-ring-group.md「出力」）。入っている人が読む。閲覧者自身の行は出さない。
+ * 作った人には抜けた人も、入っている人と項目で区別せずに出す（T-38 決めたこと18）。
+ * friendId・sharesMyAvailability は、絞り込みと募集のチップに入れる人（今も入っていて閲覧者の友達）だけに入る。
+ * joinedAt は作った人にだけ入る
+ */
 export const ringMemberSchema = z.strictObject({
   ref: z.uuid(),
   displayName: z.string().nullable(),
   avatarUrl: z.string().nullable(),
   isOwner: z.boolean(),
-  joinedAt: z.iso.datetime(),
+  joinedAt: z.iso.datetime().nullable(),
+  friendId: z.uuid().nullable(),
+  sharesMyAvailability: z.boolean().nullable(),
 });
 export type RingMember = z.infer<typeof ringMemberSchema>;
 /** 10人までなのでページングしない。一覧の形にそろえて nextCursor はいつも null */
 export const ringMemberListSchema = z.strictObject({ items: z.array(ringMemberSchema), nextCursor: z.null() });
+
+/** グループの1件（docs/specs/T-68-ring-group.md「出力」）。link は作った人にだけ入り、ほかの人には null */
+export const ringDetailSchema = z.strictObject({
+  id: z.uuid(),
+  name: z.string(),
+  isOwner: z.boolean(),
+  owner: z.strictObject({ displayName: z.string().nullable(), avatarUrl: z.string().nullable() }),
+  link: z.strictObject({ expiresAt: z.iso.datetime(), active: z.boolean() }).nullable(),
+});
+export type RingDetail = z.infer<typeof ringDetailSchema>;
+
+/** グループの名前を変える（作った人。規則は作るときと同じ） */
+export const updateRingRequestSchema = z.strictObject({ name: displayNameSchema });
+export type UpdateRingRequest = z.infer<typeof updateRingRequestSchema>;
+
+/** 新しいリンクを作る（作った人。前のリンクは使えなくなる） */
+export const renewRingLinkRequestSchema = z.strictObject({
+  expiresInDays: z.union([z.literal(1), z.literal(3), z.literal(7)]).default(RING_DEFAULTS.expiresInDays),
+});
+export type RenewRingLinkRequest = z.input<typeof renewRingLinkRequestSchema>;
+
+export const renewedRingLinkSchema = z.strictObject({ url: z.url(), expiresAt: z.iso.datetime() });
+export type RenewedRingLink = z.infer<typeof renewedRingLinkSchema>;
 
 // 長すぎるトークンは使えないリンクと同じ404にする（400で区別しない）
 export const ringLookupRequestSchema = z.strictObject({ token: z.string().min(1).max(2048).optional() });

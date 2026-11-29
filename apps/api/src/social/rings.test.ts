@@ -147,7 +147,8 @@ describe("作る", () => {
     const a = await u.user("あき");
     const before = await counts();
     const ring = await createRing(a);
-    expect(ring.url).toMatch(/^https:\/\/app\.test\/ring#t=[A-Za-z0-9_-]{43}$/);
+    // 画面の言葉に合わせて /group（docs/specs/T-68-ring-group.md 決めたこと2）
+    expect(ring.url).toMatch(/^https:\/\/app\.test\/group#t=[A-Za-z0-9_-]{43}$/);
     const row = await env.DB.prepare("SELECT * FROM rings WHERE id = ?1").bind(ring.id).first<Record<string, unknown>>();
     expect(row?.token_hash).not.toBe(ring.token);
     expect(JSON.stringify(row)).not.toContain(ring.token);
@@ -652,7 +653,8 @@ describe("外す・抜ける・止める", () => {
     expect((await remove(a, ring.id, dRef)).status).toBe(204);
     expect((await remove(a, ring.id, await refOf(ring.id, a.id))).status).toBe(409);
     expect((await remove(a, ring.id, crypto.randomUUID())).status).toBe(404);
-    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["あき", "べに", "ちか"]);
+    // 閲覧者自身の行は出さない（T-68「出力」）
+    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["べに", "ちか"]);
   });
 
   it("外された人の席が空き、別の人が入れる", async () => {
@@ -701,8 +703,8 @@ describe("外す・抜ける・止める", () => {
     expect((await lookupOk(ring.token, e)).members.map((m) => m.displayName)).toEqual(["ちか", "でん"]);
     expect(ringPageSchema.parse(await (await u.call("GET", "/api/v1/rings", { token: b.token })).json()).items).toEqual([]);
     const ownerView = await members(a, ring.id);
-    expect(ownerView.map((m) => m.displayName)).toEqual(["あき", "べに", "ちか", "でん"]);
-    expect(Object.keys(ownerView[1]!).sort()).toEqual(Object.keys(ownerView[2]!).sort());
+    expect(ownerView.map((m) => m.displayName)).toEqual(["べに", "ちか", "でん"]);
+    expect(Object.keys(ownerView[0]!).sort()).toEqual(Object.keys(ownerView[1]!).sort());
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_members WHERE ring_id = ?1 AND removed_at IS NULL").bind(ring.id).first<{ n: number }>())?.n).toBe(4);
     expect((await u.call("POST", `/api/v1/rings/${ring.id}/leave`, { token: b.token })).status).toBe(204);
     expect((await u.call("POST", `/api/v1/rings/${ring.id}/leave`, { token: a.token })).status).toBe(409);
@@ -738,7 +740,7 @@ describe("外す・抜ける・止める", () => {
     const f = await u.user();
     expect((await lookup(ring.token, { viewer: f })).status).toBe(404);
     expect((await join(f, ring)).status).toBe(404);
-    expect((await members(a, ring.id))).toHaveLength(4);
+    expect((await members(a, ring.id))).toHaveLength(3);
     expect((await remove(a, ring.id, await refOf(ring.id, b.id))).status).toBe(204);
     expect((await u.call("POST", `/api/v1/rings/${ring.id}/revoke`, { token: a.token })).status).toBe(204);
     const list = ringPageSchema.parse(await (await u.call("GET", "/api/v1/rings", { token: a.token })).json());
@@ -750,24 +752,30 @@ describe("外す・抜ける・止める", () => {
 });
 
 describe("一覧と他人のID", () => {
-  it("作った人の一覧に、作った人との間にどちらかの向きのブロックがある人を出さない（ブロックを外すと戻る）", async () => {
+  it("作った人とのブロックでも、作った人の一覧にその人を出す（外せる。友達ではなくなる）。入っている人どうしのブロックの相手は、互いの一覧に出ない（T-68「認可と秘匿」）", async () => {
     const a = await u.user("あき");
     const b = await u.user("べに");
     const c = await u.user("ちか");
     const ring = await createRing(a);
     await joinAll(b, ring);
     await joinAll(c, ring);
-    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["あき", "べに", "ちか"]);
-    // べにが作った人をブロック → 作った人の一覧から消える。ちかから見たのと同じ形のまま
+    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["べに", "ちか"]);
+    // べにが作った人をブロック → 作った人の一覧に残り（友達ではない）、外せる。べにのグループの画面にも作った人が残る
     await blocks.blockConfirmed(h.ctx, b.id, a.id);
     const afterBlock = await members(a, ring.id);
-    expect(afterBlock.map((m) => m.displayName)).toEqual(["あき", "ちか"]);
-    expect(Object.keys(afterBlock[1] ?? {}).sort()).toEqual(Object.keys((await members(a, ring.id))[1] ?? {}).sort());
-    await blocks.unblock(h.ctx, b.id, a.id);
-    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["あき", "べに", "ちか"]);
-    // 作った人がちかをブロックしても同じ
-    await blocks.blockConfirmed(h.ctx, a.id, c.id);
-    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["あき", "べに"]);
+    expect(afterBlock.map((m) => [m.displayName, m.friendId])).toEqual([
+      ["べに", null],
+      ["ちか", c.id],
+    ]);
+    expect((await members(b, ring.id)).map((m) => [m.displayName, m.isOwner, m.friendId])).toEqual([
+      ["あき", true, null],
+      ["ちか", false, c.id],
+    ]);
+    // 入っている人どうし（べにとちか）のブロック：互いの一覧から消える
+    await blocks.blockConfirmed(h.ctx, c.id, b.id);
+    expect((await members(b, ring.id)).map((m) => m.displayName)).toEqual(["あき"]);
+    expect((await members(c, ring.id)).map((m) => m.displayName)).toEqual(["あき"]);
+    expect((await remove(a, ring.id, await refOf(ring.id, b.id))).status).toBe(204);
   });
 
   it("閲覧者が入っている輪だけを、入った日時の新しい順で返す。止めたことは作った人にだけ返す。カーソル", async () => {
@@ -796,7 +804,7 @@ describe("一覧と他人のID", () => {
     expect(mine.id).toBeTruthy();
   });
 
-  it("A の輪の人の一覧・外す・止めるを B（入っている人を含む）が呼ぶと404。B の一覧に、B が入っていない輪が出ない", async () => {
+  it("A の輪の外す・止めるを B（入っている人を含む）が呼ぶと404。一覧は入っている人だけが読める。B の一覧に、B が入っていない輪が出ない", async () => {
     const a = await u.user();
     const b = await u.user();
     const c = await u.user();
@@ -804,7 +812,8 @@ describe("一覧と他人のID", () => {
     await joinAll(b, ring);
     await joinAll(c, ring);
     for (const who of [b, c]) {
-      expect((await u.call("GET", `/api/v1/rings/${ring.id}/members`, { token: who.token })).status).toBe(404);
+      // 一覧は入っている人も読める（T-68 決めたこと7）
+      expect((await u.call("GET", `/api/v1/rings/${ring.id}/members`, { token: who.token })).status).toBe(200);
       expect((await u.call("POST", `/api/v1/rings/${ring.id}/revoke`, { token: who.token })).status).toBe(404);
     }
     expect((await remove(b, ring.id, await refOf(ring.id, c.id))).status).toBe(404);
@@ -866,19 +875,24 @@ describe("退会・掃除・ログアウト・お知らせ・ログ", () => {
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_connections WHERE user_id = ?1 OR friend_id = ?1").bind(b.id).first<{ n: number }>())?.n).toBe(0);
   });
 
-  it("掃除：期限から30日を過ぎた輪を、止めたものも消し、輪でできた友達は残る。期限前のものは消さない", async () => {
+  it("掃除：作った人しかいないまま期限から30日を過ぎた輪を、止めたものも消す。ほかに入っている人がいる輪と期限前の輪は消さない。輪でできた友達は残る（T-68「データ」）", async () => {
     const a = await u.user();
     const b = await u.user();
     const old = await createRing(a);
     await joinAll(b, old);
     const revoked = await createRing(a);
     await u.call("POST", `/api/v1/rings/${revoked.id}/revoke`, { token: a.token });
+    const lonely = await createRing(a);
     const fresh = await createRing(a);
-    await env.DB.prepare("UPDATE rings SET expires_at = ?2 WHERE id IN (?1, ?3)").bind(old.id, h.clock.now - RETENTION_MS - 1, revoked.id).run();
+    await env.DB.prepare("UPDATE rings SET expires_at = ?2 WHERE id IN (?1, ?3, ?4)").bind(old.id, h.clock.now - RETENTION_MS - 1, revoked.id, lonely.id).run();
     await cleanupExpired(h.ctx);
-    const left = await env.DB.prepare("SELECT id FROM rings WHERE owner_id = ?1").bind(a.id).all<{ id: string }>();
-    expect(left.results.map((r) => r.id)).toEqual([fresh.id]);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_members WHERE ring_id IN (?1, ?2)").bind(old.id, revoked.id).first<{ n: number }>())?.n).toBe(0);
+    const kept = await env.DB.prepare("SELECT id FROM rings WHERE owner_id = ?1").bind(a.id).all<{ id: string }>();
+    expect(kept.results.map((r) => r.id).sort()).toEqual(sorted(old.id, fresh.id));
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_members WHERE ring_id IN (?1, ?2)").bind(revoked.id, lonely.id).first<{ n: number }>())?.n).toBe(0);
+    // b が抜けると、作った人しかいない輪になり、次の掃除で消える。友達は残る
+    await u.call("POST", `/api/v1/rings/${old.id}/leave`, { token: b.token });
+    await cleanupExpired(h.ctx);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM rings WHERE id = ?1").bind(old.id).first<{ n: number }>())?.n).toBe(0);
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_connections WHERE ring_id = ?1").bind(old.id).first<{ n: number }>())?.n).toBe(0);
     expect(await friendIds(b)).toEqual([a.id]);
   });

@@ -16,7 +16,7 @@ import { deleteExceptionsBefore, deleteManualStartedBefore } from "../availabili
 import { deleteInvitesEndedBefore } from "../invitation/infra/repository";
 import { deleteBroadcastsEndedBefore } from "../invitation/infra/broadcastRepository";
 import { deleteInviteLinksExpiredBefore } from "../social/infra/repository";
-import { deleteRingsExpiredBefore } from "../social/infra/ringRepository";
+import { deleteLeftMembersBefore, deleteRingLinkIssuesBefore, deleteRingsExpiredBefore } from "../social/infra/ringRepository";
 import { MAX_LENGTH_MS } from "../availability/domain/validation";
 import { retryIncompleteWithdrawals } from "../identity/application/withdrawal";
 import { deleteOldAttempts as deleteOldWishSuggestionAttempts } from "../wish/application/suggestions";
@@ -167,8 +167,14 @@ export async function cleanupExpired(ctx: Ctx) {
     deleteBroadcastsEndedBefore(d1, cutoff, BROADCAST_CLEANUP_BATCH),
   );
   await runCappedStep("cleanup_invite_links", CLEANUP_BATCH, () => deleteInviteLinksExpiredBefore(d1, cutoff, CLEANUP_BATCH));
-  // 輪（期限から30日。止めたものも。輪でできた友達は残る。docs/specs/T-38-ring-link.md「データ」）
-  await runCappedStep("cleanup_rings", CLEANUP_BATCH, () => deleteRingsExpiredBefore(d1, cutoff, CLEANUP_BATCH));
+  // グループ（作った人しかいないまま、リンクの期限から30日。止めたものも。グループでできた友達は残る。docs/specs/T-68-ring-group.md「データ」）
+  await runCappedStep("cleanup_rings", CLEANUP_BATCH, () => deleteRingsExpiredBefore(d1, now - RETENTION.ringsDays * DAY_MS, CLEANUP_BATCH));
+  // グループから抜けた人の行（抜けてから30日。その人のグループでできた組の記録も。友達は残る）
+  await runCappedStep("cleanup_ring_left_members", CLEANUP_BATCH, () =>
+    deleteLeftMembersBefore(d1, now - RETENTION.ringLeftMembersDays * DAY_MS, CLEANUP_BATCH),
+  );
+  // グループの作成・新しいリンクの記録（作る回数を数えるだけ。24時間）
+  await runCappedStep("cleanup_ring_link_issues", CLEANUP_BATCH, () => deleteRingLinkIssuesBefore(d1, now - DAY_MS, CLEANUP_BATCH));
   await runCappedStep("cleanup_recurrence_exceptions", CLEANUP_BATCH, () =>
     deleteExceptionsBefore(d1, exceptionCutoffDate(now), CLEANUP_BATCH),
   );

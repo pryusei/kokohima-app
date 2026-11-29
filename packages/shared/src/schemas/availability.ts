@@ -89,6 +89,9 @@ export const rangeQuerySchema = z
   .object({ from: rangeBound, to: rangeBound, cursor: z.string().max(256).optional() })
   .refine((q) => Date.parse(q.from) < Date.parse(q.to), { message: "from_must_be_before_to" });
 
+/** 「みんな」をグループで絞る（任意。docs/specs/T-68-ring-group.md「API」） */
+export const ringFilterQuerySchema = z.object({ ringId: z.uuid().optional() });
+
 export const myAvailabilityListSchema = z.object({ items: z.array(myAvailabilitySchema), nextCursor: z.null() });
 export const friendAvailabilityPageSchema = z.object({
   items: z.array(friendAvailabilitySchema),

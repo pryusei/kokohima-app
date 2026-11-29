@@ -21,6 +21,7 @@ import {
 } from "../domain/validation";
 import { addDays, DAY_MS, formatHhmm, localDateOf, localToUtc, parseHhmm, weekdayOf } from "../domain/zonedTime";
 import * as repo from "../infra/repository";
+import { ringFilterMemberIds } from "../../social/application/rings";
 
 // ここ暇のユースケース（docs/specs/T-03-availability.md「振る舞い」）
 // 閲覧者IDは呼び出し側（requireAuth）から受け取り、body・query のユーザーIDは使わない
@@ -313,11 +314,11 @@ export async function setException(
 type Range = { from: number; to: number };
 
 /** 閲覧者に見せてよい相手の枠を、相手ごとに集める（手動＋くり返しの展開。まとめる前） */
-async function collectVisible(ctx: Ctx, viewerId: string, range: Range, friendId?: string) {
+async function collectVisible(ctx: Ctx, viewerId: string, range: Range, friendId?: string, onlyIds?: string[]) {
   const now = ctx.deps.now();
   const [manual, ruleRows] = await Promise.all([
-    repo.visibleManual(ctx.env.DB, viewerId, { ...range, now }, friendId),
-    repo.visibleRules(ctx.env.DB, viewerId, friendId),
+    repo.visibleManual(ctx.env.DB, viewerId, { ...range, now }, friendId, onlyIds),
+    repo.visibleRules(ctx.env.DB, viewerId, friendId, onlyIds),
   ]);
   const rules = await rulesWithExceptions(ctx, ruleRows, exceptionSince(range.from));
   const byFriend = new Map<string, Slot[]>();
@@ -340,11 +341,19 @@ async function collectVisible(ctx: Ctx, viewerId: string, range: Range, friendId
 export const FRIEND_PAGE_SIZE = 500;
 
 /**
- * 「みんな」。処理の順番（仕様書）：3条件で全部取る → 展開 → 友達ごとにまとめる → 並べる → カーソルの後ろから500件
+ * 「みんな」。処理の順番（仕様書）：3条件で全部取る → 展開 → 友達ごとにまとめる → 並べる → カーソルの後ろから500件。
+ * ringId を渡すと、グループの人（social の ringMembersVisibleTo の範囲）に絞る。3条件はそのまま。
+ * 閲覧者がそのグループに入っていなければ null（404。docs/specs/T-68-ring-group.md「API」）
  */
-export async function friendAvailabilities(ctx: Ctx, viewerId: string, range: Range, cursor: Cursor | null) {
+export async function friendAvailabilities(ctx: Ctx, viewerId: string, range: Range, cursor: Cursor | null, ringId?: string) {
+  let onlyIds: string[] | undefined;
+  if (ringId !== undefined) {
+    const ids = await ringFilterMemberIds(ctx.env, viewerId, ringId);
+    if (!ids) return null;
+    onlyIds = ids;
+  }
   const [byFriend, mine] = await Promise.all([
-    collectVisible(ctx, viewerId, range),
+    collectVisible(ctx, viewerId, range, undefined, onlyIds),
     listMine(ctx, viewerId, range.from - DAY_MS, range.to + DAY_MS),
   ]);
   const sorted = buildFriendSlots(byFriend, mine);

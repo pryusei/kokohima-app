@@ -1,8 +1,10 @@
 // 輪のリンクのルール（docs/specs/T-38-ring-link.md「前提」「振る舞い」）。D1には触れない純粋な関数
 // 守りは SQL の条件（infra/ringRepository.ts）。ここは、同じ判定をアプリ側で先に行うためと、テストのためのもの
 
-/** 輪の人数の上限（作った人を含む。決めたこと8） */
-export const RING_MAX_MEMBERS = 10;
+import { RING_MAX_MEMBERS } from "@kokohima/shared";
+
+// 人数の上限は packages/shared の定数1つ（docs/specs/T-68-ring-group.md 決めたこと6）
+export { RING_MAX_MEMBERS };
 
 export type RingState = {
   ownerId: string;

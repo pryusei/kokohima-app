@@ -22,18 +22,21 @@ export async function insertInviteLinkWithinLimit(
     INSERT INTO invite_links (id, owner_id, token_hash, max_uses, uses, expires_at, created_at)
     SELECT ${row.id}, ${row.ownerId}, ${row.tokenHash}, ${row.maxUses}, ${row.uses}, ${row.expiresAt}, ${row.createdAt}
     WHERE ((SELECT COUNT(*) FROM invite_links WHERE owner_id = ${row.ownerId} AND created_at > ${since})
-        + (SELECT COUNT(*) FROM rings WHERE owner_id = ${row.ownerId} AND created_at > ${since})) < ${limit}
+        + (SELECT COUNT(*) FROM ring_link_issues WHERE owner_id = ${row.ownerId} AND created_at > ${since})) < ${limit}
       AND EXISTS (SELECT 1 FROM users WHERE id = ${row.ownerId} AND withdrawn_at IS NULL)
   `);
   return result.meta.changes === 1;
 }
 
-/** 閲覧者が直近（since 以降）に作った招待リンクと輪のリンクの作成日時（無効化したもの・止めたものも数える） */
+/**
+ * 閲覧者が直近（since 以降）に作った招待リンクと、グループの作成・新しいリンクの日時（無効化したもの・止めたもの・なくしたグループも数える。
+ * グループは rings ではなく ring_link_issues で数える。docs/specs/T-68-ring-group.md「データ」）
+ */
 export async function recentInviteCreatedAts(db: Db, ownerId: string, since: number) {
   const rows = await db.all<{ created_at: number }>(sql`
     SELECT created_at FROM invite_links WHERE owner_id = ${ownerId} AND created_at > ${since}
     UNION ALL
-    SELECT created_at FROM rings WHERE owner_id = ${ownerId} AND created_at > ${since}
+    SELECT created_at FROM ring_link_issues WHERE owner_id = ${ownerId} AND created_at > ${since}
   `);
   return rows.map((r) => r.created_at);
 }
@@ -224,7 +227,8 @@ export async function deleteFriendship(d1: D1Database, userId: string, friendId:
 
 /**
  * 退会（T-16 入口を止める段）：本人の招待リンクと、両方向の友達の行と、両方向のブロックの行（T-33）を消す文。
- * 輪（T-38）：作った輪（入っていた人の一覧から消え、リンクは404）と、入っていた輪の行と、輪でできた組の記録も消す
+ * グループ（T-38・T-68）：作ったグループ（入っていた人の一覧から消え、リンクは404）と、入っていたグループの行と、グループでできた組の記録と、
+ * 作った回数の記録も消す
  * （users の行は退会でも残るので、CASCADE には頼らない）
  */
 export function withdrawalPurgeStatements(d1: D1Database, userId: string): D1PreparedStatement[] {
@@ -233,6 +237,7 @@ export function withdrawalPurgeStatements(d1: D1Database, userId: string): D1Pre
     d1.prepare("DELETE FROM ring_connections WHERE ring_id IN (SELECT id FROM rings WHERE owner_id = ?1) OR user_id = ?1 OR friend_id = ?1").bind(userId),
     d1.prepare("DELETE FROM ring_members WHERE ring_id IN (SELECT id FROM rings WHERE owner_id = ?1) OR user_id = ?1").bind(userId),
     d1.prepare("DELETE FROM rings WHERE owner_id = ?").bind(userId),
+    d1.prepare("DELETE FROM ring_link_issues WHERE owner_id = ?").bind(userId),
     d1.prepare("DELETE FROM friendships WHERE user_id = ?1 OR friend_id = ?1").bind(userId),
     d1.prepare("DELETE FROM blocks WHERE blocker_id = ?1 OR blocked_id = ?1").bind(userId),
   ];
