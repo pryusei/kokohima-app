@@ -152,6 +152,7 @@ export async function createSession(
     tokenHash: await sha256(refreshToken),
     tokenExpiresAt: refreshExpiresAt,
     sessionExpiresAt,
+    provider,
     event: {
       userId,
       sessionId,
@@ -176,8 +177,10 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
   const db = repo.db(ctx.env.DB);
   const tokenHash = await sha256(cookieToken);
 
-  const revokeAsReuse = async (sessionId: string): Promise<RefreshResult> => {
-    await repo.revokeSession(db, sessionId, now);
+  const revokeAsReuse = async (session: { id: string; userId: string }): Promise<RefreshResult> => {
+    const sessionId = session.id;
+    // 監査ログ（T-63）に「再利用による失効」を1行残す
+    await repo.revokeSession(db, session, "reuse", now);
     // 盗んだ側のブラウザに、お知らせの合図を届け続けない（docs/specs/T-07-notification.md）
     await deleteSubscriptionsOfSession(ctx, sessionId);
     logEvent("refresh_token_reuse", { sessionId });
@@ -187,7 +190,7 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
   // 同時に使われて交換に負けた場合は、最新の状態で判定し直す（救済できることがある）。
   // やり直しは系列をたどる本数まで（N 個が同時に来ると、最後の要求は N-1 回負けうる）
   let first: RefreshDecision["kind"] | undefined;
-  let sessionId: string | undefined;
+  let lastSession: { id: string; userId: string } | undefined;
   for (let attempt = 0; attempt < 1 + RACED_CHAIN_LIMIT; attempt++) {
     const found = await repo.findRefreshToken(db, tokenHash);
     if (!found) return { kind: "unauthenticated" };
@@ -197,17 +200,17 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
 
     const decision = decideRefresh(token, session, successor, now);
     first ??= decision.kind;
-    sessionId = session.id;
+    lastSession = session;
     if (decision.kind === "reject") return { kind: "unauthenticated" };
 
     let usedTokenId: string;
     if (decision.kind === "reuse") {
-      if (attempt === 0) return revokeAsReuse(session.id);
+      if (attempt === 0) return revokeAsReuse(session);
       // 交換に負けたやり直し：同じ未使用のトークンで3つ以上が同時に来ると、提示されたトークンもその次も使用済みになる。
       // 最初の判定が rotate で印がなければ、失効させず系列の先の未使用のトークンを救済する（issue #115）
       const chain = await loadChain(db, session.id, successor);
       const raced = decideRacedRefresh({ first, presented: token, chain, session, now });
-      if (raced.kind === "reuse") return revokeAsReuse(session.id);
+      if (raced.kind === "reuse") return revokeAsReuse(session);
       const target = raced.kind === "rescue" ? chain[raced.index] : undefined;
       if (!target) return { kind: "unauthenticated" };
       usedTokenId = target.id;
@@ -234,7 +237,7 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
     }
   }
   // やり直しを使い切った：最初が rotate なら、6つ以上が同時に来た（たどる上限を超えた）ので再利用として失効させる
-  if (first === "rotate" && sessionId) return revokeAsReuse(sessionId);
+  if (first === "rotate" && lastSession) return revokeAsReuse(lastSession);
   return { kind: "unauthenticated" };
 }
 
@@ -260,13 +263,13 @@ export async function logout(ctx: Ctx, cookieToken: string | undefined) {
   const db = repo.db(ctx.env.DB);
   const found = await repo.findRefreshToken(db, await sha256(cookieToken));
   if (found) {
-    await repo.revokeSession(db, found.session.id, ctx.deps.now());
+    await repo.revokeSession(db, found.session, "logout", ctx.deps.now());
     await deleteSubscriptionsOfSession(ctx, found.session.id);
   }
 }
 
 export async function logoutAll(ctx: Ctx, viewer: Viewer) {
-  await repo.revokeAllSessions(repo.db(ctx.env.DB), viewer.userId, ctx.deps.now());
+  await repo.revokeAllSessions(repo.db(ctx.env.DB), viewer, ctx.deps.now());
   await deleteSubscriptionsOf(ctx, viewer.userId);
 }
 
