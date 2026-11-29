@@ -1,5 +1,6 @@
 import { vapidKeySchema } from "@kokohima/shared";
 import { apiGet, apiSend } from "../api/client";
+import { isAppShell } from "../native/shell";
 
 // プッシュの購読（docs/specs/T-07-notification.md「プッシュの購読と Service Worker」）
 // サーバーに送るのは endpoint と、中身の暗号化の鍵（p256dh・auth。T-35）だけ。Service Worker にはアクセストークンを渡さない
@@ -8,6 +9,8 @@ export const pushSupported = () =>
   typeof navigator !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
 export function registerServiceWorker() {
+  // iOS のアプリの WebView では Web Push が届かないので登録しない（docs/specs/T-72-ios-app.md「3.」。アプリの通知は T-74）
+  if (isAppShell()) return;
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
 }
