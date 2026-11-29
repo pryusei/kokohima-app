@@ -36,8 +36,8 @@
 ## 前提
 - コンテキスト：輪は `social`（`apps/api/src/social/{domain,application,infra}`）。
   - 集約 `Ring`（`social/domain/ring.ts`）が、入れるか（期限・止めた・人数・外された・作った人との間のブロック）、誰と友達になるか（`connectTargets`）、外す・抜ける・止めるを決める。domain は Cloudflare・D1・Hono を import しない。D1 の更新は条件付きの UPDATE（`WHERE revoked_at IS NULL AND expires_at > ?` など）にする。
-  - 友達になる文は、T-37 が作る `friendshipEstablishStatements(viewerId, otherId, now)`（T-02 の `accept` の手順4の 2〜5 を共通にしたもの）を、相手ごとに使う。T-37 より先に入るときは、この仕様書の実装PRで作る。
-  - ブロックの確かめは `social` の SQL の部品 `noBlockBetween(a, b)`（どちらかの向きの `blocks` の行がないという条件の文字列とその値）。今の main にはなく、ブロックの確かめは `social/infra/repository.ts` の招待リンクの `accept` の UPDATE と `isBlockedEitherWay` の中に SQL の文字列で直接書かれている。T-37 か T-38 のうち先に入る実装PRで、そこから切り出して作り、両方の経路をそれに置き換える（`friendshipEstablishStatements` と同じ扱い）。
+  - 友達になる文は、T-37 が作った `friendshipEstablishStatements(d1, viewerId, otherId, now, guard)`（`social/application/friendships.ts`。両方向の `friendships` と `FriendshipEstablished` 2件。`guard` は同じ batch の前の文が効いたかを判定する `EXISTS` の SQL の部品とその値で、`changes()` は使わない）を、相手ごとに使う。T-02 の招待リンクの `accept` は、`changes()` のつなぎのまま残し、この部品には置き換えない（T-37「前提」）。
+  - ブロックの確かめは `social` の SQL の部品 `noBlockBetween(a, b)`（どちらかの向きの `blocks` の行がないという条件の文字列とその値）。今の main にはなく、ブロックの確かめは `social/infra/repository.ts` の招待リンクの `accept` の UPDATE と `isBlockedEitherWay` の中に SQL の文字列で直接書かれている。T-37 の実装PRで切り出して作り（`social/application/friendships.ts`）、招待リンクの `accept` の UPDATE と `isBlockedEitherWay` の両方をそれに置き換えた。
   - 外す・解除で消す公開設定は、availability の `unfriendPurgeSharingStatements`（T-17「7.」）。
   - 他人の表示名とアイコンは `identity` の関数で取る。渡すのは、トークンのハッシュか閲覧者の条件で SQL から引いた輪の人の ID だけ（T-02「前提」と同じ）。アイコンの URL を出してよい相手に「輪のリンクで見せる輪の人」「作った人が見る輪の人」を足す（T-27。`getRingMemberProfiles`）。
 - 3つのリンクの違いと、共通にする部品：
@@ -326,3 +326,4 @@
 | 2026-11-28 | 初版 | T-38 の仕様書PR（pryusei/kokohima-app#186） |
 | 2026-11-29 | 抜けても行を残して外せるようにした（決めたこと18）、使えない輪は入っている人にも404（決めたこと19）、外された人には外されたことが分かると明記、受け口に名前とアイコンが見える1行、`noBlockBetween` を作るタスク、GET にも `requireActiveSession`、T-64 の定数、requirements.md とプライバシー ポリシーの直す文を足した。参照と番号の食い違いを直した | 仕様書PR #258 のレビュー |
 | 2026-11-29 | 入った人の側の鳴らさない知らせを、お知らせの行を作るときに `channel = 'none'`・`outcome = 'silent'`・`delivered_at` を入れる形にした。外された人がログインせずに開くと輪の人が見えることを受容したリスク（実装PRで要求定義書に足す）に入れ、外したあとに「リンクも止める」を出すようにした。抜けた人も作った人の一覧に残ることを抜ける確認とポリシーの文案に足した。抜けるを `POST .../leave` に、作った人の一覧を `{ items, nextCursor: null }` にした。作ったあとのシートは「共有する」を主のボタンにした。`api-conventions` の `avatarUrl` を直す文書に足した。作る回数の20本を #257 と共有することを書いた | 仕様書PR #258 のレビュー |
+| 2026-11-29 | 共通の部品を T-37 が作ったので、`friendshipEstablishStatements` の形（`guard` を取る）と置き場所に合わせ、招待リンクの `accept` は `changes()` のまま残すことを書いた | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |

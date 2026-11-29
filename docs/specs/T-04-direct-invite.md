@@ -82,7 +82,7 @@
 
 | テーブル | 列 | 備考 |
 | --- | --- | --- |
-| `direct_invites` | `id`（UUID、PK）、`sender_id`（FK users、`ON DELETE CASCADE`）、`recipient_id`（同）、`kind`、`starts_at`、`ends_at`、`area`、`message`、`url`（いずれも null可）、`status`、`expires_at`、`counter_starts_at`・`counter_ends_at`（null可）、`responded_at`・`decided_at`（null可）、`transition_id`（null可。直近の遷移の値）、`created_at` | INDEX(`sender_id`, `created_at`, `id`)、INDEX(`recipient_id`, `created_at`, `id`)、INDEX(`sender_id`, `recipient_id`, `starts_at`)（同じ誘いの判定）、INDEX(`ends_at`)（掃除。T-17）。`status` は `pending`・`counter_proposed`・`confirmed`・`declined`・`skipped`・`cancelled` |
+| `direct_invites` | `id`（UUID、PK）、`sender_id`（FK users、`ON DELETE CASCADE`）、`recipient_id`（同）、`kind`、`starts_at`、`ends_at`、`area`、`message`、`url`（いずれも null可）、`status`、`expires_at`、`counter_starts_at`・`counter_ends_at`（null可）、`responded_at`・`decided_at`（null可）、`transition_id`（null可。直近の遷移の値）、`created_at`、`from_link`（0／1、既定0。誘いのリンクの返事でできた誘いの印。T-37） | INDEX(`sender_id`, `created_at`, `id`)、INDEX(`recipient_id`, `created_at`, `id`)、INDEX(`sender_id`, `recipient_id`, `starts_at`)（同じ誘いの判定）、INDEX(`ends_at`)（掃除。T-17）。`status` は `pending`・`counter_proposed`・`confirmed`・`declined`・`skipped`・`cancelled` |
 | `meetups` | `id`（UUID、PK）、`direct_invite_id`（FK direct_invites、`ON DELETE CASCADE`、UNIQUE。募集の予定のため null可）、`starts_at`、`ends_at`、`status`（`confirmed`・`cancelled`）、`transition_id`（null可）、`created_at`、`cancelled_at`（null可） | INDEX(`starts_at`, `id`) |
 | `meetup_participants` | `meetup_id`（FK、`ON DELETE CASCADE`）、`user_id`（FK users、`ON DELETE CASCADE`） | PK(`meetup_id`, `user_id`)、INDEX(`user_id`, `meetup_id`) |
 
@@ -98,7 +98,7 @@
 - `kind`：送信者から見えている相手の枠（`visibleSlotsFor(送信者, 相手, [startsAt, endsAt))`）のどれかと、誘いの開始〜終了が1分以上重なれば `asobo`、重ならなければ（接するだけを含む）`kokodou`。送信のときに決めて保存し、あとで相手がここ暇を変えても変えない
   - 相手が送信者に「見せない」にしている場合は、相手の枠は見えないので必ず `kokodou`。ここ暇がない相手と同じ結果になる
 - 返事の期限 `expiresAt` は、`expiresIn` の時間を現在に足したものと開始日時の、早いほう（`until_start` は開始日時）。開始を過ぎてから返事をすることはない
-- 送信上限：直近24時間に送った誘いが20件に達していたら429（決定事項2）。T-05 で募集を足すときは、誘いと募集をあわせて数える
+- 送信上限：直近24時間に送った誘いが20件に達していたら429（決定事項2）。T-05 で募集を足すときは、誘いと募集をあわせて数える。誘いのリンク（T-37）も作ったときに1件と数え（状態によらない）、リンクの返事でできた誘い（`from_link = 1`）は二重に数えない（誘いは `from_link = 0` のものだけを数える）
 - 友達であること、同じ誘いが生きていないこと、上限は、追加と同じ1つの文（`INSERT ... SELECT ... WHERE EXISTS(両方向の友達) AND NOT EXISTS(生きている同じ誘い) AND (直近24時間の件数) < 20`）で判定する。0行なら、上の判定の順番で読み直して404・409・429を返す。読み直したときにどの条件にも当てはまらない場合（追加と読み直しの間に、同時のリクエストで状態が変わったなど）は、同じ INSERT を1回だけやり直し、それでも0行なら409 `invalid_state` を返す
 - 直近24時間の件数には、状態にかかわらず送ったすべての誘いを数える（断られた・期限切れも含む）
 - outbox に `DirectInviteSent` を、追加と同じ batch で、追加した誘いの行があるとき（`WHERE EXISTS (SELECT 1 FROM direct_invites WHERE id = :inviteId)`）だけ書く
@@ -148,7 +148,7 @@ pending ──accept──▶ confirmed ──やっぱり難しい──▶ can
 - 最終的な見た目と画面のつながりは T-11（docs/specs/T-11-design.md）で置き換えた。下の記述は機能の決まりとして残し、置き場所が変わったものは注記する。
 - タブに「誘い」を足す（みんな・ここ暇・誘い・友達）。誘いタブ（`/invites`）は「受信」「送信」「成立」の3つの一覧
   - 受信：相手の表示名、「あそぼ」／「ここどう？」、時間（「10/10（土） 19:00〜23:00」）、状態
-  - 送信：同じ項目と状態
+  - 送信：同じ項目と状態。一番上に「リンクで送った誘い」の節（返事待ちの誘いのリンクがあるときだけ。日時・「返事待ち」・「リンクを無効にする」。T-37）
   - 成立：これからの成立した予定
 - 状態の表示（赤やエラー色を使わない。断り・期限切れ・見送り・キャンセルは静かな灰色）：
   - `pending`：受信は「返事をしてください」、送信は「返事待ち」
@@ -162,6 +162,7 @@ pending ──accept──▶ confirmed ──やっぱり難しい──▶ can
 - 誘いの作成（`/invites/new`）：相手、日付と開始・終了（またはプリセット）、エリア、ひとこと、リンク、期限（1時間・3時間・24時間・開始まで）。相手の見えている枠と重なるかを画面でも表示し（「あそぼ」／「ここどう？」）、送った結果はサーバーの `kind` を正とする。`?wish=<id>` で、行きたいのひとこと・エリア・リンクを入れた状態で開く（T-22。docs/specs/T-22-wishlist.md「誘い・募集の作成画面に入れる」）
   - 「みんな」の友達の枠の「この時間に誘う」から開くと、相手とその枠の時間を入れた状態で開く。開始は「現在より後の次の15分の区切り」と枠の開始の遅いほう、終了は枠の終了と「開始から24時間」の早いほう（「今から暇」の枠や、まとめて24時間を超えた枠でも、そのまま送れる時間にする）。調整した時間が30分未満になる終わりかけの枠には「この時間に誘う」を出さない（終了を枠の外へ延ばすと、相手が出していない時間を誘いに入れてしまうため）
   - 友達の詳細の「誘う」と、「みんな」の「誰を誘う？」の顔（T-34。docs/specs/T-34-kokodou-entry.md）から開くと、相手だけを入れた状態で開く
+  - 「相手」の友達の並びの最後に「まだ使っていない人（リンクで送る）」（`?link=1` でもこの状態で開く）。選ぶと誘いのリンク（T-37）を作り、表示はいつも「ここどう？」、期限の「開始まで」に「（最長7日）」を添える。送ると同じシートで「共有する」「LINEで送る」（docs/specs/T-37-invite-from-invitation.md「5.」）
   - 送れなかったときの文言（静かな灰色）：429は「今日はたくさん誘ったので、少し時間をおいてください」、409は「同じ時間の誘いをもう送っています」、404は「この友達には送れませんでした」、400は「これからの時間で、15分単位、30分以上24時間以内にしてください。文字数も確かめてください」（時刻の検証の一部はサーバーの現在時刻で行い、欄を返さないため、1つの文言にまとめる）
 - 誘いの詳細（`/invites/{id}`）：受信者は返事待ちのとき「行く」「今回は難しい」「この時間なら」（代わりの開始・終了を選ぶ）。送信者は `counter_proposed` のとき「決める」「見送る」（「決める」のボタンは代わりの時間の開始を入れて「13:00〜で決める」。T-46）。リンクは、プレビュー（T-08）の `linkPreview.status` が `ok` ならカード（画像・タイトル・説明・ドメイン）、それ以外はドメインだけを表示する（docs/specs/T-08-link-preview.md「画面（仮）」）。ドメインは `new URL(url).hostname`（国際化ドメインは punycode の `xn--...`）で表示し、文字の見た目による偽装（キリル文字の `а` など）を防ぐ。T-08 のカードの表示も同じ関数を使う
 - 成立した予定（`/meetups/{id}`）：相手、時間、エリア、ひとこと、リンク（誘いの詳細と同じく、T-08 のカードかドメインだけ）。開始前なら「やっぱり難しい」（押すと確認なしで送る。デザイン原則「重い確認ダイアログを出さない」）
@@ -253,3 +254,4 @@ pending ──accept──▶ confirmed ──やっぱり難しい──▶ can
 | 2026-11-24 | ブロックしても、すでにある誘いと予定を変えないこと（解除と同じ）と、届いた誘いの「…」を足した | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-24 | 画面に、成立したときの演出（T-43）を足した | T-43 実装PR（docs/specs/T-43-meet-moment.md） |
 | 2026-11-24 | 成立した予定の詳細に、Google カレンダーの欄を足した | T-57 実装PR（docs/specs/T-57-meetup-google-calendar.md） |
+| 2026-11-29 | `from_link` の列、送信の上限の数え方（誘いのリンクを足し、`from_link = 1` の誘いを数えない）、作成画面の宛先「まだ使っていない人（リンクで送る）」、送信の「リンクで送った誘い」の節を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |

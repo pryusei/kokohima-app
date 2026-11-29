@@ -142,8 +142,8 @@ API側でOpenID Connectの認可コードフロー（state・nonce・PKCE）を�
 - 重要な操作のための `requireActiveSession`：`requireAuth` に加えて、D1で `sessions.revoked_at IS NULL` かつ期限内であることを毎回確認する。`logout-all`・退会（T-16）と、書き込みの経路すべて（T-16。読み取り以外のメソッドで確かめる `requireActiveSessionForWrites` を含む）で使う。退会した人のセッションは有効でない
 
 ### ログアウト
-- `logout`：Originを検査し、Cookieのトークンが属するセッションを失効させ、そのセッションのプッシュの購読を消し（T-07）、Cookieを消して204。Cookieがない・無効でも204（何度押しても同じ結果）
-- `logout-all`：`requireActiveSession` とOriginを検査し、そのユーザーの全セッションを失効させ、その人のプッシュの購読をすべて消し（T-07）、Cookieを消して204
+- `logout`：Originを検査し、Cookieのトークンが属するセッションを失効させ、そのセッションのプッシュの購読を消し（T-07）、Cookieを消して204（招待リンクと誘いのリンクの Cookie も消す。T-02・T-37）。Cookieがない・無効でも204（何度押しても同じ結果）
+- `logout-all`：`requireActiveSession` とOriginを検査し、そのユーザーの全セッションを失効させ、その人のプッシュの購読をすべて消し（T-07）、未使用の招待リンク（T-02）と返事待ちの誘いのリンク（T-37 決めたこと15）を無効にし、Cookie（招待リンクと誘いのリンクの Cookie を含む）を消して204
 - 失効後もアクセストークンは最長10分有効だが、`requireActiveSession` を使う操作は即座に拒否される
 
 ### フロントエンド（apps/web）
@@ -279,3 +279,4 @@ API側でOpenID Connectの認可コードフロー（state・nonce・PKCE）を�
 | 2026-11-23 | ログインでセッションを作る batch で休眠中のカレンダーの連携を戻すこと、休眠の判定に `last_used_at` を使うことを足した | T-17 実装PR（docs/specs/T-17-retention.md） |
 | 2026-11-23 | ログイン画面に、利用規約とプライバシー ポリシーへの同意の1行を足した | T-19 実装PR（docs/specs/T-19-privacy-terms.md） |
 | 2026-11-24 | LINE ログインの経路・`provider` の値・設定値を足した（詳しくは T-32） | T-32 実装PR（docs/specs/T-32-line-login.md） |
+| 2026-11-29 | `logout`・`logout-all` で誘いのリンクの Cookie も消し、`logout-all` で返事待ちの誘いのリンクを止めることを足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
