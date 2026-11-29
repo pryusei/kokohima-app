@@ -105,7 +105,8 @@
 | `notification_push_rejected` | log | `kind`（enum）、`status`（httpStatus） | 同上 |
 | `notification_mail_global_limit` | log | `kind`（enum） | 同上 |
 | `notification_mail_actor_limit` | log | `kind`（enum） | 同上（T-48「振る舞い 2.」） |
-| `notification_mail_rejected` | log | `kind`（enum）、`status`（httpStatus） | 同上 |
+| `notification_mail_rejected` | log | `kind`（enum）、`code`（label。Resend は状態コードの文字列、Cloudflare は `E_…`・`invalid_argument`・`invalid_from`。T-60「2.」） | 同上 |
+| `notification_mail_provider_limit` | log | `kind`（enum） | 同上 |
 | `notification_delivered` | log | `kind`、`channel`、`outcome`（enum） | 同上 |
 | `health_degraded` | warn | `reason`（enum。T-13「2.」の表） | http/health.ts |
 | `rate_limit_skipped` | log | `group?`・`limiter?`（enum）、`reason`（`no_client_ip`・`no_binding`・`error`）、`name?`（errorName） | http/rateLimit.ts、app.ts |

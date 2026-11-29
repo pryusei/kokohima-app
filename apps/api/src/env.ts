@@ -1,4 +1,5 @@
 import type { JWTVerifyGetKey } from "jose";
+import type { MailSender } from "./notification/infra/mail-sender";
 import type { OutboxType } from "./shared/outbox/types";
 
 // Workers のバインディングと設定値（docs/specs/T-01-auth.md「設定値」）
@@ -20,6 +21,10 @@ export type Bindings = {
   JOBS: Queue<JobMessage>;
   /** メール配信（Resend）の API キー（secret） */
   RESEND_API_KEY: string;
+  /** メール配信（Cloudflare Email Service）の send_email バインディング（docs/specs/T-60-cloudflare-email.md「3.」） */
+  EMAIL: SendEmail;
+  /** メールをどちらで送るか。"cloudflare" なら Cloudflare、それ以外（空・未設定を含む）なら Resend（T-60「1.」） */
+  MAIL_PROVIDER?: string;
   /** VAPID の秘密鍵（P-256、PKCS#8 の PEM。secret）と公開鍵（base64url、非圧縮の点） */
   VAPID_PRIVATE_KEY: string;
   VAPID_PUBLIC_KEY: string;
@@ -96,8 +101,10 @@ export type AppDeps = {
   /** LINE ログインの各エンドポイント。E2E では偽の経路に向ける（docs/specs/T-32-line-login.md「E2E用の偽の LINE」） */
   line: { endpoints: LineEndpoints };
   notification: {
-    /** メール配信の送信先 */
+    /** メール配信（Resend）の送信先 */
     resendUrl: string;
+    /** メールを送る口の差し替え（テストと E2E の偽の口だけ。本番は持たず、MAIL_PROVIDER で選ぶ。T-60「1.」） */
+    mailSender?: MailSender;
     /** プッシュの endpoint として追加で許可するホスト（E2E の偽のホストだけ。本番は空） */
     extraPushHosts: readonly string[];
     /**
