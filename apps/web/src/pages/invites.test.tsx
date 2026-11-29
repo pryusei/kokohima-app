@@ -107,9 +107,9 @@ describe("表示の関数", () => {
         direction: "sent",
         counterProposal: { startsAt: "2026-10-10T11:00:00Z", endsAt: "2026-10-10T14:00:00Z" },
       }),
-    ).toBe("この時間なら");
+    ).toBe("別の時間が届いています");
     expect(statusText({ status: "counter_proposed", direction: "received", counterProposal: null })).toBe(
-      "この時間ならと返しました",
+      "別の時間を返しました",
     );
   });
 
@@ -122,7 +122,7 @@ describe("表示の関数", () => {
     expect(isPresetSelected(undefined, "19:00", "23:00")).toBe(false);
   });
 
-  it("「この時間なら」が返った送信の誘いは、代わりの時間を大きく、最初の時間を小さく出す（T-46）", () => {
+  it("別の時間が返った送信の誘いは、代わりの時間を大きく、最初の時間を小さく出す（T-46）", () => {
     const base = { startsAt: "2026-10-10T06:00:00Z", endsAt: "2026-10-10T08:00:00Z" };
     const counterProposal = { startsAt: "2026-10-10T04:00:00Z", endsAt: "2026-10-10T06:00:00Z" };
     expect(inviteTimes({ ...base, status: "counter_proposed", direction: "sent", counterProposal })).toEqual({
@@ -374,13 +374,13 @@ describe("誘いの詳細と返答", () => {
     expect(await screen.findByRole("button", { name: "行く" })).toBeVisible();
   });
 
-  it("この時間なら：代わりの時間を送る", async () => {
+  it("別の時間なら：代わりの時間を送る（T-67「1.」）", async () => {
     const { calls } = detail({
       [`/api/v1/direct-invites/${INVITE_ID}`]: json(invite()),
       [`/api/v1/direct-invites/${INVITE_ID}/responses`]: json(invite({ status: "counter_proposed" })),
     });
     renderApp();
-    await userEvent.click(await screen.findByRole("button", { name: "この時間なら" }));
+    await userEvent.click(await screen.findByRole("button", { name: "別の時間なら" }));
     const start = screen.getByLabelText("開始");
     await userEvent.clear(start);
     await userEvent.type(start, "20:00");
@@ -394,7 +394,7 @@ describe("誘いの詳細と返答", () => {
     });
   });
 
-  it("送信者には「この時間なら」に「決める」「見送る」を出す", async () => {
+  it("送信者には、返ってきた別の時間に「決める」「見送る」を出す", async () => {
     detail({
       [`/api/v1/direct-invites/${INVITE_ID}`]: json(
         invite({
@@ -405,7 +405,7 @@ describe("誘いの詳細と返答", () => {
       ),
     });
     renderApp();
-    expect(await screen.findByText("この時間なら", { exact: true })).toBeVisible();
+    expect(await screen.findByText("別の時間が届いています", { exact: true })).toBeVisible();
     // 決める時間（代わりの時間）を大きく、最初の時間を小さく出し、決めるボタンにも時刻を入れる（T-46）
     expect(screen.getByText("10/10（土） 20:00〜23:00")).toBeVisible();
     expect(screen.getByText("最初の時間 19:00〜23:00")).toBeVisible();
@@ -415,9 +415,90 @@ describe("誘いの詳細と返答", () => {
     expect(screen.getByRole("button", { name: "見送る" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "行く" })).toBeNull();
   });
+
+  // 初めての人が止まるところ（docs/specs/T-67-first-time-copy.md「1.」「6.」「8.」）
+  it("受け取った誘いの返事は「行く」「今回は難しい」「別の時間なら」。押すと「別の時間を返す」と「この時間で返す」（T-67「1.」）", async () => {
+    detail({ [`/api/v1/direct-invites/${INVITE_ID}`]: json(invite()) });
+    renderApp();
+    const other = await screen.findByRole("button", { name: "別の時間なら" });
+    expect(screen.getByRole("button", { name: "行く" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "今回は難しい" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "この時間なら" })).toBeNull();
+    await userEvent.click(other);
+    expect(screen.getByText("別の時間を返す")).toBeVisible();
+    expect(screen.getByRole("button", { name: "この時間で返す" })).toBeVisible();
+  });
+
+  it.each([
+    { kind: "asobo", note: "あなたのここ暇の時間です", other: "ここ暇の外の時間です" },
+    { kind: "kokodou", note: "ここ暇の外の時間です", other: "あなたのここ暇の時間です" },
+  ])("受け取った「$kind」の詳細の日時の下に「$note」（T-67「6.」）", async ({ kind, note, other }) => {
+    detail({ [`/api/v1/direct-invites/${INVITE_ID}`]: json(invite({ kind })) });
+    renderApp();
+    const line = await screen.findByText(note);
+    expect(line).toHaveClass("text-s", "text-ink-muted");
+    // 日時のすぐ下
+    expect(line.previousElementSibling).toHaveTextContent("10/10（土） 19:00〜23:00");
+    expect(screen.queryByText(other)).toBeNull();
+  });
+
+  it("送った誘いには種類の説明を出さない。返事待ちのときだけ「返事が来たら、お知らせします」（T-67「6.」「8.」）", async () => {
+    detail({
+      [`/api/v1/direct-invites/${INVITE_ID}`]: json(invite({ direction: "sent" })),
+    });
+    renderApp();
+    const line = await screen.findByText("返事が来たら、お知らせします");
+    expect(line).toHaveClass("text-s", "text-ink-muted");
+    expect(line.previousElementSibling).toHaveTextContent("10/10（土） 19:00〜23:00");
+    expect(screen.queryByText("あなたのここ暇の時間です")).toBeNull();
+    expect(screen.queryByText("ここ暇の外の時間です")).toBeNull();
+  });
+
+  it.each(["counter_proposed", "declined", "expired", "skipped"])(
+    "送った誘いが %s なら「返事が来たら、お知らせします」を出さない（T-67「8.」）",
+    async (status) => {
+      detail({
+        [`/api/v1/direct-invites/${INVITE_ID}`]: json(
+          invite({
+            direction: "sent",
+            status,
+            counterProposal: status === "counter_proposed" ? { startsAt: "2026-10-10T11:00:00.000Z", endsAt: "2026-10-10T14:00:00.000Z" } : null,
+          }),
+        ),
+      });
+      renderApp();
+      await screen.findByRole("heading", { name: "あきさんへ" });
+      expect(screen.queryByText("返事が来たら、お知らせします")).toBeNull();
+    },
+  );
+
+  it("受け取った誘いの返事待ちにも「返事が来たら、お知らせします」は出さない（T-67「8.」）", async () => {
+    detail({ [`/api/v1/direct-invites/${INVITE_ID}`]: json(invite()) });
+    renderApp();
+    await screen.findByText("あなたのここ暇の時間です");
+    expect(screen.queryByText("返事が来たら、お知らせします")).toBeNull();
+  });
 });
 
 describe("誘いタブと成立した予定", () => {
+  // 空の状態の絵は、下のタブの「誘い」と同じ絵を56pxで（docs/specs/T-67-first-time-copy.md「12.」）
+  it.each([
+    { tab: "received", title: "まだ誘いは届いていません" },
+    { tab: "sent", title: "まだ誘っていません" },
+    { tab: "meetups", title: "これからの決まった予定はありません" },
+  ])("$tab の一覧が空なら「$title」と「誘い」の絵（T-67「12.」）", async ({ tab, title }) => {
+    window.history.replaceState(null, "", `/invites?tab=${tab}`);
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/direct-invites": empty,
+      "/api/v1/meetups": empty,
+    });
+    renderApp();
+    const icon = (await screen.findByText(title)).parentElement?.querySelector("svg");
+    expect(icon).toHaveAttribute("width", "56");
+    expect(icon?.innerHTML).toContain("m4 7 8 6 8-6");
+  });
+
   it("送信の一覧に状態を静かに出す", async () => {
     window.history.replaceState(null, "", "/invites?tab=sent");
     mockFetch({
@@ -431,7 +512,7 @@ describe("誘いタブと成立した予定", () => {
     expect(within(list).getByText("あそぼ")).toBeVisible();
   });
 
-  it("「この時間なら」が返った送信の誘いのカード：バッジは短い語だけ、代わりの時間を大きく、最初の時間を小さく（T-46）", async () => {
+  it("別の時間が返った送信の誘いのカード：バッジは状態の語だけ、代わりの時間を大きく、最初の時間を小さく（T-46）", async () => {
     window.history.replaceState(null, "", "/invites?tab=sent");
     mockFetch({
       "/api/v1/auth/refresh": json(tokenBody()),
@@ -449,11 +530,11 @@ describe("誘いタブと成立した予定", () => {
     });
     renderApp();
     const list = await screen.findByRole("list", { name: "送信した誘い" });
-    const badge = await within(list).findByText("この時間なら", { exact: true });
+    const badge = await within(list).findByText("別の時間が届いています", { exact: true });
     expect(badge).toHaveAttribute("data-tone", "lamp");
     expect(within(list).getByText("10/10（土） 20:00〜23:00")).toBeVisible();
     expect(within(list).getByText("最初の時間 19:00〜23:00")).toBeVisible();
-    expect(within(list).queryByText(/この時間なら：/)).toBeNull();
+    expect(within(list).queryByText(/別の時間が届いています：/)).toBeNull();
     // 宛先の名前と種類は1行で切り詰める（バッジに押されて縦に並ばない）
     expect(within(list).getByText("あきさんへ")).toHaveClass("truncate");
     expect(within(list).getByText("ここどう？")).toHaveClass("truncate");

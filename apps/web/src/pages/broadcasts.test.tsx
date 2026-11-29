@@ -240,6 +240,28 @@ describe("募集の詳細", () => {
     expect(closed.className).not.toMatch(/red|rose/);
     expect(screen.queryByRole("button", { name: "応じる" })).toBeNull();
   });
+
+  // 応じたあとに次に何が起きるか（docs/specs/T-67-first-time-copy.md「8.」）。応じた本人にだけ出す
+  it("応じた募集（募集中）には「応じました」の下に「決まったら、お知らせが届きます」（T-67「8.」）", async () => {
+    detail({ [`/api/v1/broadcasts/${ID}`]: json(received({ respondedByMe: true })) });
+    renderApp();
+    const badge = await screen.findByText("応じました");
+    const line = screen.getByText("決まったら、お知らせが届きます");
+    expect(line).toHaveClass("text-s", "text-ink-muted");
+    expect(badge.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    { name: "応じていない募集", data: () => received() },
+    { name: "期限後の募集（締め切りました）", data: () => received({ status: "closed", respondedByMe: true }) },
+    { name: "決まった募集", data: () => received({ status: "decided", respondedByMe: true, meetupId: MEETUP_ID }) },
+    { name: "自分の募集", data: () => broadcast({ responseCount: 1 }) },
+  ])("$name には「決まったら、お知らせが届きます」を出さない（T-67「8.」）", async ({ data }) => {
+    detail({ [`/api/v1/broadcasts/${ID}`]: json(data()) });
+    renderApp();
+    await screen.findByText("渋谷", { exact: false });
+    expect(screen.queryByText("決まったら、お知らせが届きます")).toBeNull();
+  });
 });
 
 describe("募集の詳細の見出し（docs/specs/T-56-motion.md「V-1」）", () => {
