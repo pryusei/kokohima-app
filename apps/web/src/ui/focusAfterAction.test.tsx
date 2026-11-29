@@ -248,7 +248,8 @@ describe("予約を使ったあとの描き直しでは、フォーカスを動�
     await waitFor(() => expect(screen.getAllByRole("button", { name: "無効にする" })).toHaveLength(1));
     dropFocus();
     await act(() => queryClient.invalidateQueries({ queryKey: keys.inviteLinks.list() }));
-    expect(await screen.findByText(/1\/5人/)).toBeVisible();
+    // 行の書き方は T-62「U-17」（あと◯人使える）
+    expect(await screen.findByText("あと4人使える")).toBeVisible();
     expect(document.activeElement).toBe(document.body);
   });
 

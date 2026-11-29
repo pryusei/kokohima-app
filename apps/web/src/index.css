@@ -12,7 +12,8 @@
   --kh-surface-sunken: #f2f1f0;
   --kh-head: #edebe8;
   --kh-ink: #23221e;
-  --kh-ink-muted: #706d65;
+  /* 地の上の補足の文字。日付の帯（head）の上でも 4.5:1 に届く値（docs/specs/T-47-a11y.md「2.」） */
+  --kh-ink-muted: #6c6961;
   --kh-ink-disabled: #c1bdb7;
   --kh-line: #d6d3d0;
   --kh-line-strong: #8c8880;
@@ -26,8 +27,9 @@
   --kh-meet-ink: #0b6166;
   --kh-quiet-bg: #edebe8;
   --kh-quiet-ink: #65625b;
-  --kh-action: #0077c7;
-  --kh-action-hover: #006bb3;
+  /* 主な操作は墨色。黄は灯り（暇）、緑青は成立の意味だけに使う。フォーカスの輪は青のまま（docs/specs/T-62-ui-polish.md「U-07」） */
+  --kh-action: #23221e;
+  --kh-action-hover: #3a3833;
   --kh-on-action: #ffffff;
   /* 文字のリンク（docs/specs/T-47-a11y.md「2.」）。action は地の上の文字で 4.5:1 に届かないので、リンクの文字だけ暗くする */
   --kh-link: #006bb3;
@@ -36,6 +38,10 @@
   /* LINE のログインのボタンの色（LINE の決まり。夜のテーマでも同じ。docs/specs/T-32-line-login.md「6.」） */
   --kh-brand-line: #06c755;
   --kh-on-brand-line: #ffffff;
+  /* Google でログインのボタンの色（Google のサインインのブランドの決まりの明るい形・暗い形。docs/specs/T-62-ui-polish.md「U-14」） */
+  --kh-brand-google: #ffffff;
+  --kh-brand-google-line: #747775;
+  --kh-on-brand-google: #1f1f1f;
   --kh-shadow-card: 0 1px 2px 0 #0303024d;
   --kh-shadow-float: 0 4px 8px 2px #0303024d;
   --kh-shadow-sheet: 0 -4px 10px 0 #0303024d;
@@ -67,9 +73,12 @@
     --kh-meet-ink: #7fd6db;
     --kh-quiet-bg: #2e2c28;
     --kh-quiet-ink: #b3afa8;
-    --kh-action: #4da3e8;
-    --kh-action-hover: #66b1ec;
-    --kh-on-action: #0b1b29;
+    --kh-brand-google: #131314;
+    --kh-brand-google-line: #8e918f;
+    --kh-on-brand-google: #e3e3e3;
+    --kh-action: #f2f1f0;
+    --kh-action-hover: #d6d3d0;
+    --kh-on-action: #1b1a17;
     --kh-link: #4da3e8;
     --kh-focus: #4da3e8;
     --kh-scrim: #000000a0;
@@ -159,6 +168,9 @@
   --color-scrim: var(--kh-scrim);
   --color-brand-line: var(--kh-brand-line);
   --color-on-brand-line: var(--kh-on-brand-line);
+  --color-brand-google: var(--kh-brand-google);
+  --color-brand-google-line: var(--kh-brand-google-line);
+  --color-on-brand-google: var(--kh-on-brand-google);
   --color-night: var(--kh-night);
   --color-night-wall: var(--kh-night-wall);
   --color-night-window: var(--kh-night-window);
@@ -179,6 +191,15 @@
     line-height: 1.5;
     /* 押したときの反応は、行・カードの押した感触で出す（docs/specs/T-56-motion.md「M-11」） */
     -webkit-tap-highlight-color: transparent;
+    /* 文節で折り返し、行の終わりの1〜2文字だけが次の行に落ちないようにする。対応しないブラウザは今のまま。
+       紹介のページ（landing.css）もこのファイルを読むので効く（docs/specs/T-62-ui-polish.md「U-06」） */
+    word-break: auto-phrase;
+  }
+  h1,
+  h2,
+  h3,
+  button {
+    text-wrap: balance;
   }
   /* フォーカスは2pxの隙間の外に focus の2pxの輪（docs/specs/T-46-countered-card-focus-ring.md）。
      box-shadow だと shadow-card などの影のクラスに上書きされ、強制カラーのモードでは消えるので outline で描く */

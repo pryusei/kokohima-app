@@ -1,6 +1,6 @@
 # T-60 仕様書：メールの送信を Cloudflare Email Service に移す
 
-- 状態：仕様書
+- 状態：実装中
 - タスク票：docs/tasks/T-60-cloudflare-email.md
 - 関係する要件：NF-01、NF-02、NF-07、技術選定の「メール配信」
 - 関係する仕様書：T-07（docs/specs/T-07-notification.md「外部とのつなぎ方」「設定値」決定事項1・8）、T-23（docs/specs/T-23-rich-mail.md）、T-12（docs/specs/T-12-release.md「人が行う作業」4）、T-13（docs/runbooks/monitoring.md）、T-16（docs/specs/T-16-withdrawal.md「スコープ外」）、T-19（docs/specs/T-19-privacy-terms.md 本文の5.・7.・8.、決めたこと17）
@@ -51,7 +51,7 @@
   - `application/delivery.ts` は口だけを呼び、どちらで送るかを知らない。
 - どちらで送るかは設定値 `MAIL_PROVIDER`（vars）で決める。`"cloudflare"` なら Cloudflare、それ以外（空・未設定を含む）なら Resend。①では、どの環境も今のまま Resend。
   - 切り替えのために、口を選ぶ関数を1つ置く（`mailSenderFor(env, deps)`）。テストと E2E は `deps.notification` から偽の口を渡せる。
-  - E2E の偽の口（`e2eMailSender`。`apps/api/src/e2e/notifications.ts`）は、呼ばれるたびに1行を書き、冪等キーでまとめない（二重送信を隠さない）。表は `e2e_sent_pushes` と同じく主キーのない形にし、名前を変えて作る（`e2e_mails`。前の形の `e2e_sent_mails` がローカルに残っていても混ざらない）。E2E の環境では Queue と `e2eDeliverPending` が同じお知らせを届けうるので、二重に送れば E2E で2行になる（プッシュと同じ）。
+  - E2E の偽の口（`e2eMailSender`。`apps/api/src/e2e/notifications.ts`）は、呼ばれるたびに1行を書き、冪等キーでまとめない（二重送信を隠さない）。表は `e2e_sent_pushes` と同じく主キーのない形にし、名前を変えて作る（`e2e_mails`。前の形の `e2e_sent_mails` がローカルに残っていても混ざらない）。二重に送れば E2E で2行になる（プッシュと同じ）。E2E の `/__e2e__/outbox/drain` は、お知らせを届ける `notification_deliver` を Queue に流さず、最後の `e2eDeliverPending` だけで届ける（`withoutNotificationDeliver`。E2E の consumer と同時に同じお知らせを届けて、件数を数える E2E が時々落ちることをなくす）。
   - E2E の偽の口の名前（`e2eMailSender`）を `apps/api/scripts/check-api-dist.mjs` の禁止パターンに足し、本番のビルドに入らないことを確かめる。
 - `domain/` は変えない（`mailFor` の中身・上限の計算はそのまま）。
 
@@ -150,12 +150,12 @@
 - [ ] 失敗の分け方：`E_RECIPIENT_SUPPRESSED`・`E_SENDER_NOT_VERIFIED` は `failed`、ログに `code` が出て宛先・件名が出ない
 - [ ] 入力検証：`MAIL_FROM` を分ける関数。表示名つき（`ここ暇 <notify@…>`）は `{ email, name }`、アドレスだけは文字列の `from`、`<` `>` が欠けた値・空は `invalid_from`（`send` を呼ばず `failed`）
 - [ ] 境界値：届け終えたお知らせを2回目に受けても `send` を呼ばない
-- [ ] 境界値：同じお知らせの `deliver` を並行して2回呼んだとき、`send` は2回まで呼ばれてよい（2通を許す。2.の (a)）。お知らせの行の `outcome` は `sent` で、エラーにならない
+- [ ] 境界値：同じお知らせの `deliver` を並行して2回呼んだとき、`send` は2回まで呼ばれてよい（2通を許す。2.の (a)）。お知らせの行は1つで `outcome` は `sent`、1人の1日の数とサービス全体の1日の数はどちらも1つだけ増え、エラーにならない
 - [ ] 他人のIDでは取得できない：API を足さないので既存のテストのまま。宛先が受け取り手本人のアドレスだけであることを確かめる
 - [ ] 上限：今の上限のテスト（1人・全体）が Cloudflare の口でも通る
 
 ### E2Eテスト（対象にする利用者の流れ）
-- [ ] 既存の「誘いのお知らせ（メール）」「新端末のログイン」を、偽の口（`e2e_mails` に書く）で通す。E2E の偽のメールは送る口の手前で差し替えるので、Resend か Cloudflare かによらない。偽の口は冪等キーでまとめないので、二重に送れば2行になる。新しい流れは足さない（利用者の流れは変わらない）
+- [ ] 既存の「誘いのお知らせ（メール）」「新端末のログイン」を、偽の口（`e2e_mails` に書く）で通す。E2E の偽のメールは送る口の手前で差し替えるので、Resend か Cloudflare かによらない。偽の口は冪等キーでまとめないので、二重に送れば2行になる。drain は `notification_deliver` を Queue に流さないので、E2E の consumer と同時に届けることはなく、件数は1通のまま数えられる。新しい流れは足さない（利用者の流れは変わらない）
 
 ## 人が行う作業（持ち主）
 1. 送信ドメインの登録（②の前）：管理画面の Compute → Email Service → Email Sending → Onboard Domain で `kokohima.app` を選ぶ。足す前に記録を確かめ、DMARC を足そうとしていないこと（今の `p=none` を残すこと）を見る。登録のあと、DNS の画面で `cf-bounce` の MX 3つ・SPF・DKIM の記録の ID・値・TTL と、MX の priority を Claude に渡す。
@@ -179,10 +179,12 @@
 ## 確認事項（合意前に解消する）
 1. **データの置き場所**：Email Service の公式の文書に、処理・保管する国の記述が見つからなかった。Cloudflare のデータ処理に関する契約（DPA）が Email Service にも及ぶことと、置き場所を「Cloudflare が選ぶ。前もって特定できない」（本文の7.の今の書き方）で足りることを、③の前に持ち主が確かめる。足りなければ③で本文の7.を直す。
 2. **失敗の分け方**：一時的な失敗を `E_RATE_LIMIT_EXCEEDED`・`E_INTERNAL_SERVER_ERROR`・`E_EMAIL_SENDING_NOT_READY` と `code` のない例外にした。公式に区分がないので、①の実装で `@cloudflare/workers-types` の型と、ローカルのまねの動きを見て、違えば仕様書を直す。`E_DELIVERY_FAILED` は一時的でない失敗にした。
+   - ①で確かめたこと（2026-11-28）：`@cloudflare/workers-types` の型には `code` の一覧がない。ローカルのまね（`@cloudflare/vitest-pool-workers` 0.23 の miniflare）は、送る中身をログとファイルに残すだけで、`code` を持つ例外を投げない。差出人の形（アドレスでない文字列、`name` が空の `EmailAddress`）も確かめない。宛先のない呼び出しでは、まねの中で `TypeError` が起き、呼び出し側には返らずに止まる。このため、分け方は公式の説明のまま変えず、単体テストは偽のバインディングで確かめる。本物の動きは③のあとに `notification_mail_rejected` の `code` で見る。
 3. **1日の枠の数**：新しいアカウントの枠の数は公開されていない。90通より小さければ、`E_DAILY_LIMIT_EXCEEDED` で `limited` になる。持ち主が管理画面で確かめる（「人が行う作業」6）。
 4. **ベータであること**：公開ベータなので、API・上限・料金が変わりうる。④（Resend を外す）は、③のあと少なくとも7日、`notification_mail_rejected`・`notification_mail_provider_limit` が出ないことを見てから行う。
 5. **Terraform の送信ドメインのリソース**：プロバイダ v5 に送信ドメインのリソースがあるかを、②で公式のスキーマで確かめる。あれば、登録そのものも Terraform で持つかを②の PR で決める。
 6. **wrangler とワーカーの型**：`send_email` のバインディングの `send({ from, to, … })` の形（`EmailMessageBuilder`）が、今の `wrangler`（^4.161）と `@cloudflare/workers-types`・`@cloudflare/vitest-pool-workers` で使えるかを①で確かめる。使えなければ版を上げる。
+   - ①で確かめた（2026-11-28）：使える。版は上げず、型も自前で宣言しない。`@cloudflare/workers-types` 5.20261112.1 に `SendEmail.send(builder: EmailMessageBuilder): Promise<EmailSendResult>`、`EmailAddress { name; email }` がある。wrangler 4.161.0 の設定のスキーマに `send_email` の `allowed_sender_addresses`・`remote` があり、`build:prod` の dry-run が `env.EMAIL (unrestricted - senders: notify@kokohima.app)` を出す。`@cloudflare/vitest-pool-workers` 0.23.0 のまねは、`from` が `{ email, name }` でも文字列でも受ける。
 
 ## 変更履歴
 | 日付 | 変更内容 | 理由 |
@@ -191,3 +193,5 @@
 | 2026-11-28 | 二重送信の経路（同時の2回・送ったあとの書き込みの失敗）と偽の口がまとめないこと、口の型に `limited`、`TypeError` と `MAIL_FROM` の扱い、T-19 の文案を直す PR、④のファイルの一覧と `e2eMailSender` の検査、DNS の取り込み（priority・TTL・comment）、上限とログインの知らせ、`mailSenderFor` のテストを書き足した | PR #234 のレビュー |
 | 2026-11-28 | タスクIDを T-59 から T-60 に変えた（T-59 は別の仕様書（成立した予定は本人が選んでカレンダーに入れる、#235）が先に使った） | 台帳の番号の重なり |
 | 2026-11-28 | 2回めのレビュー：戻す PR に wrangler の設定のテストの変更が要ること（テスト計画に1行）、E2E の偽の口の表を主キーのない `e2e_mails` にすること、③で全環境を Cloudflare にすること | PR #234 のレビュー（2回め） |
+| 2026-11-28 | 状態を「実装中」にした。確認事項2・6に①で確かめたこと（型・wrangler・ローカルのまねの動き）を書いた | 実装PR① |
+| 2026-11-28 | E2E の drain が `notification_deliver` を Queue に流さないこと（E2E の consumer との同時の配信をなくす）、並行の2回の境界値に日ごとの数を足した。T-07 の「外部とのつなぎ方」で Resend の項目と送る口の項目を分けた | PR #237 のレビュー |

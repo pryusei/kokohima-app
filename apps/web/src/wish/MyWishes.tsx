@@ -253,10 +253,11 @@ function SuggestCard({ disabled, onClick }: { disabled: boolean; onClick: () => 
       disabled={disabled}
       onClick={onClick}
       className={`grid w-full grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-l p-3 text-left ${
-        disabled ? "bg-surface-sunken text-ink-disabled" : "bg-meet-soft text-meet-ink"
+        disabled ? "bg-surface-sunken text-ink-disabled" : "bg-surface text-ink-muted shadow-card"
       }`}
     >
-      <span aria-hidden="true" className={`grid size-10 place-items-center rounded-full ${disabled ? "bg-line text-surface" : "bg-meet text-on-meet"}`}>
+      {/* 設定の行と同じ白い行。緑青は成立だけに使う（docs/specs/T-62-ui-polish.md「U-12」） */}
+      <span aria-hidden="true" className={`grid size-10 place-items-center rounded-full ${disabled ? "bg-line text-surface" : "bg-surface-sunken text-ink"}`}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="10.5" cy="10.5" r="6" />
           <path d="m15 15 5 5" />
@@ -348,7 +349,7 @@ export function MyWishes() {
       {wishes.isPending && <Loading />}
       {wishes.isError && <LoadError retry={() => void wishes.refetch()} />}
       {wishes.data?.items.length === 0 && (
-        <div className="flex flex-col gap-1 rounded-l border border-dashed border-line-strong px-4 py-3">
+        <div className="flex flex-col gap-1 rounded-l bg-surface-sunken px-4 py-3">
           <p className="font-bold">行きたいはまだありません</p>
           <Note>行きたい店やしたいことを置いておくと、友達がそれを見て誘えます</Note>
         </div>

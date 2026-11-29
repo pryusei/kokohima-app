@@ -300,7 +300,8 @@ export function BottomSheet({ title, label, onClose, dismiss = false, children }
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        className="kh-sheet relative mx-auto flex max-h-[92dvh] w-full max-w-md flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-sheet bg-surface px-6 pt-2 pb-[max(24px,env(safe-area-inset-bottom))] shadow-sheet lg:max-h-[88dvh] lg:max-w-lg lg:rounded-sheet lg:pb-6 lg:shadow-float"
+        // シートそのものは押せる部品ではないので、フォーカスの輪を出さない（docs/specs/T-62-ui-polish.md「U-02」）
+        className="kh-sheet relative focus-visible:outline-none mx-auto flex max-h-[92dvh] w-full max-w-md flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-sheet bg-surface px-6 pt-2 pb-[max(24px,env(safe-area-inset-bottom))] shadow-sheet lg:max-h-[88dvh] lg:max-w-lg lg:rounded-sheet lg:pb-6 lg:shadow-float"
       >
         {/* つまみと見出しの行（つかんで引ける。帯の中のボタン・リンクから始めた押し込みは引っぱりにしない） */}
         <div

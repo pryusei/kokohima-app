@@ -9,7 +9,7 @@ import { SendButton } from "../ui/Button";
 import { Collapse } from "../ui/Collapse";
 import { EmptyState, LoadError, Loading } from "../ui/feedback";
 import { useFocusAfterAction } from "../ui/focus";
-import { SubScreen } from "../ui/Navigation";
+import { BellIcon, SubScreen } from "../ui/Navigation";
 import { NotificationRow } from "../ui/NotificationRow";
 import { useResultBand } from "../ui/ResultBand";
 
@@ -87,7 +87,9 @@ export function NotificationsPage() {
       {notifications.isError && (
         <LoadError text="読み込めませんでした。通信状態を確認して、もう一度お試しください" retry={() => void notifications.refetch()} />
       )}
-      {notifications.data && notifications.data.items.length === 0 && <EmptyState title="お知らせはありません" />}
+      {notifications.data && notifications.data.items.length === 0 && (
+        <EmptyState title="お知らせはありません" description="誘いや返事が届くと、ここに出ます" icon={<BellIcon size={56} />} />
+      )}
       {notifications.data && notifications.data.items.length > 0 && (
         <ul className="kh-fade -mx-4 flex flex-col border-t border-line">
           {notifications.data.items.map((n) => (

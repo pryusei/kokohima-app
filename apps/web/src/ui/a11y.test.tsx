@@ -98,8 +98,8 @@ describe("押せる部品は44px以上（「1.」）", () => {
     expect(screen.getByRole("button", { name: "昼" }).className.split(" ")).toContain("min-h-11");
   });
 
-  it("「この時間に誘う」は min-h-11 と text-link。お知らせの行のリンクは min-h-11", () => {
-    expect(source("pages/EveryonePage.tsx")).toMatch(/className="inline-flex min-h-11 items-center self-start text-s text-link underline">\s*この時間に誘う/);
+  it("「この時間に誘う」は小さなボタン（size=\"s\"、見た目ごと44px。T-62「U-08」）。お知らせの行のリンクは min-h-11", () => {
+    expect(source("pages/EveryonePage.tsx")).toMatch(/className=\{`\$\{buttonClass\("secondary", \{ size: "s" \}\)\} self-start no-underline`\}>\s*この時間に誘う/);
     render(
       <ul>
         <NotificationRow to="/invites/i1" text="あきさんから誘いが届きました" unread={false} avatarName="あき" />
@@ -121,7 +121,7 @@ describe("リンクとスイッチの色（「2.」）", () => {
   it("ソースに text-action underline がない（文字のリンクは text-link）", () => {
     const found = Object.entries(sources).filter(([, text]) => /\btext-action underline\b/.test(text)).map(([path]) => path);
     expect(found).toEqual([]);
-    expect(Object.values(sources).filter((text) => /\btext-link underline\b/.test(text)).length).toBeGreaterThanOrEqual(7);
+    expect(Object.values(sources).filter((text) => /\btext-link underline\b/.test(text)).length).toBeGreaterThanOrEqual(6); // 「この時間に誘う」は T-62「U-08」でボタンにした
   });
 
   it("Switch：オフのつまみは line-strong、オンは on-action", () => {

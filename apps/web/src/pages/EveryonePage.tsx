@@ -1,14 +1,14 @@
 import type { Friend, FriendAvailability } from "@kokohima/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { formatDate, formatSlot, isNow, localDateOf } from "../availability/format";
+import { formatDate, formatSlot, isNow, localDateOf, relativeDay } from "../availability/format";
 import { FreeNowCard } from "../availability/FreeNowCard";
 import { everyoneQuery, isRateLimited, today } from "../availability/queries";
 import { useNow } from "../availability/useNow";
 import { initialRange } from "../invitations/format";
 import { AvailabilityChip } from "../ui/AvailabilityChip";
 import { Avatar } from "../ui/Avatar";
-import { Button, ButtonLink } from "../ui/Button";
+import { Button, ButtonLink, buttonClass } from "../ui/Button";
 import { EmptyState, LoadError, Loading } from "../ui/feedback";
 import { Link } from "../ui/Link";
 import { TabScreen } from "../ui/Navigation";
@@ -33,7 +33,8 @@ function InviteFromSlot({ item }: { item: FriendAvailability }) {
   const to = inviteLink(item);
   if (!to) return null;
   return (
-    <Link to={to} className="inline-flex min-h-11 items-center self-start text-s text-link underline">
+    // 枠のある小さなボタン（docs/specs/T-62-ui-polish.md「U-08」）。size="s" は見た目ごと高さ44px（docs/specs/T-47-a11y.md「1.」決めたこと1）なので、当たり領域を疑似要素で広げない
+    <Link to={to} className={`${buttonClass("secondary", { size: "s" })} self-start no-underline`}>
       この時間に誘う
     </Link>
   );
@@ -97,6 +98,17 @@ function NowMark({ slot }: { slot: FriendAvailability }) {
   );
 }
 
+/** 日付の帯の中身。今日・明日は言葉を前に付け、日付は細字にする（docs/specs/T-62-ui-polish.md「U-15」） */
+function DayLabel({ day, today }: { day: string; today: string }) {
+  const word = relativeDay(day, today);
+  if (!word) return formatDate(day);
+  return (
+    <>
+      {word} <span className="font-normal text-ink-muted">{formatDate(day)}</span>
+    </>
+  );
+}
+
 export function EveryonePage() {
   const date = today();
   // 友達とここ暇は並列に読む（取得の連鎖を作らない。data-fetching スキル）
@@ -149,7 +161,9 @@ export function EveryonePage() {
           {groupByDate(everyone.data).map(([day, items]) => (
             <section key={day} className="flex flex-col">
               {/* 日付の帯は上に貼り付き、次の日の帯が来たら押し上げられる（docs/specs/T-56-motion.md「M-17」。重なりはシート・下のタブより下） */}
-              <h2 className="sticky top-0 z-[1] -mx-4 bg-head px-4 py-1 font-bold tabular-nums lg:-mx-6 lg:px-6">{formatDate(day)}</h2>
+              <h2 className="sticky top-0 z-[1] -mx-4 bg-head px-4 py-1 font-bold tabular-nums lg:mx-0 lg:rounded-m lg:px-3">
+                <DayLabel day={day} today={date} />
+              </h2>
               <ul className="flex flex-col">
                 {items.map((item) => (
                   <li key={`${item.friend.id}|${item.startsAt}`} className="flex gap-2 border-b border-line py-3 last:border-b-0">

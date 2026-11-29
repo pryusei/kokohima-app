@@ -236,7 +236,11 @@ export function FreeNowCard() {
         onClick={() => light.mutate()}
         className="flex w-full items-center gap-4 rounded-l bg-lamp px-4 py-4 text-left text-on-lamp shadow-lamp transition-transform duration-(--duration-press) ease-out active:scale-[.98] disabled:cursor-default disabled:bg-surface-sunken disabled:text-ink-disabled disabled:shadow-none disabled:active:scale-100"
       >
-        <span aria-hidden="true" className="size-12 shrink-0 rounded-full border-4 border-lamp-soft bg-surface" />
+        {/* 消えている窓（紹介のページの窓と同じ形）。押すと灯る（docs/specs/T-62-ui-polish.md「U-10」） */}
+        <svg aria-hidden="true" data-testid="unlit-window" width="48" height="48" viewBox="0 0 48 48" className="shrink-0">
+          <rect x="4" y="4" width="40" height="40" rx="8" className="fill-night-window" />
+          <path d="M24 4v40M4 24h40" strokeWidth="3" className="stroke-night-wall" />
+        </svg>
         <span className="flex min-w-0 flex-col">
           <span className="text-l font-bold">今から3時間ひま</span>
           <span className="text-s tabular-nums">

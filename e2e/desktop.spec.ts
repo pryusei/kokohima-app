@@ -155,3 +155,15 @@ test("PC の幅でも、ログインの確認中に左のナビとヘッダー�
   expect(before.nav).not.toBeNull();
   expect(after).toEqual(before);
 });
+
+test("本文の列は、左のナビの右の残りの幅の中央にある（docs/specs/T-62-ui-polish.md「U-03」）", async ({ loggedInPage: page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "タブ" });
+  await expect(nav).not.toHaveAttribute("inert");
+  const header = await page.getByRole("banner").boundingBox();
+  const viewport = page.viewportSize();
+  if (!header || !viewport) throw new Error("no box");
+  const center = header.x + header.width / 2;
+  // ナビは240px。残りの幅の中央
+  expect(Math.abs(center - (240 + (viewport.width - 240) / 2))).toBeLessThanOrEqual(1);
+});

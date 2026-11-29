@@ -78,6 +78,19 @@ describe("色", () => {
     expect(dark).not.toMatch(/--kh-(?:on-)?night/);
   });
 
+  it("主な操作（action）は墨色で、フォーカスの輪（focus）は青のまま（docs/specs/T-62-ui-polish.md「U-07」）", () => {
+    const light = css.slice(0, css.indexOf("@media (prefers-color-scheme: dark)"));
+    const dark = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"), css.indexOf("@theme"));
+    const value = (block: string, name: string) => new RegExp(`--kh-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block)?.[1];
+    expect([value(light, "action"), value(light, "action-hover"), value(light, "on-action")]).toEqual(["#23221e", "#3a3833", "#ffffff"]);
+    expect([value(dark, "action"), value(dark, "action-hover"), value(dark, "on-action")]).toEqual(["#f2f1f0", "#d6d3d0", "#1b1a17"]);
+    expect(value(light, "focus")).toBe("#0077c7");
+    expect(value(dark, "focus")).toBe("#4da3e8");
+    // 墨色のボタンの文字は 4.5:1 以上
+    expect(contrast(value(light, "on-action") ?? "", value(light, "action") ?? "")).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(value(dark, "on-action") ?? "", value(dark, "action") ?? "")).toBeGreaterThanOrEqual(4.5);
+  });
+
   describe("文字と部品のコントラスト（docs/specs/T-47-a11y.md「3.」）", () => {
     /** ブロックの中の --kh-*: #rrggbb を読む */
     const tokensOf = (block: string) =>
@@ -91,7 +104,7 @@ describe("色", () => {
     /** [基準, 前（文字・部品）, 後ろ（地）] */
     const PAIRS: [number, string[], string[]][] = [
       [4.5, ["ink", "link"], ["bg", "surface", "surface-sunken", "head"]],
-      [4.5, ["ink-muted"], ["bg", "surface", "surface-sunken", "lamp-soft"]],
+      [4.5, ["ink-muted"], ["bg", "surface", "surface-sunken", "lamp-soft", "head", "meet-soft"]],
       [4.5, ["ink"], ["lamp-soft", "meet-soft"]],
       [4.5, ["quiet-ink"], ["quiet-bg"]],
       [4.5, ["meet-ink"], ["meet-soft", "surface"]],
@@ -116,7 +129,6 @@ describe("色", () => {
       "ink-disabled": "押せない部品の文字（WCAG の対象外）",
       "on-brand-line / brand-line": "LINE のログインのボタンの色は LINE の決まり（T-32「6.」）",
       lamp: "未読の帯・重なる枠の縁・ナビの未読の数の地は飾り（決めたこと3）。数の文字は on-lamp で検査する",
-      "ink-muted / head・meet-soft": "今この組で文字を出している場所はない。使うときは、この検査に組を足してからトークンを直す",
       "night・on-night・on-night-muted": "夜のトークンは上の T-61 の検査のまま",
     };
 
@@ -144,7 +156,6 @@ describe("色", () => {
         "ink-disabled",
         "on-brand-line / brand-line",
         "lamp",
-        "ink-muted / head・meet-soft",
         "night・on-night・on-night-muted",
       ]);
       // LINE のボタンが基準に届かないことを知ったうえで除いている
@@ -155,6 +166,7 @@ describe("色", () => {
       expect(light.link).toBe("#006bb3");
       expect(dark.link).toBe("#4da3e8");
       expect(dark["line-strong"]).toBe("#8a857c");
+      expect(light["ink-muted"]).toBe("#6c6961");
       expect(light["line-strong"]).toBe("#8c8880");
       expect(css).toMatch(/--color-link:\s*var\(--kh-link\);/);
     });

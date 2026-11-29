@@ -125,9 +125,10 @@ test("友達を解除すると、双方の一覧から消える", async ({ brows
   await a.page.getByRole("button", { name: `${b.displayName}さんへの操作` }).click();
   await a.page.getByRole("button", { name: "友達を解除" }).click();
   await a.page.getByRole("button", { name: `${b.displayName}さんとの友達を解除する` }).click();
-  // 確かめの画面にも「戻る」（メニューに戻る）があるので、解除が終わって結果の「戻る」に替わってから押す（safety.spec.ts のブロックと同じ）
-  await expect(a.page.getByText("友達を解除しました。")).toBeVisible();
-  await a.page.getByRole("button", { name: "戻る" }).click();
+  // 解除が終わるまでは、メニューの「戻る」（メニューに戻るだけ）が同じ名前で出ている。終わった知らせを待ってから押す
+  const done = a.page.getByRole("status").filter({ hasText: "友達を解除しました。" });
+  await expect(done).toBeVisible();
+  await done.getByRole("button", { name: "戻る" }).click();
   await expect(a.page).toHaveURL(/\/friends$/);
   await expect(a.page.getByText("まだ友達はいません")).toBeVisible();
 
