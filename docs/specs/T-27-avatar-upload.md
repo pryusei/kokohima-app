@@ -24,13 +24,14 @@
 
 | メソッド | パス | 認証 | 入力（Zodスキーマ名） | 出力 | 主なエラー |
 | --- | --- | --- | --- | --- | --- |
-| PUT | `/api/v1/me/avatar` | Bearer＋Origin | 本文：画像そのもの（`Content-Type: image/jpeg`、200KiB まで） | 200：`meResponseSchema` | 400 `validation_failed`（`errors[].code`：`unsupported_type`・`too_large`・`invalid_image`・`invalid_size`）、401、404 `not_found`（置いている間に退会した。`requireActiveSession` のあとなので、ふつうは起きない）、429 `rate_limited`（大きすぎる本文も413ではなく400 `too_large`） |
+| PUT | `/api/v1/me/avatar` | Bearer＋Origin | 本文：画像そのもの（`Content-Type: image/jpeg`、200KiB まで） | 200：`meResponseSchema` | 400 `validation_failed`（`errors[].code`：`unsupported_type`・`too_large`・`invalid_image`・`invalid_size`）、401、404 `not_found`（置いている間に退会した。`requireActiveSession` のあとなので、ふつうは起きない）、429 `rate_limited`（1分ごとの上限、または1人1日10回の上限。1日の上限の `Retry-After` は次の UTC の0時までの秒数。T-48「振る舞い 3.」）（大きすぎる本文も413ではなく400 `too_large`） |
 | DELETE | `/api/v1/me/avatar` | Bearer＋Origin | なし | 204 | 401 |
 | GET | `/api/v1/avatars/{avatarId}` | なし（署名つき URL。`<img>` で読むため） | path：`avatarId`（UUID）、query：`e`（期限の Unix 秒）・`s`（署名） | 200：画像（`image/jpeg`） | 404（ない・古い・壊れた ID、署名が違う、期限切れ。すべて同じ本文なしの404） |
 
 - `PUT` にするのは、自分のアイコンという1つしかないものを置き換えるため（作成の `POST` と `Location` にしない）。同じ画像を二度送っても最後の画像が残るだけなので、`Idempotency-Key` は受け付けない（冪等キーの middleware は本文を文字列として読むため、画像の本文にも使わない）。
 - 本文の上限は 200KiB（204,800 バイト）。`Content-Length` がなければ読みながら数え、超えたらそこで止めて400 `too_large`。
 - `PUT` には `RL_USER` のまとまり `avatar_upload`（60秒に20回）を付ける。T-10 の「回数の上限を付ける経路」の表に足す。
+- `PUT` は1人1日（UTC）10回まで（`daily_counts` の scope `avatar_upload`、key は利用者 ID。docs/specs/T-48-prelaunch-holes.md「振る舞い 3.」）。数えるのは画像を検査に通して保存する直前で、400 になった送信と `DELETE` は数えない。
 - `GET /avatars/{avatarId}` には回数の上限を付けない。友達の一覧で一度に多くの画像を読むため、`RL_PUBLIC`（60秒に30回）では足りない。署名を確かめるまで D1・R2 を読まないので、でたらめな要求は安い（決めたこと6）。
 - 応答のヘッダー（`GET /avatars/{avatarId}`）：`Content-Type: image/jpeg`、`X-Content-Type-Options: nosniff`、`Content-Security-Policy: default-src 'none'; sandbox`、`Cache-Control: private, max-age=3600`、`Cross-Origin-Resource-Policy: same-origin`、`Content-Disposition: inline`、`Referrer-Policy: no-referrer`。404 は本文なしで `Cache-Control: no-store`（`<img>` が読む経路のため。T-08 の画像の経路と同じ）。
 
@@ -64,6 +65,7 @@
 - `<input type="file" accept="image/*">` で選ぶ。20MB を超えるファイルは読まずに「この画像は使えません」。
 - `createImageBitmap`（画像の向きは画像のとおり。大きな写真を元の解像度で展開しないよう、幅を1024に縮めて読む）で読み、短い辺に合わせて中央を正方形に切り抜き、`canvas` で 256×256 に縮めて `toBlob("image/jpeg", 0.85)`。読めない画像（ブラウザが扱えない形式など）は「この画像は使えません」。
 - 切り抜いた結果を丸く表示し、「この画像にする」「やめる」を出す。「この画像にする」で `PUT` する。
+- 送れなかったときは「アイコンを変えられませんでした。もう一度お試しください。」。429 のときだけ「今日はたくさん変えたので、少し時間をおいてください」（T-48。赤は使わない）。
 - 作り直した画像はメモリにだけ置く（`localStorage` などに保存しない）。
 
 ### サーバーでの検証とメタデータの除去（domain の純粋な関数）
@@ -117,7 +119,7 @@
 
 ### 単体テスト（実装PRで必須）
 - [ ] domain の検証：正しい 256×256 のベースライン・プログレッシブは通り、APP1（Exif の GPS）・APP13・COM が除かれ、APP0・画像のデータは残る。PNG・WebP・SVG を JPEG と偽ったもの、256 以外の縦横、知らないマーカー、長さのはみ出し、EOI なし・EOI のあとのデータは400の各 `code`。大きな入力でも1回の走査で終わる
-- [ ] `PUT /me/avatar`：200で `avatarUrl` が入る。R2 に除去後のバイトが `avatars/v1/<id>` で置かれ、台帳に行がある。`image/jpeg` 以外・200KiB 超（`Content-Length` なしを含む）は400。Origin が違えば拒否。`avatar_upload` の上限で429
+- [ ] `PUT /me/avatar`：200で `avatarUrl` が入る。R2 に除去後のバイトが `avatars/v1/<id>` で置かれ、台帳に行がある。`image/jpeg` 以外・200KiB 超（`Content-Length` なしを含む）は400。Origin が違えば拒否。`avatar_upload` の上限で429。1人1日10回の上限（T-48）：11回めは429 と `Retry-After`、400 は数えない、日が変わると戻る
 - [ ] `DELETE /me/avatar`：204で `avatar_id` が NULL。画像がなくても204
 - [ ] 他人のIDでは取得・更新できない：`PUT`・`DELETE` は自分の行だけが変わる。友達でない相手（解除した相手・履歴だけの相手・知らない人）の公開プロフィールの `avatarUrl` は、画像があっても `null`。友達には入る
 - [ ] 招待の受け口：有効なリンクの `inviter.avatarUrl` が入る。無効なリンクは今のとおり404
@@ -149,3 +151,4 @@
 | 2026-11-23 | 実装に合わせた：署名の比べ方（`timingSafeEqual`）、`users_avatar_id` のインデックス、手順書の置き場所、プライバシー ポリシーを今の予告に含めること（決めたこと10） | 実装PR |
 | 2026-11-23 | レビューを反映：APP0 は JFIF の基本の部分だけを残す、`accept` の `friend` にも入る、`PUT` の404 | 実装PRのレビュー（security-reviewer・spec-reviewer） |
 | 2026-11-23 | 人のレビューを反映：鍵がないときはアイコンだけ null、`getHistoryNames`、APP14 の基本の部分を残す、縮めて読む、無効にするクエリを絞る、オンラインに戻ったら読み直す | 実装PRのレビュー（pryusei/kokohima-app#167） |
+| 2026-11-29 | `PUT /me/avatar` に1人1日10回の上限（`daily_counts`）と、429 のときの画面の文を足した | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |

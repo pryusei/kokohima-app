@@ -161,7 +161,7 @@
 4. Resend：`kokohima.app` を送信ドメインに足し、表示された記録（SPF・DKIM と、送信用のサブドメインの MX）に DMARC を加えて、Terraform の `cloudflare_dns_record` で足す PR を出す（infra/README.md「管理画面で手動変更しない」。値を受け取れば Claude が PR を書く）。
 5. 鍵と秘密（prod）：
    - VAPID の鍵の組を作る（秘密鍵は P-256 の PKCS#8 の PEM、公開鍵は base64url の非圧縮の点。T-07）。公開鍵を wrangler に転記する。
-   - `wrangler secret put --env prod` で `GOOGLE_CLIENT_SECRET`・`JWT_SIGNING_KEYS`・`CALENDAR_TOKEN_KEYS`・`RESEND_API_KEY`・`VAPID_PRIVATE_KEY`・`NOTIFICATION_KEYS`・`CONTACT_SLACK_WEBHOOK_URL`（問い合わせの `#kokohima-contact` の Incoming Webhook。T-24）・`AVATAR_URL_KEY`（アイコンの画像の URL の署名の鍵。32バイトの base64url。T-27）。Apple の秘密は要らない。
+   - `wrangler secret put --env prod` で `GOOGLE_CLIENT_SECRET`・`JWT_SIGNING_KEYS`・`CALENDAR_TOKEN_KEYS`・`RESEND_API_KEY`・`VAPID_PRIVATE_KEY`・`NOTIFICATION_KEYS`・`CONTACT_SLACK_WEBHOOK_URL`（問い合わせの `#kokohima-contact` の Incoming Webhook。T-24）・`AVATAR_URL_KEY`（アイコンの画像の URL の署名の鍵。32バイトの base64url。T-27）・`LIMIT_KEY`（行きたいのAI提案の1人の上限を数える鍵。32バイトの base64url。ほかの鍵と別の値。ないと「AIで探す」が止まる。T-48）。Apple の秘密は要らない。
    - `JWT_SIGNING_KEYS`・`CALENDAR_TOKEN_KEYS`・`NOTIFICATION_KEYS` は `{"prod-1":"<base64url の32バイト>"}` の形で、3つとも別の値（作り方は `apps/api/dev-vars.example`）。鍵の JSON の kid は、vars の `JWT_CURRENT_KID`・`CALENDAR_TOKEN_CURRENT_KID`・`NOTIFICATION_CURRENT_KID`（`prod-1`）とそろえる。
    - ローカル・E2E の鍵（`.dev.vars`・`scripts/write-e2e-dev-vars.mjs`）を使い回さず、新しく作る。
    - `CALENDAR_TOKEN_KEYS`・`NOTIFICATION_KEYS` を失うと保存した値を復号できなくなるので、パスワードマネージャーなどに控えを残す。
@@ -250,3 +250,4 @@
 | 2026-11-23 | 「キャッシュ」に、ハッシュ付きの `/assets/` の1年の immutable を足した | T-49（docs/specs/T-49-perf-small-fixes.md） |
 | 2026-11-24 | 「振り分け」に `/` の紹介のページ、ビルドの検査に `landing.html` を足した。決定事項7・人が行う作業3・「本番にしたときの扱い」・スコープ外・確認事項を、スコープがすべて機微でなくブランドの確認だけを受ける事実に合わせた（確認されていないアプリの警告と連携の累計100人の上限は当たらない） | T-44 実装PR（docs/specs/T-44-landing.md）。持ち主が Google Cloud Console で確かめた |
 | 2026-11-28 | 同意画面のスコープに、T-59 でカレンダーは `calendar.freebusy` だけにしたことを注記した | T-59 実装PRのレビュー |
+| 2026-11-29 | 本番の秘密の一覧に `LIMIT_KEY` を足した | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |

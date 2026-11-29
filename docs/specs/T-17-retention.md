@@ -62,7 +62,8 @@
 | 行きたい（`wishes`）と、リンクの参照 | 本人が消すまで・退会のとき | T-22 |
 | 行きたいの見せない相手（`wish_exclusions`） | 行きたいを消したとき・退会のとき（友達を解除しても残す） | T-22 |
 | 行きたいを置いた記録（`wish_posts`） | 作ってから2日（`RETENTION.wishPostsDays`） | T-22 |
-| 行きたいのAI提案の回数の記録（`wish_suggestion_attempts`。いつ・結果の種類だけ） | 日付が UTC の今日の3日前より前（`RETENTION.wishSuggestionAttemptsDaysBefore`）。退会では消さず、本人とのつながり（`user_id`）だけを切る | T-29 |
+| 行きたいのAI提案の回数の記録（`wish_suggestion_attempts`。いつ・結果の種類と、ログインの身元の HMAC（`subject_key`）だけ） | 日付が UTC の今日の3日前より前（`RETENTION.wishSuggestionAttemptsDaysBefore`）。退会では消さず、本人とのつながり（`user_id`）だけを切る（`subject_key` は残す。T-48） | T-29・T-48 |
+| 1日の数（`daily_counts`。アイコンを変えた回数だけ） | 日付が UTC の今日の3日前より前（`RETENTION.dailyCountsDaysBefore`。毎分の掃除 `cleanup_daily_counts`、1回に1000行）。退会のとき（本人の行） | T-48 |
 | 処理済みの outbox | 処理から7日 | T-12 データの増加 |
 | 問い合わせの outbox の payload の種類・内容（`ContactMessageSubmitted`） | Slack に届けたとき（届かなかった行は、処理から7日で行ごと消える） | T-24 |
 | 問い合わせの outbox の行（`userId`・`occurredAt`・`delivered` だけ） | 処理から7日（`RETENTION.processedOutboxDays`） | T-24 |
@@ -272,3 +273,4 @@
 | 2026-11-23 | 表に行きたいのAI提案の回数の記録（`wishSuggestionAttemptsDaysBefore`）を足した | T-29 実装PR（docs/specs/T-29-wish-suggestion.md） |
 | 2026-11-24 | 保持期間の一覧にブロックと通報を足した（Slack のメッセージは問い合わせと同じ行。`retention.ts` の値は増やさない） | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-28 | 休眠中も止まらないものを「前に書いた予定の削除」にした（成立した予定の書き込みはやめた） | T-59 実装PR（docs/specs/T-59-choose-calendar-add.md） |
+| 2026-11-29 | 表に1日の数（`daily_counts`）を足し、AI 提案の回数の記録に `subject_key` を書いた | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
