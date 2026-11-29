@@ -47,6 +47,12 @@ for (const [name, e] of Object.entries(c.env ?? {})) {
   if (name !== "prod") expect(e.routes === undefined && e.route === undefined, `${name} の環境に routes がない`);
 }
 expect(c.routes === undefined && c.route === undefined, "トップレベルに routes がない");
+// 回数の上限のバインディングは環境に引き継がれないので、既定と各環境にそろっていること（docs/specs/T-10・T-18）
+const RATE_LIMITERS = ["RL_PUBLIC", "RL_USER", "RL_CLIENT_ERRORS_IP", "RL_CLIENT_ERRORS_GLOBAL"];
+for (const [name, e] of [["既定", c], ...Object.entries(c.env ?? {})]) {
+  const bound = new Set((e.ratelimits ?? []).map((r) => r.name));
+  for (const limiter of RATE_LIMITERS) expect(bound.has(limiter), `${name} の環境に ratelimits の ${limiter} がない`);
+}
 
 if (process.argv.includes("--deploy")) {
   for (const name of ["GOOGLE_CLIENT_ID", "VAPID_PUBLIC_KEY"]) {
