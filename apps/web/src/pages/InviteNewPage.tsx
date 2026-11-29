@@ -3,6 +3,7 @@ import {
   isValidInviteRange,
   type ExpiresIn,
   type PresetName,
+  type Presets,
   type Wish,
 } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +19,7 @@ import {
 } from "../availability/format";
 import { friendSlotsQuery, presetsQuery, today } from "../availability/queries";
 import { EXPIRES, rangeOf, sendErrorText } from "../invitations/form";
+import { DatePicker, FriendPicker, initialPresetRange } from "../invitations/formParts";
 import { isPresetSelected, KIND_LABELS, nextQuarter } from "../invitations/format";
 import { swapSheet, useLocation } from "../router";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
@@ -25,7 +27,7 @@ import { Badge } from "../ui/Badge";
 import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
 import { Chip, inputClass, labelClass } from "../ui/form";
 import { everyFriendQuery } from "../account/friends";
-import { displayNameOf, meQuery } from "../account/me";
+import { meQuery } from "../account/me";
 import { Loading } from "../ui/feedback";
 import { wishQuery } from "../wish/queries";
 
@@ -38,20 +40,23 @@ type Initial = { friendId: string; date: string; start: string; end: string; are
 
 /**
  * 初期値。?wish=<id> の行きたいが読めたら、ひとこと・エリア・リンクを入れる（docs/specs/T-22-wishlist.md「誘い・募集の作成画面に入れる」）。
- * 友達の行きたいなら宛先は持ち主（?friend より優先）、自分の行きたいなら ?friend のまま
+ * 友達の行きたいなら宛先は持ち主（?friend より優先）、自分の行きたいなら ?friend のまま。
+ * 時刻が URL から来ていないときは、次の時間帯プリセット（docs/specs/T-66-invites-and-form.md「6.」）。プリセットを読めなければ今の初めの値
  */
-function initialFields(search: string, wish: Wish | null, myId: string | null): Initial {
+export function initialFields(search: string, wish: Wish | null, myId: string | null, presets: Presets | null, now = Date.now()): Initial {
   const params = new URLSearchParams(search);
   const startsAt = Date.parse(params.get("startsAt") ?? "");
   const endsAt = Date.parse(params.get("endsAt") ?? "");
-  const start = Number.isNaN(startsAt) ? nextQuarter(Date.now() + 60 * MINUTE_MS) : startsAt;
-  const end = Number.isNaN(endsAt) ? start + 2 * 60 * MINUTE_MS : endsAt;
   const friendsWish = wish !== null && myId !== null && wish.owner.id !== myId;
+  const fromUrl = !Number.isNaN(startsAt);
+  const start = fromUrl ? startsAt : nextQuarter(now + 60 * MINUTE_MS);
+  const end = !Number.isNaN(endsAt) ? endsAt : start + 2 * 60 * MINUTE_MS;
+  const preset = !fromUrl && presets ? initialPresetRange(presets, localDateOf(now), now) : null;
   return {
     friendId: friendsWish ? wish.owner.id : (params.get("friend") ?? ""),
-    date: localDateOf(start),
-    start: formatTime(start),
-    end: formatTime(end),
+    date: preset ? preset.date : localDateOf(start),
+    start: preset ? preset.start : formatTime(start),
+    end: preset ? preset.end : formatTime(end),
     area: wish?.area ?? "",
     message: wish?.message ?? "",
     url: wish?.url ?? "",
@@ -86,6 +91,8 @@ function InviteForm({ initial }: { initial: Initial }) {
   const [message, setMessage] = useState(initial.message);
   const [url, setUrl] = useState(initial.url);
   const [expiresIn, setExpiresIn] = useState<ExpiresIn>("until_start");
+  // エリア・ひとこと・リンクは畳む。値が入って開いたときは開いた状態で始め、開いたあとは閉じない
+  const [extrasOpen, setExtrasOpen] = useState(initial.area !== "" || initial.message !== "" || initial.url !== "");
   // 友達全員を読む（行きたいの持ち主や ?friend の相手が1ページ目にいなくても、「相手」に名前が出るように）
   const friends = useQuery(everyFriendQuery());
   const presets = useQuery(presetsQuery());
@@ -138,21 +145,8 @@ function InviteForm({ initial }: { initial: Initial }) {
           if (submit.state === "ready") send.mutate();
         }}
       >
-        <label className={labelClass}>
-          相手
-          <select className={inputClass} value={friendId} onChange={(e) => setFriendId(e.target.value)}>
-            <option value="">選んでください</option>
-            {friends.data?.map((f) => (
-              <option key={f.id} value={f.id}>
-                {displayNameOf(f.displayName)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={labelClass}>
-          日付
-          <input className={inputClass} type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
-        </label>
+        <FriendPicker friends={friends.data ?? []} value={friendId} onChange={setFriendId} />
+        <DatePicker today={today()} value={date} onChange={setDate} />
         <div className="flex flex-wrap gap-2">
           {/* 今の時刻がプリセットと同じなら、そのチップを選ばれた見た目にする（docs/specs/T-65-review-small-fixes.md「5.」） */}
           {PRESET_NAMES.map((name) => (
@@ -174,18 +168,26 @@ function InviteForm({ initial }: { initial: Initial }) {
         {friendId !== "" && validRange && (
           <KindPreview friendId={friendId} date={date} startsAt={range.startsAt} endsAt={range.endsAt} />
         )}
-        <label className={labelClass}>
-          エリア（任意）
-          <input className={inputClass} value={area} onChange={(e) => setArea(e.target.value)} />
-        </label>
-        <label className={labelClass}>
-          ひとこと（任意）
-          <textarea className={inputClass} value={message} onChange={(e) => setMessage(e.target.value)} />
-        </label>
-        <label className={labelClass}>
-          リンク（任意）
-          <input type="url" className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} />
-        </label>
+        {extrasOpen ? (
+          <>
+            <label className={labelClass}>
+              エリア（任意）
+              <input className={inputClass} value={area} onChange={(e) => setArea(e.target.value)} />
+            </label>
+            <label className={labelClass}>
+              ひとこと（任意）
+              <textarea className={inputClass} value={message} onChange={(e) => setMessage(e.target.value)} />
+            </label>
+            <label className={labelClass}>
+              リンク（任意）
+              <input type="url" className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} />
+            </label>
+          </>
+        ) : (
+          <button type="button" className="min-h-11 self-start font-bold text-ink" onClick={() => setExtrasOpen(true)}>
+            ＋ 場所やひとことを足す
+          </button>
+        )}
         <label className={labelClass}>
           返事の期限
           <select className={inputClass} value={expiresIn} onChange={(e) => setExpiresIn(e.target.value as ExpiresIn)}>
@@ -214,13 +216,15 @@ export function InviteNewPage() {
   // 行きたいは読めなかったら（404・通信の失敗）空で開き、エラーは出さない（消された・外されたと区別させない）
   const wish = useQuery({ ...wishQuery(wishId ?? ""), enabled: wishId !== null });
   const me = useQuery({ ...meQuery(), enabled: wish.isSuccess });
-  const ready = wishId === null || wish.isError || (wish.isSuccess && !me.isPending);
+  // 開始の初めの値に使う（読めなければ今の初めの値。docs/specs/T-66-invites-and-form.md「6.」）
+  const presets = useQuery(presetsQuery());
+  const ready = (wishId === null || wish.isError || (wish.isSuccess && !me.isPending)) && !presets.isPending;
   // 自分の ID が読めなければ、持ち主を決められないので、読めなかったのと同じに空で開く
   const usableWish = wish.isSuccess && me.isSuccess ? wish.data : null;
   // 初期値は、そろったときに1回だけ作る
   const [initial, setInitial] = useState<Initial | null>(null);
   if (ready && initial === null) {
-    setInitial(initialFields(search, usableWish, me.data?.id ?? null));
+    setInitial(initialFields(search, usableWish, me.data?.id ?? null, presets.data ?? null));
   }
   return (
     <SheetScreen title="誘う" label="誘う" parent="/">
