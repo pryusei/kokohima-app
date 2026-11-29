@@ -347,3 +347,87 @@ describe("/ の振り分け（紹介のページ）", () => {
     expect(app.seen).toEqual(["/", "/"]);
   });
 });
+
+describe("apple-app-site-association（docs/specs/T-72-ios-app.md「API」）", () => {
+  const PATH = "/.well-known/apple-app-site-association";
+  function setupWith(teamId: string, withAssets = true) {
+    const app = fakeApp();
+    const a = fakeAssets();
+    const bindings = { ...env, APPLE_TEAM_ID: teamId, ASSETS: withAssets ? a.assets : undefined } as Bindings;
+    const call = (path: string, init: RequestInit = {}) =>
+      routeRequest(app, new Request(`https://kokohima.app${path}`, init), bindings, ctx);
+    return { app, assets: a, call };
+  }
+
+  it("Team ID の形なら200の JSON。appIDs は <TEAM>.app.kokohima、/api/・/auth/ などを除いてほかを開く", async () => {
+    const { call } = setupWith("ABCDE12345");
+    const res = await call(PATH);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("application/json");
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=3600");
+    expect(await res.json()).toEqual({
+      applinks: {
+        details: [
+          {
+            appIDs: ["ABCDE12345.app.kokohima"],
+            components: [
+              { "/": "/api/*", exclude: true },
+              { "/": "/auth/*", exclude: true },
+              { "/": "/landing*", exclude: true },
+              { "/": "/privacy", exclude: true },
+              { "/": "/terms", exclude: true },
+              { "/": "/.well-known/*", exclude: true },
+              { "/": "*" },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it("共通のセキュリティのヘッダーと API の CSP。リダイレクトしない", async () => {
+    const res = await setupWith("ABCDE12345").call(PATH);
+    expectCommon(res);
+    expect(res.headers.get("Content-Security-Policy")).toBe(API_CSP);
+    expect(res.headers.get("Location")).toBeNull();
+  });
+
+  it("HEAD は本文なしの200", async () => {
+    const res = await setupWith("ABCDE12345").call(PATH, { method: "HEAD" });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+  });
+
+  it("Team ID が空・e2e-unused・小文字・11文字・9文字なら、本文のない404", async () => {
+    for (const teamId of ["", "e2e-unused", "abcde12345", "ABCDE123456", "ABCDE1234"]) {
+      const res = await setupWith(teamId).call(PATH);
+      expect(res.status, teamId).toBe(404);
+      expect(await res.text(), teamId).toBe("");
+      expectCommon(res);
+    }
+  });
+
+  it("GET・HEAD 以外は405と Allow", async () => {
+    for (const method of ["POST", "PUT", "DELETE"]) {
+      const res = await setupWith("ABCDE12345").call(PATH, { method });
+      expect(res.status, method).toBe(405);
+      expect(res.headers.get("Allow")).toBe("GET, HEAD");
+    }
+  });
+
+  it("ASSETS があってもなくても、静的アセット・API のアプリより先に返す", async () => {
+    for (const withAssets of [true, false]) {
+      const { app, assets, call } = setupWith("ABCDE12345", withAssets);
+      expect((await call(PATH)).status).toBe(200);
+      expect(app.seen).toEqual([]);
+      expect(assets.seen).toEqual([]);
+    }
+  });
+
+  it("ほかの .well-known のパス・末尾のスラッシュつきは今までどおり画面の側（静的アセット）", async () => {
+    const { assets, call } = setupWith("ABCDE12345");
+    await call("/.well-known/apple-app-site-association/");
+    await call("/.well-known/assetlinks.json");
+    expect(assets.seen.map((s) => s.path)).toEqual(["/.well-known/apple-app-site-association/", "/.well-known/assetlinks.json"]);
+  });
+});
