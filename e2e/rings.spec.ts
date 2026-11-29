@@ -27,8 +27,8 @@ async function joinRing(user: E2EUser, url: string, uncheck: string[] = []) {
 async function expectFriends(user: E2EUser, present: E2EUser[], absent: E2EUser[] = []) {
   await user.page.goto("/friends");
   const list = friendList(user.page);
-  for (const p of present) await expect(list.getByText(p.displayName)).toBeVisible();
-  for (const p of absent) await expect(list.getByText(p.displayName)).toHaveCount(0);
+  for (const p of present) await expect(list.getByRole("link", { name: p.displayName, exact: true })).toBeVisible();
+  for (const p of absent) await expect(list.getByRole("link", { name: p.displayName, exact: true })).toHaveCount(0);
 }
 
 test("輪のリンクで入った人どうしが友達になり、チェックを外した人・外された人とは友達でなくなり、止めると誰も入れない", async ({ browser }) => {
@@ -77,7 +77,7 @@ test("輪のリンクで入った人どうしが友達になり、チェック�
   await loginAs(eContext, "e", eName);
   await ePage.goto("/ring");
   await ePage.getByRole("button", { name: "輪に入る" }).click();
-  await expect(friendList(ePage).getByText(a.displayName)).toBeVisible();
+  await expect(friendList(ePage).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
   await eContext.close();
 
   // A が輪の画面で D を外す

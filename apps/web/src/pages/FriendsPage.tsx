@@ -5,6 +5,7 @@ import { apiGet, apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { InviteLinkSheet } from "../account/InviteLinkSheet";
 import { RingLinkSheet } from "../account/RingLinkSheet";
+import { formatDate, localDateOf } from "../availability/format";
 import { displayNameOf } from "../account/me";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
@@ -50,16 +51,17 @@ function FriendRow({ friend }: { friend: Friend }) {
   const name = displayNameOf(friend.displayName);
   return (
     // 押している間は地を沈める（docs/specs/T-56-motion.md「M-11」）。一覧の左右の余白まで沈むよう、行を余白の分だけ広げる
-    <li className="-mx-4 flex flex-col gap-1 border-b border-line px-4 py-2 last:border-b-0 transition-[background-color] duration-(--duration-press) active:bg-surface-sunken lg:hover:bg-surface-sunken">
+    // 1人1行（アイコン・名前・スイッチ）。スイッチの説明は一覧の上に1回だけ出し、読み上げの名前に相手の名前を入れる（docs/specs/T-62-ui-polish.md「U-13」）
+    <li className="-mx-4 flex flex-col gap-1 border-b border-line px-4 py-1 last:border-b-0 transition-[background-color] duration-(--duration-press) active:bg-surface-sunken lg:hover:bg-surface-sunken">
       <div className="flex items-center gap-2">
         <Avatar name={friend.displayName} src={friend.avatarUrl} />
         <Link to={`/friends/${friend.id}`} className="min-w-0 flex-1 truncate font-bold text-ink no-underline">
           {name}
         </Link>
+        <Switch checked={friend.sharesMyAvailability} onChange={(v) => toggle.mutate(v)}>
+          <span className="sr-only">{name}に自分の暇を見せる</span>
+        </Switch>
       </div>
-      <Switch checked={friend.sharesMyAvailability} onChange={(v) => toggle.mutate(v)}>
-        自分の暇を見せる
-      </Switch>
       {failed && (
         <p role="status" className="text-s text-ink-muted">
           保存できませんでした。もう一度お試しください。
@@ -99,10 +101,12 @@ function ActiveInviteLinks() {
             onAppeared={exits.appeared}
             className="flex items-center justify-between gap-2 border-b border-line py-3 group-last:border-b-0"
           >
-            <span className="tabular-nums">
-              {new Date(row.item.expiresAt).toLocaleDateString()}まで・{row.item.uses}/{row.item.maxUses}人
+            {/* 残りの人数を先に、期限はほかの画面と同じ「12/2（水）」で書く（docs/specs/T-62-ui-polish.md「U-05」「U-17」） */}
+            <span className="flex min-w-0 flex-col tabular-nums">
+              <span>あと{row.item.maxUses - row.item.uses}人使える</span>
+              <span className="text-s text-ink-muted">{formatDate(localDateOf(row.item.expiresAt))}まで</span>
             </span>
-            <SendButton variant="ghost" size="s" onClick={() => revoke.mutate(row.item.id)}>
+            <SendButton variant="ghost" size="s" className="whitespace-nowrap" onClick={() => revoke.mutate(row.item.id)}>
               無効にする
             </SendButton>
           </MotionRow>
@@ -152,23 +156,17 @@ export function FriendsPage() {
         {friends.data?.items.length === 0 && <EmptyState title="まだ友達はいません" description="招待リンクを作って、友達に送ってください" />}
         {friends.data && friends.data.items.length > 0 && (
           <>
+            <Note>右のスイッチで、自分の暇を見せるかを選べます。切り替えても、相手には通知されません。</Note>
             <ul aria-label="友達一覧" className="kh-fade rounded-l bg-surface px-4 shadow-card">
               {friends.data.items.map((f) => (
                 <FriendRow key={f.id} friend={f} />
               ))}
             </ul>
-            <Note>「自分の暇を見せる」を切り替えても、相手には通知されません。</Note>
           </>
         )}
       </Section>
       <MyRings />
       <ActiveInviteLinks />
-      <Section title="アカウント">
-        <Link to="/settings" className="flex min-h-11 items-center justify-between rounded-l bg-surface px-4 text-ink no-underline shadow-card">
-          設定
-          <span aria-hidden="true">›</span>
-        </Link>
-      </Section>
       {issuing && <InviteLinkSheet onClose={() => setIssuing(false)} onCreated={markCreatedRow} />}
       {ringing && <RingLinkSheet onClose={() => setRinging(false)} />}
     </TabScreen>
