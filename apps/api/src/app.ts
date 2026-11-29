@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { requestId } from "hono/request-id";
 import { createRemoteJWKSet } from "jose";
 import { GOOGLE_ENDPOINTS, LINE_ENDPOINTS, type AppDeps, type AppEnv } from "./env";
+import { clientErrorRoutes } from "./http/clientErrors";
 import { healthReady } from "./http/health";
 import { problem } from "./http/problem";
 import { rateLimit } from "./http/rateLimit";
@@ -34,19 +35,19 @@ export function defaultDeps(): AppDeps {
     google: { endpoints: GOOGLE_ENDPOINTS },
     line: { endpoints: LINE_ENDPOINTS },
     notification: { resendUrl: "https://api.resend.com/emails", extraPushHosts: [], quietHours: true },
-    // バインディングがない（設定の漏れ）・判定に失敗したときは、記録を残して通す。おおよその上限なので、止めるより通す側に倒す
-    // 記録にはキー（IP・利用者 ID）を入れない
+    // バインディングがない（設定の漏れ）・判定に失敗したときは、記録を残して unavailable を返す。
+    // ほかの経路は通し、画面のエラーの受け口だけ捨てる（rateLimit のミドルウェア。T-18）。記録にはキー（IP・利用者 ID）を入れない
     rateLimit: async (env, limiter, key) => {
       const binding = env[limiter];
       if (!binding) {
         logEvent("rate_limit_skipped", { limiter, reason: "no_binding" });
-        return true;
+        return "unavailable";
       }
       try {
-        return (await binding.limit({ key })).success;
+        return (await binding.limit({ key })).success ? "allowed" : "limited";
       } catch (e) {
         logEvent("rate_limit_skipped", { limiter, reason: "error", name: (e as Error).name });
-        return true;
+        return "unavailable";
       }
     },
     cacheEnabled: true,
@@ -74,6 +75,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   app.get("/api/v1/health", (c) => c.json({ status: "ok" }));
   // 深い死活確認（D1 を読むので IP ごとに回数の上限をかける。docs/specs/T-13-monitoring.md）
   app.get("/api/v1/health/ready", rateLimit({ group: "health_ready", limiter: "RL_PUBLIC", by: "ip" }), healthReady);
+  // 画面のエラーの受け口（認証なし。docs/specs/T-18-client-errors.md）
+  app.route("/api/v1", clientErrorRoutes());
   app.route("/api/v1", identityRoutes());
   app.route("/api/v1", avatarRoutes());
   app.route("/api/v1", socialRoutes());

@@ -45,10 +45,17 @@ export const rateLimitedProblem = (c: Context<AppEnv>) => {
 type Options = {
   group: RateLimitGroup;
   limiter: RateLimiterName;
-  /** ip：認証なしの経路。user：認証の後に付ける */
-  by: "ip" | "user";
+  /** ip：認証なしの経路。user：認証の後に付ける。global：経路の全体で1つの数え方（鍵は「まとまりの名前:global」。T-18） */
+  by: "ip" | "user" | "global";
   /** 上限を超えたときの応答（既定は429 rate_limited） */
   onLimited?: (c: Context<AppEnv>) => Response;
+  /** 上限を超えたときの rate_limited のログを止める（偽の要求でログを増やさせない経路。T-18） */
+  quietWhenLimited?: true;
+  /**
+   * 判定できないとき（バインディングがない・例外・CF-Connecting-IP が読めない）の応答。
+   * 既定は通す（おおよその上限なので、止めるより通す側に倒す）。落としても害のない経路だけが渡す（T-18）
+   */
+  onUnavailable?: (c: Context<AppEnv>) => Response;
 };
 
 export function rateLimit(options: Options) {
@@ -57,20 +64,23 @@ export function rateLimit(options: Options) {
     if (options.by === "user") {
       subject = c.get("viewer")?.userId;
       if (!subject) throw new Error("rateLimit by user requires an authenticated viewer");
+    } else if (options.by === "global") {
+      subject = "global";
     } else {
       const ip = c.req.header("CF-Connecting-IP");
       subject = ip ? (clientKeyOf(ip) ?? undefined) : undefined;
       if (!subject) {
         // ヘッダーがないと全員が1つの数え方にまとまるので、上限をかけない
         logEvent("rate_limit_skipped", { group: options.group, reason: "no_client_ip" });
-        return next();
+        return options.onUnavailable ? options.onUnavailable(c) : next();
       }
     }
-    const allowed = await c.var.deps.rateLimit(c.env, options.limiter, `${options.group}:${subject}`);
-    if (!allowed) {
-      logEvent("rate_limited", { group: options.group });
+    const outcome = await c.var.deps.rateLimit(c.env, options.limiter, `${options.group}:${subject}`);
+    if (outcome === "limited") {
+      if (!options.quietWhenLimited) logEvent("rate_limited", { group: options.group });
       return (options.onLimited ?? rateLimitedProblem)(c);
     }
+    if (outcome === "unavailable" && options.onUnavailable) return options.onUnavailable(c);
     await next();
   });
 }
