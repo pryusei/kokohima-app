@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RING_MAX_MEMBERS } from "@kokohima/shared";
 import { tokenStore } from "../auth/tokenStore";
 import { json, mockFetch, renderApp, tokenBody } from "../test/helpers";
 
@@ -106,16 +107,31 @@ describe("輪のリンクの受け口", () => {
     expect(JSON.parse(String(req?.init.body))).toEqual({ ringId: RING_ID, connectWithMembers: false, memberRefs: [] });
   });
 
-  it("members が空ならスイッチを出さず、既定のオンで入る（あとから入る人の一覧に出る）", async () => {
+  it("members が空でもスイッチとその下の1行を出し、オンのまま入れる", async () => {
     window.history.replaceState(null, "", "/ring#t=t");
     const { calls } = mockFetch(signedIn({ "/api/v1/rings/lookup": json(lookup({ members: [] })), "/api/v1/rings/join": joined }));
     renderApp();
-    expect(await screen.findByRole("button", { name: "輪に入る" })).toBeVisible();
-    expect(screen.queryByRole("switch")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "輪に入る" }));
+    const sw = await screen.findByRole("switch", { name: /この輪の人と友達になる/ });
+    expect(sw).toBeChecked();
+    expect(screen.getByText("オンで入ると、このリンクを開いた人に、あなたの名前とアイコンが見えます。")).toBeVisible();
+    expect(screen.getByText("まだ輪の人はいません。このあと入る人がチェックを付けたまま入ると、その人と友達になります。")).toBeVisible();
+    expect(screen.queryByRole("list", { name: "輪の人" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "輪に入る" }));
     await waitFor(() => expect(window.location.pathname).toBe("/friends"));
     const req = calls.find((c) => c.url === "/api/v1/rings/join");
     expect(JSON.parse(String(req?.init.body))).toEqual({ ringId: RING_ID, connectWithMembers: true, memberRefs: [] });
+  });
+
+  it("members が空でもオフにでき、オフなら作った人とだけ友達になると出て connectWithMembers = false で入る", async () => {
+    window.history.replaceState(null, "", "/ring#t=t");
+    const { calls } = mockFetch(signedIn({ "/api/v1/rings/lookup": json(lookup({ members: [] })), "/api/v1/rings/join": joined }));
+    renderApp();
+    await userEvent.click(await screen.findByRole("switch", { name: /この輪の人と友達になる/ }));
+    expect(screen.getByText("あきさんとだけ友達になります。")).toBeVisible();
+    await userEvent.click(await screen.findByRole("button", { name: "輪に入る" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/friends"));
+    const req = calls.find((c) => c.url === "/api/v1/rings/join");
+    expect(JSON.parse(String(req?.init.body))).toEqual({ ringId: RING_ID, connectWithMembers: false, memberRefs: [] });
   });
 
   it("名前がなければ欄が出て、PATCH /me → join の順に呼び、入ったら /welcome", async () => {
@@ -314,6 +330,24 @@ describe("友達タブの節「輪」と輪の画面", () => {
     expect(screen.queryByRole("button", { name: "リンクも止める" })).toBeNull();
   });
 
+  it("10人に達した輪では、期限内でも「もう入れません」", async () => {
+    window.history.replaceState(null, "", `/rings/${RING_ID}`);
+    const items = Array.from({ length: RING_MAX_MEMBERS }, (_, i) => ({
+      ref: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      displayName: i === 0 ? "ゆう" : `人${i}`,
+      avatarUrl: null,
+      isOwner: i === 0,
+      joinedAt: "2026-11-28T00:00:00.000Z",
+    }));
+    mockFetch({
+      ...signedIn({ "/api/v1/rings": json({ items: [ring()], nextCursor: null }) }),
+      [`/api/v1/rings/${RING_ID}/members`]: json({ items, nextCursor: null }),
+    });
+    renderApp();
+    expect(await screen.findByText("もう入れません")).toBeVisible();
+    expect(screen.queryByText(/まで入れます$/)).toBeNull();
+  });
+
   it("作った人：リンクを止めるの確認", async () => {
     window.history.replaceState(null, "", `/rings/${RING_ID}`);
     const { calls } = mockFetch({
@@ -345,6 +379,7 @@ describe("友達タブの節「輪」と輪の画面", () => {
     await userEvent.click(screen.getByRole("button", { name: "抜ける" }));
     await waitFor(() => expect(calls.some((c) => c.url === `/api/v1/rings/${RING_ID}/leave`)).toBe(true));
     await waitFor(() => expect(window.location.pathname).toBe("/friends"));
+    expect(await screen.findByText("抜けました。")).toBeVisible();
     expect(calls.some((c) => c.url.includes("/members"))).toBe(false);
   });
 });

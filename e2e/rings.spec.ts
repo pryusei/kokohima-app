@@ -39,10 +39,11 @@ test("輪のリンクで入った人どうしが友達になり、チェック�
   const d = await newUser(browser, "D");
   const url = await createRingUrl(a.page, ringName);
 
-  // B が入る（まだ輪の人がいないので、スイッチは出ない）
+  // B が入る（まだ輪の人がいなくても、スイッチとその下の1行が出る。オンのまま入る）
   await b.page.goto(url);
   await expect(b.page.getByRole("heading", { name: ringName })).toBeVisible();
-  await expect(b.page.getByRole("switch")).toHaveCount(0);
+  await expect(b.page.getByRole("switch", { name: /この輪の人と友達になる/ })).toBeChecked();
+  await expect(b.page.getByText("オンで入ると、このリンクを開いた人に、あなたの名前とアイコンが見えます。")).toBeVisible();
   await b.page.getByRole("button", { name: "輪に入る" }).click();
   await expect(b.page).toHaveURL(/\/friends$/);
 

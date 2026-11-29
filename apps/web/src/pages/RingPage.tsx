@@ -145,7 +145,7 @@ export function RingPage() {
         return;
       }
     }
-    // 輪の人がまだいない（スイッチを出さない）ときも既定のオンで入り、あとから入る人の一覧に出る
+    // 輪の人がまだいなくても、スイッチがオンなら、あとから入る人の一覧に出る
     const memberRefs = connect ? ring.members.filter((m) => !unchecked.has(m.ref)).map((m) => m.ref) : [];
     try {
       const res = await apiFetch("/api/v1/rings/join", {
@@ -262,17 +262,20 @@ function RingContent({
         </p>
       ) : (
         <>
-          {hasMembers && (
-            <div className="flex flex-col gap-2">
-              <Switch
-                checked={connect}
-                onChange={setConnect}
-                description="オンで入ると、このリンクを開いた人に、あなたの名前とアイコンが見えます。"
-              >
-                この輪の人と友達になる
-              </Switch>
-              {connect ? (
-                <ul aria-label="輪の人" className="rounded-l bg-surface px-4 shadow-card">
+          <div className="flex flex-col gap-2">
+            <Switch
+              checked={connect}
+              onChange={setConnect}
+              description="オンで入ると、このリンクを開いた人に、あなたの名前とアイコンが見えます。"
+            >
+              この輪の人と友達になる
+            </Switch>
+            {!connect ? (
+              <Note>{ownerName}さんとだけ友達になります。</Note>
+            ) : !hasMembers ? (
+              <Note>まだ輪の人はいません。このあと入る人がチェックを付けたまま入ると、その人と友達になります。</Note>
+            ) : (
+              <ul aria-label="輪の人" className="rounded-l bg-surface px-4 shadow-card">
                   {ring.members.map((m) => (
                     <PersonRow
                       key={m.ref}
@@ -281,12 +284,9 @@ function RingContent({
                       checkbox={{ checked: !unchecked.has(m.ref), onChange: (v) => toggle(m.ref, v) }}
                     />
                   ))}
-                </ul>
-              ) : (
-                <Note>{ownerName}さんとだけ友達になります。</Note>
-              )}
-            </div>
-          )}
+              </ul>
+            )}
+          </div>
           <Note>友達になった人には、あなたのここ暇が見えます。あとで友達ごとに見せないにできます。</Note>
           {status === "authenticated" ? (
             me.isPending ? (
