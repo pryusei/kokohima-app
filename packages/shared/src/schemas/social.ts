@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { displayNameSchema } from "./identity";
 import { pageSchema } from "./pagination";
 
 // 友達と招待リンク（docs/specs/T-02-friends.md「API」）
@@ -67,3 +68,84 @@ export type Friend = z.infer<typeof friendSchema>;
 export const friendPageSchema = pageSchema(friendSchema);
 
 export const updateFriendRequestSchema = z.object({ sharesMyAvailability: z.boolean() });
+
+// 輪のリンク（docs/specs/T-38-ring-link.md「API」）。どれも strict（余分な項目は400）
+
+/** 輪の人数の上限（作った人を含む。決めたこと8） */
+export const RING_MAX_MEMBERS = 10;
+export const RING_DEFAULTS = { expiresInDays: 3 } as const;
+
+export const createRingRequestSchema = z.strictObject({
+  // 輪の名前は表示名と同じ規則（NFC・前後の空白を除く・1〜20文字・見えない文字は不可）
+  name: displayNameSchema,
+  expiresInDays: z.union([z.literal(1), z.literal(3), z.literal(7)]).default(RING_DEFAULTS.expiresInDays),
+});
+export type CreateRingRequest = z.input<typeof createRingRequestSchema>;
+
+export const createdRingSchema = z.strictObject({
+  id: z.uuid(),
+  name: z.string(),
+  url: z.url(),
+  expiresAt: z.iso.datetime(),
+  createdAt: z.iso.datetime(),
+});
+export type CreatedRing = z.infer<typeof createdRingSchema>;
+
+/**
+ * 閲覧者が入っている輪。ownerName は作った人の表示名（輪の画面で出す）。
+ * revokedAt は作った人にだけ入る（ほかの人にはいつも null。止めたことを知らせない。決めたこと17）
+ */
+export const ringSchema = z.strictObject({
+  id: z.uuid(),
+  name: z.string(),
+  isOwner: z.boolean(),
+  ownerName: z.string().nullable(),
+  expiresAt: z.iso.datetime(),
+  revokedAt: z.iso.datetime().nullable(),
+  joinedAt: z.iso.datetime(),
+});
+export type Ring = z.infer<typeof ringSchema>;
+export const ringPageSchema = pageSchema(ringSchema);
+
+/** 作った人が見る輪の人。抜けた人も、入っている人と項目で区別しない（決めたこと18） */
+export const ringMemberSchema = z.strictObject({
+  ref: z.uuid(),
+  displayName: z.string().nullable(),
+  avatarUrl: z.string().nullable(),
+  isOwner: z.boolean(),
+  joinedAt: z.iso.datetime(),
+});
+export type RingMember = z.infer<typeof ringMemberSchema>;
+/** 10人までなのでページングしない。一覧の形にそろえて nextCursor はいつも null */
+export const ringMemberListSchema = z.strictObject({ items: z.array(ringMemberSchema), nextCursor: z.null() });
+
+// 長すぎるトークンは使えないリンクと同じ404にする（400で区別しない）
+export const ringLookupRequestSchema = z.strictObject({ token: z.string().min(1).max(2048).optional() });
+
+export const ringLookupResponseSchema = z.strictObject({
+  ringId: z.uuid(),
+  name: z.string(),
+  owner: z.strictObject({ displayName: z.string().nullable(), avatarUrl: z.string().nullable() }),
+  members: z.array(
+    z.strictObject({ ref: z.uuid(), displayName: z.string().nullable(), avatarUrl: z.string().nullable() }),
+  ),
+  alreadyMember: z.boolean(),
+});
+export type RingLookupResponse = z.infer<typeof ringLookupResponseSchema>;
+
+export const joinRingRequestSchema = z
+  .strictObject({
+    ringId: z.uuid(),
+    connectWithMembers: z.boolean(),
+    memberRefs: z.array(z.uuid()).max(RING_MAX_MEMBERS - 1),
+  })
+  .refine((v) => new Set(v.memberRefs).size === v.memberRefs.length, { message: "duplicate_refs", path: ["memberRefs"] })
+  .refine((v) => v.connectWithMembers || v.memberRefs.length === 0, { message: "refs_without_connect", path: ["memberRefs"] });
+export type JoinRingRequest = z.infer<typeof joinRingRequestSchema>;
+
+export const joinRingResponseSchema = z.strictObject({
+  ring: z.strictObject({ id: z.uuid(), name: z.string() }),
+  newFriends: z.array(publicProfileSchema),
+  alreadyMember: z.boolean(),
+});
+export type JoinRingResponse = z.infer<typeof joinRingResponseSchema>;
