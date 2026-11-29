@@ -10,6 +10,8 @@ const ZOD_NAMED_Z = {
   message: 'zod は `import * as z from "zod"` で読む（使わない言語のファイルを木の剪定で落とすため）',
 };
 
+const CONSOLE_MESSAGE = "API のログは shared/log/log.ts の logEvent で出す（出す項目は shared/log/events.ts の許可リストに足す。docs/specs/T-64-log-allowlist.md）";
+
 export default tseslint.config(
   {
     ignores: [
@@ -51,6 +53,20 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         { patterns: [{ group: ["**/e2e", "**/e2e/**"], message: "E2E用のコードは src/e2e/entry.ts からだけ読み込む" }] },
+      ],
+    },
+  },
+  {
+    // API のログは shared/log/log.ts の logEvent だけで出す（許可リストを通す。docs/specs/T-64-log-allowlist.md「7.」）。
+    // no-console は `console.x()` の形しか見ないので、`console` という名前そのものと、globalThis・self の上の console を止める
+    files: ["apps/api/src/**/*.ts"],
+    ignores: ["apps/api/src/shared/log/log.ts", "**/*.test.ts"],
+    rules: {
+      "no-restricted-globals": ["error", { name: "console", message: CONSOLE_MESSAGE }],
+      "no-restricted-properties": [
+        "error",
+        { object: "globalThis", property: "console", message: CONSOLE_MESSAGE },
+        { object: "self", property: "console", message: CONSOLE_MESSAGE },
       ],
     },
   },

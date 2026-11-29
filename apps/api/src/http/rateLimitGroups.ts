@@ -1,0 +1,19 @@
+// 回数の上限のまとまりの名前（docs/specs/T-10-idempotency-cache-ratelimit.md「回数の上限」、docs/specs/T-64-log-allowlist.md「3.」）。
+// `rate_limited`・`rate_limit_skipped` の `group` に出す。ロガー（shared/log/events.ts）が読むので、ほかを import しないファイルに置く
+
+export const RATE_LIMIT_GROUPS = [
+  "auth_start",
+  "invite_lookup",
+  "ics",
+  "free_slots",
+  "link_image",
+  "friend_availabilities",
+  "friend_wishes",
+  "health_ready",
+  "avatar_upload",
+  // 問い合わせと通報（contact/routes.ts。D1 の行で数える。docs/specs/T-24-contact.md・docs/specs/T-33-block-report.md）
+  "contact_messages",
+  "reports",
+] as const;
+
+export type RateLimitGroup = (typeof RATE_LIMIT_GROUPS)[number];

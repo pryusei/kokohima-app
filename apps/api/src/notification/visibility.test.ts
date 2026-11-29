@@ -6,6 +6,7 @@ import { makeUsers, type User } from "../../test/users";
 import { decryptWebPush, newBrowserKeys, type BrowserKeys } from "../../test/webpush-decrypt";
 import { handleJob } from "../jobs/consumer";
 import { ENCRYPTED_LENGTH } from "./infra/webpush-encryption";
+import type { OutboxType } from "../shared/outbox/types";
 
 // T-35 通知の見え方を本人が選ぶ（docs/specs/T-35-notification-visibility.md「テスト計画」）。
 // 時計は 2026-10-10T00:00:00Z（土曜、東京は 09:00）。誘いの開始 2026-10-11T02:00Z は東京で 10月11日(日) 11:00
@@ -41,7 +42,7 @@ async function flush(idPart: string, types?: string[]) {
     "SELECT id, type, payload FROM outbox WHERE payload LIKE ?1 AND processed_at IS NULL ORDER BY created_at, rowid",
   )
     .bind(`%${idPart}%`)
-    .all<{ id: string; type: string; payload: string }>();
+    .all<{ id: string; type: OutboxType; payload: string }>();
   for (const r of results) {
     if (types && !types.includes(r.type)) continue;
     await handleJob(h.ctx, { kind: "outbox", id: r.id, type: r.type, payload: r.payload });

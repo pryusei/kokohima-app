@@ -7,6 +7,7 @@ import { charsetOfContentType, headOf, mediaTypeOf, metaCharset, parseOgp, strip
 import { fetchableUrl, parseOwnDomains, TransientError, withoutFragment, type FetchPolicy } from "../domain/url";
 import { fetchChecked } from "../infra/fetcher";
 import * as repo from "../infra/repository";
+import { logEvent } from "../../shared/log/log";
 
 // LinkAttached から取得して保存する（docs/specs/T-08-link-preview.md「取得のきっかけ」）
 
@@ -25,10 +26,6 @@ type PageResult =
   | { kind: "ok"; title: string | null; description: string | null; siteName: string | null; imageId: string | null; imageType: string | null }
   | { kind: "failed" }
   | { kind: "transient" };
-
-/** ログには結果の種類と状態コードだけを出す（URL・ホスト名・タイトル・IP は出さない） */
-const log = (outcome: string, status?: number) =>
-  console.log(JSON.stringify({ event: "link_preview_fetch", outcome, ...(status !== undefined ? { status } : {}) }));
 
 function decode(body: Uint8Array, contentType: string): string | null {
   const sniffed = new TextDecoder("latin1").decode(body.subarray(0, 4096));
@@ -56,7 +53,8 @@ async function storeImage(ctx: Ctx, imageUrl: string, policy: FetchPolicy): Prom
 async function fetchPage(ctx: Ctx, url: string, policy: FetchPolicy): Promise<PageResult> {
   const r = await fetchChecked(ctx.deps, url, { accept: "text/html,application/xhtml+xml", maxBytes: PAGE_MAX_BYTES, policy });
   if (r.kind !== "ok") {
-    log(r.kind, r.status);
+    // ログには結果の種類と状態コードだけを出す（URL・ホスト名・タイトル・IP は出さない）
+    logEvent("link_preview_fetch", { outcome: r.kind, status: r.status });
     return { kind: r.kind };
   }
   const media = mediaTypeOf(r.contentType);
@@ -111,7 +109,7 @@ export async function handleLinkAttached(ctx: Ctx, subject: repo.Subject, last: 
 
   const ownDomains = parseOwnDomains(ctx.env.LINK_PREVIEW_OWN_DOMAINS);
   if (ownDomains === null) {
-    console.log(JSON.stringify({ event: "link_preview_skipped", reason: "own_domains_not_set" }));
+    logEvent("link_preview_skipped", { reason: "own_domains_not_set" });
     if (last) return failLast(null);
     throw new TransientError("own_domains_not_set");
   }
@@ -135,7 +133,7 @@ export async function handleLinkAttached(ctx: Ctx, subject: repo.Subject, last: 
     result = target ? await fetchPage(ctx, target.href, policy) : { kind: "failed" };
   } catch (e) {
     // 思わぬ例外も一時的な失敗として扱い、権利を手放す（最後の試行では failed）
-    console.log(JSON.stringify({ event: "link_preview_fetch", outcome: "error", name: (e as Error).name }));
+    logEvent("link_preview_fetch", { outcome: "error", name: (e as Error).name });
     result = { kind: "transient" };
   }
   if (result.kind === "transient") {
@@ -148,7 +146,7 @@ export async function handleLinkAttached(ctx: Ctx, subject: repo.Subject, last: 
     result.kind === "ok"
       ? { status: "ok", title: result.title, description: result.description, siteName: result.siteName, imageId: result.imageId, imageType: result.imageType }
       : { status: "failed" };
-  log(finished.status);
+  logEvent("link_preview_fetch", { outcome: finished.status });
   if (await repo.finish(d1, previewId, finished, ctx.deps.now())) {
     await repo.insertRef(d1, subject, previewId, ctx.deps.now());
     return;

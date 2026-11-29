@@ -6,6 +6,7 @@ import { buildSlackMessage } from "../domain/slackMessage";
 import { checkWebhookUrl, ContactWebhookNotConfigured } from "../domain/webhook";
 import { findPayload, redact } from "../infra/repository";
 import { postToSlack } from "../infra/slack";
+import { logEvent } from "../../shared/log/log";
 
 // 届ける処理（docs/specs/T-24-contact.md「振る舞い 3.」）。consumer から受付番号で呼ぶ。
 // Queue のメッセージの payload は使わず、D1 の outbox の行を読む。何度呼んでも、Slack に届くのは原則1通
@@ -49,6 +50,6 @@ export async function deliverContactMessage(ctx: Ctx, outboxId: string): Promise
 
   // 7. 送る間に退会していたら、受付番号だけを出す（運営者が Slack で消す）
   if (!(await getContactSender(ctx.env, p.userId)).active) {
-    console.warn(JSON.stringify({ event: "contact_delivered_after_withdrawal", id: outboxId }));
+    logEvent("contact_delivered_after_withdrawal", { id: outboxId });
   }
 }

@@ -47,7 +47,7 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
     - セキュリティ設計の残りの論点「Googleの具体的なスコープの確定」を閉じる。
   - calendar-integration スキル：Webhook の行を「使わない（定期の確認）」に直す。
   - invitation-domain スキル。
-- 退会（T-16）：後始末の段で「ここ暇」カレンダーを消し → 更新用トークンを revoke し → 連携の行を消す（どちらの失敗でも行は消す）。定期の確認の割り当てと予定の書き込みは、退会した人の連携を扱わない。連携の保存（callback）は退会した人には書かない。
+- 退会（T-16）：後始末の段で「ここ暇」カレンダーを消し（`calendar_id` を持つ連携だけ。T-59 からの連携にはない）→ 更新用トークンを revoke し（すべての連携）→ 連携の行を消す。復号の失敗（知らない `kid`）と一時的な失敗（`ProviderUnavailable`）では投げて行を残し、やり直しても変わらない失敗（`invalid_grant`・404・410・上限によらない403・revoke の400）だけ続けて行を消す。退会から72時間を過ぎたら諦めて行を消す（T-16 決定事項12の提案。pryusei/kokohima-app#113）。そのため provider の revoke に、結果（済み／一時的な失敗は `ProviderUnavailable`）を返す形を足す。`deleteCalendar` は `deleteEvent` と同じく、上限によらない403 を `"calendar_missing"` として返す（投げない）。解除の revoke は今のとおり結果を見ない。定期の確認（割り当て・権利・記録）、失効の検知、候補、前に書いた予定の削除は、退会した人の連携を扱わない。連携の保存（callback）は退会した人には書かない。
 
 ## 用語
 | 画面 | コード | 備考 |
@@ -245,13 +245,14 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 ### アクセストークンの取得と失効の検知
 - アクセストークンは、使うたびに更新用トークンで取る。同じ処理の中では使い回す。
 - トークンエンドポイントが `invalid_grant` を返したら、連携が失効したとして扱う。
-  - 書き方：`WHERE status = 'active'` の条件付き UPDATE で、`status = 'needs_reauth'`、`refresh_token_enc = NULL` にする。埋まりの記録と確認の権利も消す（連携し直すまで使わないため）。
+  - 書き方：`WHERE status = 'active'` の条件付き UPDATE で、`status = 'needs_reauth'`、`refresh_token_enc = NULL` にする。埋まりの記録と確認の権利も消す（連携し直すまで使わないため）。退会した人（`withdrawn_at` あり）の連携は変えず、CalendarReauthRequired も書かない（T-16。入口を止める段のあとに書いた行は消されずに残るため）。
   - outbox に `CalendarReauthRequired`（`{ userId, provider, occurredAt }`）を書く。通知は T-07。
   - それ以外の失敗は一時的な失敗として扱い、再試行する。
 - `active` でない人については、候補・確認・書き込みのどれでもGoogleを呼ばない。
 
 ### カレンダーの空き（候補）
 1. 連携が `active` でなければ、`status` を `none` か `needs_reauth` にして、空で返す。
+   - 退会した人（`withdrawn_at` あり）は、連携の行が後始末の段まで残っていても、連携していない扱いで `none` を返し、Google を呼ばない（読み取りの条件に `withdrawn_at IS NULL` を入れる。T-16「退会のあとのアクセストークン」）。
 2. availability の application で候補の枠を作る。
    - `from`〜`to` を閲覧者のタイムゾーンの日付に分け、日付ごとに閲覧者の今のプリセット（昼・夕方・夜）の枠を作る（T-03 と同じ変換）。
    - 開始が現在以前の枠と、開始が60日より先の枠は外す。T-03 では作れないため。
@@ -280,6 +281,7 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 #### consumer の手順
 1. 確認の権利を取る。
    - 書き方：`UPDATE calendar_connections SET sync_lease_until = now + 5分 WHERE user_id = ? AND provider = ? AND status = 'active' AND dormant_since IS NULL AND (sync_lease_until IS NULL OR sync_lease_until < now) RETURNING ...`。
+   - 退会した人の連携は取れない。条件に `EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND u.withdrawn_at IS NULL)` を足す（退会より前に割り当てて Queue に残っていた確認で、Google を呼ばない。T-16）。記録を進める文にも同じ条件を足す（確認の途中で退会した場合）。
    - 0行なら何もしない（休眠中も取れない。T-17）。
 2. 範囲 `[now, now + 60日)` の埋まりを、freeBusy.query（`primary`）で取る。60日にするのは、ここ暇を作れるのが60日先までのため（T-03）。
    - 候補と同じ条件で失敗を判定する（HTTP の失敗、タイムアウト、`primary` がない、`errors` がある）。
@@ -351,6 +353,7 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 
 ### 成立した予定のGoogleカレンダーへの書き込み（決定事項8）
 - （T-59 で変わった：この節の書き込み・カレンダーの作成と作り直し・タイトルの書き直し・`CalendarConnected` での書き直しはやめた。`MeetupCancelled`・`MeetupLeft` で、`calendar_id` のある人のカレンダーから予定を消すことだけを続ける。上限以外の403なら `calendar_id` を外し、作り直さない。docs/specs/T-59-choose-calendar-add.md「振る舞い 4.」。「書く内容」は .ics と画面の Google の追加画面の URL で使う）
+- 退会した参加者（`withdrawn_at` あり。後始末の段の前）のカレンダーからは消さず、更新用トークンも使わない（`activeConnectionsOf` の条件。「ここ暇」カレンダーは T-16 の後始末の段でカレンダーごと消す）。
 
 #### 対象とそろえ方
 - consumer は、次のイベントを受け取ったら、対象の予定ごとに「あるべき状態」にそろえる。同じイベントが何度届いても、結果は同じになる。
@@ -708,4 +711,6 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 | 2026-11-24 | 連携の開始で予定の ID（戻り先）を受け取り、コールバックで成立した予定の画面へ戻せるようにした。予定の詳細に Google カレンダーの欄を足した | T-57（docs/specs/T-57-meetup-google-calendar.md） |
 | 2026-11-28 | 成立した予定の自動の書き込みをやめ、スコープを `calendar.freebusy` だけにした。前に書いた予定の削除だけを残した。予定の詳細の欄を「カレンダーに追加」にした | T-59（docs/specs/T-59-choose-calendar-add.md） |
 | 2026-11-28 | `from`・`to` の下限と上限（T-03 と同じ）を書いた | pryusei/kokohima-app#118 |
+| 2026-11-28 | 退会した人の連携は、確認の権利・記録を進める文・失効の検知（`needs_reauth` と `CalendarReauthRequired`）・候補・前に書いた予定の削除で扱わない（候補は `none`）と書いた | pryusei/kokohima-app#114 |
+| 2026-11-28 | 退会の後始末で、一時的な失敗では連携の行を消さないことにした。カレンダーの削除は `calendar_id` を持つ連携だけ（T-59）。`deleteCalendar` は上限によらない403 を `"calendar_missing"` で返す（「他タスクとの関係」の退会の行） | T-16 の仕様書PR（pryusei/kokohima-app#113） |
 | 2026-11-29 | 画面の文言を引いているところを「決まった」「決まった予定を見る」に合わせた（画面の「成立」を「決まった」にした） | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「7.」） |
