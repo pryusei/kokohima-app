@@ -9,3 +9,5 @@ interface ImportMetaEnv {
 declare const __CONTACT_FORCE_OPEN__: boolean;
 /** ブロックと通報を始める日によらずに開く（E2E の画面だけ true。docs/specs/T-33-block-report.md「振る舞い 8.」） */
 declare const __SAFETY_FORCE_OPEN__: boolean;
+/** アプリのバージョン（git の短い SHA か、UTC のビルドの日時 YYYYMMDDHHmm。vite.config.ts。docs/specs/T-18-client-errors.md「3.」） */
+declare const __APP_VERSION__: string;

@@ -1,12 +1,27 @@
 import tailwindcss from "@tailwindcss/vite";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import react from "@vitejs/plugin-react";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 // HTTPS で出すとき（iphone の E2E）は、Origin を https://localhost:5174 にした別の API（:8789）へ中継する（docs/specs/T-21-webkit-e2e.md）
 const https = process.env.E2E_HTTPS === "1";
 const api = https ? "http://localhost:8789" : "http://localhost:8787";
+
+/**
+ * 画面のエラーに付けるアプリのバージョン（docs/specs/T-18-client-errors.md「3.」）。
+ * git の短い SHA。取れなければ UTC のビルドの日時 YYYYMMDDHHmm
+ */
+function appVersion(): string {
+  try {
+    const sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    if (/^[0-9a-f]{7,12}$/.test(sha)) return sha;
+  } catch {
+    // git がない・リポジトリでない
+  }
+  return new Date().toISOString().replace(/\D/g, "").slice(0, 12);
+}
 
 export default defineConfig({
   // E2E_HTTPS=1 のときだけ、自己署名の証明書の HTTPS で出す。WebKit は http://localhost では
@@ -17,6 +32,8 @@ export default defineConfig({
   define: {
     __CONTACT_FORCE_OPEN__: JSON.stringify(process.env.E2E === "1"),
     __SAFETY_FORCE_OPEN__: JSON.stringify(process.env.E2E === "1"),
+    // 画面のエラーに付けるアプリのバージョン（T-18）。Vitest も同じ値になる
+    __APP_VERSION__: JSON.stringify(appVersion()),
   },
   // 入口は SPA（index.html）と、JavaScript なしの紹介のページ（landing.html。docs/specs/T-44-landing.md「5.」）の2つ
   build: {
