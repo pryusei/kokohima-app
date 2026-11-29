@@ -750,6 +750,26 @@ describe("外す・抜ける・止める", () => {
 });
 
 describe("一覧と他人のID", () => {
+  it("作った人の一覧に、作った人との間にどちらかの向きのブロックがある人を出さない（ブロックを外すと戻る）", async () => {
+    const a = await u.user("あき");
+    const b = await u.user("べに");
+    const c = await u.user("ちか");
+    const ring = await createRing(a);
+    await joinAll(b, ring);
+    await joinAll(c, ring);
+    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["あき", "べに", "ちか"]);
+    // べにが作った人をブロック → 作った人の一覧から消える。ちかから見たのと同じ形のまま
+    await blocks.blockConfirmed(h.ctx, b.id, a.id);
+    const afterBlock = await members(a, ring.id);
+    expect(afterBlock.map((m) => m.displayName)).toEqual(["あき", "ちか"]);
+    expect(Object.keys(afterBlock[1] ?? {}).sort()).toEqual(Object.keys((await members(a, ring.id))[1] ?? {}).sort());
+    await blocks.unblock(h.ctx, b.id, a.id);
+    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["あき", "べに", "ちか"]);
+    // 作った人がちかをブロックしても同じ
+    await blocks.blockConfirmed(h.ctx, a.id, c.id);
+    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["あき", "べに"]);
+  });
+
   it("閲覧者が入っている輪だけを、入った日時の新しい順で返す。止めたことは作った人にだけ返す。カーソル", async () => {
     const a = await u.user("あき");
     const b = await u.user("べに");

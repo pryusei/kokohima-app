@@ -250,13 +250,17 @@ export async function listRingsOf(d1: D1Database, viewerId: string, limit: numbe
   );
 }
 
-/** 作った人が見る輪の人（外された人は出ない。抜けた人は出す。入った日時の古い順）。作った人の輪でなければ空 */
+/**
+ * 作った人が見る輪の人（外された人は出ない。抜けた人は出す。入った日時の古い順）。作った人の輪でなければ空。
+ * 作った人との間にどちらかの向きのブロックがある人は出さない（受け口の members と同じ。docs/specs/T-38-ring-link.md「認可と秘匿」）
+ */
 export async function ownerMembers(d1: D1Database, ringId: string, viewerId: string) {
   const { results } = await d1
     .prepare(
       `SELECT m.ref, m.user_id, m.joined_at, (m.user_id = r.owner_id) AS is_owner
        FROM ring_members m JOIN rings r ON r.id = m.ring_id
        WHERE r.id = ?1 AND r.owner_id = ?2 AND m.removed_at IS NULL
+         AND (m.user_id = r.owner_id OR ${noBlockBetween("?2", "m.user_id")})
        ORDER BY is_owner DESC, m.joined_at ASC, m.ref ASC`,
     )
     .bind(ringId, viewerId)
