@@ -124,36 +124,52 @@ export async function countWithinLimit(
 }
 
 /**
- * サービス全体の1日のメールの数（user_id が '' の行。day は UTC の日付）を1つ増やし、上限に収まったかを返す。
- * limit が null なら上限なしで数える（新端末のログイン）。
- * お知らせごとに1回だけ数える（'n:<id>' の印の行があれば、すでに数えた）。上限で止まったときも印は残すので、
- * 同じ日のうちの再試行では「数えた」として送る側に倒れない（印を消して数え直す）
+ * お知らせごとに1回だけ、1日の数（user_id が key の counter の行。day は UTC の日付）を1つ増やし、上限に収まったかを返す。
+ * limit が null なら上限なしで数える。'n:<id>' の印の行（channel は claim）があれば、すでに数えた（再試行）として true。
+ * 上限で止まったときは印を消すので、同じ日のうちの再試行でも、もう一度上限で確かめる
  */
-export async function claimGlobalEmailCount(d1: D1Database, id: string, day: string, limit: number | null): Promise<boolean> {
+async function claimOncePerNotification(
+  d1: D1Database,
+  id: string,
+  day: string,
+  c: { claim: string; key: string; counter: string; limit: number | null },
+): Promise<boolean> {
   const [claimed, counted] = await d1.batch([
     d1
-      .prepare(
-        "INSERT OR IGNORE INTO notification_daily_counts (user_id, day, channel, count) VALUES (?1, ?2, 'email_claim', 1)",
-      )
-      .bind(`n:${id}`, day),
+      .prepare("INSERT OR IGNORE INTO notification_daily_counts (user_id, day, channel, count) VALUES (?1, ?2, ?3, 1)")
+      .bind(`n:${id}`, day, c.claim),
     d1
       .prepare(
         `INSERT INTO notification_daily_counts (user_id, day, channel, count)
-         SELECT '', ?1, 'email', 1 WHERE changes() = 1
+         SELECT ?3, ?1, ?4, 1 WHERE changes() = 1
          ON CONFLICT (user_id, day, channel) DO UPDATE SET count = count + 1 WHERE ?2 IS NULL OR count < ?2`,
       )
-      .bind(day, limit),
+      .bind(day, c.limit, c.key, c.counter),
   ]);
   // すでに数えていれば（claim が0行）、上限の中として扱う
   if (claimed?.meta.changes !== 1) return true;
   if (counted?.meta.changes === 1) return true;
   // 上限で止まった：印を消し、再試行でも同じく上限で確かめる
   await d1
-    .prepare("DELETE FROM notification_daily_counts WHERE user_id = ?1 AND day = ?2 AND channel = 'email_claim'")
-    .bind(`n:${id}`, day)
+    .prepare("DELETE FROM notification_daily_counts WHERE user_id = ?1 AND day = ?2 AND channel = ?3")
+    .bind(`n:${id}`, day, c.claim)
     .run();
   return false;
 }
+
+/**
+ * サービス全体の1日のメールの数（user_id が '' の行。day は UTC の日付）を1つ増やし、上限に収まったかを返す。
+ * limit が null なら上限なしで数える（新端末のログイン）。お知らせごとに1回だけ数える
+ */
+export const claimGlobalEmailCount = (d1: D1Database, id: string, day: string, limit: number | null) =>
+  claimOncePerNotification(d1, id, day, { claim: "email_claim", key: "", counter: "email", limit });
+
+/**
+ * きっかけの人（actorId）ごとの1日のメールの数（channel は email_actor、user_id はきっかけの人。day は UTC の日付）を
+ * 1つ増やし、上限に収まったかを返す（docs/specs/T-48-prelaunch-holes.md「振る舞い 2.」）。お知らせごとに1回だけ数える
+ */
+export const claimActorEmailCount = (d1: D1Database, id: string, actorId: string, day: string, limit: number) =>
+  claimOncePerNotification(d1, id, day, { claim: "email_actor_claim", key: actorId, counter: "email_actor", limit });
 
 export async function deleteOldCounts(d1: D1Database, beforeDay: string) {
   await d1.prepare("DELETE FROM notification_daily_counts WHERE day < ?1").bind(beforeDay).run();

@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 import { localDay } from "./day";
 import { pushEndpointOrigin } from "./endpoint";
 import { draftsFor } from "./events";
-import { CATEGORY_OF, globalEmailLimitFor, limitsFor, parseMailDailyLimit, parseNotificationStartAt } from "./kinds";
+import {
+  ACTOR_EMAIL_DAILY_LIMIT,
+  CATEGORY_OF,
+  countsTowardActorLimit,
+  globalEmailLimitFor,
+  limitsFor,
+  parseMailDailyLimit,
+  parseNotificationStartAt,
+  type NotificationKind,
+} from "./kinds";
 import { mailFor } from "./mail";
 
 // 通知のドメイン（docs/specs/T-07-notification.md「お知らせの作り方」「入力」「メールの中身」）
@@ -105,6 +114,17 @@ describe("種別と上限", () => {
       });
     }
     expect(limitsFor("new_login")).toEqual({ tier: "login", push: null, email: { counter: "email_login", limit: 5 } });
+  });
+
+  it("きっかけの人ごとに数えるのは、誘い・募集・友達の組だけ（募集が決まった・予定・カレンダー・新端末のログインは数えない）。1日10通（T-48「2.」）", () => {
+    expect(ACTOR_EMAIL_DAILY_LIMIT).toBe(10);
+    const counted = (Object.keys(CATEGORY_OF) as NotificationKind[]).filter(countsTowardActorLimit).sort();
+    expect(counted).toEqual(
+      ["broadcast_received", "friend_added", "invite_countered", "invite_declined", "invite_received", "invite_skipped"].sort(),
+    );
+    for (const kind of ["broadcast_decided", "meetup_confirmed", "meetup_cancelled", "availability_cancelled", "calendar_reauth", "new_login"] as const) {
+      expect(countsTowardActorLimit(kind), kind).toBe(false);
+    }
   });
 
   it("全体のメール数：誘い・募集・友達は上限の20通手前まで、予定・カレンダーは上限まで、新端末のログインは上限なし", () => {

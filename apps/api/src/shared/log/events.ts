@@ -145,6 +145,7 @@ export const LOG_EVENTS = {
   notification_push_skipped: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS), reason: oneOf(["decrypt"]) } },
   notification_push_rejected: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS), status: httpStatus() } },
   notification_mail_global_limit: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS) } },
+  notification_mail_actor_limit: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS) } },
   notification_mail_rejected: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS), status: httpStatus() } },
   notification_delivered: {
     level: "log",

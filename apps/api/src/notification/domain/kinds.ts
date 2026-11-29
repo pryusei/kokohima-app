@@ -77,6 +77,17 @@ export function limitsFor(kind: NotificationKind): DailyLimits {
   };
 }
 
+/** 1人のきっかけで送るメールの、1日（UTC）の上限（docs/specs/T-48-prelaunch-holes.md 決めたこと2） */
+export const ACTOR_EMAIL_DAILY_LIMIT = 10;
+
+/**
+ * きっかけの人ごとに数える種類か（T-48「振る舞い 2.」）。誘い・募集・友達の組のメールだけ。
+ * 募集が決まった知らせ（broadcast_decided）は募集の種別だが、決まった予定の知らせなので数えない（meetup_confirmed と同じ）
+ */
+export function countsTowardActorLimit(kind: NotificationKind): boolean {
+  return limitsFor(kind).tier === "normal" && kind !== "broadcast_decided";
+}
+
 /** サービス全体の1日のメール数のうち、その組が使える上限。null は上限なし（超えていても送る） */
 export function globalEmailLimitFor(tier: LimitTier, mailDailyLimit: number): number | null {
   if (tier === "login") return null;
