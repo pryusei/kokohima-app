@@ -215,6 +215,147 @@ describe("通知の設定", () => {
     expect(screen.getByRole("switch", { name: "募集" })).toBeChecked();
   });
 
+  it("続けて押すと、PATCH を1つずつ順に送る。前の PATCH が失敗しても、その種別だけを戻し、あとの変更は残す（#116）", async () => {
+    window.history.replaceState(null, "", "/settings/notifications");
+    let server = { ...prefs };
+    const pending: { body: Record<string, boolean>; resolve: (r: Response) => void }[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/notifications/unread-count": json({ count: 0 }),
+      "/api/v1/me/notification-preferences": ({ init }) => {
+        if (init.method !== "PATCH") return json(server)();
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        return new Promise<Response>((resolve) => {
+          pending.push({
+            body: JSON.parse(String(init.body)) as Record<string, boolean>,
+            resolve: (r) => {
+              inFlight -= 1;
+              resolve(r);
+            },
+          });
+        });
+      },
+    });
+    renderApp();
+    const invites = await screen.findByRole("switch", { name: "誘い" });
+    const friends = screen.getByRole("switch", { name: "友達" });
+    await userEvent.click(invites);
+    await userEvent.click(friends);
+    // どちらもすぐ切り替わって見える。送るのは1つめだけ
+    expect(invites).not.toBeChecked();
+    expect(friends).not.toBeChecked();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0]?.body).toEqual({ invites: false });
+
+    // 1つめが失敗：誘いだけ戻り、友達のオフは残る。そのあと2つめを送る
+    pending[0]?.resolve(json({ code: "internal" }, 500)());
+    await waitFor(() => expect(invites).toBeChecked());
+    expect(friends).not.toBeChecked();
+    expect(await screen.findByText("変更できませんでした。もう一度お試しください")).toBeVisible();
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[1]?.body).toEqual({ friends: false });
+
+    server = { ...prefs, friends: false };
+    pending[1]?.resolve(json(server)());
+    await waitFor(() => expect(inFlight).toBe(0));
+    await waitFor(() => expect(friends).not.toBeChecked());
+    expect(invites).toBeChecked();
+    expect(maxInFlight).toBe(1);
+  });
+
+  it("同じスイッチを続けて押して前の PATCH が失敗しても、あとに並んだ PATCH の値を古い値に戻さない（#116）", async () => {
+    window.history.replaceState(null, "", "/settings/notifications");
+    let server: Record<string, unknown> = { ...prefs };
+    const pending: { body: Record<string, unknown>; resolve: (ok: boolean) => void }[] = [];
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/notifications/unread-count": json({ count: 0 }),
+      "/api/v1/me/notification-preferences": ({ init }) => {
+        if (init.method !== "PATCH") return json(server)();
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return new Promise<Response>((resolve) => {
+          pending.push({
+            body,
+            resolve: (ok) => {
+              if (!ok) return resolve(json({ code: "internal" }, 500)());
+              server = { ...server, ...body };
+              resolve(json(server)());
+            },
+          });
+        });
+      },
+    });
+    renderApp();
+    const invites = await screen.findByRole("switch", { name: "誘い" });
+    // オフ → オン → オフ
+    await userEvent.click(invites);
+    await userEvent.click(invites);
+    await userEvent.click(invites);
+    expect(invites).not.toBeChecked();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0]?.body).toEqual({ invites: false });
+
+    // 最初の PATCH だけ失敗：あとに並んだ「オフ」の表示を「オン」に戻さない
+    pending[0]?.resolve(false);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[1]?.body).toEqual({ invites: true });
+    expect(invites).not.toBeChecked();
+
+    pending[1]?.resolve(true);
+    await waitFor(() => expect(pending).toHaveLength(3));
+    expect(pending[2]?.body).toEqual({ invites: false });
+    expect(invites).not.toBeChecked();
+    pending[2]?.resolve(true);
+    await waitFor(() => expect(server).toEqual({ ...prefs, invites: false }));
+    expect(invites).not.toBeChecked();
+  });
+
+  it("スイッチとロック画面を続けて変えても、PATCH は1つずつ順に送り、どちらの変更も残る（#116・T-35）", async () => {
+    window.history.replaceState(null, "", "/settings/notifications");
+    let server: Record<string, unknown> = { ...prefs };
+    const pending: { body: Record<string, unknown>; resolve: () => void }[] = [];
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/notifications/unread-count": json({ count: 0 }),
+      "/api/v1/me/notification-preferences": ({ init }) => {
+        if (init.method !== "PATCH") return json(server)();
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return new Promise<Response>((resolve) => {
+          pending.push({
+            body,
+            resolve: () => {
+              server = { ...server, ...body };
+              resolve(json(server)());
+            },
+          });
+        });
+      },
+    });
+    renderApp();
+    const meetups = await screen.findByRole("switch", { name: "予定" });
+    const group = screen.getByRole("group", { name: "ロック画面に出す中身" });
+    const detailed = within(group).getByRole("radio", { name: "名前と日時を出す" });
+    await waitFor(() => expect(within(group).getByRole("radio", { name: "出さない" })).toBeChecked());
+    await userEvent.click(meetups);
+    await userEvent.click(detailed);
+    expect(meetups).not.toBeChecked();
+    expect(detailed).toBeChecked();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0]?.body).toEqual({ meetups: false });
+    pending[0]?.resolve();
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[1]?.body).toEqual({ lockScreen: "detailed" });
+    // 2つめを送っている間も、取り直しで表示を戻さない
+    expect(detailed).toBeChecked();
+    pending[1]?.resolve();
+    await waitFor(() => expect(server).toEqual({ ...prefs, meetups: false, lockScreen: "detailed" }));
+    expect(meetups).not.toBeChecked();
+    expect(detailed).toBeChecked();
+  });
+
   it("ロック画面の見本を2つ並べて、いつでも変えられる。今の設定に印が付き、選ぶとその項目だけを PATCH する（T-35）", async () => {
     window.history.replaceState(null, "", "/settings/notifications");
     let saved: Record<string, unknown> = { ...prefs, lockScreen: "detailed" };

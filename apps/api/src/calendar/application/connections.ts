@@ -4,6 +4,8 @@ import { decryptSecret, encryptSecret, pkceChallenge, randomToken, secretKid, sh
 import { ProviderUnavailable, ReauthRequired, type CalendarProvider } from "../domain/provider";
 import { GOOGLE_SCOPES, googleProvider } from "../infra/google/provider";
 import * as repo from "../infra/repository";
+import type { CalendarConnectFailure } from "../../shared/log/events";
+import { logEvent } from "../../shared/log/log";
 
 // カレンダー連携の開始・コールバック・状態・解除（docs/specs/T-06-calendar.md「振る舞い」）
 // 閲覧者は requireAuth（コールバックは state に結びつけた利用者）から受け取る。トークン・コードはログに出さない
@@ -17,10 +19,6 @@ export const providerFor = (ctx: Ctx): CalendarProvider => googleProvider(ctx.en
 export const redirectUri = (env: Bindings) => `${env.APP_ORIGIN}/api/v1/calendar/google/callback`;
 const aadFor = (userId: string, provider: repo.Provider) => `calendar:${provider}:${userId}`;
 const iso = (ms: number) => new Date(ms).toISOString();
-
-function log(event: string, fields: Record<string, unknown> = {}) {
-  console.log(JSON.stringify({ event, ...fields }));
-}
 
 // ---- 連携の開始 ----
 
@@ -93,13 +91,13 @@ export async function completeConnect(
     const reason = await finishConnect(ctx, params, tx, now);
     return reason === null ? { connected: true, returnPath } : failed(reason, returnPath);
   } catch (e) {
-    console.error(JSON.stringify({ event: "calendar_connect_failed", reason: "unexpected", name: e instanceof Error ? e.name : "unknown" }));
+    logEvent("calendar_connect_failed", { reason: "unexpected", name: e instanceof Error ? e.name : "unknown" });
     return { connected: false, returnPath };
   }
 }
 
-function failed(reason: string, returnPath: string): CompleteResult {
-  log("calendar_connect_failed", { reason });
+function failed(reason: CalendarConnectFailure, returnPath: string): CompleteResult {
+  logEvent("calendar_connect_failed", { reason });
   return { connected: false, returnPath };
 }
 
@@ -111,7 +109,7 @@ async function finishConnect(
   params: { code?: string; error?: string; binding?: string },
   tx: OauthState,
   now: number,
-): Promise<string | null> {
+): Promise<CalendarConnectFailure | null> {
   if (!params.binding || !timingSafeEqual(await sha256(params.binding), tx.binding_hash)) return "binding_mismatch";
   if (params.error || !params.code) return "denied";
 
@@ -160,11 +158,11 @@ async function finishConnect(
     try {
       await provider.revoke(tokens.refreshToken);
     } catch {
-      log("calendar_revoke_skipped", {});
+      logEvent("calendar_revoke_skipped");
     }
     return "user_withdrawn";
   }
-  log("calendar_connected", { provider: tx.provider });
+  logEvent("calendar_connected", { provider: tx.provider });
   return null;
 }
 
@@ -190,7 +188,7 @@ export async function disconnectGoogle(ctx: Ctx, viewerId: string): Promise<bool
       const plain = await decryptSecret(token, ctx.env.CALENDAR_TOKEN_KEYS, aadFor(viewerId, "google"));
       await providerFor(ctx).revoke(plain);
     } catch {
-      log("calendar_revoke_skipped", { kid: secretKid(token) });
+      logEvent("calendar_revoke_skipped", { kid: secretKid(token) });
     }
   }
   return true;
@@ -208,7 +206,7 @@ export async function accessTokenFor(ctx: Ctx, row: repo.ConnectionRow): Promise
   try {
     refreshToken = await decryptSecret(row.refresh_token_enc, ctx.env.CALENDAR_TOKEN_KEYS, aadFor(row.user_id, row.provider));
   } catch {
-    log("calendar_decrypt_failed", { kid: secretKid(row.refresh_token_enc) });
+    logEvent("calendar_decrypt_failed", { kid: secretKid(row.refresh_token_enc) });
     throw new ProviderUnavailable("decrypt");
   }
   try {
@@ -226,7 +224,7 @@ export async function accessTokenFor(ctx: Ctx, row: repo.ConnectionRow): Promise
         },
         now,
       );
-      log("calendar_reauth_required", { provider: row.provider });
+      logEvent("calendar_reauth_required", { provider: row.provider });
     }
     throw e;
   }
@@ -247,20 +245,20 @@ export async function purgeCalendarForWithdrawal(ctx: Ctx, userId: string) {
     try {
       refreshToken = await decryptSecret(conn.refresh_token_enc, ctx.env.CALENDAR_TOKEN_KEYS, aadFor(userId, "google"));
     } catch {
-      log("calendar_decrypt_failed", { kid: secretKid(conn.refresh_token_enc) });
+      logEvent("calendar_decrypt_failed", { kid: secretKid(conn.refresh_token_enc) });
     }
     if (refreshToken) {
       if (conn.calendar_id) {
         try {
           await provider.deleteCalendar(await provider.accessToken(refreshToken), conn.calendar_id);
         } catch {
-          log("calendar_delete_skipped", {});
+          logEvent("calendar_delete_skipped");
         }
       }
       try {
         await provider.revoke(refreshToken);
       } catch {
-        log("calendar_revoke_skipped", { kid: secretKid(conn.refresh_token_enc) });
+        logEvent("calendar_revoke_skipped", { kid: secretKid(conn.refresh_token_enc) });
       }
     }
   }

@@ -3,13 +3,14 @@ import type { AppDeps, Bindings } from "../../env";
 import { pkceChallenge, timingSafeEqual } from "../../shared/crypto";
 import type { VerifiedClaims } from "../domain/idTokenClaims";
 import { checkLineClaims } from "../domain/lineIdToken";
+import type { LoginFailureReason } from "../../shared/log/events";
 
 // Google／Apple／LINE の OpenID Connect（認可コードフロー）。外部とのやり取りはここに閉じ込める
 
 export type OidcProviderName = "google" | "apple" | "line";
 
 export class LoginFailed extends Error {
-  constructor(readonly reason: string) {
+  constructor(readonly reason: LoginFailureReason) {
     super(reason);
   }
 }

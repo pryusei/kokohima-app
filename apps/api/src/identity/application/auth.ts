@@ -17,6 +17,7 @@ import { avatarUrlFor } from "./avatar";
 import { authorizeUrl, exchangeCode, LoginFailed, type OidcProviderName } from "../infra/oidc";
 import { deleteSubscriptionsOf, deleteSubscriptionsOfSession } from "../../notification/application/subscriptions";
 import * as repo from "../infra/repository";
+import { logEvent } from "../../shared/log/log";
 
 // 認証のユースケース（docs/specs/T-01-auth.md「振る舞い」）
 
@@ -111,7 +112,7 @@ export async function handleCallback(
     return loginCode;
   } catch (err) {
     const reason = err instanceof LoginFailed ? err.reason : "unexpected";
-    console.warn(JSON.stringify({ event: "login_failed", provider, reason }));
+    logEvent("login_failed", { provider, reason });
     return null;
   }
 }
@@ -179,7 +180,7 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
     await repo.revokeSession(db, sessionId, now);
     // 盗んだ側のブラウザに、お知らせの合図を届け続けない（docs/specs/T-07-notification.md）
     await deleteSubscriptionsOfSession(ctx, sessionId);
-    console.warn(JSON.stringify({ event: "refresh_token_reuse", sessionId }));
+    logEvent("refresh_token_reuse", { sessionId });
     return { kind: "unauthenticated" };
   };
 

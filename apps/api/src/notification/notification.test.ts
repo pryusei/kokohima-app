@@ -8,6 +8,7 @@ import { handleBatch, handleJob } from "../jobs/consumer";
 import { dispatchOutbox } from "../jobs/dispatch";
 import { countWithinLimit } from "./infra/repository";
 import { runScheduled } from "../worker";
+import type { OutboxType } from "../shared/outbox/types";
 
 // 通知（docs/specs/T-07-notification.md）。時計は 2026-10-10T00:00:00Z（土曜、東京は 09:00）
 
@@ -51,7 +52,7 @@ async function flush(idPart: string, types?: string[]) {
     "SELECT id, type, payload FROM outbox WHERE payload LIKE ?1 AND processed_at IS NULL ORDER BY created_at, rowid",
   )
     .bind(`%${idPart}%`)
-    .all<{ id: string; type: string; payload: string }>();
+    .all<{ id: string; type: OutboxType; payload: string }>();
   for (const r of results) {
     if (types && !types.includes(r.type)) continue;
     await handleJob(h.ctx, { kind: "outbox", id: r.id, type: r.type, payload: r.payload });
@@ -380,7 +381,7 @@ describe("重複と再試行", () => {
     const row = await env.DB.prepare("SELECT id, type, payload FROM outbox WHERE type = 'DirectInviteSent' AND payload LIKE ?1")
       .bind(`%${id}%`)
       .first<{ id: string; type: string; payload: string }>();
-    const job = { kind: "outbox" as const, id: row?.id ?? "", type: "DirectInviteSent", payload: row?.payload ?? "{}" };
+    const job = { kind: "outbox" as const, id: row?.id ?? "", type: "DirectInviteSent" as const, payload: row?.payload ?? "{}" };
     await handleJob(h.ctx, job);
     await drain();
     await handleJob(h.ctx, job);
@@ -783,6 +784,75 @@ describe("API", () => {
       expect((await u.call("PATCH", "/api/v1/me/notification-preferences", { token: a.token, body })).status).toBe(400);
     }
     expect((await u.call("GET", "/api/v1/me/notification-preferences")).status).toBe(401);
+  });
+
+  it("設定：別の項目への部分更新が同時に来ても、どれも反映される（#116）", async () => {
+    const a = await person("あき");
+    const patch = (body: Record<string, unknown>) =>
+      u.call("PATCH", "/api/v1/me/notification-preferences", { token: a.token, body });
+    const results = await Promise.all([
+      patch({ invites: false }),
+      patch({ friends: false }),
+      patch({ lockScreen: "detailed" }),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
+    const res = await u.call("GET", "/api/v1/me/notification-preferences", { token: a.token });
+    expect(notificationPreferencesSchema.parse(await res.json())).toEqual({
+      invites: false,
+      broadcasts: true,
+      meetups: true,
+      friends: false,
+      calendar: true,
+      lockScreen: "detailed",
+    });
+    // 続けて別の項目を変えても、前の変更は残る
+    expect(notificationPreferencesSchema.parse(await (await patch({ invites: true, calendar: false })).json())).toEqual({
+      invites: true,
+      broadcasts: true,
+      meetups: true,
+      friends: false,
+      calendar: false,
+      lockScreen: "detailed",
+    });
+    expect(notificationPreferencesSchema.parse(await (await patch({ lockScreen: "hidden" })).json())).toEqual({
+      invites: true,
+      broadcasts: true,
+      meetups: true,
+      friends: false,
+      calendar: false,
+      lockScreen: "hidden",
+    });
+  });
+
+  it("設定：行がないときの部分更新は、パッチにない種別をオン・ロック画面を hidden で作り、書いた後の値を返す", async () => {
+    const a = await person("あき");
+    const res = await u.call("PATCH", "/api/v1/me/notification-preferences", { token: a.token, body: { meetups: false } });
+    expect(res.status).toBe(200);
+    expect(notificationPreferencesSchema.parse(await res.json())).toEqual({
+      invites: true,
+      broadcasts: true,
+      meetups: false,
+      friends: true,
+      calendar: true,
+      lockScreen: "hidden",
+    });
+    const row = await env.DB.prepare(
+      "SELECT invites, broadcasts, meetups, friends, calendar, lock_screen FROM notification_preferences WHERE user_id = ?1",
+    )
+      .bind(a.id)
+      .first();
+    expect(row).toEqual({ invites: 1, broadcasts: 1, meetups: 0, friends: 1, calendar: 1, lock_screen: "hidden" });
+
+    const b = await person("ゆい");
+    const resB = await u.call("PATCH", "/api/v1/me/notification-preferences", { token: b.token, body: { lockScreen: "detailed" } });
+    expect(notificationPreferencesSchema.parse(await resB.json())).toEqual({
+      invites: true,
+      broadcasts: true,
+      meetups: true,
+      friends: true,
+      calendar: true,
+      lockScreen: "detailed",
+    });
   });
 });
 

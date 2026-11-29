@@ -10,6 +10,7 @@ import { validationFailed } from "../http/validation";
 import { requireActiveSession, requireAuth, requireSameOrigin } from "../identity/middleware";
 import { submitReport } from "./application/report";
 import { submitContactMessage } from "./application/submit";
+import { logEvent } from "../shared/log/log";
 
 // 問い合わせの API（docs/specs/T-24-contact.md「API」）。ミドルウェアと処理の順番は固定：
 // 公開の日 → requireAuth → requireActiveSession → requireSameOrigin → 本文の上限 → idempotent → 検証 → 受け付け
@@ -45,7 +46,7 @@ export function contactRoutes() {
       }
       if (result.kind === "rate_limited") {
         // T-10 の共通の rate_limited と同じ形（利用者 ID は出さない）
-        console.log(JSON.stringify({ event: "rate_limited", group: "contact_messages" }));
+        logEvent("rate_limited", { group: "contact_messages" });
         const res = problem(c.get("requestId"), 429, "rate_limited", "Too Many Requests");
         res.headers.set("Retry-After", String(result.retryAfterSeconds));
         return res;
@@ -86,7 +87,7 @@ export function reportRoutes() {
           return res;
         }
         case "rate_limited": {
-          console.log(JSON.stringify({ event: "rate_limited", group: "reports" }));
+          logEvent("rate_limited", { group: "reports" });
           const res = problem(c.get("requestId"), 429, "rate_limited", "Too Many Requests");
           res.headers.set("Retry-After", String(result.retryAfterSeconds));
           return res;

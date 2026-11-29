@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import type { AppEnv } from "../env";
 import { dispatchedTypes } from "../jobs/dispatch";
 import { problem } from "./problem";
+import { logEvent } from "../shared/log/log";
 
 // 深い死活確認（docs/specs/T-13-monitoring.md「深い死活確認」）。外の監視サービスが確かめる。
 // 読むだけで書かない。利用者のデータには触れない。503 の本文はどの理由でも同じにし、理由はログにだけ出す
@@ -45,7 +46,7 @@ export async function healthReason(d1: D1Database, now: number, types: readonly 
 export async function healthReady(c: Context<AppEnv>) {
   const reason = await healthReason(c.env.DB, c.var.deps.now(), dispatchedTypes(c.env));
   if (reason) {
-    console.warn(JSON.stringify({ event: "health_degraded", reason }));
+    logEvent("health_degraded", { reason });
     const res = problem(c.get("requestId"), 503, "unavailable", "Service Unavailable");
     res.headers.set("Cache-Control", "no-store");
     return res;
