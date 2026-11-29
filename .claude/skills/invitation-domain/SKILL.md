@@ -8,7 +8,9 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 画面 | コード | 意味 |
 | --- | --- | --- |
 | ここ暇 | Availability | 「誘っていい」という許可。保存は常に時刻の範囲 |
-| 時間帯プリセット | Preset | 昼・夕方・夜。入力のショートカットで、境界はユーザーごと |
+| 時間帯プリセット | Preset | 3つの時間帯（1・2・3行め＝`presetNameSchema` の day／evening／night）。入力のショートカットで、境界と名前はユーザーごと |
+| 時間帯の名前 | PresetLabel | 各行の名前。決まった10個（昼 `day`・夕方 `evening`・夜 `night`・昼休み `lunch_break`・3限のあと `after_3rd_period`・4限のあと `after_4th_period`・5限のあと `after_5th_period`・放課後 `after_school`・部活のあと `after_club`・バイトのあと `after_part_time_job`）から選ぶ。枠とくり返しには作ったときの名前を `presetLabel` で返す（`label` は昼・夕方・夜のときだけ。docs/specs/T-41-student-presets.md） |
+| 組（高校・大学・はじめの時間帯） | PRESET_GROUPS | 3行の名前と時刻をまとめて入れ替える設定の画面のボタン。保存しない（T-41） |
 | くり返し | RecurrenceRule | 毎週の基本暇。ルール＋例外の2層 |
 | 今ひま | FreeNow | 1回押すと今（15分で切り上げ）から3時間のここ暇を作る（`freeNow`。手動の枠の1つ。友達には作り方を返さない。docs/specs/T-40-ima-hima.md） |
 | 誘い（個別） | DirectInvite | 枠と重なれば kind=asobo（あそぼ）、重ならなければ kind=kokodou（ここどう？） |
