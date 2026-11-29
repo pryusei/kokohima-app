@@ -179,7 +179,7 @@ Cloudflare Workersを基盤に、フロントとAPIで型と入力検証のス�
 | Webプッシュ | Workers（WebCrypto）で動く実装 | Node向けのライブラリはそのまま動かないことがある |
 | パッケージ管理 | pnpmのモノレポ（apps/web、apps/api、packages/shared） | 型とスキーマを1か所で管理する |
 | CI | GitHub Actions＋依存更新の自動プルリクエスト | 更新を日単位で回す運用に必要 |
-| 監視 | Workers Logs＋Monitors・Workers Issues（Slack に通知）＋外からの死活監視（Better Stack）。利用料アラートは #42 | 異常検知と、利用料の急増への備え（条件と通知先は docs/specs/T-13-monitoring.md、手順は docs/runbooks/monitoring.md） |
+| 監視 | Workers Logs＋Monitors・Workers Issues（Slack に通知）＋外からの死活監視（Better Stack）。画面のエラーは自前の受け口で受けてログに出すだけ（保存しない。外部のサービスは使わない。docs/specs/T-18-client-errors.md）。利用料アラートは #42 | 異常検知と、利用料の急増への備え（条件と通知先は docs/specs/T-13-monitoring.md、手順は docs/runbooks/monitoring.md） |
 | IaC | 暫定：Terraform（Cloudflareプロバイダv5）＋wrangler。Alchemyとの比較検証（T-00）で確定する。決定は `docs/decisions/0001-iac-tool.md` | 最初からコードで管理し、セキュリティ設定の再現性と変更履歴を確保する |
 
 ライブラリのバージョンや対応状況は変わりやすいため、採用時に公式ドキュメントで確認します。

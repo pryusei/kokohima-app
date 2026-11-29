@@ -52,6 +52,7 @@
   - 共通の部品（`LegalDocument.tsx`・`legal.ts`）はログインの画面・招待の画面の `LegalLinks` が使うので、最初のチャンクに残る。制定日などの行の検査（`check-web-dist.mjs`）と、本番に予告が出ているかの確かめ（`findPublishedStrings`。読み込む chunk をたどる）は、チャンクが分かれても今のまま効く。
 - 読んでいる間は、ログインの確認中と同じ読み込み中の形（`Loading`）を出す。ログインの状態によらず描画する位置（T-19「1.」）は変えない。
 - チャンクを読めなかったとき（オフライン、デプロイでファイルの名前が変わった）は、画面を落とさず、静かな文言「読み込めませんでした。通信状態を確認して、もう一度お試しください」と「もう一度」のボタン（`LoadError`。エラーの色・`alert` は使わない）を出す。この画面の操作は「もう一度」だけなので、ボタンは大きさ m（高さ44px。押しやすい大きさ）にする（ほかの画面の `LoadError` は今のまま s）。「もう一度」はページを読み直す（`React.lazy` は失敗を覚えるため）。
+  - 読めなかったときは、その例外から `name` を決めて、画面のエラー `chunk_load` を送る（オンラインのときだけ。`lazyPage` は読めなかったときの例外を受け取る。docs/specs/T-18-client-errors.md「決めたこと」5）。画面は変えない。
 - 置き場は `apps/web/src/ui/lazyPage.tsx`（`lazyPage`・`ChunkLoadError`）と `apps/web/src/App.tsx`。
 - 遅延読み込みは `React.lazy` を使う（CLAUDE.md「UI」。Next.js の `next/dynamic` は使わない）。チャンクは同じオリジンの `/assets/` から読むので、CSP（`script-src 'self'`）は変えない。
 
@@ -102,3 +103,4 @@
 | --- | --- | --- |
 | 2026-11-23 | 作成し、実装した（仕様書と実装を同じ PR）。T-12-release.md のキャッシュ、T-19 の遅延読み込み、T-12-data-growth のスコープ外、`data-fetching` スキルを直した | pryusei/kokohima-app#197（レビュー 観点5） |
 | 2026-11-23 | 実装PRのレビューを反映：`Content-Type` のない304に immutable を付けない、`retry` を持つクエリに `freeSlotsQuery` を足す、`ChunkLoadError` の「もう一度」を大きさ m に | 実装PRのレビュー（仕様・コード） |
+| 2026-11-29 | 「4.」に、チャンクを読めなかったときに `chunk_load` を送ることを足した | T-18 実装PR（docs/specs/T-18-client-errors.md「決めたこと」5） |

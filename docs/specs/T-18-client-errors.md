@@ -1,6 +1,6 @@
 # T-18 仕様書：画面（PWA）のエラーの収集
 
-- 状態：合意済み（仕様書PRマージ）
+- 状態：実装済み（仕様書PR pryusei/kokohima-app#254。実装PR pryusei/kokohima-app#__PR__。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
 - タスク票：docs/tasks/T-18-client-errors.md
 - 関係する要件：要求定義書「技術の選定」の監視、「AI時代の攻撃を前提にした運用」（異常のアラート、保存するデータを減らす）。issue pryusei/kokohima-app#88
 - 関係する仕様書：T-64（docs/specs/T-64-log-allowlist.md。API のログは `logEvent` で出し、項目は許可リスト `LOG_EVENTS` に足す）
@@ -44,8 +44,8 @@
   4. `Content-Type` が `application/json`（`; charset=utf-8` などの引数は許す）でなければ400 `validation_failed`。
   5. `clientErrorReportSchema` で検証。違えば400 `validation_failed`。
   6. 全体の回数の上限（検証を通った要求だけで数える。検証に落ちた要求・IP ごとで落ちた要求は全体の枠を使わない）。超えたら429。
-- この経路では、上限を超えたときの `rate_limited` のログを出さない（`rateLimit` に、超えたときのログを止める設定を足す）。偽の報告でログを増やさせないため。代わりに、全体の上限で落としたときだけ、`logEvent("client_error_dropped")`（重さは warn。docs/specs/T-64-log-allowlist.md）を、1つの Worker の実行環境（isolate）で60秒に1行まで出す（本物の報告が落ちていることに運用者が気づけるように。60秒の判定は `deps.now()` の時刻で行い、テストでは時刻を差し替え、isolate の中の状態をテストの間で戻す関数を用意する）。
-- 上限を判定できないとき（バインディングがない・`limit()` の例外・`CF-Connecting-IP` が読めない）は、ほかの経路と違って通さずに204で捨て、`client_error` は出さない（この経路は落としても利用者に害がないため）。ただし `rate_limit_skipped`（`reason`）は今までどおり出す（外からは起こせない設定の漏れ・障害に気づけるように）。このため `AppDeps.rateLimit` の戻り値を `"allowed" | "limited" | "unavailable"` に変え、`rateLimit` のミドルウェアが「判定できない」をほかの経路では通し、この経路では捨てられるようにする。
+- この経路では、上限を超えたときの `rate_limited` のログを出さない（`rateLimit` に、超えたときのログを止める設定 `quietWhenLimited` を足す）。偽の報告でログを増やさせないため。代わりに、全体の上限で落としたときだけ、`logEvent("client_error_dropped")`（重さは warn。docs/specs/T-64-log-allowlist.md）を、1つの Worker の実行環境（isolate）で60秒に1行まで出す（本物の報告が落ちていることに運用者が気づけるように。60秒の判定は `deps.now()` の時刻で行い、テストでは時刻を差し替え、isolate の中の状態をテストの間で戻す関数を用意する）。
+- 上限を判定できないとき（バインディングがない・`limit()` の例外・`CF-Connecting-IP` が読めない）は、ほかの経路と違って通さずに204で捨て、`client_error` は出さない（この経路は落としても利用者に害がないため）。ただし `rate_limit_skipped`（`reason`）は今までどおり出す（外からは起こせない設定の漏れ・障害に気づけるように）。このため `AppDeps.rateLimit` の戻り値を `"allowed" | "limited" | "unavailable"` に変え、`rateLimit` のミドルウェアが「判定できない」をほかの経路では通し、この経路では捨てられるようにする（`rateLimit` の `onUnavailable`。`CF-Connecting-IP` が読めないときも同じ応答にする）。単体テストの道具（`test/identity-harness.ts` の `limiter.allow`）は `true`（allowed）・`false`（limited）・`"unavailable"` を返せる。
 - `Idempotency-Key` は受け付けない（同じ報告が2回届いてもログが1行増えるだけ。T-10 の「受け付けない経路と理由」の「何度送っても結果が同じ」に足す）。
 
 `clientErrorReportSchema`（`packages/shared`。`.strict()`。知らない項目があれば400）。自由な文字列は受けず、どの項目も決めた値の一覧から選ぶ（画面の側の誤りで個人情報が入っても、サーバーで止まるように）：
@@ -89,7 +89,7 @@
 - 置き場所：`apps/web/src/errors/report.ts`（送る処理と項目の組み立て）と、描画の例外の ErrorBoundary（`apps/web/src/errors/ErrorBoundary.tsx`）。
 - `window` のリスナーは、`main.tsx` の `./zodConfig` の読み込み（CSP のために最初に読む）の直後、`registerServiceWorker()` と `startInstallListener()` より前に登録する（`sw_register` を取りこぼさないため）。
 - 集めるもの：
-  - `window.addEventListener("error")`：`kind: "error"`。ブラウザの拡張の例外もここで拾われ、`name: other` などで届きうる（受け入れる。閾値は「決めたこと」4）。
+  - `window.addEventListener("error")`：`kind: "error"`。ブラウザの拡張の例外もここで拾われ、`name: other` などで届きうる（受け入れる。閾値は「決めたこと」4）。送るのは次のタスク（`setTimeout(…, 0)`）にする（ErrorBoundary が捕まえた描画の例外が `window` にも流れたとき、先に `render` として覚えるため）。`event.error` がない（別のオリジンの `Script error.`）ときは `name: other`。
   - `window.addEventListener("unhandledrejection")`：`kind: "unhandled_rejection"`。
   - ErrorBoundary：`apps/web/src/main.tsx` で、`StrictMode` の内側、`QueryClientProvider` の外側に置く（`AuthProvider` の中の例外も捕まえ、TanStack Query に頼らずに描くため）。`kind: "render"`。同じ例外を `error` としても送らない（React 19 は ErrorBoundary が捕まえた例外を `window` の `error` に流さないと理解しているが、念のため、送った例外を覚えておき重ねて送らない）。
   - プッシュの購読の失敗：`apps/web/src/notifications/push.ts` の `enablePush` の中の購読（`pushManager.subscribe`）が例外になったときと、`resendSubscription` の今の `catch` の中。`kind: "push_subscribe"`。
@@ -198,3 +198,4 @@
 | 2026-11-28 | 今の main に合わせた：`route` に `/welcome`・`/settings/install`・`/settings/blocks`・`/privacy`・`/terms` を足して表にした、T-12 リリースの前提を済みにした、本文の上限に `bodyLimit` を使う、`rateLimit` の今の形（`by`・戻り値）と `RateLimitGroup`・`RateLimiterName`、リスナーの登録の位置（`zodConfig` の後）、`appVersion` の `define` の置き場所、壊れたときの画面に `LoadError` を使う、`chunk_load` を足す、紹介のページは集めない、プライバシー ポリシーの扱い、確認事項を3つにして案と推奨を付けた | issue pryusei/kokohima-app#88 の実装の前に、下書き（#109）のあとに入った T-19・T-24・T-25・T-31・T-33・T-44・T-49 に合わせる |
 | 2026-11-28 | 「1.」と回数の上限の `client_error`・`client_error_dropped` を `logEvent` で出す形に直し、`appVersion` の型を T-64「3.」の表に足すこと、`client_errors` を `RATE_LIMIT_GROUPS` に足すことを書いた | T-64 実装PR（docs/specs/T-64-log-allowlist.md） |
 | 2026-11-29 | API のログを T-64 の `logEvent` で出す形にした（`client_error`・`client_error_dropped` を `LOG_EVENTS` と T-64「3.」「4.」の表に足す、`RATE_LIMIT_GROUPS` に `client_errors`、`rate_limit_skipped` の `limiter` に2つのバインディング、「実装PRで直すもの」に T-64）。`appVersion` の行を項目の表に戻した。`chunk_load` の `name` は読めなかったときの例外から決め、`lazyPage` がその例外を受け取る。確認事項1〜3を推奨の案Aで「決めたこと」4〜6に移した | 仕様書PRのレビュー（#254） |
+| 2026-11-29 | 実装した。`rateLimit` の設定の名前（`quietWhenLimited`・`onUnavailable`）、`error` を次のタスクで送ること、単体テストの道具の `limiter.allow` の値を書いた。「実装PRで直すもの」の文書を直した | T-18 実装PR |

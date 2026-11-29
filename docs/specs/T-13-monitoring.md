@@ -95,6 +95,7 @@
   - これから足すログも、この分け方に従う（`event` で数えて通知したいものは warn 以下、想定外の例外は error）。
   - 重さは呼ぶ側では選ばず、許可リスト `LOG_EVENTS`（`apps/api/src/shared/log/events.ts`）で event ごとに決める。ログは `logEvent` だけで出し、出してよい項目と値の型も許可リストで決める（docs/specs/T-64-log-allowlist.md）。
   - Issues の自動の通知に、対象を絞る条件があるかは確かめられていない。ログの重さで分けるので、絞れなくても二重にならない。
+- 画面のエラー（T-18）：受け口が受けた報告を `client_error`（warn。`kind`・`name`・`route`・`appVersion`）で出す。全体の回数の上限で報告を落としたときは `client_error_dropped`（warn。項目なし。1つの isolate で60秒に1行まで）。
 - サービス全体の1日のメール数の上限（`MAIL_DAILY_LIMIT`、T-07 決定事項8）で送らなかったとき、ログを出す：`{ event: "notification_mail_global_limit", kind }`。
   - `kind` はお知らせの種類だけ。宛先・利用者IDは出さない。利用者ごとの上限（`limited`）では出さない。
 - ほかのログの名前と項目は変えない。ログの書き方（1行の JSON、`event` で種類を表す）も変えない。
@@ -135,6 +136,8 @@
 | `wish_suggest_global_limit` | 1時間に1件以上 | 行きたいのAI提案の、サービス全体の1日の回数の上限に達した（T-29）。悪用か、上限が低すぎるか。Anthropic の Console で使用料も確かめる |
 | `wish_suggest_config_invalid` | 1時間に1件以上 | 行きたいのAI提案の設定値（`ANTHROPIC_API_KEY`・上限）がない・形が違う（T-29）。機能が止まっている |
 | `calendar_sync_held` | 1時間に5件以上 | カレンダーの大きな変化での保留が多い（T-06） |
+| `client_error` | 1時間に5件以上 | 画面のエラーが多い（T-18）。`kind`・`route`・`appVersion` で絞り、デプロイのあとに増えたかを見る。ブラウザの拡張の例外（`name` が `other`）や偽の報告も含む |
+| `client_error_dropped` | 1時間に1件以上 | 画面のエラーの全体の回数の上限に当たり、本物の報告も落ちている（T-18）。偽の報告か、上限が低すぎるか |
 | `contact_delivered_after_withdrawal` | 1時間に1件以上 | 問い合わせを Slack に届けている間に送り主が退会した（T-24）。ログの `id`（受付番号）のメッセージを `#kokohima-contact` で探して消す |
 | `cleanup_capped`（毎分の step：`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`cleanup_audit_events`（T-63）） | 1時間に30件以上（これらの step の合計の件数） | 毎分の保持期間の掃除が、上限いっぱいまで処理する実行が続いている（1つの step が詰まり続けると1時間に60件。T-17「9.」）。`step` を見て上限の見直し。お知らせを30日に変えた直後や、最初の掃除では一時的に出る |
 | `cleanup_capped`（15分ごとの step：`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`） | 1時間に3件以上（これらの step の合計の件数） | 休眠の処理・購読の掃除が、上限いっぱいまで処理する実行が続いている（1時間に4回の実行。T-17「9.」）。`step` を見て上限の見直し |
@@ -291,3 +294,4 @@
 | 2026-11-23 | 監視の表に `wish_suggest_global_limit`・`wish_suggest_config_invalid` を足した | T-29 実装PR（docs/specs/T-29-wish-suggestion.md） |
 | 2026-11-28 | 「3.」に、重さは許可リスト `LOG_EVENTS` で event ごとに決めることと、T-64 への参照を足した | T-64 実装PR（docs/specs/T-64-log-allowlist.md） |
 | 2026-11-29 | `cleanup_capped` の毎分の step に `cleanup_audit_events` を足し、監査ログ（#41）を T-63 への参照にした | T-63 実装PR（docs/specs/T-63-audit-log.md「4.」） |
+| 2026-11-29 | 「3.」に `client_error`・`client_error_dropped`、「4.」の「気づけばよい」に `client_error`（1時間に5件以上）と `client_error_dropped`（1時間に1件以上）を足した | T-18 実装PR（docs/specs/T-18-client-errors.md「6.」） |

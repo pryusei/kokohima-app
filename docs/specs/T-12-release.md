@@ -84,6 +84,7 @@
 - 画面の側（`/api/` 以外）の応答には、`Content-Type` に関係なく（HTML・SVG・304 など）、次の CSP を付ける。
   - `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests`
   - インラインの script・style は許さない。ビルドした `index.html` にインラインの script・style があれば、実装PRで外に出す（CSP を緩めない）。
+  - 画面のエラーの報告（T-18）は同じオリジンの `/api/v1/client-errors` に送るので、`connect-src 'self'` は変えない。
   - `eval`・`new Function` も許さない。Zod は最初の検証で `new Function` を試し、捕まえても CSP の違反が報告されるので、画面の入口（`apps/web/src/main.tsx` が最初に読む `zodConfig.ts`）で `config({ jitless: true })` にする（検証の結果は変わらない。本番と同じ形の E2E で見つけた）。
   - 画像は自分のオリジンだけ（OGP の画像は T-08 で自分のオリジンから出している。アバターの URL は今は外から読まない）。
 - API の応答（`/api/`）で、経路が CSP を付けていなければ `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` を付ける（JSON をブラウザで開いても何も読み込ませない）。
@@ -250,3 +251,4 @@
 | 2026-11-23 | 「キャッシュ」に、ハッシュ付きの `/assets/` の1年の immutable を足した | T-49（docs/specs/T-49-perf-small-fixes.md） |
 | 2026-11-24 | 「振り分け」に `/` の紹介のページ、ビルドの検査に `landing.html` を足した。決定事項7・人が行う作業3・「本番にしたときの扱い」・スコープ外・確認事項を、スコープがすべて機微でなくブランドの確認だけを受ける事実に合わせた（確認されていないアプリの警告と連携の累計100人の上限は当たらない） | T-44 実装PR（docs/specs/T-44-landing.md）。持ち主が Google Cloud Console で確かめた |
 | 2026-11-28 | 同意画面のスコープに、T-59 でカレンダーは `calendar.freebusy` だけにしたことを注記した | T-59 実装PRのレビュー |
+| 2026-11-29 | CSP に、画面のエラーの報告は同じオリジンに送るので `connect-src 'self'` を変えないことを書いた | T-18 実装PR（docs/specs/T-18-client-errors.md） |

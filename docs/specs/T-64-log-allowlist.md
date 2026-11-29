@@ -68,6 +68,7 @@
 | `errorName` | 例外の名前（`^[A-Za-z][A-Za-z0-9_]{0,63}$`）か `unknown` | `name`、`error` |
 | `label` | 設定から来る短い記号（`^[A-Za-z0-9._-]{1,64}$`）。使ってよい項目は許可リストで決めた2つだけ | `model`（AI 提案のモデル名）、`kid`（鍵のID） |
 | `enumCounts` | キーが決まった値、値が `count` のオブジェクト | `dropped`（AI 提案で捨てた候補の、理由ごとの数） |
+| `appVersion` | 画面のアプリのバージョン：git の短い SHA かビルドの日時（`^([0-9a-f]{7,12}\|\d{12})$`。`packages/shared` の `APP_VERSION_PATTERN`） | `appVersion`（画面のエラー。T-18） |
 
 - `requestId` は `uuid` だけを許す（決めたこと3）。Hono の `requestId` ミドルウェアは、要求の `X-Request-Id`（英数字・`_`・`-`・`=` の255文字まで）をそのまま使うので、利用者が送った文字列がログに入りうるため。UUID でない `requestId` は落とす（応答の `X-Request-Id` は変えない）。
 - `errorName` に合わない例外の名前は、落とさずに `unknown` にする（今の `e instanceof Error ? e.name : "unknown"` と同じ）。
@@ -117,6 +118,8 @@
 | `wish_suggest_call` | log | `outcome`（enum）、`reason`・`stopReason`（enum、null）、`status`（httpStatus、null）、`model`（label）、`inputTokens`・`outputTokens`・`cacheReadTokens`・`cacheWriteTokens`・`searches`（count、null）、`candidates`（count）、`dropped`（enumCounts、null）、`ms`（count） | 同上 |
 | `report_delivered_after_withdrawal`・`contact_delivered_after_withdrawal` | warn | `id`（uuid） | contact/application/report.ts・deliver.ts |
 | `unhandled_error` | error | `requestId`（uuid）、`name`（errorName） | app.ts |
+| `client_error` | warn | `kind`・`name`・`route`（enum。`packages/shared` の `CLIENT_ERROR_KINDS`・`CLIENT_ERROR_NAMES`・`CLIENT_ERROR_ROUTES`）、`appVersion`（appVersion） | http/clientErrors.ts（T-18） |
+| `client_error_dropped` | warn | なし | 同上 |
 | `calendar_connect_failed` | `reason` が `unexpected` なら error、ほかは log | `reason`（enum）、`name?`（errorName） | calendar/routes.ts、calendar/application/connections.ts |
 | `calendar_connected` | log | `provider`（enum） | calendar/application/connections.ts |
 | `calendar_revoke_skipped` | log | `kid?`（label、null） | 同上 |
@@ -129,6 +132,7 @@
 
 - `stopReason` は Anthropic の応答の値。今の SDK の型にある値（`end_turn`・`max_tokens`・`stop_sequence`・`tool_use`・`pause_turn`・`refusal` など）を並べ、知らない値は「2.」のとおり落とす。
 - enum の値の一覧は実行時の定数（上の「enum の定数」）から作るので、この表には並べない（`reason` の値など、定数がないものは `events.ts` に並べる）。
+- `rate_limit_skipped` の `limiter` は `RateLimiterName`（`apps/api/src/env.ts`）と同じ値（`RL_PUBLIC`・`RL_USER`・`RL_CLIENT_ERRORS_IP`・`RL_CLIENT_ERRORS_GLOBAL`）。`RATE_LIMIT_GROUPS` には画面のエラーの受け口の `client_errors` も入る（T-18）。
 
 ### 5. 名前の決まり（これから足すログ）
 - `event`：小文字の英数字と `_`（`^[a-z][a-z0-9_]{2,63}$`）。「何が・どうした」の順（`calendar_connected`、`notification_mail_rejected`）。今の名前は変えない。
@@ -210,3 +214,4 @@
 | 2026-11-28 | タスク番号を T-62 から T-64 に変えた。判断してほしいことの回答を「決めたこと」に移した。`enum` を実行時の定数から作り、今はない `CRON_STEPS`・`OUTBOX_TYPES`・`RATE_LIMIT_GROUPS`（`contact_messages`・`reports` を足す）を実装PRで作ることにした。ソースを読むテストを `"<名前>"` の文字列が現れることにし、`console` の語を探すテストをやめて lint を `no-restricted-globals`・`no-restricted-properties` にした。書き換える文書に T-18 の `client_error_dropped`・`appVersion` の型と `security-reviewer` を足した。確認事項から ID の形を消した（すべて `crypto.randomUUID()`） | 仕様書PRのレビュー（#251） |
 | 2026-11-28 | `httpStatus` に 0（送る前に断ったとき。今の `notification_push_rejected` が出している）を足した。3つの定数の置き場所を、import が輪にならないファイル（`jobs/cronSteps.ts`・`shared/outbox/types.ts`・`http/rateLimitGroups.ts`）にした。`BigInt` は型に合わない値として落ちる（`log_failed` にはならない）ことをテスト計画に書いた。確認事項を解消した | T-64 実装PR |
 | 2026-11-29 | テスト計画の「置き換え」に、UUID でない仮の `id` を UUID に直すことと、`calendar.test.ts` で `rejectedFields` が出ないことを確かめることを書いた。ソースを読むテストを `logEvent(` の第1引数の中で探す形にした。`INSERT INTO outbox` に直接書いた `type` が `OUTBOX_TYPES` に入っていることを確かめるテストを足した。AI 提案のモデルの ID の上限を `label` と同じ64文字にした（T-29 も直した） | 実装PRのレビュー（#263） |
+| 2026-11-29 | 「3.」の値の型に `appVersion`、「4.」に `client_error`・`client_error_dropped` を足した。`rate_limit_skipped` の `limiter` に `RL_CLIENT_ERRORS_IP`・`RL_CLIENT_ERRORS_GLOBAL`、`RATE_LIMIT_GROUPS` に `client_errors` を足したことを書いた | T-18 実装PR（docs/specs/T-18-client-errors.md） |
