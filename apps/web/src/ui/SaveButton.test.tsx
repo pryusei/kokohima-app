@@ -38,7 +38,7 @@ describe("保存のボタン", () => {
     expect(button).toBeDisabled();
   });
 
-  it("保存できたら、ボタンそのものが約2秒「✓ 保存しました」（操作の青）になり、元に戻って押せなくなる", () => {
+  it("保存できたら、ボタンそのものが約2秒「✓ 保存しました」（操作の墨色）になり、元に戻って押せなくなる", () => {
     render(<Harness />);
     fireEvent.change(screen.getByLabelText("値"), { target: { value: "ゆうき" } });
     fireEvent.click(screen.getByRole("button", { name: "保存する" }));
@@ -47,7 +47,7 @@ describe("保存のボタン", () => {
     const saved = screen.getByRole("button", { name: "保存しました" });
     expect(saved).toHaveTextContent("✓保存しました");
     expect(saved).toBeDisabled();
-    // 「✓ 保存しました」は操作の青の枠（成立の青緑は成立だけ。docs/specs/T-56-motion.md「M-03」）
+    // 「✓ 保存しました」は操作の墨色の枠（成立の青緑は成立だけ。docs/specs/T-56-motion.md「M-03」）
     expect(saved.className).toContain("border-action");
     expect(saved.className).toContain("text-action");
     expect(saved.className).not.toMatch(/\bbg-meet|\btext-meet/);

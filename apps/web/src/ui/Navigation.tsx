@@ -128,7 +128,7 @@ const BELL = <Icon>{BELL_PATHS}</Icon>;
 /** 鐘の絵（ヘッダーと同じ形）。お知らせの空の状態で大きく使う（docs/specs/T-62-ui-polish.md「U-11」） */
 export function BellIcon({ size }: { size: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {BELL_PATHS}
     </svg>
   );
