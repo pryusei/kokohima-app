@@ -16,6 +16,7 @@ import { handleJob } from "../jobs/consumer";
 import type { OutboxType } from "../shared/outbox/types";
 import { cleanupExpired, RETENTION_MS } from "../jobs/dispatch";
 import * as blocks from "./application/blocks";
+import * as ringRepo from "./infra/ringRepository";
 import { DAY_MS } from "./domain/inviteLink";
 import { connectTargets, isRingUsable, leaveOutcome, removalOutcome, RING_MAX_MEMBERS } from "./domain/ring";
 
@@ -556,6 +557,32 @@ describe("入る（join）", () => {
     const foreignRef = await refOf(otherRing.id, b.id);
     expect((await join(c, ring, { memberRefs: [foreignRef] })).status).toBe(201);
     expect(await friendIds(c)).toEqual([a.id]);
+  });
+
+  it("batch は connectTargets が決めた相手にだけ書く（ring_connections と friendships が同じ相手になる）", async () => {
+    const a = await u.user();
+    const b = await u.user();
+    const c = await u.user();
+    const ring = await createRing(a);
+    await joinAll(b, ring);
+    const bRef = await refOf(ring.id, b.id);
+    const tokenHash = (await env.DB.prepare("SELECT token_hash FROM rings WHERE id = ?1").bind(ring.id).first<{ token_hash: string }>())?.token_hash ?? "";
+    // SQL の条件では b も選べるが、domain の結果（作った人だけ）を渡すと、b には何も書かない
+    const outcome = await ringRepo.joinInBatch(env.DB, {
+      ringId: ring.id,
+      tokenHash,
+      viewerId: c.id,
+      connects: true,
+      memberRefs: [bRef],
+      candidateIds: [a.id],
+      now: h.clock.now,
+    });
+    expect(outcome).toEqual({ kind: "joined", newFriendIds: [a.id] });
+    expect(await friendIds(c)).toEqual([a.id]);
+    const conn = await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_connections WHERE ring_id = ?1 AND (user_id = ?2 OR friend_id = ?2)")
+      .bind(ring.id, c.id)
+      .first<{ n: number }>();
+    expect(conn?.n).toBe(2);
   });
 
   it("lookup のあとに入った人とは友達にならない", async () => {

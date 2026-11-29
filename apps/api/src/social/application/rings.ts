@@ -5,7 +5,7 @@ import { getPublicProfiles, getRingMemberProfiles } from "../../identity/applica
 import { decodeCursor, encodeCursor } from "../../shared/cursor";
 import { randomToken, sha256 } from "../../shared/crypto";
 import { DAY_MS, expiresAt, ISSUE_LIMIT_PER_DAY, issueRetryAfterSeconds } from "../domain/inviteLink";
-import { isRingUsable, leaveOutcome, removalOutcome, type LeaveOutcome, type RemoveOutcome } from "../domain/ring";
+import { connectTargets, isRingUsable, leaveOutcome, removalOutcome, type LeaveOutcome, type RemoveOutcome } from "../domain/ring";
 import * as repo from "../infra/repository";
 import * as rings from "../infra/ringRepository";
 
@@ -188,16 +188,25 @@ export async function joinRing(ctx: Ctx, viewerId: string, token: string | undef
   // 4. もう入っている（作った人が自分の輪を開いた場合も）。何も書かない
   if (found.alreadyMember) return { kind: "already_member", ring: summary, newFriends: [] };
 
-  // 5. 1つの batch。友達になる相手は SQL で決める（ほかの輪の ref・ユーザー ID を渡しても友達にならない）
+  // 5. 1つの batch。友達になる相手は集約の connectTargets で決め、batch の SQL が同じ条件で守る
+  //    （ほかの輪の ref・ユーザー ID を渡しても友達にならない）
   const memberRefs = input.connectWithMembers ? input.memberRefs : [];
-  const candidates = await rings.membersByRefs(ctx.env.DB, ring.id, memberRefs);
+  const members = await rings.membersByRefs(ctx.env.DB, ring.id, viewerId, memberRefs);
+  const candidateIds = connectTargets({
+    ownerId: ring.ownerId,
+    viewerId,
+    connectWithMembers: input.connectWithMembers,
+    memberRefs,
+    members,
+    blocked: new Set(members.filter((m) => m.blocked).map((m) => m.userId)),
+  });
   const outcome = await rings.joinInBatch(ctx.env.DB, {
     ringId: ring.id,
     tokenHash: found.tokenHash,
     viewerId,
     connects: input.connectWithMembers,
     memberRefs,
-    candidateIds: [ring.ownerId, ...candidates],
+    candidateIds,
     now: ctx.deps.now(),
   });
   if (outcome.kind === "unusable") return { kind: "not_found" };

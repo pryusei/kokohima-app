@@ -107,17 +107,29 @@ export async function lookupMembers(d1: D1Database, ringId: string, viewerId: st
   return results.map((r) => ({ ref: r.ref, userId: r.user_id }));
 }
 
-/** join の前に、本文の ref をこの輪の今の行と突き合わせる（お知らせの文を組む相手の候補。守りは joinInBatch の SQL） */
-export async function membersByRefs(d1: D1Database, ringId: string, refs: string[]) {
+/**
+ * join の前に、本文の ref をこの輪の行と突き合わせる（抜けた・外された・connects = 0 の行も読む）。
+ * blocked は閲覧者との間にどちらかの向きのブロックがあるか。誰と友達になるかは domain の connectTargets が決め、守りは joinInBatch の SQL
+ */
+export async function membersByRefs(d1: D1Database, ringId: string, viewerId: string, refs: string[]) {
   if (refs.length === 0) return [];
   const { results } = await d1
     .prepare(
-      `SELECT user_id FROM ring_members
-       WHERE ring_id = ?1 AND ref IN (SELECT value FROM json_each(?2)) AND connects = 1 AND left_at IS NULL AND removed_at IS NULL`,
+      `SELECT user_id, ref, connects, left_at IS NOT NULL AS left_, removed_at IS NOT NULL AS removed_,
+         NOT (${noBlockBetween("?2", "user_id")}) AS blocked
+       FROM ring_members
+       WHERE ring_id = ?1 AND ref IN (SELECT value FROM json_each(?3))`,
     )
-    .bind(ringId, JSON.stringify(refs))
-    .all<{ user_id: string }>();
-  return results.map((r) => r.user_id);
+    .bind(ringId, viewerId, JSON.stringify(refs))
+    .all<{ user_id: string; ref: string; connects: number; left_: number; removed_: number; blocked: number }>();
+  return results.map((r) => ({
+    userId: r.user_id,
+    ref: r.ref,
+    connects: r.connects === 1,
+    left: r.left_ === 1,
+    removed: r.removed_ === 1,
+    blocked: r.blocked === 1,
+  }));
 }
 
 export type JoinOutcome = { kind: "joined"; newFriendIds: string[] } | { kind: "already_member" } | { kind: "unusable" };
@@ -128,7 +140,7 @@ export type JoinOutcome = { kind: "joined"; newFriendIds: string[] } | { kind: "
  * 2. 友達になる相手（作った人と、memberRefs のうち今も connects = 1 で入っている人。閲覧者とのブロック・前から友達の人を除く）について、
  *    ring_connections に両方向の行を join_id つきで書く
  * 3. join_id の組ごとに、両方向の friendships と FriendshipEstablished を2件（閲覧者あては quiet）
- * candidateIds は 3 の文を組むための候補（作った人と membersByRefs の結果）。書くかどうかは 2 の行で決まる
+ * candidateIds は domain の connectTargets の結果。2 の文はこの中から SQL の条件を満たす人だけに書き、3 の文は 2 の行があるかで決まる
  */
 export async function joinInBatch(
   d1: D1Database,
@@ -145,6 +157,8 @@ export async function joinInBatch(
   const { ringId, tokenHash, viewerId, connects, memberRefs, candidateIds, now } = params;
   const ref = crypto.randomUUID();
   const joinId = crypto.randomUUID();
+  // 2 の文と 3 の文に同じ相手を渡す（domain が決めた相手のうち、SQL の条件を満たす人だけに書く）
+  const targetIds = [...new Set(candidateIds)].filter((id) => id !== viewerId);
   // 輪が有効で、作った人との間にブロックがない（1つの文の中で確かめる）
   const ringOk = `EXISTS (SELECT 1 FROM rings r WHERE r.id = ?1 AND r.token_hash = ?2 AND ${RING_OPEN("?3")} AND ${noBlockBetween("?4", "r.owner_id")})
     AND EXISTS (SELECT 1 FROM users v WHERE v.id = ?4 AND v.withdrawn_at IS NULL)`;
@@ -176,6 +190,7 @@ export async function joinInBatch(
          ), eligible(id) AS (
            SELECT t.id FROM targets t
            WHERE t.id <> ?2
+             AND t.id IN (SELECT value FROM json_each(?8))
              AND EXISTS (SELECT 1 FROM ring_members me WHERE me.ring_id = ?1 AND me.user_id = ?2 AND me.ref = ?3)
              AND NOT EXISTS (SELECT 1 FROM friendships f WHERE f.user_id = ?2 AND f.friend_id = t.id)
              AND EXISTS (SELECT 1 FROM users u WHERE u.id = t.id AND u.withdrawn_at IS NULL)
@@ -186,10 +201,8 @@ export async function joinInBatch(
          UNION ALL
          SELECT ?1, id, ?2, ?4, ?7 FROM eligible`,
       )
-      .bind(ringId, viewerId, ref, joinId, connects ? 1 : 0, JSON.stringify(memberRefs), now),
-    ...[...new Set(candidateIds)]
-      .filter((id) => id !== viewerId)
-      .flatMap((otherId) =>
+      .bind(ringId, viewerId, ref, joinId, connects ? 1 : 0, JSON.stringify(memberRefs), now, JSON.stringify(targetIds)),
+    ...targetIds.flatMap((otherId) =>
         friendshipEstablishStatements(d1, {
           viewerId,
           otherId,
