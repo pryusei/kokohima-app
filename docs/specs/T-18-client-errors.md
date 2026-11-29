@@ -158,7 +158,7 @@
 ### E2Eテスト（対象にする利用者の流れ）
 - 対象なし。利用者の流れは変わらず、壊れたときの画面と送る内容は単体テストで確かめる（本番の画面をわざと壊す経路は作らない）。
 
-### 人が確かめること（本番で設定するとき。手順書に書く）
+### 人が確かめること（手順書に書く。自動の項目と Issues は、staging で `client_error` を1件出して確かめてから本番に出す）
 - iOS の PWA（WebKit）で、受け口に送った要求が204になる（`Origin` が付く）。
 - 本番の `client_error` のログを1件開き、Workers Logs が自動で付ける項目に IP・User-Agent・URL が含まれないこと（`invocation_logs: false` で消えるのは呼び出しのログで、個々のログに付く項目までは T-13 にも記録がない）。含まれるなら、仕様を直す。
 - `client_error` が Workers Issues に拾われていないこと（拾われると「すぐ見る」側にも届き、T-13 の「同じ1件で2通は届かない」が崩れる）。拾われるなら、Issues の対象から外すか、ログの書き方を変える。
@@ -199,3 +199,4 @@
 | 2026-11-28 | 「1.」と回数の上限の `client_error`・`client_error_dropped` を `logEvent` で出す形に直し、`appVersion` の型を T-64「3.」の表に足すこと、`client_errors` を `RATE_LIMIT_GROUPS` に足すことを書いた | T-64 実装PR（docs/specs/T-64-log-allowlist.md） |
 | 2026-11-29 | API のログを T-64 の `logEvent` で出す形にした（`client_error`・`client_error_dropped` を `LOG_EVENTS` と T-64「3.」「4.」の表に足す、`RATE_LIMIT_GROUPS` に `client_errors`、`rate_limit_skipped` の `limiter` に2つのバインディング、「実装PRで直すもの」に T-64）。`appVersion` の行を項目の表に戻した。`chunk_load` の `name` は読めなかったときの例外から決め、`lazyPage` がその例外を受け取る。確認事項1〜3を推奨の案Aで「決めたこと」4〜6に移した | 仕様書PRのレビュー（#254） |
 | 2026-11-29 | 実装した。`rateLimit` の設定の名前（`quietWhenLimited`・`onUnavailable`）、`error` を次のタスクで送ること、単体テストの道具の `limiter.allow` の値を書いた。「実装PRで直すもの」の文書を直した | T-18 実装PR |
+| 2026-11-29 | 人が確かめること（自動の項目・Issues）を、staging で確かめてから本番に出す順にした。設定の検査に、namespace_id が重ならないことと上限の値を足した。T-19 の棚卸しの表の IP の出典に T-18 を足した | T-18 実装PR のセキュリティの見直し |

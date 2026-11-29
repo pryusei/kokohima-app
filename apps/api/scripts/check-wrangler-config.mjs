@@ -52,6 +52,14 @@ const RATE_LIMITERS = ["RL_PUBLIC", "RL_USER", "RL_CLIENT_ERRORS_IP", "RL_CLIENT
 for (const [name, e] of [["既定", c], ...Object.entries(c.env ?? {})]) {
   const bound = new Set((e.ratelimits ?? []).map((r) => r.name));
   for (const limiter of RATE_LIMITERS) expect(bound.has(limiter), `${name} の環境に ratelimits の ${limiter} がない`);
+  // 同じ環境の中で namespace_id を重ねない（重なると、違う上限の値が同じ名前空間に付く）
+  const ids = (e.ratelimits ?? []).map((r) => String(r.namespace_id));
+  expect(new Set(ids).size === ids.length, `${name} の環境で ratelimits の namespace_id が重なっている`);
+  // 画面のエラーの受け口の上限は仕様の値（docs/specs/T-18-client-errors.md）：IP ごと60秒に10回、全体60秒に60回
+  for (const [limiter, limit] of [["RL_CLIENT_ERRORS_IP", 10], ["RL_CLIENT_ERRORS_GLOBAL", 60]]) {
+    const r = (e.ratelimits ?? []).find((x) => x.name === limiter);
+    expect(r?.simple?.limit === limit && r?.simple?.period === 60, `${name} の環境の ${limiter} は ${limit}回／60秒`);
+  }
 }
 
 if (process.argv.includes("--deploy")) {

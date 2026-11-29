@@ -169,7 +169,8 @@ pnpm --filter api exec wrangler d1 execute kokohima-prod --remote --env prod --c
 3. `kind`（`error`・`unhandled_rejection`・`render`・`push_subscribe`・`sw_register`・`chunk_load`）と `route`（ID を伏せた画面の経路）で絞り、どの画面のどの種類が多いかを見る。`name` が `other` の `error` が多いなら、ブラウザの拡張の例外のことがある。
 4. 手元で同じ画面を開いて再現する。ログからは誰の操作かは引けない。
 
-#### 4-2. 人が確かめること（本番で設定するとき）
+#### 4-2. 人が確かめること（staging で確かめてから本番に出す）
+- 下の2つめ・3つめ（自動の項目・Issues）は、まず staging（Workers Logs の設定は本番と同じ）で `client_error` を1件出して確かめ、問題がなければ本番に出す。本番に出してから確かめると、確かめた時点で集め始めているため。
 - iOS の PWA（ホーム画面に追加した画面。WebKit）で、受け口に送った要求が204になる（`Origin` が付く）。Mac の Safari の Web インスペクタを iPhone につなぎ、PWA の画面のコンソールで `fetch("/api/v1/client-errors", { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "error", name: "Error", route: "other", appVersion: "0000000" }) })` を実行し、応答が204で、Workers Logs に `client_error` が出ることを見る。
 - 本番の `client_error` のログを1件開き、Workers Logs が自動で付ける項目に IP・User-Agent・URL が含まれないこと。含まれるなら、仕様を直す。
 - `client_error` が Workers Issues に拾われていないこと（拾われると「すぐ見る」側にも届き、同じ1件で2通届く）。拾われるなら、Issues の対象から外すか、ログの書き方を変える。
