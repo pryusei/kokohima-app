@@ -23,6 +23,7 @@ export const CRON_STEPS = [
   "cleanup_wish_posts",
   "cleanup_wish_suggestion_attempts",
   "cleanup_daily_counts",
+  "cleanup_audit_events",
   "retry_withdrawals",
   // 15分ごと（worker.ts の runScheduled）
   "mark_dormant_connections",

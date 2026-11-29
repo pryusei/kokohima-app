@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { auditStatement } from "../../shared/audit";
 import { sharingPolicies } from "../infra/schema";
 
 // 公開設定（F-07）。sharing_policies に触るのはこのファイルの関数だけ（docs/specs/T-02-friends.md「前提」）
@@ -17,16 +18,32 @@ export async function getSharingFor(d1: D1Database, ownerId: string, targetIds: 
   return result;
 }
 
-/** どちらかが退会していたら書かない（T-16。退会と同時の要求が、消した行を作り直さないように） */
-export async function setSharing(d1: D1Database, ownerId: string, targetId: string, visible: boolean, now: number) {
-  await d1
-    .prepare(
-      `INSERT INTO sharing_policies (owner_id, target_id, visible, updated_at)
-       SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM users WHERE id IN (?1, ?2) AND withdrawn_at IS NOT NULL)
-       ON CONFLICT (owner_id, target_id) DO UPDATE SET visible = ?3, updated_at = ?4`,
-    )
-    .bind(ownerId, targetId, visible ? 1 : 0, now)
-    .run();
+/**
+ * どちらかが退会していたら書かない（T-16。退会と同時の要求が、消した行を作り直さないように）。
+ * 同じ batch で監査ログ（sharing_changed。T-63）を書く（値が同じでも、要求ごとに1行）
+ */
+export async function setSharing(
+  d1: D1Database,
+  owner: { userId: string; sessionId: string },
+  targetId: string,
+  visible: boolean,
+  now: number,
+) {
+  const ownerId = owner.userId;
+  await d1.batch([
+    auditStatement(
+      d1,
+      { action: "sharing_changed", actorId: ownerId, sessionId: owner.sessionId, subjectId: targetId, visible, occurredAt: now },
+      { sql: "NOT EXISTS (SELECT 1 FROM users WHERE id IN (?, ?) AND withdrawn_at IS NOT NULL)", params: [ownerId, targetId] },
+    ),
+    d1
+      .prepare(
+        `INSERT INTO sharing_policies (owner_id, target_id, visible, updated_at)
+         SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM users WHERE id IN (?1, ?2) AND withdrawn_at IS NOT NULL)
+         ON CONFLICT (owner_id, target_id) DO UPDATE SET visible = ?3, updated_at = ?4`,
+      )
+      .bind(ownerId, targetId, visible ? 1 : 0, now),
+  ]);
 }
 
 /**

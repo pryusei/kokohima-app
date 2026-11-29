@@ -1,3 +1,5 @@
+import { auditStatement } from "../../shared/audit";
+
 // calendar のD1アクセス（docs/specs/T-06-calendar.md「データ」）
 // 連携の行は必ず user_id で絞る。状態の変化は条件付き UPDATE で行う
 
@@ -103,13 +105,22 @@ export async function takeOauthState(d1: D1Database, stateHash: string, now: num
     .first<{ binding_hash: string; user_id: string; provider: Provider; code_verifier: string; return_meetup_id: string | null }>();
 }
 
-/** 連携を書く（連携し直しでは calendar_id を残し、埋まりの記録を消す）。同じ batch で CalendarConnected */
+/**
+ * 連携を書く（連携し直しでは calendar_id を残し、埋まりの記録を消す）。同じ batch で CalendarConnected と
+ * 監査ログ（calendar_connected。T-63。Google から戻る受け口にはセッションがないので、セッションの ID は持たない）
+ */
 export async function saveConnection(
   d1: D1Database,
   row: { userId: string; provider: Provider; refreshTokenEnc: string; now: number },
   event: { id: string; payload: string },
 ): Promise<boolean> {
-  const [saved] = await d1.batch([
+  const [, saved] = await d1.batch([
+    // INSERT と同じ条件（退会した人には書かない）
+    auditStatement(
+      d1,
+      { action: "calendar_connected", actorId: row.userId, provider: row.provider, occurredAt: row.now },
+      { sql: "EXISTS (SELECT 1 FROM users WHERE id = ? AND withdrawn_at IS NULL)", params: [row.userId] },
+    ),
     d1
       .prepare(
         `INSERT INTO calendar_connections (user_id, provider, status, refresh_token_enc, connected_at, updated_at)
@@ -133,10 +144,22 @@ export async function saveConnection(
 
 // ---- 解除と失効 ----
 
-/** 連携をやめる。やめた行の更新用トークン（なければ null）を返す。連携していなければ undefined */
-export async function disconnect(d1: D1Database, userId: string, provider: Provider, now: number) {
+/**
+ * 連携をやめる。やめた行の更新用トークン（なければ null）を返す。連携していなければ undefined。
+ * やめたときだけ、同じ batch で監査ログ（calendar_disconnected。T-63）を書く
+ */
+export async function disconnect(d1: D1Database, viewer: { userId: string; sessionId: string }, provider: Provider, now: number) {
+  const userId = viewer.userId;
   // RETURNING は更新後の値を返すので、更新前のトークンは同じ batch（トランザクション）の SELECT で読む
-  const [before, updated] = await d1.batch([
+  const [, before, updated] = await d1.batch([
+    auditStatement(
+      d1,
+      { action: "calendar_disconnected", actorId: userId, sessionId: viewer.sessionId, provider, occurredAt: now },
+      {
+        sql: "EXISTS (SELECT 1 FROM calendar_connections WHERE user_id = ? AND provider = ? AND status != 'disconnected')",
+        params: [userId, provider],
+      },
+    ),
     d1
       .prepare(
         `SELECT refresh_token_enc FROM calendar_connections

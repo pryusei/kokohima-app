@@ -76,7 +76,7 @@ export function calendarRoutes() {
   app.get("/calendar/connections", requireAuth, requireActiveSession, async (c) => c.json(await getConnections(ctx(c), c.var.viewer.userId)));
 
   app.delete("/calendar/connections/google", requireAuth, requireActiveSession, async (c) => {
-    const ok = await disconnectGoogle(ctx(c), c.var.viewer.userId);
+    const ok = await disconnectGoogle(ctx(c), c.var.viewer);
     return ok ? c.body(null, 204) : notFound(c);
   });
 

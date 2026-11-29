@@ -354,7 +354,7 @@ Incoming Webhook の JSON：
 - [x] Web の部品：`CharCount` が「count / max」と、超えたときの文を出す。`textareaClass` が `inputClass` の幅の指定（`min-w-0`・`max-w-full`）を含む
 
 ### E2Eテスト（対象にする利用者の流れ）
-- [x] ログインした人が、友達タブ → 設定 → 「問い合わせ」で、種類「不具合」を選び、内容（`<!channel> & テスト` を含む）を書いて送ると、「送りました」が出る。`/__e2e__/outbox/drain` のあと、`GET /__e2e__/contact/posts` で、その人の送信が1通だけあり、内容がエスケープされている（`<!channel>` がそのまま入っていない）。`e2e/contact.spec.ts`。今の `mobile` の設定でも回る（T-20）。E2E では、API の `contactStartAt` を `0` に、画面の `__CONTACT_FORCE_OPEN__` を `true` にして、公開の日によらずに回す（「振る舞い 11.」）
+- [x] ログインした人が、ヘッダーの自分のアイコン（T-62 で友達タブから移した） → 設定 → 「問い合わせ」で、種類「不具合」を選び、内容（`<!channel> & テスト` を含む）を書いて送ると、「送りました」が出る。`/__e2e__/outbox/drain` のあと、`GET /__e2e__/contact/posts` で、その人の送信が1通だけあり、内容がエスケープされている（`<!channel>` がそのまま入っていない）。`e2e/contact.spec.ts`。今の `mobile` の設定でも回る（T-20）。E2E では、API の `contactStartAt` を `0` に、画面の `__CONTACT_FORCE_OPEN__` を `true` にして、公開の日によらずに回す（「振る舞い 11.」）
 - [ ] このテストに `@iphone` を付け、WebKit（iPhone の端末の設定）でも回す（決定事項10。docs/specs/T-21-webkit-e2e.md「WebKit で回すテスト」の表に足す）。複数行の入力欄・チップ・画面の幅のはみ出しが iPhone の Safari で崩れないかを見るため
 - 回数の上限・失敗の文言・退会は単体テストで確かめる（6回送る流れは E2E にしない）。
 
@@ -454,3 +454,4 @@ Incoming Webhook の JSON：
 | 2026-11-23 | 利用者の判断で、問い合わせを公表日（2026年11月23日）から開くことにした（決めたこと10）。問い合わせの分の定めだけ公表日から適用すると「この改定で変わるところ」に書いた | 利用者の判断（今すぐ公開） |
 | 2026-11-24 | 通報（T-33）が同じ仕組みと届け先を使うことを書いた | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-24 | メールアドレスがない人（LINE でログインした人）向けに、返信先を内容に書いてもらう文を足した | T-32 実装PR（docs/specs/T-32-line-login.md 決めたこと7） |
+| 2026-11-29 | 問い合わせの E2E の入口を、ヘッダーの自分のアイコンに直した | T-62 実装PR（docs/specs/T-62-ui-polish.md「U-13」） |

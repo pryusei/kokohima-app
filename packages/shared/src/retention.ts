@@ -40,6 +40,8 @@ export const RETENTION = {
   wishSuggestionAttemptsDaysBefore: 3,
   /** 1日の数（アイコンを変えた回数。中身は持たない）：日付が UTC の今日のこの日数前より前なら消す（T-48） */
   dailyCountsDaysBefore: 3,
+  /** 監査ログ（ログイン・ログアウト・カレンダーの連携と解除・公開設定の変更・退会）：起きてから。退会しても消さない（T-63） */
+  auditEventsDays: 30,
   /** 冪等キー */
   idempotencyKeysHours: 24,
   /** カレンダーの埋まりのキャッシュ（KV） */

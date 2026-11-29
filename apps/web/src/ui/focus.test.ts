@@ -30,12 +30,14 @@ describe("フォーカスの輪", () => {
     expect(rule).not.toMatch(/box-shadow/);
   });
 
-  it("ソースで輪を消さない", () => {
+  it("ソースで輪を消さない（例外はシートの外枠だけ）", () => {
     expect(Object.keys(sources).length).toBeGreaterThan(20);
     const found = Object.entries(sources).flatMap(([path, text]) =>
       (text.match(HIDES_RING) ?? []).map((m) => `${path}: ${m.trim()}`),
     );
-    expect(found).toEqual([]);
+    // シートの外枠（role="dialog"・tabIndex=-1）は押せる部品ではなく、読み上げに名前を伝えるためにフォーカスを置くだけなので輪を出さない
+    // （docs/specs/T-62-ui-polish.md「U-02」）。シートの中の部品の輪はこの検査のまま守る
+    expect(found).toEqual(["./BottomSheet.tsx: focus-visible:outline-none"]);
   });
 
   it("検査が輪を消す指定を見つけられる", () => {
