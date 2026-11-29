@@ -253,21 +253,40 @@ export async function getPreferences(d1: D1Database, userId: string) {
     .first<PreferenceRow>();
 }
 
-export async function putPreferences(
+/**
+ * パッチにある項目だけを1つの文で書く（pryusei/kokohima-app#116）。パッチにない項目は NULL を渡し、
+ * 行があれば今の値のまま、なければ初期値（種別は 1＝オン、ロック画面は 'hidden'）にする。
+ * 同時に来た部分更新が、互いの変更を上書きしない。退会した人には書かず null を返す
+ */
+export async function patchPreferences(
   d1: D1Database,
   userId: string,
-  p: Record<Category, boolean> & { lockScreen: LockScreen },
+  p: Partial<Record<Category, boolean> & { lockScreen: LockScreen }>,
   now: number,
 ) {
-  await d1
+  const v = (b: boolean | undefined) => (b === undefined ? null : +b);
+  return d1
     .prepare(
       `INSERT INTO notification_preferences (user_id, invites, broadcasts, meetups, friends, calendar, lock_screen, updated_at)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?8, ?7 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?1 AND withdrawn_at IS NULL)
-       ON CONFLICT (user_id) DO UPDATE SET invites = ?2, broadcasts = ?3, meetups = ?4, friends = ?5, calendar = ?6,
-         lock_screen = ?8, updated_at = ?7`,
+       SELECT ?1, COALESCE(?2, 1), COALESCE(?3, 1), COALESCE(?4, 1), COALESCE(?5, 1), COALESCE(?6, 1),
+         COALESCE(?8, 'hidden'), ?7
+       WHERE EXISTS (SELECT 1 FROM users WHERE id = ?1 AND withdrawn_at IS NULL)
+       ON CONFLICT (user_id) DO UPDATE SET invites = COALESCE(?2, invites), broadcasts = COALESCE(?3, broadcasts),
+         meetups = COALESCE(?4, meetups), friends = COALESCE(?5, friends), calendar = COALESCE(?6, calendar),
+         lock_screen = COALESCE(?8, lock_screen), updated_at = ?7
+       RETURNING invites, broadcasts, meetups, friends, calendar, lock_screen`,
     )
-    .bind(userId, +p.invites, +p.broadcasts, +p.meetups, +p.friends, +p.calendar, now, p.lockScreen)
-    .run();
+    .bind(
+      userId,
+      v(p.invites),
+      v(p.broadcasts),
+      v(p.meetups),
+      v(p.friends),
+      v(p.calendar),
+      now,
+      p.lockScreen ?? null,
+    )
+    .first<PreferenceRow>();
 }
 
 // ---- プッシュの購読 ----
