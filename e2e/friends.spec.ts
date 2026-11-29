@@ -35,7 +35,7 @@ test("「設定を変える」で1人にして作り直したリンクで友達�
 
   await b.page.goto(remade);
   await b.page.getByRole("button", { name: "友達になる" }).click();
-  await expect(friendList(b.page).getByText(a.displayName)).toBeVisible();
+  await expect(friendList(b.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
 
   await c.page.goto(first);
   await expect(c.page.getByText(/このリンクは使えません/)).toBeVisible();
@@ -48,7 +48,7 @@ test("友達が1人の「みんな」は「暇な人いる？と募る」の代�
   const url = await createInviteUrl(a.page);
   await b.page.goto(url);
   await b.page.getByRole("button", { name: "友達になる" }).click();
-  await expect(friendList(b.page).getByText(a.displayName)).toBeVisible();
+  await expect(friendList(b.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
 
   await a.page.goto("/");
   await expect(a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: `${b.displayName}を誘う` })).toBeVisible();
@@ -61,7 +61,7 @@ test("友達が1人の「みんな」は「暇な人いる？と募る」の代�
 
   await c.page.goto(second);
   await c.page.getByRole("button", { name: "友達になる" }).click();
-  await expect(friendList(c.page).getByText(a.displayName)).toBeVisible();
+  await expect(friendList(c.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
 
   await a.page.goto("/");
   await expect(a.page.getByRole("link", { name: "暇な人いる？と募る" })).toBeVisible();
