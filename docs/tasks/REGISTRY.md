@@ -84,7 +84,7 @@
 | T-65 | 辛口レビューの小さな直し | 作業中 | docs/specs/T-65-review-small-fixes.md | 仕様書 #257 |
 | T-66 | 誘いタブと「みんな」の並び・誘うフォームの作り直し | 予約 | | #255 |
 | T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 予約 | | #256 |
-| T-68 | 続く輪（グループ） | 作業中 | docs/specs/T-68-ring-group.md・docs/tasks/T-68-ring-group.md | #178・#260。仕様書PR |
+| T-68 | グループ（T-38 の輪を続く集まりにする） | 作業中 | docs/specs/T-68-ring-group.md・docs/tasks/T-68-ring-group.md | #178・#260。仕様書PR |
 
 ## 重なり（番号が2回使われたもの）
 
