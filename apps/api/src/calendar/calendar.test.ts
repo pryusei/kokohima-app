@@ -1342,7 +1342,7 @@ describe("ログ", () => {
     await tick(15 * MIN);
     await syncConnection(h.ctx, a.id, "google").catch(() => {});
     const message = {
-      body: { kind: "outbox" as const, id: "m1", type: "AvailabilityCancelledByCalendar", payload: '{"userId":"secret-user"}' },
+      body: { kind: "outbox" as const, id: "0f8b6a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b", type: "AvailabilityCancelledByCalendar", payload: '{"userId":"secret-user"}' },
       attempts: 6,
       ack: vi.fn(),
       retry: vi.fn(),
@@ -1353,6 +1353,8 @@ describe("ログ", () => {
     await u.call("DELETE", "/api/v1/calendar/connections/google", { token: a.token });
     const logged = [...log.mock.calls, ...err.mock.calls, ...warn.mock.calls].flat().join("\n");
     expect(warn.mock.calls.flat().join("\n")).toContain("job_dead_lettered");
+    // 許可リストで項目が落ちていない（docs/specs/T-64-log-allowlist.md「2.」）
+    expect(warn.mock.calls.flat().join("\n")).not.toContain("rejectedFields");
     expect(logged).not.toMatch(/secret-user|refresh-|access-|v1\.cal-1|Bearer/);
     log.mockRestore();
     err.mockRestore();

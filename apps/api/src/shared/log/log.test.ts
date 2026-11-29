@@ -339,7 +339,23 @@ describe("許可リストとコード", () => {
 
   const used = (Object.keys(LOG_EVENTS) as LogEventName[]).filter((e) => e !== "log_event_unknown" && e !== "log_failed");
   it.each(used)("%s は apps/api/src のどこかに文字列として現れる（使わなくなった event を残さない）", (event) => {
-    expect(code).toContain(`"${event}"`);
+    // logEvent の第1引数の中に現れる（三項演算子で選ぶ job_* も当たる。problem の code の "rate_limited" は数えない）
+    expect(code).toMatch(new RegExp(`logEvent\\([^;]*?"${event}"`));
+  });
+
+  it("job_dead_lettered・job_failed（三項演算子で選ぶ）も logEvent の第1引数として当たる", () => {
+    for (const event of ["job_dead_lettered", "job_failed"]) {
+      expect(code).toMatch(new RegExp(`logEvent\\([^;]*?"${event}"`));
+    }
+  });
+
+  it("ソースの INSERT INTO outbox に直接書いた type が、すべて OUTBOX_TYPES に入っている", () => {
+    // SQL の文字列（INSERT INTO outbox から文字列の終わりまで）の中の、'型の名前' の形の文字列
+    const literals = [...code.matchAll(/INSERT INTO outbox\b[^`"]*/g)].flatMap(([sql]) =>
+      [...sql.matchAll(/'([A-Z][A-Za-z]+)'/g)].map((m) => m[1]!),
+    );
+    expect(literals).toEqual(expect.arrayContaining(["FriendshipEstablished", "BroadcastSent", "MeetupConfirmed"]));
+    for (const type of literals) expect(OUTBOX_TYPES).toContain(type);
   });
 
   it("event の名前は決まりの形（小文字の英数字と _）", () => {
