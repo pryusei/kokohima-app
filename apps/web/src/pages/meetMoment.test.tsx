@@ -134,8 +134,8 @@ describe("誘いの「行く」", () => {
     expect((dots[1] as HTMLElement).style.getPropertyValue("--kh-meet-from")).toBe("74px");
     // 時間の欄は演出の中にだけ出す（二重に出さない）
     expect(screen.getAllByText("10/10（土） 19:00〜23:00")).toHaveLength(1);
-    // 既存の「成立した予定を見る」は1つだけ（演出の中に重ねない）
-    expect(screen.getAllByRole("link", { name: "成立した予定を見る" })).toHaveLength(1);
+    // 既存の「決まった予定を見る」は1つだけ（演出の中に重ねない）
+    expect(screen.getAllByRole("link", { name: "決まった予定を見る" })).toHaveLength(1);
     await waitFor(() => expect(hasSeenMeetMoment(MEETUP_ID)).toBe(true));
   });
 
@@ -256,7 +256,7 @@ describe("誘った側（成立を知って最初に開いた1回だけ）", () 
   ])("%sでは流さない", async (_label, over) => {
     open(`/meetups/${MEETUP_ID}`, { [`/api/v1/meetups/${MEETUP_ID}`]: json(meetup(over)) });
     renderApp();
-    expect(await screen.findByRole("heading", { name: "成立した予定" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "決まった予定" })).toBeVisible();
     await screen.findByText(/^10\/(9|10)（.）/);
     expect(moment()).toBeNull();
     // 流さない予定は端末に記録しない
@@ -277,7 +277,7 @@ describe("募集で決めたとき（3人以上）", () => {
     const region = await screen.findByRole("region", { name: "決まった！" });
     expect(within(region).getByText("友1・友2ほか1人と会える")).toBeVisible();
     expect([...region.querySelectorAll("[data-testid=meet-dot]")].map((d) => d.textContent)).toEqual(["は", "友", "友", "友"]);
-    expect(screen.getAllByRole("link", { name: "成立した予定を見る" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "決まった予定を見る" })).toHaveLength(1);
   });
 
   it("宛先の人が、決まった募集を最初に開いたときも流す", async () => {
@@ -392,13 +392,13 @@ describe("成立の瞬間に足す部分（docs/specs/T-56-motion.md「M-04」�
     expect(moment()).toBeNull();
   });
 
-  it("「成立した予定を見る」は meet の塗りのボタン（bg-meet）で1つだけ（誘いの詳細）", async () => {
+  it("「決まった予定を見る」は meet の塗りのボタン（bg-meet）で1つだけ（誘いの詳細）", async () => {
     open(`/invites/${INVITE_ID}`, {
       [`/api/v1/direct-invites/${INVITE_ID}`]: json(invite({ status: "confirmed", meetupId: MEETUP_ID })),
       [`/api/v1/meetups/${MEETUP_ID}`]: json(meetup()),
     });
     renderApp();
-    const links = await screen.findAllByRole("link", { name: "成立した予定を見る" });
+    const links = await screen.findAllByRole("link", { name: "決まった予定を見る" });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", `/meetups/${MEETUP_ID}`);
     expect(links[0]?.className).toContain("bg-meet");
@@ -409,7 +409,7 @@ describe("成立の瞬間に足す部分（docs/specs/T-56-motion.md「M-04」�
     expect(badge()).toHaveClass("animate-kh-badge-pop");
   });
 
-  it("募集で自分が決めると、バッジがぽんとし、「成立した予定を見る」は meet の塗りのボタンで1つだけ", async () => {
+  it("募集で自分が決めると、バッジがぽんとし、「決まった予定を見る」は meet の塗りのボタンで1つだけ", async () => {
     markMeetMomentSeen(MEETUP_ID);
     open(`/broadcasts/${BROADCAST_ID}`, {
       [`/api/v1/broadcasts/${BROADCAST_ID}`]: [json(broadcast()), json(broadcast({ status: "decided", meetupId: MEETUP_ID }))],
@@ -417,7 +417,7 @@ describe("成立の瞬間に足す部分（docs/specs/T-56-motion.md「M-04」�
     });
     renderApp();
     await userEvent.click(await screen.findByRole("button", { name: "決める" }));
-    const links = await screen.findAllByRole("link", { name: "成立した予定を見る" });
+    const links = await screen.findAllByRole("link", { name: "決まった予定を見る" });
     expect(links).toHaveLength(1);
     expect(links[0]?.className).toContain("bg-meet");
     expect(badge()).toHaveClass("animate-kh-badge-pop");
@@ -433,7 +433,7 @@ describe("成立の瞬間に足す部分（docs/specs/T-56-motion.md「M-04」�
     await screen.findByRole("dialog", { name: "あきさんの募集" });
     await waitFor(() => expect(badge()).not.toBeNull());
     expect(badge()).not.toHaveClass("animate-kh-badge-pop");
-    expect(screen.queryByRole("link", { name: "成立した予定を見る" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "決まった予定を見る" })).toBeNull();
   });
 
   it("一覧のカードのバッジは動かさない（ぽんを付けるのは詳細だけ）", () => {
@@ -455,7 +455,7 @@ describe("演出の中のカレンダーへの入れ方（docs/specs/T-59-choose
     await userEvent.click(within(region).getByRole("button", { name: "カレンダーに追加" }));
     expect(within(region).getByRole("link", { name: "Googleカレンダーに追加" })).toBeVisible();
     expect(within(region).getByRole("button", { name: "ほかのカレンダーに追加" })).toBeVisible();
-    expect(screen.getAllByRole("link", { name: "成立した予定を見る" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "決まった予定を見る" })).toHaveLength(1);
     expect(calls.some((c) => c.url === "/api/v1/calendar/connections")).toBe(false);
   });
 
@@ -469,7 +469,7 @@ describe("演出の中のカレンダーへの入れ方（docs/specs/T-59-choose
     await userEvent.click(await screen.findByRole("button", { name: "決める" }));
     const region = await screen.findByRole("region", { name: "決まった！" });
     expect(await within(region).findByRole("button", { name: "カレンダーに追加" })).toBeVisible();
-    expect(screen.getAllByRole("link", { name: "成立した予定を見る" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "決まった予定を見る" })).toHaveLength(1);
   });
 });
 

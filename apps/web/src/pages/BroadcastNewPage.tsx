@@ -18,19 +18,17 @@ import { keys } from "../api/keys";
 import { formatTime, localDateOf, PRESET_LABELS, PRESET_NAMES } from "../availability/format";
 import { presetsQuery, today } from "../availability/queries";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
-import { buttonClass } from "../ui/Button";
 import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
 import { LoadError, Loading, Note } from "../ui/feedback";
-import { inputClass, labelClass } from "../ui/form";
+import { Chip, inputClass, labelClass } from "../ui/form";
 import { EXPIRES, rangeOf, sendErrorText } from "../invitations/form";
-import { nextQuarter } from "../invitations/format";
+import { isPresetSelected, nextQuarter } from "../invitations/format";
 import { broadcastQuery } from "../invitations/queries";
 import { swapSheet, useLocation } from "../router";
 import { everyFriendQuery } from "../account/friends";
 import { displayNameOf, meQuery } from "../account/me";
 import { wishQuery } from "../wish/queries";
 import { ringFriendIds, ringListQuery, ringMembersQuery } from "../rings/queries";
-import { Chip } from "../ui/form";
 
 // 募集の作成（docs/specs/T-05-broadcast.md「画面」、キャンバス「11 募集の作成」）。後ろに「みんな」を出したシートで開く。「もう一度募集する」は ?from=<募集のID> で開く
 // 宛先の上のグループのチップで、グループの友達をまとめて選ぶ。?ring=<id> で開くと、そのグループの友達を選んだ状態（docs/specs/T-68-ring-group.md「5.」）
@@ -219,10 +217,11 @@ function BroadcastForm({ friends, initial, ringChoices }: { friends: Friend[]; i
         <input className={inputClass} type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
       </label>
       <div className="flex flex-wrap gap-2">
+        {/* 今の時刻がプリセットと同じなら、そのチップを選ばれた見た目にする（docs/specs/T-65-review-small-fixes.md「5.」） */}
         {PRESET_NAMES.map((name) => (
-          <button key={name} type="button" className={buttonClass("secondary", { size: "s" })} onClick={() => applyPreset(name)}>
+          <Chip key={name} selected={isPresetSelected(presets.data?.[name], start, end)} onClick={() => applyPreset(name)}>
             {PRESET_LABELS[name]}
-          </button>
+          </Chip>
         ))}
       </div>
       <div className="flex gap-2">

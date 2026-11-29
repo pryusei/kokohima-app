@@ -251,6 +251,20 @@ describe("プライバシー ポリシーの本文", () => {
     expect(google).toHaveAttribute("rel", "noopener noreferrer");
   });
 
+  // 画面の「成立」を「決まった」にした改定（docs/specs/T-65-review-small-fixes.md「7.」。予告なし。T-19 決めたこと17）
+  it("「成立」は使わず「決まった予定」「決まったときの演出」と書き、改定日の行は1つだけで予告の行は出ない", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    const h1 = await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const page = h1.closest("main") ?? document.body;
+    expect(page.textContent).not.toContain("成立");
+    expect(screen.getByText(/返事、決まった予定$/)).toBeVisible();
+    expect(screen.getByText(/^決まったときの演出を同じ予定で何度も出さないために/)).toBeVisible();
+    expect(screen.getAllByText(/^改定日（効力が生じる日）：/)).toHaveLength(1);
+    expect(screen.queryByText(/^公表日：/)).toBeNull();
+  });
+
   // Google の審査のための英語の段落（docs/specs/T-44-landing.md「7.」、T-19 決めたこと18）
   it("「11.」：lang=\"en\" の In English の節に、限定使用の公式の形の英文と User Data Policy へのリンク、日本語と同じ範囲の数行がある", async () => {
     window.history.replaceState(null, "", "/privacy");

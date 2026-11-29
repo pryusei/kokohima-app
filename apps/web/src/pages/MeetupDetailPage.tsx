@@ -17,7 +17,7 @@ import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
 import { LinkCard } from "../ui/LinkCard";
 import { useResultBand } from "../ui/ResultBand";
 
-// 成立した予定（docs/specs/T-04-direct-invite.md「画面」、キャンバス「15 成立した予定」）。「やっぱり難しい」は確認なしで送る
+// 決まった予定（docs/specs/T-04-direct-invite.md「画面」、キャンバス「15 決まった予定」）。「やっぱり難しい」は確認なしで送る
 // 後ろに誘いタブを出したシートで開く（docs/specs/T-11-design.md「画面のつながり」）
 
 /** Google カレンダーの連携から戻ってきたときの結果（docs/specs/T-57-meetup-google-calendar.md「5.」。文言は T-59「振る舞い 3.」） */
@@ -74,7 +74,7 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
 
   if (meetup.error instanceof ApiError && meetup.error.status === 404) {
     return (
-      <SheetScreen title="成立した予定" label="成立した予定" parent="/invites">
+      <SheetScreen title="決まった予定" label="決まった予定" parent="/invites">
         <p role="status">この予定は見つかりませんでした。</p>
       </SheetScreen>
     );
@@ -86,18 +86,18 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
 
   return (
     <SheetScreen
-      label="成立した予定"
+      label="決まった予定"
       parent="/invites"
       title={
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-bold">成立した予定</h2>
+          <h2 className="text-xl font-bold">決まった予定</h2>
           {m &&
             (cancelled ? (
               <Badge tone="quiet">やっぱり難しくなりました</Badge>
             ) : (
               // 成立の演出が流れるときだけ「ぽん」とする（docs/specs/T-56-motion.md「M-04」）
               <Badge tone="meet" pop={moment !== null}>
-                成立
+                決まった
               </Badge>
             ))}
         </div>
