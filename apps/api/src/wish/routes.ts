@@ -12,7 +12,7 @@ import { idempotent } from "../http/idempotency";
 import { problem } from "../http/problem";
 import { rateLimit } from "../http/rateLimit";
 import { validationFailed } from "../http/validation";
-import { requireActiveSessionForWrites, requireAuth } from "../identity/middleware";
+import { requireActiveSession, requireAuth } from "../identity/middleware";
 import { decodeCursor, encodeCursor } from "../shared/cursor";
 import * as suggestions from "./application/suggestions";
 import * as wishes from "./application/wishes";
@@ -32,12 +32,12 @@ async function json(c: Context<AppEnv>) {
 
 export function wishRoutes() {
   const app = new Hono<AppEnv>();
-  app.use("/wishes", requireAuth, requireActiveSessionForWrites);
-  app.use("/wishes/*", requireAuth, requireActiveSessionForWrites);
-  app.use("/friend-wishes", requireAuth, requireActiveSessionForWrites);
-  app.use("/friends/:friendId/wishes", requireAuth, requireActiveSessionForWrites);
-  app.use("/wish-suggestions", requireAuth, requireActiveSessionForWrites);
-  app.use("/wish-suggestions/*", requireAuth, requireActiveSessionForWrites);
+  app.use("/wishes", requireAuth, requireActiveSession);
+  app.use("/wishes/*", requireAuth, requireActiveSession);
+  app.use("/friend-wishes", requireAuth, requireActiveSession);
+  app.use("/friends/:friendId/wishes", requireAuth, requireActiveSession);
+  app.use("/wish-suggestions", requireAuth, requireActiveSession);
+  app.use("/wish-suggestions/*", requireAuth, requireActiveSession);
 
   app.post("/wishes", idempotent, async (c) => {
     const body = createWishRequestSchema.safeParse(await json(c));

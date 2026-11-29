@@ -73,14 +73,14 @@ export function calendarRoutes() {
     return c.redirect(`${c.env.APP_ORIGIN}${result.returnPath}?calendar=${result.connected ? "connected" : "failed"}`, 303);
   });
 
-  app.get("/calendar/connections", requireAuth, async (c) => c.json(await getConnections(ctx(c), c.var.viewer.userId)));
+  app.get("/calendar/connections", requireAuth, requireActiveSession, async (c) => c.json(await getConnections(ctx(c), c.var.viewer.userId)));
 
   app.delete("/calendar/connections/google", requireAuth, requireActiveSession, async (c) => {
     const ok = await disconnectGoogle(ctx(c), c.var.viewer.userId);
     return ok ? c.body(null, 204) : notFound(c);
   });
 
-  app.get("/calendar/free-slots", requireAuth, rateLimit({ group: "free_slots", limiter: "RL_USER", by: "user" }), async (c) => {
+  app.get("/calendar/free-slots", requireAuth, requireActiveSession, rateLimit({ group: "free_slots", limiter: "RL_USER", by: "user" }), async (c) => {
     const q = rangeQuerySchema.safeParse(c.req.query());
     if (!q.success) return validationFailed(c, q.error);
     const from = Date.parse(q.data.from);
