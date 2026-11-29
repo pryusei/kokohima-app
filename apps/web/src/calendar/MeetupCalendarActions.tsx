@@ -1,5 +1,6 @@
 import { googleCalendarAddUrl, type Meetup } from "@kokohima/shared";
 import { useId, useState } from "react";
+import { publicOrigin } from "../native/shell";
 import { buttonClass } from "../ui/Button";
 import { Collapse } from "../ui/Collapse";
 import { Note } from "../ui/feedback";
@@ -62,7 +63,7 @@ export function MeetupCalendarActions({ meetup }: { meetup: Meetup }) {
         <div id={panelId}>
           <Collapse show={open}>
             <div className="flex flex-col divide-y divide-line border-t border-line bg-surface-sunken">
-              <a className={ROW} href={googleCalendarAddUrl(meetup, window.location.origin)} target="_blank" rel="noopener noreferrer">
+              <a className={ROW} href={googleCalendarAddUrl(meetup, publicOrigin())} target="_blank" rel="noopener noreferrer">
                 Googleカレンダーに追加
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />

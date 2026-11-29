@@ -1,4 +1,5 @@
 import { refreshResponseSchema } from "@kokohima/shared";
+import { isAppShell } from "../native/shell";
 import { tokenStore } from "./tokenStore";
 
 // 更新用トークン（HttpOnly Cookie）でアクセストークンを取り直す。
@@ -54,6 +55,8 @@ async function doRefresh(versionAtStart: number): Promise<RefreshOutcome> {
 let inFlight: Promise<RefreshOutcome> | null = null;
 
 export function refreshAccessToken(): Promise<RefreshOutcome> {
+  // iOS のアプリでは T-73 までログインできないので、更新を送らずログインしていない扱いにする（docs/specs/T-72-ios-app.md「3.」）
+  if (isAppShell()) return Promise.resolve("unauthenticated");
   // 同じタブの中の同時呼び出しは1回にまとめる
   if (inFlight) return inFlight;
   const versionAtStart = tokenStore.version();
