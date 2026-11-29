@@ -567,6 +567,17 @@ describe("リンクの置き場所", () => {
     expect(clause("8. 保存する期間").textContent).toContain(`アイコンの画像：変えた・外した・退会したときから${RETENTION.avatarImageGraceHours}時間で消します`);
   });
 
+  it("プライバシー ポリシー：友達には時刻の範囲と時間帯の名前が見えると書く（T-41 決めたこと9）", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const fourth = clause("4. ほかの利用者に見えるもの").textContent;
+    expect(fourth).toContain("「ここ暇」（時刻の範囲と、「夜」「4限のあと」などの時間帯の名前）が見えます");
+    expect(fourth).not.toContain("時刻の範囲だけ");
+    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年11月29日");
+  });
+
   it("招待リンクの受け口：lookup が終わってからリンクを出し、開いて戻っても招待を続けられる", async () => {
     window.history.replaceState(null, "", "/invite#t=secret-invite-token");
     let release: () => void = () => {};
