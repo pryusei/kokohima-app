@@ -125,6 +125,8 @@ test("友達を解除すると、双方の一覧から消える", async ({ brows
   await a.page.getByRole("button", { name: `${b.displayName}さんへの操作` }).click();
   await a.page.getByRole("button", { name: "友達を解除" }).click();
   await a.page.getByRole("button", { name: `${b.displayName}さんとの友達を解除する` }).click();
+  // 解除が終わる前に押すと、同じシートの元の画面の「戻る」（操作を閉じる）を押してしまうので、結果の一文を待つ
+  await expect(a.page.getByText("友達を解除しました。")).toBeVisible();
   await a.page.getByRole("button", { name: "戻る" }).click();
   await expect(a.page).toHaveURL(/\/friends$/);
   await expect(a.page.getByText("まだ友達はいません")).toBeVisible();
