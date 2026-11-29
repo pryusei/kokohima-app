@@ -47,7 +47,7 @@
 
 ### 入力
 - `createBroadcastRequestSchema`：`{ recipientIds, startsAt, endsAt, area, message, url, expiresIn }`（strict）
-  - `recipientIds`：UUID の配列。2〜100人、重複なし（決定事項7）
+  - `recipientIds`：UUID の配列。2〜100人、重複なし（決定事項7）。画面では、宛先の上のグループのチップで、グループの友達をまとめて選べる（API は変えない。グループとのつながりは保存しない。docs/specs/T-68-ring-group.md「5.」）
   - `startsAt`・`endsAt`・`area`・`message`・`url`・`expiresIn`：T-04 の `createDirectInviteRequestSchema` と同じ規則と既定値
 - 応じる・やめる・決めるは本文なし（本文があっても読まない）
 - `box`：`received`（自分が宛先）・`sent`（自分が募集者）。必須。`limit` は1〜50（既定20）
@@ -240,3 +240,4 @@
 | 2026-11-23 | 募集の作成画面の `?wish=`（T-22）を足した | T-22 実装PR（docs/specs/T-22-wishlist.md） |
 | 2026-11-24 | ブロックしても、すでにある募集への応答を変えないこと（解除と同じ）と、届いた募集の「…」を足した | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-24 | 画面に、決めたときの成立の演出と3人以上の並べ方（T-43）を足した | T-43 実装PR（docs/specs/T-43-meet-moment.md） |
+| 2026-11-29 | 宛先のグループのチップ（画面だけ）を足した | T-68 実装PR（docs/specs/T-68-ring-group.md） |

@@ -44,7 +44,7 @@
 | DELETE | `/api/v1/recurrence-rules/{id}` | Bearer | なし | 204 | 404 |
 | POST | `/api/v1/recurrence-rules/{id}/exceptions` | Bearer | JSON：`{ date: "YYYY-MM-DD" }`（ルールのタイムゾーンでの日付） | 204（その日だけ外す） | 400（ルールの曜日でない、過去、60日より先）、404 |
 | DELETE | `/api/v1/recurrence-rules/{id}/exceptions/{date}` | Bearer | なし | 204（外したのを戻す） | 404 |
-| GET | `/api/v1/friend-availabilities` | Bearer | query：`from`、`to`（最長14日）、`cursor` | 200：`{ items: friendAvailabilitySchema[], nextCursor }`（500件ずつ） | 400、429 `rate_limited`（利用者IDごとに60秒に20回。T-14） |
+| GET | `/api/v1/friend-availabilities` | Bearer | query：`from`、`to`（最長14日）、`cursor`、`ringId`（任意。グループで絞る。T-68） | 200：`{ items: friendAvailabilitySchema[], nextCursor }`（500件ずつ） | 400、404 `not_found`（`ringId` のグループに入っていない・存在しない。T-68）、429 `rate_limited`（利用者IDごとに60秒に20回。T-14。絞り込みも同じ回数を使う） |
 | GET | `/api/v1/friends/{friendId}` | Bearer | なし | 200：`friendSchema`（T-02と同じ形） | 404（友達でない） |
 | GET | `/api/v1/friends/{friendId}/availabilities` | Bearer | query：`from`、`to`（最長31日） | 200：`{ items: slotSchema[], nextCursor: null }` | 400、404（友達でない。片方向の行しかない場合も） |
 
@@ -239,3 +239,4 @@
 | 2026-11-24 | 友達の詳細の「自分の暇を見せる」と解除を「…」のシートに移したことを注記した | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-24 | 追加の入力に今ひま（`{ freeNow: true, startsAt? }`）、自分の一覧に `freeNow` を足した | T-40 実装PR（docs/specs/T-40-ima-hima.md） |
 | 2026-11-24 | ここ暇タブの画面を週の帯（T-55）に置き換えたことを、画面の節と E2E に注記した | docs/specs/T-55-availability-week-grid.md |
+| 2026-11-29 | 「みんな」に `ringId` の絞り込みを足した（グループの人に絞るだけで、3条件はそのまま） | T-68 実装PR（docs/specs/T-68-ring-group.md） |

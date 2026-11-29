@@ -55,7 +55,9 @@
 | お知らせ（`notifications`） | 作ってから30日 | この仕様書（T-07 の90日を直す） |
 | お知らせの日ごとの数 | UTC で3日前の日付より前 | T-07 |
 | 招待リンク（`invite_links`） | 期限から30日 | この仕様書 |
-| 輪と輪のリンク（`rings`。`ring_members`・`ring_connections` も一緒に消える） | 期限から30日（止めたものも。輪でできた友達は残る） | T-38 |
+| グループ（`rings`。`ring_members`・`ring_connections` も一緒に消える） | 作った人のほかに今も入っている人がいないまま、リンクの期限から30日（止めたものも。グループでできた友達は残る）。作った人がなくすか退会するまでは残る | T-38・T-68 |
+| グループから抜けた人の行（`ring_members` の `left_at` の行と、その人の `ring_connections`） | 抜けてから30日（外された行は、グループが消えるまで残す。友達は残る） | T-68 |
+| グループの作成・新しいリンクの記録（`ring_link_issues`） | 作ってから24時間（作る回数を数えるだけ） | T-68 |
 | くり返しの例外（`recurrence_exceptions`） | 日付が UTC の今日の2日前より前（日付から3日目に消える） | この仕様書 |
 | 公開設定の「見せる」の行（`sharing_policies`、`visible = 1`） | 友達でなくなったとき・退会のとき | この仕様書、T-16 |
 | 公開設定の「見せない」の行（`sharing_policies`、`visible = 0`） | 退会のとき（友達を解除しても残す） | T-02 決定事項5、T-16 |
@@ -109,7 +111,9 @@
 
 ### 5. 招待リンク
 - 期限 `expires_at` が今から30日より前の行を消す（ちょうど30日の行は残る。使い切ったもの・無効化したものも、期限で消える。期限は最長7日。T-02）。1回に1000行。
-- 輪（T-38）も同じ：`rings` の期限が今から30日より前の行を、止めたものも消す（step は `cleanup_rings`。1回に1000行。`ring_members`・`ring_connections` は CASCADE で一緒に消える）。輪でできた友達（`friendships`）は消さない。
+- グループ（T-38・T-68）：`rings` の期限が今から30日より前で、作った人のほかに `left_at IS NULL AND removed_at IS NULL` の行がないものを、止めたものも消す（step は `cleanup_rings`。1回に1000行。`ring_members`・`ring_connections` は CASCADE で一緒に消える）。グループでできた友達（`friendships`）は消さない。
+- グループから抜けた行（T-68）：`left_at` が今から30日より前で `removed_at IS NULL` の行を、そのグループのその人の `ring_connections`（両方向）と一緒に消す（step は `cleanup_ring_left_members`。1回に1000行）。
+- グループの作成・新しいリンクの記録（T-68）：`ring_link_issues` の作ってから24時間を過ぎた行を消す（step は `cleanup_ring_link_issues`。1回に1000行）。
 
 ### 6. くり返しの例外
 - `local_date` が、UTC の今日の2日前の日付より前の行を消す（日付の当日・翌日・翌々日は残る）。タイムゾーンの差は最大1日なので、どのタイムゾーンでも過去の日付になっている。表示は、終わっていない枠と今日以降の例外しか使わないので変わらない。1回に1000行。
@@ -275,3 +279,4 @@
 | 2026-11-24 | 保持期間の一覧にブロックと通報を足した（Slack のメッセージは問い合わせと同じ行。`retention.ts` の値は増やさない） | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-28 | 休眠中も止まらないものを「前に書いた予定の削除」にした（成立した予定の書き込みはやめた） | T-59 実装PR（docs/specs/T-59-choose-calendar-add.md） |
 | 2026-11-29 | 保持期間の一覧と「5.」に輪（期限から30日。step は `cleanup_rings`）を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
+| 2026-11-29 | グループの保持（作った人しかいないまま期限から30日）、抜けた行（30日）、`ring_link_issues`（24時間）を足した | T-68 実装PR（docs/specs/T-68-ring-group.md） |
