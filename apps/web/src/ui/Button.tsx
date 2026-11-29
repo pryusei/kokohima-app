@@ -3,12 +3,12 @@ import { Link } from "./Link";
 import { useOnline } from "./online";
 
 // ボタン（デザインシステム「Button」）。主＝action、灯り＝lamp（ここ暇を作る・募るだけ）、副＝枠つき、文字だけ＝ghost、
-// ログインの事業者の決まりの色＝line・apple、保存・送信できた直後＝saved（SaveButton・SubmitButton だけが使う。T-54・T-56 M-03）、
+// ログインの事業者の決まりの色＝line・google・apple、保存・送信できた直後＝saved（SaveButton・SubmitButton だけが使う。T-54・T-56 M-03）、
 // 成立した予定へ進む＝meet（T-56 M-04）（docs/specs/T-11-design.md「共通の部品」）。
 // 色は1つの variant の中だけで決める。Tailwind v4 は同じ性質のクラスをクラス名の順に出すので、
 // buttonClass() のあとに bg-・text-・border- を足しても上書きにならない（後ろに書いたほうが勝つとは限らない）
 
-export type ButtonVariant = "primary" | "lamp" | "secondary" | "ghost" | "line" | "apple" | "saved" | "meet";
+export type ButtonVariant = "primary" | "lamp" | "secondary" | "ghost" | "line" | "google" | "apple" | "saved" | "meet";
 
 // 押した縮みは、押せるときだけ（disabled・aria-disabled（送信中・「✓ 送りました」のあいだ）では縮まない）。
 // 打ち消しのクラス（active:scale-100）を後ろに足しても、出力の順で負けることがあるので、条件のほうに書く
@@ -25,8 +25,10 @@ const VARIANT: Record<ButtonVariant, string> = {
   secondary: "border-line-strong bg-surface text-ink",
   ghost: "border-transparent bg-transparent text-ink",
   line: "border-transparent bg-brand-line text-on-brand-line",
+  // Google のサインインの決まりの色（docs/specs/T-62-ui-polish.md「U-14」）
+  google: "border-brand-google-line bg-brand-google text-on-brand-google",
   apple: "border-transparent bg-ink text-surface",
-  // 「✓ 保存しました」「✓ 送りました」は操作の青（成立の青緑は成立だけに使う）
+  // 「✓ 保存しました」「✓ 送りました」は操作の墨色の枠と字（成立の青緑は成立だけに使う。docs/specs/T-62-ui-polish.md「U-07」）
   saved: "border-action bg-surface text-action",
   meet: "border-transparent bg-meet text-on-meet",
 };

@@ -24,12 +24,12 @@ test("ログイン中、localStorage・sessionStorage にアクセストーク�
   for (const token of tokens) expect(stored).not.toContain(token);
 });
 
-test("友達タブ → 設定 → アカウントからログアウトするとログイン画面になり、再読み込みしてもログアウトのまま", async ({
+test("ヘッダーの自分のアイコン → 設定 → アカウントからログアウトするとログイン画面になり、再読み込みしてもログアウトのまま", async ({
   loggedInPage: page,
 }) => {
-  // 設定は友達タブの「アカウント」の節から開く（docs/specs/T-11-design.md「画面のつながり」）
-  await page.goto("/friends");
-  await page.getByRole("link", { name: /設定/ }).click();
+  // 設定はスマホの幅ではヘッダーの自分のアイコンから開く（docs/specs/T-62-ui-polish.md「U-13」）
+  await page.goto("/");
+  await page.getByRole("banner").getByRole("link", { name: "設定" }).click();
   await page.getByRole("link", { name: /^アカウント/ }).click();
   await expect(page.getByRole("heading", { name: "アカウント", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "ログアウト", exact: true }).click();

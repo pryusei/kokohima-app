@@ -133,8 +133,8 @@ describe("落とす決まり", () => {
   });
 
   it.each([99, 600, 1, -1, 200.5, "200"])("httpStatus の項目に %s を渡すと落ちる", (status) => {
-    loose("notification_mail_rejected", { kind: "invite_received", status });
-    expect(parsed()).toEqual({ event: "notification_mail_rejected", kind: "invite_received", rejectedFields: 1 });
+    loose("notification_push_rejected", { kind: "invite_received", status });
+    expect(parsed()).toEqual({ event: "notification_push_rejected", kind: "invite_received", rejectedFields: 1 });
   });
 
   it.each([0, 100, 422, 599])("httpStatus の項目は %s を出す（0 は送る前に断ったとき）", (status) => {

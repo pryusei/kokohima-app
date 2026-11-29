@@ -17,12 +17,13 @@ async function api(context: BrowserContext, method: "GET" | "POST", path: string
   return res;
 }
 
-test("友達タブ → 設定 → 問い合わせで、不具合を送ると「送りました」が出て、偽の Slack にエスケープされて1通届く", { tag: "@iphone" }, async ({
+test("ヘッダーの自分のアイコン → 設定 → 問い合わせで、不具合を送ると「送りました」が出て、偽の Slack にエスケープされて1通届く", { tag: "@iphone" }, async ({
   loggedInPage: page,
   context,
 }) => {
-  await page.goto("/friends");
-  await page.getByRole("link", { name: /設定/ }).first().click();
+  // 設定はスマホの幅ではヘッダーの自分のアイコンから開く（docs/specs/T-62-ui-polish.md「U-13」）
+  await page.goto("/");
+  await page.getByRole("banner").getByRole("link", { name: "設定" }).click();
   await page.getByRole("link", { name: /問い合わせ/ }).click();
   await expect(page.getByRole("heading", { name: "問い合わせ", level: 1 })).toBeVisible();
 

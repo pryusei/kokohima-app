@@ -53,6 +53,7 @@
 | `notification_push_rejected` | `"event":"notification_push_rejected"` | 1時間に10件以上 |
 | `notification_mail_rejected` | `"event":"notification_mail_rejected"` | 1時間に10件以上 |
 | `notification_mail_global_limit` | `"event":"notification_mail_global_limit"` | 1時間に1件以上 |
+| `notification_mail_provider_limit` | `"event":"notification_mail_provider_limit"` | 1時間に1件以上 |
 | `wish_suggest_global_limit` | `"event":"wish_suggest_global_limit"` | 1時間に1件以上 |
 | `wish_suggest_config_invalid` | `"event":"wish_suggest_config_invalid"` | 1時間に1件以上 |
 | `calendar_sync_held` | `"event":"calendar_sync_held"` | 1時間に5件以上 |
@@ -106,8 +107,9 @@
 | `rate_limited` | 回数の上限の超過が多い | `group` を見る。悪用か、上限が低すぎるか |
 | `login_failed` | ログインの失敗が多い | 同じ時間帯の `rate_limited`（`auth_start`）を見る |
 | `rate_limit_skipped` | 回数の上限が効いていない | wrangler の `ratelimits` の設定を確かめる |
-| `notification_push_rejected`・`notification_mail_rejected` | 送り先・配信サービスに拒否されている | `status` を見る。Resend の管理画面・プッシュの鍵（VAPID）を確かめる |
+| `notification_push_rejected`・`notification_mail_rejected` | 送り先・配信サービスに拒否されている | プッシュは `status`、メールは `code` を見る（Resend は状態コード、Cloudflare Email Service は `E_...`・`invalid_argument`・`invalid_from`。`invalid_from` は `MAIL_FROM` の形の誤り）。Resend の管理画面・プッシュの鍵（VAPID）を確かめる |
 | `notification_mail_global_limit` | サービス全体の1日のメール数の上限（`MAIL_DAILY_LIMIT`）に達した | 1日の量を見て、上限か Resend の枠の見直し |
+| `notification_mail_provider_limit` | Cloudflare Email Service の1日の枠（`E_DAILY_LIMIT_EXCEEDED`）に当たり、メールを送らなかった（T-60） | 管理画面の Email Sending で今の枠を確かめ、`MAIL_DAILY_LIMIT` を枠より下にするか、枠を上げる申請をする |
 | `calendar_sync_held` | カレンダーの大きな変化での保留が多い（T-06） | 一時的なものか、同じ人で続いていないかを見る |
 | `job_dead_lettered`（`type` が `ContactMessageSubmitted`） | 問い合わせを Slack に届けられなかった（T-24） | webhook の作り直し・チャンネルの削除・`CONTACT_SLACK_WEBHOOK_URL` の設定を疑う（`error` が `ContactWebhookNotConfigured` なら URL の形、`ContactWebhookRejected` なら Slack の応答）。直したら、その `id` の outbox の行の `processed_at` を NULL に戻す（「3.」）。退避キューのメッセージには受付番号しかないので、本文を見る必要はない |
 | `contact_delivered_after_withdrawal` | 問い合わせを届けている間に、送り主が退会した（T-24） | ログの `id`（受付番号）のメッセージを `#kokohima-contact` で探して消す。返事はしない |

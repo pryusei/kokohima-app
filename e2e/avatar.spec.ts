@@ -56,7 +56,7 @@ test("設定で画像を選んでアイコンにし、友達の一覧にも出�
   await expect(section.getByText("アイコンを外しました")).toBeVisible();
   await expect(section.locator("img")).toHaveCount(0);
   await b.page.reload();
-  await expect(friendList(b.page).getByText(a.displayName)).toBeVisible();
+  await expect(friendList(b.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
   await expect(row.locator("img")).toHaveCount(0);
 
   await a.context.close();

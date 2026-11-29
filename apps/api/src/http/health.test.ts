@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import wranglerConfig from "../../wrangler.jsonc?raw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness } from "../../test/identity-harness";
+import { stripJsonc } from "../../test/jsonc";
 import { handleBatch } from "../jobs/consumer";
 import { runScheduled } from "../worker";
 import { CRON_CALENDAR_SYNC_STALE_MS, CRON_MINUTELY_STALE_MS, OUTBOX_BACKLOG_MS } from "./health";
@@ -223,29 +224,6 @@ describe("ログの重さ", () => {
     expect(err.mock.calls.flat().join("\n")).toContain('"event":"unhandled_error"');
   });
 });
-
-/** JSONC のコメントを、文字列の中を壊さずに取り除く */
-function stripJsonc(text: string) {
-  let out = "";
-  let inString = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inString) {
-      out += ch;
-      if (ch === "\\") out += text[++i] ?? "";
-      else if (ch === '"') inString = false;
-    } else if (ch === '"') {
-      inString = true;
-      out += ch;
-    } else if (ch === "/" && text[i + 1] === "/") {
-      while (i < text.length && text[i] !== "\n") i++;
-      out += "\n";
-    } else if (ch === "/" && text[i + 1] === "*") {
-      i = text.indexOf("*/", i + 2) + 1;
-    } else out += ch;
-  }
-  return out.replace(/,(\s*[}\]])/g, "$1");
-}
 
 describe("wrangler の設定", () => {
   it("トップレベルと prod で Workers Issues が有効で、invocation_logs は false のまま", () => {

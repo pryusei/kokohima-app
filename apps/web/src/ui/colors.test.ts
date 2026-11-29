@@ -78,6 +78,19 @@ describe("色", () => {
     expect(dark).not.toMatch(/--kh-(?:on-)?night/);
   });
 
+  it("主な操作（action）は墨色で、フォーカスの輪（focus）は青のまま（docs/specs/T-62-ui-polish.md「U-07」）", () => {
+    const light = css.slice(0, css.indexOf("@media (prefers-color-scheme: dark)"));
+    const dark = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"), css.indexOf("@theme"));
+    const value = (block: string, name: string) => new RegExp(`--kh-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block)?.[1];
+    expect([value(light, "action"), value(light, "action-hover"), value(light, "on-action")]).toEqual(["#23221e", "#3a3833", "#ffffff"]);
+    expect([value(dark, "action"), value(dark, "action-hover"), value(dark, "on-action")]).toEqual(["#f2f1f0", "#d6d3d0", "#1b1a17"]);
+    expect(value(light, "focus")).toBe("#0077c7");
+    expect(value(dark, "focus")).toBe("#4da3e8");
+    // 墨色のボタンの文字は 4.5:1 以上
+    expect(contrast(value(light, "on-action") ?? "", value(light, "action") ?? "")).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(value(dark, "on-action") ?? "", value(dark, "action") ?? "")).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("トークンに赤の色相の値がない", () => {
     const hexes = css.match(/#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b/g) ?? [];
     expect(hexes.length).toBeGreaterThan(20);
