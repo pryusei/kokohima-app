@@ -13,6 +13,7 @@ import { withdrawalPurgeStatements as socialPurge } from "../../social/applicati
 import { withdrawalPurgeStatements as wishSuggestionPurge } from "../../wish/application/suggestions";
 import { withdrawalPurgeStatements as wishPurge } from "../../wish/application/wishes";
 import * as repo from "../infra/repository";
+import { logEvent } from "../../shared/log/log";
 
 // 退会（docs/specs/T-16-withdrawal.md）。2段に分ける：
 // 入口を止める段（要求の中の1つの batch）と、後始末の段（outbox の UserWithdrew を consumer で処理）
@@ -67,7 +68,7 @@ export async function withdraw(ctx: Ctx, viewer: Viewer): Promise<WithdrawResult
     ...withdrawalPurgeIdempotencyStatements(d1, userId),
     ...calendarPurge(d1, userId),
   ]);
-  console.info(JSON.stringify({ event: "user_withdrew" }));
+  logEvent("user_withdrew");
   return { kind: "ok" };
 }
 
@@ -89,7 +90,7 @@ export async function retryIncompleteWithdrawals(ctx: Ctx) {
     try {
       await completeWithdrawal(ctx, id);
     } catch (e) {
-      console.warn(JSON.stringify({ event: "withdrawal_retry_failed", error: e instanceof Error ? e.name : "unknown" }));
+      logEvent("withdrawal_retry_failed", { error: e instanceof Error ? e.name : "unknown" });
     }
   }
 }

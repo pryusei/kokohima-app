@@ -10,6 +10,7 @@ import { requireActiveSession, requireAuth } from "../identity/middleware";
 import { completeConnect, disconnectGoogle, getConnections, SETTINGS_RETURN_PATH, startConnect } from "./application/connections";
 import { freeSlots } from "./application/freeSlots";
 import { createIcsLink, icsFor } from "./application/ics";
+import { logEvent } from "../shared/log/log";
 
 // カレンダー連携のAPI（docs/specs/T-06-calendar.md「API」）
 
@@ -66,7 +67,7 @@ export function calendarRoutes() {
       result = await completeConnect(ctx(c), { code: q.code, state: q.state, error: q.error, binding: getBinding(c) });
     } catch (e) {
       // state の行を取り出す前の想定外の失敗。戻り先を知れないので設定へ（常に303）
-      console.error(JSON.stringify({ event: "calendar_connect_failed", reason: "unexpected", name: e instanceof Error ? e.name : "unknown" }));
+      logEvent("calendar_connect_failed", { reason: "unexpected", name: e instanceof Error ? e.name : "unknown" });
     }
     clearBinding(c);
     return c.redirect(`${c.env.APP_ORIGIN}${result.returnPath}?calendar=${result.connected ? "connected" : "failed"}`, 303);

@@ -93,6 +93,7 @@
     - `unhandled_error`：`console.error` のまま。応答が 500 になるので、ログの重さを変えても Issues に上がる。Issues の側に任せる。
     - `calendar_connect_failed`（`reason: "unexpected"`）：`console.error` のまま。
   - これから足すログも、この分け方に従う（`event` で数えて通知したいものは warn 以下、想定外の例外は error）。
+  - 重さは呼ぶ側では選ばず、許可リスト `LOG_EVENTS`（`apps/api/src/shared/log/events.ts`）で event ごとに決める。ログは `logEvent` だけで出し、出してよい項目と値の型も許可リストで決める（docs/specs/T-64-log-allowlist.md）。
   - Issues の自動の通知に、対象を絞る条件があるかは確かめられていない。ログの重さで分けるので、絞れなくても二重にならない。
 - サービス全体の1日のメール数の上限（`MAIL_DAILY_LIMIT`、T-07 決定事項8）で送らなかったとき、ログを出す：`{ event: "notification_mail_global_limit", kind }`。
   - `kind` はお知らせの種類だけ。宛先・利用者IDは出さない。利用者ごとの上限（`limited`）では出さない。
@@ -288,4 +289,5 @@
 | 2026-11-23 | `#kokohima-contact` が監視の通知先でなく、ログの本文を流さない決まりの例外であること、`contact_delivered_after_withdrawal`、退避キューの `ContactMessageSubmitted`、見られる人を足した | T-24 実装PR（docs/specs/T-24-contact.md） |
 | 2026-11-23 | 「9. 問い合わせの調べ方」を「9. 不具合の知らせの調べ方」にした（問い合わせのフォームと名前が重なるため。手順書の「4.」と同じ名前） | T-24 実装PR（docs/specs/T-24-contact.md） |
 | 2026-11-23 | 監視の表に `wish_suggest_global_limit`・`wish_suggest_config_invalid` を足した | T-29 実装PR（docs/specs/T-29-wish-suggestion.md） |
+| 2026-11-28 | 「3.」に、重さは許可リスト `LOG_EVENTS` で event ごとに決めることと、T-64 への参照を足した | T-64 実装PR（docs/specs/T-64-log-allowlist.md） |
 | 2026-11-29 | `cleanup_capped` の毎分の step に `cleanup_audit_events` を足し、監査ログ（#41）を T-63 への参照にした | T-63 実装PR（docs/specs/T-63-audit-log.md「4.」） |

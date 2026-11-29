@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { ContentBlock, MessageParam } from "@anthropic-ai/sdk/resources/messages/messages";
+import type { ContentBlock, MessageParam, StopReason } from "@anthropic-ai/sdk/resources/messages/messages";
 import { OUTPUT_SCHEMA, SYSTEM_PROMPT, userPrompt } from "../domain/suggestion";
 
 // Claude API の呼び出し（腐敗防止層。docs/specs/T-29-wish-suggestion.md「Claude の呼び方」）。
@@ -18,7 +18,7 @@ export type ClaudeCall = {
 
 export type ClaudeResult =
   | { kind: "ok"; output: unknown; searchUrls: string[]; usage: Usage }
-  | { kind: "failed"; reason: FailureReason; status: number | null; stopReason: string | null; usage: Usage | null };
+  | { kind: "failed"; reason: FailureReason; status: number | null; stopReason: StopReason | null; usage: Usage | null };
 
 export type FailureReason = "api_error" | "timeout" | "aborted" | "refusal" | "bad_output" | "incomplete";
 export type Usage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; searches: number };

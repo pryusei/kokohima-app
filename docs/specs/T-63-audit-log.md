@@ -106,7 +106,7 @@ BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END;
 - 運営が手で消す必要があるとき（取り違えて入った値など）も、30日の掃除を待つ。
 
 ### 4. 30日の掃除
-- 毎分の掃除（`apps/api/src/jobs/dispatch.ts` の `cleanupExpired`）に、`runCappedStep("cleanup_audit_events", CLEANUP_BATCH, ...)` を足す（T-17「9.」。`cleanup_capped` を出し、T-13 のモニター `cleanup_capped_minutely` の並びに足す）。T-64（ログの許可リスト。#251）の定期処理の step の定数 `CRON_STEPS` にも `cleanup_audit_events` を足す（この実装PRの時点で T-64 の実装（#263）は main に入っていないので、あとからマージする方の PR で足す）。
+- 毎分の掃除（`apps/api/src/jobs/dispatch.ts` の `cleanupExpired`）に、`runCappedStep("cleanup_audit_events", CLEANUP_BATCH, ...)` を足す（T-17「9.」。`cleanup_capped` を出し、T-13 のモニター `cleanup_capped_minutely` の並びに足す）。T-64（ログの許可リスト。#251・#263）の定期処理の step の定数 `CRON_STEPS`（`apps/api/src/jobs/cronSteps.ts`）にも `cleanup_audit_events` を足す（#263 が先にマージされたので、この実装PRで足した）。
   ```sql
   DELETE FROM audit_events WHERE id IN (
     SELECT id FROM audit_events WHERE occurred_at < ?cutoff ORDER BY occurred_at LIMIT 1000

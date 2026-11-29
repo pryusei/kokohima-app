@@ -12,4 +12,5 @@ description: APIエンドポイントを追加・変更するときの手順と�
 4. 状態変更は集約のメソッドを呼び、条件付きUPDATEで保存。外部連携はoutboxに書く
 5. 存在しない・権限がない・見せない設定は、すべて404の `not_found` を返す（存在の有無を漏らさない）
 6. テストを書く：正常系、入力検証、期限切れ、そして「他人のIDでは取得・更新できない」
+   - ログを足すときは `logEvent` で出し、event と項目を許可リスト（`apps/api/src/shared/log/events.ts` の `LOG_EVENTS` と docs/specs/T-64-log-allowlist.md「4.」の表）に足す。`console` は使わない
 7. `pnpm typecheck` と追加したテストを実行し、結果を示す

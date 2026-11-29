@@ -1,6 +1,6 @@
 # T-64 仕様書：ログの許可リスト（共通のロガー）
 
-- 状態：下書き
+- 状態：実装済み（実装PR pryusei/kokohima-app#263。仕様書PR pryusei/kokohima-app#251。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
 - タスク票：docs/tasks/T-64-log-allowlist.md
 - 関係する要件：NF-02・NF-03（監視）、CLAUDE.md「セキュリティ」（ログとエラーメッセージに、個人情報・トークン・カレンダーの認証情報を出さない）
 - 関係する issue：pryusei/kokohima-app#87
@@ -64,7 +64,7 @@
 | `uuid` | 小文字の UUID（`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`） | `sessionId`、`id`（outbox の行・お知らせ・受付番号）、`requestId` |
 | `enum` | 許可リストに並べた値のどれか。値は実行時の定数から作る。今は定数がないもの（定期処理の `step`、outbox の `type`）と、型だけのもの（回数の上限の `group`。`contact_messages`・`reports` も足す）は、実装PRで定数（`CRON_STEPS`・`OUTBOX_TYPES`・`RATE_LIMIT_GROUPS`）を作り、引数の型をその定数から作る（`runStep(step: CronStep)` など）。Monitors が本文で絞る値（手順書 1-3 の `step`、2. の `type`）が定数に入っていることを単体テストで確かめる | `reason`、`kind`、`type`、`step`、`provider`、`outcome`、`channel`、`group`、`limiter`、`stopReason` |
 | `count` | 0以上の整数（`Number.isSafeInteger`） | `sent`、`count`、`assigned`、`attempts`、`inputTokens`、`candidates`、`ms` |
-| `httpStatus` | 100〜599 の整数 | `status` |
+| `httpStatus` | 100〜599 の整数か 0（送る前に断ったとき。`notification/infra/push.ts` の宛先の検証が `status: 0` を返す） | `status` |
 | `errorName` | 例外の名前（`^[A-Za-z][A-Za-z0-9_]{0,63}$`）か `unknown` | `name`、`error` |
 | `label` | 設定から来る短い記号（`^[A-Za-z0-9._-]{1,64}$`）。使ってよい項目は許可リストで決めた2つだけ | `model`（AI 提案のモデル名）、`kid`（鍵のID） |
 | `enumCounts` | キーが決まった値、値が `count` のオブジェクト | `dropped`（AI 提案で捨てた候補の、理由ごとの数） |
@@ -77,10 +77,11 @@
 
 | 定数 | 今の main | 実装PRでやること |
 | --- | --- | --- |
-| `CRON_STEPS`（`apps/api/src/jobs/`） | `runStep(step: string, …)`・`runCappedStep(step: string, …)`（`jobs/dispatch.ts`）。名前は `jobs/dispatch.ts` の `cleanupExpired` と `worker.ts` の `scheduled` に文字列で散らばっている | 今の名前をすべて並べた定数を作り、`type CronStep = (typeof CRON_STEPS)[number]` にして `runStep(step: CronStep, …)`・`runCappedStep(step: CronStep, …)` にする。`heartbeat` のように2か所で使う名前は1つにまとめる |
-| `OUTBOX_TYPES`（`apps/api/src/shared/outbox/`） | `JobMessage` の outbox の `type: string`（`env.ts`）。全部をまとめた定数はない（一部だけの `PERSONAL_OUTBOX_TYPES` が `identity/infra/repository.ts` にある） | 今の outbox の行の `type` をすべて並べた定数を作り、outbox の行を作る関数（`shared/outbox/schema.ts`）と `JobMessage` の `type` をその型にする。`PERSONAL_OUTBOX_TYPES` は `OUTBOX_TYPES` の部分であることを型で示す |
-| `RATE_LIMIT_GROUPS`（`apps/api/src/http/rateLimit.ts`） | `RateLimitGroup` は union の型だけ。問い合わせと通報（`contact/routes.ts`）が `rate_limited` に出す `contact_messages`・`reports` が入っていない | 今の `RateLimitGroup` の値に `contact_messages`・`reports` を足した定数を作り、`RateLimitGroup` をその定数から作る |
+| `CRON_STEPS`（`apps/api/src/jobs/cronSteps.ts`） | `runStep(step: string, …)`・`runCappedStep(step: string, …)`（`jobs/dispatch.ts`）。名前は `jobs/dispatch.ts` の `cleanupExpired` と `worker.ts` の `scheduled` に文字列で散らばっている | 今の名前をすべて並べた定数を作り、`type CronStep = (typeof CRON_STEPS)[number]` にして `runStep(step: CronStep, …)`・`runCappedStep(step: CronStep, …)` にする。`heartbeat` のように2か所で使う名前は1つにまとめる |
+| `OUTBOX_TYPES`（`apps/api/src/shared/outbox/types.ts`） | `JobMessage` の outbox の `type: string`（`env.ts`）。全部をまとめた定数はない（一部だけの `PERSONAL_OUTBOX_TYPES` が `identity/infra/repository.ts` にある） | 今の outbox の行の `type` をすべて並べた定数を作り、outbox の行を作る関数（`shared/outbox/schema.ts`）と `JobMessage` の `type` をその型にする。`PERSONAL_OUTBOX_TYPES` は `OUTBOX_TYPES` の部分であることを型で示す |
+| `RATE_LIMIT_GROUPS`（`apps/api/src/http/rateLimitGroups.ts`。`http/rateLimit.ts` からも読める） | `RateLimitGroup` は union の型だけ。問い合わせと通報（`contact/routes.ts`）が `rate_limited` に出す `contact_messages`・`reports` が入っていない | 今の `RateLimitGroup` の値に `contact_messages`・`reports` を足した定数を作り、`RateLimitGroup` をその定数から作る |
 
+- 3つの定数は、ほかを import しないファイルに置く。`events.ts` がこれらを読み、これらを使うファイル（`jobs/dispatch.ts`・`http/rateLimit.ts` など）が `logEvent` を読むので、使うファイルに置くと import が輪になり、`LOG_EVENTS` を作るときに定数がまだ読めないため。
 - ほかの enum の項目も、実行時の一覧から作る。お知らせの `kind` は `CATEGORY_OF`（`notification/domain/kinds.ts`。`Record<NotificationKind, …>` なので値がすべてそろう）のキーから作る。定数がないもの（`reason` の値など）は `events.ts` に並べる。
 - 定数を足すときに値を変えない（今のログ・D1 の行・Monitors の条件に出ている名前のまま）。
 
@@ -159,20 +160,21 @@
 ## テスト計画
 
 ### 単体テスト（実装PRで必須）
-- [ ] ロガー：許可リストの項目だけが、`event` を先頭にした1行の JSON で、許可リストの重さ（`console.log`・`info`・`warn`・`error`）で出る
-- [ ] ロガー：許可リストにない項目（`email`・`token`・`url`・`userId`・`message`・`ip`・`userAgent`・`body`）を渡すと出ない。`rejectedFields` に落とした数が出て、落とした項目の名前は出ない
-- [ ] ロガー：型に合わない値は、その項目だけが落ちる（enum にない文字列・メールアドレスの形の文字列、UUID でない `id`、負の数・小数・文字列の数、100未満や600以上の `status`、64文字を超える・空白を含む `label`、キーが決まった値でない `enumCounts`、オブジェクトや配列）
-- [ ] ロガー：`requestId` は UUID なら出て、`X-Request-Id` で送れる UUID でない文字列（`tanaka_example_com` など）は落ちる
-- [ ] ロガー：`errorName` に合わない例外の名前は `unknown` になる
-- [ ] ロガー：`null` は許した項目だけで出る。`undefined` の項目は出ない
-- [ ] ロガー：`calendar_connect_failed` は `reason: "unexpected"` で `console.error`、ほかの `reason` で `console.log`
-- [ ] ロガー：許可リストにない `event` は `{"event":"log_event_unknown"}` だけが出て、渡した名前は出ない
-- [ ] ロガー：検査の途中で例外が起きる値（読むと例外を投げる getter、`BigInt`）でも例外を投げず、`{"event":"log_failed"}` だけが出る
-- [ ] ソースを読むテスト：`LOG_EVENTS` のどの `event` も、`apps/api/src`（テストと、許可リストを置く `shared/log/` を除く）のどこかに `"<名前>"` の文字列として現れる（`job_failed`・`job_dead_lettered` のように `logEvent` の第1引数を式で選ぶところがあるため）。使わなくなった `event` を許可リストに残さない。`log_event_unknown`・`log_failed` を除く。ソースは `import.meta.glob` の `?raw` で読む（Workers のランタイムで使えなければ、`vitest.config.ts` の `define` で渡す。今の `__WAF_TF__` と同じ）
-- [ ] 定数：Monitors と手順書が本文で絞る値が定数に入っている。`CRON_STEPS` に、手順書（docs/runbooks/monitoring.md）1-3 の `cleanup_capped_minutely`・`cleanup_capped_15min` の `step`（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`）。`OUTBOX_TYPES` に、手順書 2. の `job_dead_lettered` の `type`（`ContactMessageSubmitted`）。`RATE_LIMIT_GROUPS` に `contact_messages`・`reports`
-- [ ] 定数：`cron_step_failed`・`cleanup_capped` の `step`、`job_failed` の `type`、`rate_limited` の `group` が、定数の値で落ちずに出る（今の値を1つずつ通す）
-- [ ] lint の設定：ESLint の `calculateConfigForFile` で、`apps/api/src` のファイルに `no-restricted-globals`（`console`）と `no-restricted-properties`（`globalThis.console`・`self.console`）が `error` で効き、`shared/log/log.ts` とテストでは効かない。`lintText` で `console.log(1)`・`const c = console`・`globalThis.console.log(1)`・`globalThis["console"]`・`self.console` が、どれもエラーになる（`scripts/ci` のテストと同じ node のプロジェクトに置く）
-- [ ] 置き換え：今のログのテスト（T-12・T-13・T-16・T-17・T-24・T-27・T-29 など）が、手を入れずに通る（並びに頼るものは `JSON.parse` の形に直してから）
+- [x] ロガー：許可リストの項目だけが、`event` を先頭にした1行の JSON で、許可リストの重さ（`console.log`・`info`・`warn`・`error`）で出る
+- [x] ロガー：許可リストにない項目（`email`・`token`・`url`・`userId`・`message`・`ip`・`userAgent`・`body`）を渡すと出ない。`rejectedFields` に落とした数が出て、落とした項目の名前は出ない
+- [x] ロガー：型に合わない値は、その項目だけが落ちる（enum にない文字列・メールアドレスの形の文字列、UUID でない `id`、負の数・小数・文字列の数・`BigInt`、1〜99 や600以上の `status`（0 は許す）、64文字を超える・空白を含む `label`、キーが決まった値でない `enumCounts`、オブジェクトや配列）
+- [x] ロガー：`requestId` は UUID なら出て、`X-Request-Id` で送れる UUID でない文字列（`tanaka_example_com` など）は落ちる
+- [x] ロガー：`errorName` に合わない例外の名前は `unknown` になる
+- [x] ロガー：`null` は許した項目だけで出る。`undefined` の項目は出ない
+- [x] ロガー：`calendar_connect_failed` は `reason: "unexpected"` で `console.error`、ほかの `reason` で `console.log`
+- [x] ロガー：許可リストにない `event` は `{"event":"log_event_unknown"}` だけが出て、渡した名前は出ない
+- [x] ロガー：検査の途中で例外が起きる値（読むと例外を投げる getter、キーを読むと例外を投げる Proxy）でも例外を投げず（`console` が例外を投げても投げない）、`{"event":"log_failed"}` だけが出る
+- [x] ソースを読むテスト：`LOG_EVENTS` のどの `event` も、`apps/api/src`（テストと、許可リストを置く `shared/log/` を除く）のどこかで、`logEvent(` の第1引数の中に `"<名前>"` の文字列として現れる（`logEvent\([^;]*?"<名前>"` で探す。`job_failed`・`job_dead_lettered` のように第1引数を三項演算子で選ぶところも当たり、problem の code に同じ名前がある `rate_limited` の消し忘れにも気づける）。使わなくなった `event` を許可リストに残さない。`log_event_unknown`・`log_failed` を除く。ソースは `import.meta.glob` の `?raw` で読む（Workers のランタイムで使えなければ、`vitest.config.ts` の `define` で渡す。今の `__WAF_TF__` と同じ）
+- [x] 定数：Monitors と手順書が本文で絞る値が定数に入っている。`CRON_STEPS` に、手順書（docs/runbooks/monitoring.md）1-3 の `cleanup_capped_minutely`・`cleanup_capped_15min` の `step`（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`）。`OUTBOX_TYPES` に、手順書 2. の `job_dead_lettered` の `type`（`ContactMessageSubmitted`）。`RATE_LIMIT_GROUPS` に `contact_messages`・`reports`
+- [x] 定数：ソースの `INSERT INTO outbox` に直接書いた `type` の名前（`'FriendshipEstablished'` など。`OutboxType` の型を通らない）が、すべて `OUTBOX_TYPES` に入っている
+- [x] 定数：`cron_step_failed`・`cleanup_capped` の `step`、`job_failed` の `type`、`rate_limited` の `group` が、定数の値で落ちずに出る（今の値を1つずつ通す）
+- [x] lint の設定：ESLint の `calculateConfigForFile` で、`apps/api/src` のファイルに `no-restricted-globals`（`console`）と `no-restricted-properties`（`globalThis.console`・`self.console`）が `error` で効き、`shared/log/log.ts` とテストでは効かない。`lintText` で `console.log(1)`・`const c = console`・`globalThis.console.log(1)`・`globalThis["console"]`・`self.console` が、どれもエラーになる（`scripts/ci` のテストと同じ node のプロジェクトに置く）
+- [x] 置き換え：今のログのテスト（T-12・T-13・T-16・T-17・T-24・T-27・T-29 など）が、手を入れずに通る（並びに頼るものは `JSON.parse` の形に直し、UUID でない仮の `id` は UUID に直してから）。consumer のログを見るテスト（`calendar.test.ts`）は、`rejectedFields` が出ないことも確かめる
 
 ### E2Eテスト（対象にする利用者の流れ）
 - 対象なし。利用者の画面と API の応答は変わらない。
@@ -197,11 +199,13 @@
 - `log_event_unknown`・`log_failed`・`rejectedFields` を Monitors で数えること（出たら単体テストの漏れ。T-13「4.」の表を直すときに足すかを決める）。
 
 ## 確認事項（合意前に解消する）
-- `kid` の形：`secretKid` が返す鍵のIDが、設定で決めた短い記号（`label` の形）であることを実装PRで確かめる。
-- `import.meta.glob` の `?raw` が `@cloudflare/vitest-pool-workers` で使えるか（使えなければ `define` で渡す）。
+- （解消）`kid` の形：`secretKid` は、保存した値（`v1.<鍵のID>.…`）の2つ目の区切りを返す。鍵のIDは `CALENDAR_TOKEN_KEYS` のキー（例：`cal-1`）で、`label` の形に入る。形に合わないときは「2.」のとおり落ちる。
+- （解消）`import.meta.glob` の `?raw` は `@cloudflare/vitest-pool-workers` で使える（`define` は使わない）。型は `apps/api/test/raw.d.ts` に足した。
 
 ## 変更履歴
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
 | 2026-11-28 | 初版 | #87 |
 | 2026-11-28 | タスク番号を T-62 から T-64 に変えた。判断してほしいことの回答を「決めたこと」に移した。`enum` を実行時の定数から作り、今はない `CRON_STEPS`・`OUTBOX_TYPES`・`RATE_LIMIT_GROUPS`（`contact_messages`・`reports` を足す）を実装PRで作ることにした。ソースを読むテストを `"<名前>"` の文字列が現れることにし、`console` の語を探すテストをやめて lint を `no-restricted-globals`・`no-restricted-properties` にした。書き換える文書に T-18 の `client_error_dropped`・`appVersion` の型と `security-reviewer` を足した。確認事項から ID の形を消した（すべて `crypto.randomUUID()`） | 仕様書PRのレビュー（#251） |
+| 2026-11-28 | `httpStatus` に 0（送る前に断ったとき。今の `notification_push_rejected` が出している）を足した。3つの定数の置き場所を、import が輪にならないファイル（`jobs/cronSteps.ts`・`shared/outbox/types.ts`・`http/rateLimitGroups.ts`）にした。`BigInt` は型に合わない値として落ちる（`log_failed` にはならない）ことをテスト計画に書いた。確認事項を解消した | T-64 実装PR |
+| 2026-11-29 | テスト計画の「置き換え」に、UUID でない仮の `id` を UUID に直すことと、`calendar.test.ts` で `rejectedFields` が出ないことを確かめることを書いた。ソースを読むテストを `logEvent(` の第1引数の中で探す形にした。`INSERT INTO outbox` に直接書いた `type` が `OUTBOX_TYPES` に入っていることを確かめるテストを足した。AI 提案のモデルの ID の上限を `label` と同じ64文字にした（T-29 も直した） | 実装PRのレビュー（#263） |
