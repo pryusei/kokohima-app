@@ -35,6 +35,10 @@
   /* LINE のログインのボタンの色（LINE の決まり。夜のテーマでも同じ。docs/specs/T-32-line-login.md「6.」） */
   --kh-brand-line: #06c755;
   --kh-on-brand-line: #ffffff;
+  /* Google でログインのボタンの色（Google のサインインのブランドの決まりの明るい形・暗い形。docs/specs/T-62-ui-polish.md「U-14」） */
+  --kh-brand-google: #ffffff;
+  --kh-brand-google-line: #747775;
+  --kh-on-brand-google: #1f1f1f;
   --kh-shadow-card: 0 1px 2px 0 #0303024d;
   --kh-shadow-float: 0 4px 8px 2px #0303024d;
   --kh-shadow-sheet: 0 -4px 10px 0 #0303024d;
@@ -66,6 +70,9 @@
     --kh-meet-ink: #7fd6db;
     --kh-quiet-bg: #2e2c28;
     --kh-quiet-ink: #b3afa8;
+    --kh-brand-google: #131314;
+    --kh-brand-google-line: #8e918f;
+    --kh-on-brand-google: #e3e3e3;
     --kh-action: #f2f1f0;
     --kh-action-hover: #d6d3d0;
     --kh-on-action: #1b1a17;
@@ -156,6 +163,9 @@
   --color-scrim: var(--kh-scrim);
   --color-brand-line: var(--kh-brand-line);
   --color-on-brand-line: var(--kh-on-brand-line);
+  --color-brand-google: var(--kh-brand-google);
+  --color-brand-google-line: var(--kh-brand-google-line);
+  --color-on-brand-google: var(--kh-on-brand-google);
   --color-night: var(--kh-night);
   --color-night-wall: var(--kh-night-wall);
   --color-night-window: var(--kh-night-window);

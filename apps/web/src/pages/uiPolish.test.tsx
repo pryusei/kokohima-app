@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LoginButtons } from "../auth/LoginButtons";
 import { tokenStore } from "../auth/tokenStore";
@@ -84,6 +86,21 @@ describe("みんな（U-08・U-10・U-15）", () => {
       }),
     });
   };
+
+  it("東京の 23:59 と 0:00 で、帯の「今日」「明日」が切り替わる", async () => {
+    // 10/10（土）23:59：10/11 の帯は「明日」
+    vi.setSystemTime(new Date("2026-10-10T14:59:00Z"));
+    everyone();
+    const first = renderApp();
+    expect(await screen.findByRole("heading", { name: "明日 10/11（日）" })).toBeVisible();
+    first.unmount();
+    // 10/11（日）0:00：同じ帯が「今日」になり、「明日」の帯はなくなる
+    vi.setSystemTime(new Date("2026-10-10T15:00:00Z"));
+    everyone();
+    renderApp();
+    expect(await screen.findByRole("heading", { name: "今日 10/11（日）" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: /^明日/ })).toBeNull();
+  });
 
   it("明日の帯は「明日」を前に付け、それより先は日付だけ", async () => {
     everyone();
@@ -274,9 +291,19 @@ describe("U-12 行きたいの節", () => {
 });
 
 describe("U-14 ログインのボタンのロゴ", () => {
-  it("Google のボタンに「G」のロゴがあり、ボタンの名前は今のまま", () => {
+  it("Google のボタンに「G」のロゴがあり、ボタンの名前は今のまま。地・枠・文字は決まりの色（google の variant）", () => {
     render(<LoginButtons returnTo="/" />);
     const google = screen.getByRole("link", { name: "Googleでログイン" });
+    expect(google.className).toMatch(/\bbg-brand-google\b/);
+    expect(google.className).toMatch(/\bborder-brand-google-line\b/);
+    expect(google.className).toMatch(/\btext-on-brand-google\b/);
+    const css = readFileSync(join(import.meta.dirname, "../index.css"), "utf8");
+    const light = css.slice(0, css.indexOf("@media (prefers-color-scheme: dark)"));
+    const dark = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"), css.indexOf("@theme"));
+    const value = (block: string, name: string) => new RegExp(`--kh-${name}:\\s*(#[0-9a-f]{6})`).exec(block)?.[1];
+    // Google のサインインの決まりの明るい形・暗い形（https://developers.google.com/identity/branding-guidelines）
+    expect(["brand-google", "brand-google-line", "on-brand-google"].map((n) => value(light, n))).toEqual(["#ffffff", "#747775", "#1f1f1f"]);
+    expect(["brand-google", "brand-google-line", "on-brand-google"].map((n) => value(dark, n))).toEqual(["#131314", "#8e918f", "#e3e3e3"]);
     const logo = google.querySelector('svg[data-logo="google"]');
     expect(logo).toHaveAttribute("aria-hidden", "true");
     // 「G」の4色は決まりのまま

@@ -20,7 +20,7 @@ export function LoginButtons({ returnTo }: { returnTo: string }) {
       >
         LINEでログイン
       </a>
-      <a className={buttonClass("secondary", { block: true })} href={loginStartUrl("google", returnTo)}>
+      <a className={buttonClass("google", { block: true })} href={loginStartUrl("google", returnTo)}>
         <GoogleLogo />
         Googleでログイン
       </a>
