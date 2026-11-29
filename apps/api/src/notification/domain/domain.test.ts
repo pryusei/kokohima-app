@@ -116,13 +116,11 @@ describe("種別と上限", () => {
     expect(limitsFor("new_login")).toEqual({ tier: "login", push: null, email: { counter: "email_login", limit: 5 } });
   });
 
-  it("きっかけの人ごとに数えるのは、誘い・募集・友達の組だけ（募集が決まった・予定・カレンダー・新端末のログインは数えない）。1日10通（T-48「2.」）", () => {
+  it("きっかけの人ごとに数えるのは、誘いと募集を受け取った知らせだけ（返事・友達・募集が決まった・予定・カレンダー・新端末のログインは数えない）。1日10通（T-48「2.」）", () => {
     expect(ACTOR_EMAIL_DAILY_LIMIT).toBe(10);
     const counted = (Object.keys(CATEGORY_OF) as NotificationKind[]).filter(countsTowardActorLimit).sort();
-    expect(counted).toEqual(
-      ["broadcast_received", "friend_added", "invite_countered", "invite_declined", "invite_received", "invite_skipped"].sort(),
-    );
-    for (const kind of ["broadcast_decided", "meetup_confirmed", "meetup_cancelled", "availability_cancelled", "calendar_reauth", "new_login"] as const) {
+    expect(counted).toEqual(["broadcast_received", "invite_received"]);
+    for (const kind of ["invite_declined", "invite_countered", "invite_skipped", "friend_added", "broadcast_decided", "meetup_confirmed", "meetup_cancelled", "availability_cancelled", "calendar_reauth", "new_login"] as const) {
       expect(countsTowardActorLimit(kind), kind).toBe(false);
     }
   });

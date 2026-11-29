@@ -286,7 +286,7 @@
      - 予定（`meetups`）・カレンダー（`calendar`）：プッシュ・メールそれぞれ30件。誘いの上限とは別に数えるので、誘いが多い日でも予定の取り消しや自動取り消しは届く。30件は悪用（2人で成立と取り消しをくり返すなど）の歯止め。
      - `new_login`：メール5件（何度もログインし直してメールを出させることへの歯止め）。
    - 超えたら送らずに `delivered_at` と `outcome = 'limited'` を書く。お知らせ一覧には残る。
-   - 誘い・募集・友達の組のメールは、きっかけの人（`notifications.actor_id`）ごとの1日の数（UTC の日付）も確かめる（docs/specs/T-48-prelaunch-holes.md「振る舞い 2.」）。
+   - 誘い・募集を受け取った知らせ（`invite_received`・`broadcast_received`）のメールは、きっかけの人（`notifications.actor_id`）ごとの1日の数（UTC の日付）も確かめる（docs/specs/T-48-prelaunch-holes.md「振る舞い 2.」）。
      - 1人のきっかけで1日に最大10通。超えた分は送らず `outcome = 'limited'`。お知らせ一覧とプッシュは今のまま届ける。
      - 数は `notification_daily_counts` の `channel = 'email_actor'`、`user_id` はきっかけの人。お知らせごとに1回だけ数える（全体の数と同じ `n:<id>` の印。`channel = 'email_actor_claim'`）。
      - 募集が決まった（`broadcast_decided`）・予定・カレンダー・`new_login` は数えない。

@@ -80,12 +80,16 @@ export function limitsFor(kind: NotificationKind): DailyLimits {
 /** 1人のきっかけで送るメールの、1日（UTC）の上限（docs/specs/T-48-prelaunch-holes.md 決めたこと2） */
 export const ACTOR_EMAIL_DAILY_LIMIT = 10;
 
+/** きっかけの人が自分から相手に送るメール（誘いと募集を受け取った知らせ）。T-48「振る舞い 2.」 */
+const ACTOR_LIMITED: ReadonlySet<NotificationKind> = new Set<NotificationKind>(["invite_received", "broadcast_received"]);
+
 /**
- * きっかけの人ごとに数える種類か（T-48「振る舞い 2.」）。誘い・募集・友達の組のメールだけ。
- * 募集が決まった知らせ（broadcast_decided）は募集の種別だが、決まった予定の知らせなので数えない（meetup_confirmed と同じ）
+ * きっかけの人ごとに数える種類か（T-48「振る舞い 2.」）。誘いと募集を受け取った知らせだけ。
+ * 返事（断り・代わりの時間・見送り）は、きっかけが返事をした人で宛先が誘った人なので数えない（誘った人が返事を集めて、
+ * 返事をした人の上限を使い切らせないため。宛先の受け取りの上限で抑えられる）。友達になった知らせは1組に1回なので数えない
  */
 export function countsTowardActorLimit(kind: NotificationKind): boolean {
-  return limitsFor(kind).tier === "normal" && kind !== "broadcast_decided";
+  return ACTOR_LIMITED.has(kind);
 }
 
 /** サービス全体の1日のメール数のうち、その組が使える上限。null は上限なし（超えていても送る） */

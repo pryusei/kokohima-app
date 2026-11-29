@@ -1178,6 +1178,37 @@ describe("上限の組（決定事項8）", () => {
     expect(actor?.count).toBe(10);
   });
 
+  it("返事のメールはきっかけの人（返事をした人）の数に数えない。誘いを重ねて返事をさせても、返事をした人の誘いのメールは送れる（T-48「2.」）", async () => {
+    const { a, b } = await pair();
+    const c = await person("ちさ");
+    await u.befriend(c, b);
+    await flush(c.id, ["FriendshipEstablished"]);
+    // b はもう9通、自分のきっかけでメールを送っている
+    await setCount(b.id, "email_actor", 9);
+    // a が b に誘いを2件送り、b がどちらにも代わりの時間を出す（断り・見送りはもともとメールを送らない。T-35）。
+    // a あての返事のメールは届き、b の数は増えない
+    for (const [start, end, cs, ce] of [
+      ["04:00", "05:00", "05:00", "06:00"],
+      ["08:00", "09:00", "09:00", "10:00"],
+    ] as const) {
+      const id = await invite(a, b, T(start), T(end));
+      await flush(id);
+      await respond(b, id, { response: "counter", startsAt: T(cs), endsAt: T(ce) });
+      await flush(id);
+    }
+    expect((await rowsOf(a)).filter((r) => r.kind === "invite_countered" && r.channel === "email").map((r) => r.outcome)).toEqual([
+      "sent",
+      "sent",
+    ]);
+    const count = await env.DB.prepare("SELECT count FROM notification_daily_counts WHERE user_id = ?1 AND channel = 'email_actor'")
+      .bind(b.id)
+      .first<{ count: number }>();
+    expect(count?.count).toBe(9);
+    // b が c に送る誘いのメールは送れる
+    await flush(await invite(b, c, T("12:00"), T("13:00")));
+    expect((await rowsOf(c)).at(-1)).toMatchObject({ kind: "invite_received", channel: "email", outcome: "sent" });
+  });
+
   it("数える順番：送り手の上限に当たったら全体の数は増えない。全体の上限に当たっても送り手の数は戻らない（T-48「2.」）", async () => {
     const { a, b } = await pair();
     const total = async () =>
