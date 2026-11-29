@@ -1,14 +1,14 @@
 import type { Friend, FriendAvailability } from "@kokohima/shared";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { formatDate, formatSlot, isNow, localDateOf } from "../availability/format";
+import { formatDate, formatSlot, isNow, localDateOf, relativeDay } from "../availability/format";
 import { FreeNowCard } from "../availability/FreeNowCard";
 import { everyoneQuery, isRateLimited, today } from "../availability/queries";
 import { useNow } from "../availability/useNow";
 import { initialRange } from "../invitations/format";
 import { AvailabilityChip } from "../ui/AvailabilityChip";
 import { Avatar } from "../ui/Avatar";
-import { Button, ButtonLink } from "../ui/Button";
+import { Button, ButtonLink, buttonClass } from "../ui/Button";
 import { EmptyState, LoadError, Loading } from "../ui/feedback";
 import { Link } from "../ui/Link";
 import { TabScreen } from "../ui/Navigation";
@@ -33,7 +33,11 @@ function InviteFromSlot({ item }: { item: FriendAvailability }) {
   const to = inviteLink(item);
   if (!to) return null;
   return (
-    <Link to={to} className="self-start text-s text-action underline">
+    // 枠のある小さなボタン。見た目は36px、当たり領域は上下に4pxずつ広げて44px（docs/specs/T-62-ui-polish.md「U-08」）
+    <Link
+      to={to}
+      className={`${buttonClass("secondary", { size: "s" })} relative self-start no-underline before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']`}
+    >
       この時間に誘う
     </Link>
   );
@@ -115,6 +119,17 @@ function GatherOrInvite({ friends, failed, onInvite }: { friends: Friend[] | und
   );
 }
 
+/** 日付の帯の中身。今日・明日は言葉を前に付け、日付は細字にする（docs/specs/T-62-ui-polish.md「U-15」） */
+function DayLabel({ day, today }: { day: string; today: string }) {
+  const word = relativeDay(day, today);
+  if (!word) return formatDate(day);
+  return (
+    <>
+      {word} <span className="font-normal text-ink-muted">{formatDate(day)}</span>
+    </>
+  );
+}
+
 export function EveryonePage() {
   const date = today();
   // 友達とここ暇は並列に読む（取得の連鎖を作らない。data-fetching スキル）
@@ -138,7 +153,7 @@ export function EveryonePage() {
           }
         />
       ) : (
-        <EveryoneContent friends={friends} everyone={everyone} onInvite={() => setInviting(true)} />
+        <EveryoneContent date={date} friends={friends} everyone={everyone} onInvite={() => setInviting(true)} />
       )}
       {inviting && <InviteLinkSheet onClose={() => setInviting(false)} />}
     </TabScreen>
@@ -147,10 +162,12 @@ export function EveryonePage() {
 
 /** 友達が1人以上（または人数が分かる前・読めないとき）の「みんな」の中身 */
 function EveryoneContent({
+  date,
   friends,
   everyone,
   onInvite,
 }: {
+  date: string;
   friends: UseQueryResult<Friend[]>;
   everyone: UseQueryResult<FriendAvailability[], unknown>;
   onInvite: () => void;
@@ -180,7 +197,9 @@ function EveryoneContent({
           {groupByDate(everyone.data).map(([day, items]) => (
             <section key={day} className="flex flex-col">
               {/* 日付の帯は上に貼り付き、次の日の帯が来たら押し上げられる（docs/specs/T-56-motion.md「M-17」。重なりはシート・下のタブより下） */}
-              <h2 className="sticky top-0 z-[1] -mx-4 bg-head px-4 py-1 font-bold tabular-nums lg:-mx-6 lg:px-6">{formatDate(day)}</h2>
+              <h2 className="sticky top-0 z-[1] -mx-4 bg-head px-4 py-1 font-bold tabular-nums lg:mx-0 lg:rounded-m lg:px-3">
+                <DayLabel day={day} today={date} />
+              </h2>
               <ul className="flex flex-col">
                 {items.map((item) => (
                   <li key={`${item.friend.id}|${item.startsAt}`} className="flex gap-2 border-b border-line py-3 last:border-b-0">

@@ -130,7 +130,7 @@ describe("SubmitButton（M-03）", () => {
     const done = screen.getByRole("button", { name: "送りました" });
     expect(done).toHaveTextContent("✓送りました");
     expect(done.querySelector('[aria-hidden="true"]')).toHaveTextContent("✓");
-    // 「✓ 保存しました」と同じ見た目（操作の青の枠）
+    // 「✓ 保存しました」と同じ見た目（操作の墨色の枠）
     expect(done.className).toContain("border-action");
     expect(done.className).toContain("text-action");
     expect(done.className).not.toMatch(/\bbg-meet|red|danger|error/);

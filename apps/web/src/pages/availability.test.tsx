@@ -61,7 +61,8 @@ describe("みんな", () => {
     expect(within(first).getByText("自分のここ暇と重なっています")).toBeVisible();
     const second = screen.getByText("昼 11:00〜15:00").closest("li") as HTMLElement;
     expect(within(second).queryByText("自分のここ暇と重なっています")).toBeNull();
-    expect(screen.getByRole("heading", { name: "10/10（土）" })).toBeVisible();
+    // 今日・明日の帯は言葉を前に付け、それより先は日付だけ（docs/specs/T-62-ui-polish.md「U-15」）
+    expect(screen.getByRole("heading", { name: "今日 10/10（土）" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "10/12（月）" })).toBeVisible();
     const url = new URL(calls.find((c) => c.url.startsWith("/api/v1/friend-availabilities"))?.url ?? "", "http://x");
     expect(url.searchParams.get("from")).toBe("2026-10-09T15:00:00.000Z");

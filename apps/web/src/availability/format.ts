@@ -51,6 +51,13 @@ export function formatDate(date: string) {
   return `${m}/${d}（${weekday}）`;
 }
 
+/** 今日・明日なら「今日」「明日」、それより先は null（「みんな」の日付の帯。docs/specs/T-62-ui-polish.md「U-15」） */
+export function relativeDay(date: string, today: string): "今日" | "明日" | null {
+  if (date === today) return "今日";
+  if (date === addDays(today, 1)) return "明日";
+  return null;
+}
+
 /** 瞬間 → 現地の時刻（HH:MM） */
 export const formatTime = (instant: string | number) => timeFormat.format(new Date(instant));
 

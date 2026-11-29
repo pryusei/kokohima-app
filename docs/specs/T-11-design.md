@@ -13,7 +13,7 @@
 
 ### デザインの決まり（デザインシステムの README の要約）
 - 色・文字・余白・角丸・影は、SmartHR UI（MIT）の既定のテーマの値に近づけた。ただし、SmartHR の危険の赤とブランド色（ターコイズ）は使わない。
-- 灯りの黄色（`lamp`）は、自分と重なるここ暇の枠・ここ暇を作るボタン・未読の印にだけ使う（例外：紹介のページの主のボタンと灯りの絵。docs/specs/T-61-landing-lamps.md 決めたこと1）。成立は緑（`meet`）だけ。
+- 灯りの黄色（`lamp`）は、自分と重なるここ暇の枠・ここ暇を作るボタン・未読の印にだけ使う（例外：紹介のページの主のボタンと灯りの絵。docs/specs/T-61-landing-lamps.md 決めたこと1）。成立は緑（`meet`）だけ。主な操作（`action`）は墨色にする（ライト #23221e・ダーク #f2f1f0。フォーカスの輪の `focus` は青のまま。docs/specs/T-62-ui-polish.md「U-07」）。
 - 断り・期限切れ・見送り・締め切り・やっぱり難しい・失敗は、`quiet-bg`・`quiet-ink` の静かな表示にする。赤やエラー色、警告の印、取り消し線を使わない。
 - 書体は端末の標準の書体（system-ui、ヒラギノ角ゴ、Noto Sans JP）。Web フォントは読み込まない。
 - 押せる部品は44px以上。フォーカスは2pxの隙間（`outline-offset: 2px`）の外に `focus` の2pxの輪（`outline: 2px solid`）。影のクラスに上書きされず、強制カラーのモードでも出るよう、`box-shadow` ではなく `outline` で描く（T-46。docs/specs/T-46-countered-card-focus-ring.md）。`prefers-reduced-motion` では動きを止める。
@@ -54,7 +54,7 @@
   - 保存のボタン（T-54）：`ui/SaveButton.tsx` の `SaveButton` と `useSaveState`。変えるまで押せず、保存できたらボタンそのものが約2秒「✓ 保存しました」になる。設定の表示名・時間帯プリセットと名前の画面で使う（docs/specs/T-54-save-and-goodbye-copy.md）。
   - 問い合わせ（T-24）で足した部品：`ui/form.tsx` の `textareaClass`（`inputClass` に複数行の分を足した複数行の入力欄）と `CharCount`（「count / max」と、超えたときの文）。
   - 実装の置き場所：`Header` は `ui/Navigation.tsx` の `TabScreen`（鐘つき）と `SubScreen`（戻るつき）、`StatusStates` は `ui/feedback.tsx` の `Loading`・`LoadError`・`OfflineBanner`、`SlotChips` は `ui/form.tsx` の `Chip`・`ChipRow`。
-- `Button` の variant：`primary`・`lamp`・`secondary`・`ghost` と、ログインの事業者の決まりの色の `line`（LINE の緑。T-32）・`apple`（`bg-ink` の地に `text-surface`）と、保存・送信できた直後の `saved`（`border-action`・`bg-surface`・`text-action`。押せないあいだも灰色にしない。`SaveButton` と送る操作の `SubmitButton` だけが使う。T-54・T-56 M-03）と、成立した予定へ進む `meet`（`bg-meet`・`text-on-meet`。「決まった予定を見る」。T-56 M-04）。色（地・文字・枠）は variant の中だけで決め、`buttonClass()` のあとに `bg-`・`text-`・`border-` を足して上書きしない。Tailwind v4 は同じ性質のクラスをクラス名の順に出すので、あとに書いたほうが勝つとは限らない（T-32 で、LINE のボタンが副ボタンの `bg-surface` に負けて白の地に白の文字になった）。
+- `Button` の variant：`primary`・`lamp`・`secondary`・`ghost` と、ログインの事業者の決まりの色の `line`（LINE の緑。T-32）・`apple`（`bg-ink` の地に `text-surface`）と、保存・送信できた直後の `saved`（`border-action`・`bg-surface`・`text-action`。T-62 で墨色の枠と字になった。押せないあいだも灰色にしない。`SaveButton` と送る操作の `SubmitButton` だけが使う。T-54・T-56 M-03）と、成立した予定へ進む `meet`（`bg-meet`・`text-on-meet`。「決まった予定を見る」。T-56 M-04）。色（地・文字・枠）は variant の中だけで決め、`buttonClass()` のあとに `bg-`・`text-`・`border-` を足して上書きしない。Tailwind v4 は同じ性質のクラスをクラス名の順に出すので、あとに書いたほうが勝つとは限らない（T-32 で、LINE のボタンが副ボタンの `bg-surface` に負けて白の地に白の文字になった）。
 - 状態ごとの見た目は、真偽値の props を増やさず、`variant`（`"meet" | "pending" | "lamp" | "quiet"`）などの1つの値で渡す（`vercel-composition-patterns`）。
 - 誘いの状態 → バッジの対応は、`apps/web/src/invitations/format.ts` に関数を1つだけ置く（`statusTone`）：
   - `confirmed`（成立）→ `meet`
@@ -100,7 +100,7 @@
   - 開いたボタンは、シートを最初に描くときに覚える。後ろのタブが `inert` になると、ブラウザがそのボタンからフォーカスを外すため、描いたあとでは開いたボタンがわからない。
 - シートの中の入力欄は、シートの幅をはみ出さない。iPhone の Safari の日付・時刻の入力欄は、中身の幅で広がって右にはみ出すので、幅をシートに合わせる（横にスクロールさせない）。
 - 幅1024px以上（PC）では、下のタブを左のナビにし、シートを中央のダイアログにする（docs/specs/T-20-desktop-layout.md）。
-- 設定は友達タブの「アカウント」の節から開く。
+- 設定は、スマホの幅ではタブの画面のヘッダーの自分のアイコン（鐘の左）から開く。PC の幅では左のナビの「設定」から開く（T-62 で友達タブの「アカウント」の節から移した。docs/specs/T-62-ui-polish.md「U-13」）。
 - 新しい端末のログインのお知らせから開いたアカウントの設定（`/settings/account?from=new_login`）：
   - 「ログアウト」の節の先頭に、静かな説明（`Note`。赤や警告の色は使わない）を出す：「新しい端末でのログインのお知らせから開きました。心当たりがなければ、「すべての端末からログアウト」を押してください。」
   - 開いたときに、「ログアウト」の節を画面の中に入るようにスクロールする（`scrollIntoView`。`prefers-reduced-motion` では動きを付けない）。フォーカスは動かさない。
@@ -201,7 +201,7 @@
 - [x] 誘いの一覧からカードを押すと、詳細がシートで開く。返答（行く）のあと、シートを閉じると誘いタブに戻る。
 - [x] みんなタブから募集の作成のシートを開き、「閉じる」のボタンでみんなタブに戻り、「暇な人いる？と募る」にフォーカスが戻る（スマホの幅で。シートが横にスクロールしないことも確かめる。ただし iPhone の Safari の日付の入力欄のはみ出しは、E2E の Chromium でも、Linux の WebKit（T-21 の `iphone` のプロジェクト）でも再現しない。そのため、その後戻りは単体テストの「入力欄」で守る）。
 - [x] E2E は足さない：お知らせの行き先と説明の出し分けは画面の中で閉じていて、単体テストで確かめられる。新しい端末のログインのお知らせを E2E で作る経路もない。
-- [x] 友達タブ → 設定 → アカウントで、ログアウトできる（`e2e/auth.spec.ts` のログアウトの流れを、この道順に直す）。
+- [x] ヘッダーの自分のアイコン（T-62 で友達タブから移した） → 設定 → アカウントで、ログアウトできる（`e2e/auth.spec.ts` のログアウトの流れを、この道順に直す）。
 - [x] 既存の E2E（auth・availability・broadcasts・calendar・friends・invites・link-preview・notifications・smoke）が、新しい画面のつながりで通る。プリセット・ログアウト・お知らせへの移り方を直す。
 
 ## スコープ外
@@ -251,4 +251,5 @@
 | 2026-11-24 | `Button` の variant `saved` の色を操作の青にし、`meet` を足した。`Toast` をやめて結果の帯（`ResultBand`）に、T-55 の `UndoToast` を結果の帯に一本化した | T-56 の実装PR②（docs/specs/T-56-motion.md「M-03」「M-04」「M-09」） |
 | 2026-11-24 | 「画面のつながり」に、未ログインの `/` は紹介のページであることを足した | T-44 実装PR（docs/specs/T-44-landing.md） |
 | 2026-11-28 | 灯りの黄色の使い道に、紹介のページの例外（T-61）を書いた | T-61 実装PR |
+| 2026-11-28 | 主な操作を墨色にし、設定の入口をヘッダーの自分のアイコンに移した | T-62 実装PR（docs/specs/T-62-ui-polish.md「U-07」「U-13」） |
 | 2026-11-29 | 画面の文言を引いているところを「決まった」「決まった予定を見る」に合わせた（画面の「成立」を「決まった」にした） | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「7.」） |

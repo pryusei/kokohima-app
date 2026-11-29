@@ -6,7 +6,8 @@ export type Tone = "meet" | "pending" | "lamp" | "quiet";
 
 const TONE: Record<Tone, string> = {
   meet: "bg-meet text-on-meet font-bold",
-  pending: "border border-line-strong bg-transparent text-ink font-bold",
+  // 返事待ちは灯りの淡い地（枠線だけだと押せる部品に見える。docs/specs/T-62-ui-polish.md「U-09」）
+  pending: "bg-lamp-soft text-ink font-bold",
   lamp: "bg-lamp-soft text-ink font-bold",
   quiet: "bg-quiet-bg text-quiet-ink",
 };

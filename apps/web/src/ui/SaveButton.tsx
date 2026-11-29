@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { SendButton } from "./Button";
 
 // 保存のボタン（docs/specs/T-54-save-and-goodbye-copy.md）。表示名と時間帯プリセットで同じ動きにする。
-// 変えていないあいだは押せない。保存できたら、ボタンそのものが約2秒「✓ 保存しました」（操作の青の枠）になり、元に戻る。
+// 変えていないあいだは押せない。保存できたら、ボタンそのものが約2秒「✓ 保存しました」（操作の墨色の枠）になり、元に戻る。
 // 送信中は灰色にせず、元の色のまま薄くして「保存しています…」にする（docs/specs/T-56-motion.md「M-14」）。色の切り替えは --duration-fast
 
 /** unchanged＝保存済みの値と同じ（押せない）、changed＝変えた（押せる）、saving＝送信中、saved＝保存できた直後 */

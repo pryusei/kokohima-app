@@ -26,13 +26,13 @@ import { pushBodyFor, pushPayloadOf, SLOT_OF, type LockScreen, type PushActor } 
 import { mailFor } from "../domain/mail";
 import { sendPush } from "../infra/push";
 import * as repo from "../infra/repository";
-import { sendMail } from "../infra/resend";
+import { mailSenderFor } from "../infra/mail-sender";
 import { encryptWebPush, PADDED_LENGTH } from "../infra/webpush-encryption";
 import { pushAad, pushKeysAad } from "./subscriptions";
 import { logEvent } from "../../shared/log/log";
 
 // お知らせを作って届ける（docs/specs/T-07-notification.md「振る舞い」）
-// ログには、お知らせの種類・送り先の種類・結果・状態コードだけを出す
+// ログには、お知らせの種類・送り先の種類・結果・状態コード（メールは code）だけを出す
 
 type Ctx = { env: Bindings; deps: AppDeps };
 
@@ -185,9 +185,14 @@ async function sendByEmail(
   }
 
   const mail = mailFor({ kind: n.kind, device: n.device, createdAt: n.created_at }, { origin: ctx.env.APP_ORIGIN, timezone });
-  const result = await sendMail(ctx.env, ctx.deps, { to, mail, idempotencyKey: n.id });
+  const result = await mailSenderFor(ctx.env, ctx.deps).send({ to, mail, idempotencyKey: n.id });
   if (result.outcome === "sent") return "sent";
-  logEvent("notification_mail_rejected", { kind: n.kind, status: result.status });
+  if (result.outcome === "limited") {
+    // 配信サービス（Cloudflare）の1日の枠に当たった。種類だけを出す（docs/specs/T-60-cloudflare-email.md「2.」）
+    logEvent("notification_mail_provider_limit", { kind: n.kind });
+    return "limited";
+  }
+  logEvent("notification_mail_rejected", { kind: n.kind, code: result.code });
   return "failed";
 }
 

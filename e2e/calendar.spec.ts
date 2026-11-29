@@ -38,9 +38,9 @@ async function connect(page: Page) {
 
 test("連携：設定で連携 → 偽の認可画面 → 「連携中」→ 「連携をやめる」で「連携していません」", async ({ browser }) => {
   const a = await newUser(browser, "A");
-  // 設定は友達タブの「アカウント」の節から開く（docs/specs/T-11-design.md）
-  await a.page.goto("/friends");
-  await a.page.getByRole("link", { name: /設定/ }).click();
+  // 設定はスマホの幅ではヘッダーの自分のアイコンから開く（docs/specs/T-62-ui-polish.md「U-13」）
+  await a.page.goto("/");
+  await a.page.getByRole("banner").getByRole("link", { name: "設定" }).click();
   await a.page.getByRole("link", { name: /カレンダー連携/ }).click();
   await connect(a.page);
   await a.page.getByRole("button", { name: "連携をやめる" }).click();

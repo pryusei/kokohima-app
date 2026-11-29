@@ -181,3 +181,46 @@ test("ログインの確認中もヘッダーと下のタブが出て、確認�
   expect(before.header).not.toBeNull();
   expect(after).toEqual(before);
 });
+
+// T-62 画面の崩れの直し（docs/specs/T-62-ui-polish.md「E2Eテスト」）
+
+async function expectNoHorizontalScroll(page: import("@playwright/test").Page) {
+  // e2e の tsconfig には DOM の型がないので、globalThis から読む
+  type PageGlobal = { document: { documentElement: { scrollWidth: number } }; innerWidth: number };
+  const { scrollWidth, innerWidth } = await page.evaluate(() => {
+    const g = globalThis as unknown as PageGlobal;
+    return { scrollWidth: g.document.documentElement.scrollWidth, innerWidth: g.innerWidth };
+  });
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
+}
+
+for (const width of [390, 320]) {
+  test(`幅${width}pxで、タブの4画面・設定のトップ・時間帯プリセットが横にスクロールしない`, async ({ loggedInPage: page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    // 読み込み直しを重ねると、更新用トークンの交換の途中で切れて再利用と見なされることがある（#115）。1回だけ開き、あとはアプリの中で移る
+    await page.goto("/");
+    const tabs = page.getByRole("navigation", { name: "タブ" });
+    await expect(tabs).not.toHaveAttribute("inert");
+    for (const name of ["みんな", "ここ暇", "誘い", "友達"]) {
+      await tabs.getByRole("link", { name }).click();
+      await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+      await expectNoHorizontalScroll(page);
+    }
+    await page.getByRole("banner").getByRole("link", { name: "設定" }).click();
+    await expect(page.getByRole("heading", { name: "設定", level: 1 })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await page.getByRole("link", { name: /^時間帯プリセット/ }).click();
+    await expect(page.getByRole("heading", { name: "時間帯プリセット", level: 1 })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  });
+}
+
+test("スマホの幅で、みんなのヘッダーの自分のアイコンから設定を開ける", { tag: "@iphone" }, async ({ loggedInPage: page }) => {
+  await page.goto("/");
+  await page.getByRole("banner").getByRole("link", { name: "設定" }).click();
+  await expect(page.getByRole("heading", { name: "設定", level: 1 })).toBeVisible();
+  // 友達タブの「アカウント」の節はなくなった
+  await page.goto("/friends");
+  await expect(page.getByRole("heading", { name: "友達", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "アカウント" })).toHaveCount(0);
+});

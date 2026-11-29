@@ -192,7 +192,9 @@ describe("ここ暇タブの週の帯の「カレンダーで空き」の点（d
   it("needs_reauth は設定へのリンクを出す", async () => {
     tab({ "/api/v1/calendar/connections": json({ google: { status: "needs_reauth", connectedAt: null } }) });
     renderApp();
-    expect(await screen.findByRole("link", { name: "設定" })).toHaveAttribute("href", "/settings/calendar");
+    // ヘッダーの自分のアイコン（設定のトップへ。T-62「U-13」）と分けるため、中身の中で探す
+    const note = await screen.findByText(/カレンダーの連携が切れています/);
+    expect(within(note).getByRole("link", { name: "設定" })).toHaveAttribute("href", "/settings/calendar");
   });
 });
 

@@ -73,7 +73,7 @@ export async function befriend(inviter: E2EUser, invitee: E2EUser) {
   const url = await createInviteUrl(inviter.page);
   await invitee.page.goto(url);
   await invitee.page.getByRole("button", { name: "友達になる" }).click();
-  await expect(friendList(invitee.page).getByText(inviter.displayName)).toBeVisible();
+  await expect(friendList(invitee.page).getByRole("link", { name: inviter.displayName, exact: true })).toBeVisible();
 }
 
 export const test = base.extend<{ loggedInPage: Page }>({

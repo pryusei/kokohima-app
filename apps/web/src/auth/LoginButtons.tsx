@@ -1,4 +1,5 @@
 import { buttonClass } from "../ui/Button";
+import { AppleLogo, GoogleLogo } from "./ProviderLogos";
 
 // ログインのボタン（docs/specs/T-32-line-login.md「6. 画面」）。ログインの画面と招待の受け口で同じ並びにする。
 // LINE を最初に置く（招待は LINE で届き、LINE の中のブラウザでも外に出ずにログインできるため）。Google は残す
@@ -19,7 +20,8 @@ export function LoginButtons({ returnTo }: { returnTo: string }) {
       >
         LINEでログイン
       </a>
-      <a className={buttonClass("secondary", { block: true })} href={loginStartUrl("google", returnTo)}>
+      <a className={buttonClass("google", { block: true })} href={loginStartUrl("google", returnTo)}>
+        <GoogleLogo />
         Googleでログイン
       </a>
       {/* Sign in with Apple は VITE_APPLE_LOGIN_ENABLED が "1" のときだけ（T-12）。本番のビルドでは文字列ごと落ちる */}
@@ -29,6 +31,7 @@ export function LoginButtons({ returnTo }: { returnTo: string }) {
           className={buttonClass("apple", { block: true })}
           href={loginStartUrl("apple", returnTo)}
         >
+          <AppleLogo />
           Appleでログイン
         </a>
       )}
