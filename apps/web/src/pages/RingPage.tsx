@@ -145,12 +145,12 @@ export function RingPage() {
         return;
       }
     }
-    const withMembers = connect && ring.members.length > 0;
-    const memberRefs = withMembers ? ring.members.filter((m) => !unchecked.has(m.ref)).map((m) => m.ref) : [];
+    // 輪の人がまだいない（スイッチを出さない）ときも既定のオンで入り、あとから入る人の一覧に出る
+    const memberRefs = connect ? ring.members.filter((m) => !unchecked.has(m.ref)).map((m) => m.ref) : [];
     try {
       const res = await apiFetch("/api/v1/rings/join", {
         method: "POST",
-        body: JSON.stringify({ ringId: ring.ringId, connectWithMembers: withMembers, memberRefs }),
+        body: JSON.stringify({ ringId: ring.ringId, connectWithMembers: connect, memberRefs }),
       });
       joinRingResponseSchema.parse(await res.json());
       void queryClient.invalidateQueries({ queryKey: keys.friends.all() });

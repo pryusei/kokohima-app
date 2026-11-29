@@ -95,7 +95,7 @@ describe("輪のリンクの受け口", () => {
     expect(new Headers(lk?.init.headers).get("Authorization")).toBe("Bearer access-1");
   });
 
-  it("スイッチをオフにして入ると connectWithMembers = false で ref を送らない。members が空ならスイッチを出さない", async () => {
+  it("スイッチをオフにして入ると connectWithMembers = false で ref を送らない", async () => {
     window.history.replaceState(null, "", "/ring#t=t");
     const { calls } = mockFetch(signedIn({ "/api/v1/rings/lookup": json(lookup()), "/api/v1/rings/join": joined }));
     renderApp();
@@ -106,12 +106,16 @@ describe("輪のリンクの受け口", () => {
     expect(JSON.parse(String(req?.init.body))).toEqual({ ringId: RING_ID, connectWithMembers: false, memberRefs: [] });
   });
 
-  it("members が空ならスイッチを出さない", async () => {
+  it("members が空ならスイッチを出さず、既定のオンで入る（あとから入る人の一覧に出る）", async () => {
     window.history.replaceState(null, "", "/ring#t=t");
-    mockFetch(signedIn({ "/api/v1/rings/lookup": json(lookup({ members: [] })) }));
+    const { calls } = mockFetch(signedIn({ "/api/v1/rings/lookup": json(lookup({ members: [] })), "/api/v1/rings/join": joined }));
     renderApp();
     expect(await screen.findByRole("button", { name: "輪に入る" })).toBeVisible();
     expect(screen.queryByRole("switch")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "輪に入る" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/friends"));
+    const req = calls.find((c) => c.url === "/api/v1/rings/join");
+    expect(JSON.parse(String(req?.init.body))).toEqual({ ringId: RING_ID, connectWithMembers: true, memberRefs: [] });
   });
 
   it("名前がなければ欄が出て、PATCH /me → join の順に呼び、入ったら /welcome", async () => {
