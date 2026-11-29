@@ -2,23 +2,34 @@ import {
   acceptInviteRequestSchema,
   createBlockRequestSchema,
   createInviteLinkRequestSchema,
+  createRingRequestSchema,
   inviteLookupRequestSchema,
+  joinRingRequestSchema,
   listQuerySchema,
+  ringLookupRequestSchema,
   updateFriendRequestSchema,
 } from "@kokohima/shared";
 import { Hono, type Context } from "hono";
 import * as z from "zod";
 import type { AppEnv } from "../env";
 import { optionalViewerId, requireActiveSession, requireAuth, requireSameOrigin } from "../identity/middleware";
-import { clearInviteCookie, getInviteCookie, setInviteCookie } from "../http/inviteCookie";
+import {
+  clearInviteCookie,
+  clearRingCookie,
+  getInviteCookie,
+  getRingCookie,
+  setInviteCookie,
+  setRingCookie,
+} from "../http/inviteCookie";
 import { problem, problemFrom } from "../http/problem";
 import { rateLimit } from "../http/rateLimit";
 import { requireSafetyOpen } from "../http/safetyOpen";
 import { validationFailed } from "../http/validation";
 import * as blocks from "./application/blocks";
+import * as rings from "./application/rings";
 import * as social from "./application/social";
 
-// 友達と招待リンクのAPI（docs/specs/T-02-friends.md「API」）
+// 友達と招待リンクのAPI（docs/specs/T-02-friends.md「API」）と輪のリンク（docs/specs/T-38-ring-link.md「API」）
 
 const ctx = (c: Context<AppEnv>) => ({ env: c.env, deps: c.var.deps });
 const notFound = (c: Context<AppEnv>) => problemFrom(c, 404, "not_found", "Not Found");
@@ -102,6 +113,107 @@ export function socialRoutes() {
   app.post("/invite-links/:id/revoke", requireAuth, requireActiveSession, async (c) => {
     const id = uuid.safeParse(c.req.param("id"));
     if (!id.success || !(await social.revokeInviteLink(ctx(c), c.var.viewer.userId, id.data))) return notFound(c);
+    return c.body(null, 204);
+  });
+
+  // 輪のリンク（docs/specs/T-38-ring-link.md「API」）。requireAuth の経路は、読み取りも含めて requireActiveSession を付ける
+  app.post("/rings", requireAuth, requireActiveSession, async (c) => {
+    const body = createRingRequestSchema.safeParse(await json(c));
+    if (!body.success) return validationFailed(c, body.error);
+    const result = await rings.createRing(ctx(c), c.var.viewer.userId, body.data);
+    if (result.kind === "display_name_required") return problemFrom(c, 409, "invalid_state", "Display name required");
+    if (result.kind === "rate_limited") {
+      const res = problem(c.get("requestId"), 429, "rate_limited", "Too Many Requests");
+      res.headers.set("Retry-After", String(result.retryAfterSeconds));
+      return res;
+    }
+    c.header("Cache-Control", "no-store");
+    return c.json(result.ring, 201);
+  });
+
+  app.get("/rings", requireAuth, requireActiveSession, async (c) => {
+    const query = listQuerySchema.safeParse(c.req.query());
+    if (!query.success) return validationFailed(c, query.error);
+    try {
+      c.header("Cache-Control", "no-store");
+      return c.json(await rings.listRings(ctx(c), c.var.viewer.userId, query.data.limit, query.data.cursor));
+    } catch (err) {
+      if (err instanceof rings.BadCursor) return validationFailed(c, null);
+      throw err;
+    }
+  });
+
+  app.post(
+    "/rings/lookup",
+    requireSameOrigin,
+    rateLimit({ group: "ring_lookup", limiter: "RL_PUBLIC", by: "ip" }),
+    async (c) => {
+      const body = ringLookupRequestSchema.safeParse((await json(c)) ?? {});
+      if (!body.success) return validationFailed(c, body.error);
+      // 本文のトークン（最初に開いたとき）か、輪のCookieのトークン（ログインをはさんだ後）
+      const token = body.data.token ?? getRingCookie(c);
+      // Bearer は外された人・ブロック・alreadyMember・members の除外にだけ使う。正しくなければ未ログインと同じ
+      const found = await rings.lookupRing(ctx(c), token, (await optionalViewerId(c)) ?? undefined);
+      if (!found || !token) {
+        clearRingCookie(c);
+        return notFound(c);
+      }
+      setRingCookie(c, token);
+      c.header("Cache-Control", "no-store");
+      return c.json(found);
+    },
+  );
+
+  app.post("/rings/join", requireSameOrigin, requireAuth, requireActiveSession, async (c) => {
+    const body = joinRingRequestSchema.safeParse(await json(c));
+    if (!body.success) return validationFailed(c, body.error);
+    const result = await rings.joinRing(ctx(c), c.var.viewer.userId, getRingCookie(c), body.data);
+    switch (result.kind) {
+      case "display_name_required":
+        // 名前を決めてから同じ画面でやり直せるよう、輪のCookieは消さない（T-31）
+        return problemFrom(c, 409, "invalid_state", "Display name required");
+      case "not_found":
+        if (!result.keepCookie) clearRingCookie(c);
+        return notFound(c);
+      default:
+        clearRingCookie(c);
+        return c.json(
+          { ring: result.ring, newFriends: result.newFriends, alreadyMember: result.kind === "already_member" },
+          result.kind === "joined" ? 201 : 200,
+        );
+    }
+  });
+
+  app.get("/rings/:id/members", requireAuth, requireActiveSession, async (c) => {
+    const id = uuid.safeParse(c.req.param("id"));
+    const members = id.success ? await rings.listRingMembers(ctx(c), c.var.viewer.userId, id.data) : null;
+    if (!members) return notFound(c);
+    c.header("Cache-Control", "no-store");
+    return c.json(members);
+  });
+
+  app.post("/rings/:id/revoke", requireAuth, requireActiveSession, async (c) => {
+    const id = uuid.safeParse(c.req.param("id"));
+    if (!id.success || !(await rings.revokeRing(ctx(c), c.var.viewer.userId, id.data))) return notFound(c);
+    return c.body(null, 204);
+  });
+
+  app.post("/rings/:id/members/:ref/remove", requireAuth, requireActiveSession, async (c) => {
+    const id = uuid.safeParse(c.req.param("id"));
+    const ref = uuid.safeParse(c.req.param("ref"));
+    if (!id.success || !ref.success) return notFound(c);
+    const outcome = await rings.removeRingMember(ctx(c), c.var.viewer.userId, id.data, ref.data);
+    if (outcome === "owner") return problemFrom(c, 409, "invalid_state", "Owner cannot be removed");
+    if (outcome === "not_found") return notFound(c);
+    return c.body(null, 204);
+  });
+
+  app.post("/rings/:id/leave", requireAuth, requireActiveSession, async (c) => {
+    const id = uuid.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const outcome = await rings.leaveRing(ctx(c), c.var.viewer.userId, id.data);
+    if (outcome === "owner") return problemFrom(c, 409, "invalid_state", "Owner cannot leave");
+    if (outcome === "not_found") return notFound(c);
     return c.body(null, 204);
   });
 

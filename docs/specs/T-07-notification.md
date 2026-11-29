@@ -114,7 +114,7 @@
 | `MeetupConfirmed`（`inviteId` が null でないときだけ） | `participantIds` から成立させた人を除いた人 | `meetups` | `meetup_confirmed` | 成立させた人 |
 | `MeetupCancelled` | `participantIds` から `actorId` を除いた人 | `meetups` | `meetup_cancelled` | なし |
 | `MeetupLeft` | `participantIds`（残った人） | `meetups` | `meetup_left` | なし |
-| `FriendshipEstablished` | `userId`（友達になった2人のそれぞれに1件ずつ） | `friends` | `friend_added` | `friendId` |
+| `FriendshipEstablished` | `userId`（友達になった2人のそれぞれに1件ずつ。payload に `quiet: true` があれば、その1件は鳴らさない。輪に入った人の側。T-38） | `friends` | `friend_added` | `friendId` |
 | `AvailabilityCancelledByCalendar` | `userId` | `calendar` | `availability_cancelled`（`count` は `ranges` の数） | なし |
 | `CalendarReauthRequired` | `userId` | `calendar` | `calendar_reauth` | なし |
 | `SessionStarted`（`hasEarlierSession` が真のとき） | `userId` | なし（止められない） | `new_login`（`device` は `deviceSummary`） | なし |
@@ -143,6 +143,7 @@
   - 断りの理由は出さない。
   - 自動の「今回は難しい」（T-06）と手の断りは同じイベントなので、同じお知らせになる。
   - 予定から抜けた人の名前は出さない（「予定から1人抜けました」）。
+- 輪のリンク（T-38）で入った人の側の「友達になりました」（`FriendshipEstablished` の payload に `quiet: true`）は、種類によらずその1件だけ鳴らさない。`draftsFor` の下書きに `quiet` を持たせ、お知らせの行を作る文で `channel = 'none'`・`outcome = 'silent'`・`delivered_at` を入れる（届ける処理は `delivered_at` があれば何もしない。マイグレーションは足さない）。もとからいた輪の人の側は今のとおり鳴らす。
 - 次のものはお知らせにしない。
   - 期限切れ（T-04・T-05 のとおりイベントがない）
   - 募集に応じたこと・応じるのをやめたこと
@@ -607,3 +608,4 @@
 | 2026-11-28 | 設定の部分更新を、パッチにある項目だけを1つの文で書くと明記した。設定画面の PATCH を順に送り、失敗時はその項目だけを戻し、あとに並んだ PATCH が変える項目は戻さないと書いた（T-35 の `lockScreen` も同じ扱い） | pryusei/kokohima-app#116（同時の部分更新で変更が失われる） |
 | 2026-11-29 | 誘い・募集・友達の組のメールに、きっかけの人ごとの1日10通の上限を足した（数える順番・印・ログ `notification_mail_actor_limit`） | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | お知らせ一覧とメールの `meetup_confirmed` を「予定が決まりました」に、メールの促す1文を返事を急かさない文にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「1.」「7.」） |
+| 2026-11-29 | `FriendshipEstablished` の `quiet`（輪に入った人の側は鳴らさない。下書きの `quiet` と、行を作るときに届け終えた印を入れること）を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |

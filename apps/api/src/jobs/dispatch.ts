@@ -16,6 +16,7 @@ import { deleteExceptionsBefore, deleteManualStartedBefore } from "../availabili
 import { deleteInvitesEndedBefore } from "../invitation/infra/repository";
 import { deleteBroadcastsEndedBefore } from "../invitation/infra/broadcastRepository";
 import { deleteInviteLinksExpiredBefore } from "../social/infra/repository";
+import { deleteRingsExpiredBefore } from "../social/infra/ringRepository";
 import { MAX_LENGTH_MS } from "../availability/domain/validation";
 import { retryIncompleteWithdrawals } from "../identity/application/withdrawal";
 import { deleteOldAttempts as deleteOldWishSuggestionAttempts } from "../wish/application/suggestions";
@@ -174,6 +175,8 @@ export async function cleanupExpired(ctx: Ctx) {
     deleteBroadcastsEndedBefore(d1, cutoff, BROADCAST_CLEANUP_BATCH),
   );
   await runCappedStep("cleanup_invite_links", CLEANUP_BATCH, () => deleteInviteLinksExpiredBefore(d1, cutoff, CLEANUP_BATCH));
+  // 輪（期限から30日。止めたものも。輪でできた友達は残る。docs/specs/T-38-ring-link.md「データ」）
+  await runCappedStep("cleanup_rings", CLEANUP_BATCH, () => deleteRingsExpiredBefore(d1, cutoff, CLEANUP_BATCH));
   await runCappedStep("cleanup_recurrence_exceptions", CLEANUP_BATCH, () =>
     deleteExceptionsBefore(d1, exceptionCutoffDate(now), CLEANUP_BATCH),
   );

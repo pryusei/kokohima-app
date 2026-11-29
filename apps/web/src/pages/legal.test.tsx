@@ -695,6 +695,31 @@ describe("ブロックと通報の本文", () => {
   });
 });
 
+describe("輪のリンクの本文（T-38）", () => {
+  it("プライバシー ポリシー：「2.」の預かる情報、「4.」の見え方、「8.」の期間と退会、「9.」の鍵、「10.」の Cookie。日数は retention.ts から", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    expect(clause("2. 預かる情報").textContent).toContain(
+      "友達の関係と、発行した招待リンク・輪のリンク（輪の名前、入っている人、輪でできた友達の組。リンクの鍵は、元に戻せない形でだけ保存します）",
+    );
+    const four = clause("4. ほかの利用者に見えるもの").textContent ?? "";
+    expect(four).toContain("友達になるのは、招待リンクを開いて「友達になる」を押したときと、輪のリンクで輪に入ったときだけです。");
+    expect(four).toContain("輪のリンクを開いた人には、ログインしていなくても、輪の名前と、輪を作った人と輪に入っている人（「この輪の人と友達になる」を選んだ人）の表示名とアイコンの画像が見えます。");
+    expect(four).toContain("輪を作った人には、輪が消えるまで、入った人全員（抜けた人を含みます）の表示名とアイコンの画像が見えます。");
+    expect(four).toContain("選ばなかったこと・輪から抜けたこと・外したことは、相手に知らせません。輪を作った人が人を輪から外すと、その輪でできたその人との友達もなくなります。");
+    expect(four).toContain("（アイコンの画像は、友達どうしと、招待リンク・輪のリンクを開いた人にだけ見えます）");
+    expect(four).toContain("どちらの招待リンク・輪のリンクからも友達になれません");
+    expect(four).toContain("輪のリンクをログインせずに開くと、輪の名前と輪の人の表示名とアイコンの画像が見えます");
+    const eight = clause("8. 保存する期間").textContent ?? "";
+    expect(eight).toContain(`輪と輪のリンク：期限から${RETENTION.ringsDays}日で消します（輪でできた友達は残ります）。`);
+    expect(eight).toContain("友達・作った輪と、入っている輪・ブロック");
+    expect(clause("9. 安全のための取り組み").textContent).toContain("ログイン・招待リンク・輪のリンクの鍵は元に戻せない形で保存します。");
+    expect(screen.getByText("招待リンクや輪のリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）")).toBeInTheDocument();
+  });
+});
+
 // 監査ログ（docs/specs/T-63-audit-log.md「7.」）
 describe("監査の記録の本文（T-63）", () => {
   it("プライバシー ポリシー：「2.」の中身、「3.」の目的、「8.」の期間と退会、「12.」の求め。日数は retention.ts から", async () => {

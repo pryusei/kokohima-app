@@ -281,6 +281,15 @@ export async function getInviterProfile(ctx: Ctx, ownerId: string) {
   return r ? { id: r.id, displayName: r.displayName, avatarUrl: r.avatarUrl } : null;
 }
 
+/**
+ * 輪のリンク向け（T-38）：輪のリンクで見せる輪の人（作った人を含む）と、作った人が見る輪の人の公開プロフィール。
+ * 友達でなくてもアイコンを見せる（T-27・T-38 決めたこと7）。渡すのは、トークンのハッシュか作った人の条件で SQL から引いた輪の人の ID だけ
+ */
+export async function getRingMemberProfiles(ctx: Ctx, userIds: string[]) {
+  const rows = await withAvatarUrls(ctx, await repo.findPublicProfiles(ctx.env.DB, "inviter", userIds));
+  return new Map([...rows].map(([id, r]) => [id, { id: r.id, displayName: r.displayName, avatarUrl: r.avatarUrl }] as const));
+}
+
 async function withAvatarUrls(ctx: Ctx, rows: Map<string, repo.PublicProfileRow>) {
   const entries = await Promise.all(
     [...rows].map(async ([id, r]) => [id, { id: r.id, displayName: r.displayName, avatarUrl: await avatarUrlFor(ctx, r.avatarId), withdrawn: r.withdrawn }] as const),
