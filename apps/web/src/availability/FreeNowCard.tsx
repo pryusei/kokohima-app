@@ -7,7 +7,7 @@ import { keys } from "../api/keys";
 import { SendButton } from "../ui/Button";
 import { MOTION_MS, useExitAnimation } from "../ui/motion";
 import { useOnline } from "../ui/online";
-import { formatTime, formatUntil, freeNowRange } from "./format";
+import { formatTime, formatUntil, freeNowRange, isNightTime } from "./format";
 import { mineQuery, today } from "./queries";
 import { useNow } from "./useNow";
 
@@ -195,6 +195,10 @@ export function FreeNowCard() {
       </section>
     );
   }
+
+  // 夜中（0:00〜5:59）は押す前のボタンを節ごと出さない。6:00 になれば useNow の取り直しで出る（docs/specs/T-65-review-small-fixes.md「3.」）。
+  // 「元に戻す」が失敗したときなどの文言だけは夜中も出す（やめた操作の結果を伝えるため。T-40「ないとき」）
+  if (isNightTime(now)) return message ? <section aria-label="今ひま">{message}</section> : null;
 
   const next = freeNowRange(now);
   return (
