@@ -25,7 +25,7 @@ export type NotificationRow = {
 
 export type Channel = "push" | "email";
 /**
- * silent：どちらの見え方でも送らない種類（断り・見送り・取り消し・抜けた。T-35）。
+ * silent：どちらの見え方でも送らない種類（断り・見送り・取り消し・抜けた。T-35）と、鳴らさない下書き（輪に入った人の側。T-38）。
  * night：夜（日本時間の22時〜7時）でプッシュを鳴らさなかった（T-35）
  */
 export type Outcome = "sent" | "muted" | "limited" | "no_address" | "failed" | "silent" | "night";
@@ -34,6 +34,7 @@ export type Outcome = "sent" | "muted" | "limited" | "no_address" | "failed" | "
 
 /**
  * 受け取り手ごとに1件。同じイベントが2回届いても1件（event_id と user_id が一意）。退会した人には書かない。
+ * quiet の下書きは、届け終えた印（channel = 'none'・outcome = 'silent'・delivered_at）を付けて作る（届ける処理は何もしない。T-38）。
  * まだ届け終えていない（delivered_at が NULL の）お知らせの ID を返す
  */
 export async function insertDrafts(
@@ -49,10 +50,13 @@ export async function insertDrafts(
     d1
       .prepare(
         `INSERT OR IGNORE INTO notifications
-           (id, user_id, kind, actor_id, subject_id, count, device, event_id, created_at, inserted_at)
+           (id, user_id, kind, actor_id, subject_id, count, device, event_id, created_at, inserted_at, channel, outcome, delivered_at)
          SELECT json_extract(r.value, '$.id'), json_extract(r.value, '$.userId'), json_extract(r.value, '$.kind'),
            json_extract(r.value, '$.actorId'), json_extract(r.value, '$.subjectId'), json_extract(r.value, '$.count'),
-           json_extract(r.value, '$.device'), ?2, ?3, ?4
+           json_extract(r.value, '$.device'), ?2, ?3, ?4,
+           CASE WHEN json_extract(r.value, '$.quiet') = 1 THEN 'none' END,
+           CASE WHEN json_extract(r.value, '$.quiet') = 1 THEN 'silent' END,
+           CASE WHEN json_extract(r.value, '$.quiet') = 1 THEN ?4 END
          FROM json_each(?1) r
          WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = json_extract(r.value, '$.userId') AND u.withdrawn_at IS NULL)`,
       )

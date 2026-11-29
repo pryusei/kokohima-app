@@ -4,6 +4,8 @@
 export const RATE_LIMIT_GROUPS = [
   "auth_start",
   "invite_lookup",
+  // 輪のリンクを開く（docs/specs/T-38-ring-link.md）
+  "ring_lookup",
   "ics",
   "free_slots",
   "link_image",
