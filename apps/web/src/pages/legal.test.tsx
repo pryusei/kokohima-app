@@ -265,6 +265,20 @@ describe("プライバシー ポリシーの本文", () => {
     expect(screen.queryByText(/^公表日：/)).toBeNull();
   });
 
+  // 返事の「この時間なら」を「別の時間なら」にした改定（docs/specs/T-67-first-time-copy.md「1.」。予告なし。T-19 決めたこと17）
+  it("「8.」の保存期間は「別の時間なら」と書き、「この時間なら」は残らない。改定日はマージしてデプロイする日の1行だけで予告の行は出ない", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    const h1 = await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const page = h1.closest("main") ?? document.body;
+    expect(page.textContent).not.toContain("この時間なら");
+    expect(clause("8. 保存する期間").textContent).toContain("予定の時間（「別の時間なら」で代わりの時間があれば、遅い方）が終わってから");
+    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年11月29日");
+    expect(screen.getAllByText(/^改定日（効力が生じる日）：/)).toHaveLength(1);
+    expect(screen.queryByText(/^公表日：/)).toBeNull();
+  });
+
   // Google の審査のための英語の段落（docs/specs/T-44-landing.md「7.」、T-19 決めたこと18）
   it("「11.」：lang=\"en\" の In English の節に、限定使用の公式の形の英文と User Data Policy へのリンク、日本語と同じ範囲の数行がある", async () => {
     window.history.replaceState(null, "", "/privacy");
