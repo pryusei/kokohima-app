@@ -8,6 +8,7 @@ describe("保存期間の数（T-19「9.」）", () => {
       invitationsDays: 30,
       notificationsDays: 30,
       inviteLinksDays: 30,
+      ringsDays: 30,
       deadSessionsDays: 30,
       dormantAfterDays: 30,
       availabilityGraceDays: 1,
