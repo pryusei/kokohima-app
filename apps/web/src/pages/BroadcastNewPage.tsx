@@ -18,12 +18,11 @@ import { keys } from "../api/keys";
 import { formatTime, localDateOf, PRESET_NAMES, rowLabel } from "../availability/format";
 import { presetsQuery, today } from "../availability/queries";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
-import { buttonClass } from "../ui/Button";
 import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
 import { LoadError, Loading, Note } from "../ui/feedback";
-import { inputClass, labelClass } from "../ui/form";
+import { Chip, inputClass, labelClass } from "../ui/form";
 import { EXPIRES, rangeOf, sendErrorText } from "../invitations/form";
-import { nextQuarter } from "../invitations/format";
+import { isPresetSelected, nextQuarter } from "../invitations/format";
 import { broadcastQuery } from "../invitations/queries";
 import { swapSheet, useLocation } from "../router";
 import { everyFriendQuery } from "../account/friends";
@@ -167,10 +166,11 @@ function BroadcastForm({ friends, initial }: { friends: Friend[]; initial: Initi
         <input className={inputClass} type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
       </label>
       <div className="flex flex-wrap gap-2">
+        {/* 今の時刻がプリセットと同じなら、そのチップを選ばれた見た目にする（docs/specs/T-65-review-small-fixes.md「5.」） */}
         {PRESET_NAMES.map((name) => (
-          <button key={name} type="button" className={buttonClass("secondary", { size: "s" })} onClick={() => applyPreset(name)}>
+          <Chip key={name} selected={isPresetSelected(presets.data?.[name], start, end)} onClick={() => applyPreset(name)}>
             {rowLabel(presets.data ?? DEFAULT_PRESETS, name)}
-          </button>
+          </Chip>
         ))}
       </div>
       <div className="flex gap-2">

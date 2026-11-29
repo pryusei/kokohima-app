@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../auth/tokenStore";
-import { decideLabel, initialRange, inviteTimes, linkLabel, nextQuarter, statusText } from "../invitations/format";
+import { broadcastStatusText, decideLabel, isPresetSelected, initialRange, inviteTimes, linkLabel, nextQuarter, statusText } from "../invitations/format";
 import { json, mockFetch, renderApp, tokenBody, waitForShellGone } from "../test/helpers";
 
 // 時計は 2026-10-10T00:00:00Z（東京は土曜 09:00）
@@ -94,7 +94,13 @@ describe("表示の関数", () => {
     expect(of("skipped", "sent")).toBe("見送りました");
     expect(of("skipped", "received")).toBe("見送りになりました");
     expect(of("cancelled", "received")).toBe("やっぱり難しくなりました");
-    expect(of("pending", "received")).toBe("返事をしてください");
+    // 受け取った誘いは返事を急かさない（docs/specs/T-65-review-small-fixes.md「1.」）。送った誘いは「返事待ち」のまま
+    expect(of("pending", "received")).toBe("届いています");
+    expect(of("pending", "sent")).toBe("返事待ち");
+    // 画面の「成立」は「決まった」（T-65「7.」）
+    expect(of("confirmed", "sent")).toBe("決まった");
+    expect(of("confirmed", "received")).toBe("決まった");
+    expect(broadcastStatusText({ status: "decided" } as never)).toBe("決まった");
     expect(
       statusText({
         status: "counter_proposed",
@@ -105,6 +111,15 @@ describe("表示の関数", () => {
     expect(statusText({ status: "counter_proposed", direction: "received", counterProposal: null })).toBe(
       "この時間ならと返しました",
     );
+  });
+
+
+  it("isPresetSelected：開始と終了がプリセットと同じときだけ。終了の 24:00 は 00:00 とみなす（T-65「5.」）", () => {
+    expect(isPresetSelected({ start: "19:00", end: "23:00" }, "19:00", "23:00")).toBe(true);
+    expect(isPresetSelected({ start: "19:00", end: "23:00" }, "19:00", "22:00")).toBe(false);
+    expect(isPresetSelected({ start: "19:00", end: "23:00" }, "18:45", "23:00")).toBe(false);
+    expect(isPresetSelected({ start: "20:00", end: "24:00" }, "20:00", "00:00")).toBe(true);
+    expect(isPresetSelected(undefined, "19:00", "23:00")).toBe(false);
   });
 
   it("「この時間なら」が返った送信の誘いは、代わりの時間を大きく、最初の時間を小さく出す（T-46）", () => {
@@ -207,6 +222,49 @@ describe("誘いの作成", () => {
     });
   });
 
+  // 時間帯のチップの選ばれた見た目（docs/specs/T-65-review-small-fixes.md「5.」）
+  it("ここ暇の枠（19:00〜23:00）から開くと「夜」だけが選ばれた見た目。時刻を変えると外れ、チップを押すとそのチップが選ばれる", async () => {
+    newPage(`?friend=${FRIEND_ID}&startsAt=2026-10-10T10:00:00.000Z&endsAt=2026-10-10T14:00:00.000Z`);
+    renderApp();
+    expect(await screen.findByText("あそぼ")).toBeVisible();
+    const chip = (name: string) => screen.getByRole("button", { name });
+    await waitFor(() => expect(chip("夜")).toHaveAttribute("aria-pressed", "true"));
+    expect(chip("昼")).toHaveAttribute("aria-pressed", "false");
+    expect(chip("夕方")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.change(screen.getByLabelText("終了"), { target: { value: "22:00" } });
+    expect(chip("夜")).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(chip("昼"));
+    expect(screen.getByLabelText("開始")).toHaveValue("11:00");
+    expect(chip("昼")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("夜")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("終了が 24:00 のプリセットも、押すと終了 00:00 になって選ばれた見た目", async () => {
+    newPage(`?friend=${FRIEND_ID}`, {
+      "/api/v1/me/presets": json({
+        day: { start: "11:00", end: "15:00", label: "day" },
+        evening: { start: "16:00", end: "19:00", label: "evening" },
+        night: { start: "20:00", end: "24:00", label: "night" },
+      }),
+    });
+    renderApp();
+    const night = await screen.findByRole("button", { name: "夜" });
+    await waitFor(() => expect(night).toHaveAttribute("aria-pressed", "false"));
+    await userEvent.click(night);
+    expect(screen.getByLabelText("終了")).toHaveValue("00:00");
+    expect(night).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("プリセットを読み込む前は、どれも選ばれていない見た目", async () => {
+    newPage(`?friend=${FRIEND_ID}&startsAt=2026-10-10T10:00:00.000Z&endsAt=2026-10-10T14:00:00.000Z`, {
+      "/api/v1/me/presets": () => new Promise<Response>(() => {}),
+    });
+    renderApp();
+    const night = await screen.findByRole("button", { name: "夜" });
+    expect(screen.getByLabelText("開始")).toHaveValue("19:00");
+    expect(night).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("送ると「送っています…」（押せない・灰色にしない）のあと、「✓ 送りました」を見せてから詳細へ置き換わる（シートは1つだけ。T-56 M-03）", async () => {
     stubReducedMotion(false);
     let respond: (r: Response) => void = () => {};
@@ -295,8 +353,8 @@ describe("誘いの詳細と返答", () => {
     expect(within(sheet).getByText("10/10（土） 19:00〜23:00")).toBeVisible();
     expect(screen.getByRole("link", { name: "xn--pple-43d.com" })).toHaveAttribute("rel", "noopener noreferrer nofollow");
     await userEvent.click(screen.getByRole("button", { name: "行く" }));
-    expect(await within(sheet).findByText("成立")).toBeVisible();
-    expect(await screen.findByRole("link", { name: "成立した予定を見る" })).toHaveAttribute("href", `/meetups/${MEETUP_ID}`);
+    expect(await within(sheet).findByText("決まった")).toBeVisible();
+    expect(await screen.findByRole("link", { name: "決まった予定を見る" })).toHaveAttribute("href", `/meetups/${MEETUP_ID}`);
     const post = calls.find((c) => c.url.endsWith("/responses"));
     expect(JSON.parse(String(post?.init.body))).toEqual({ response: "accept" });
   });
@@ -453,10 +511,10 @@ describe("誘いタブの切り替えと詳細の見出し（docs/specs/T-56-mot
     // 項目のリンクには白い板の色・影を付けない（板は1枚だけ）
     for (const link of within(segments).getAllByRole("link")) expect(link.className).not.toMatch(/bg-surface|shadow-card/);
     expect(within(segments).getByRole("link", { name: "送信" })).toHaveAttribute("aria-current", "page");
-    await userEvent.click(within(segments).getByRole("link", { name: "成立" }));
+    await userEvent.click(within(segments).getByRole("link", { name: "決まった" }));
     expect(window.location.search).toBe("?tab=meetups");
     await waitFor(() => expect(plate.style.transform).toBe("translateX(calc(3 * (100% + 0.25rem)))"));
-    expect(within(segments).getByRole("link", { name: "成立" })).toHaveAttribute("aria-current", "page");
+    expect(within(segments).getByRole("link", { name: "決まった" })).toHaveAttribute("aria-current", "page");
     expect(within(segments).getByRole("link", { name: "送信" })).not.toHaveAttribute("aria-current");
   });
 
@@ -485,7 +543,7 @@ describe("誘いタブの切り替えと詳細の見出し（docs/specs/T-56-mot
     const sheet = await screen.findByRole("dialog", { name: "あきさんからの誘い" });
     const name = within(sheet).getByRole("heading", { name: "あき" });
     const kind = within(sheet).getByText("あそぼ");
-    const badge = within(sheet).getByText("返事をしてください");
+    const badge = within(sheet).getByText("届いています");
     // 種類の文字とバッジが同じ行（名前の下）。名前の行の並び（アバター・名前と種類・…）にはバッジを置かない
     expect(badge.parentElement).toBe(kind.parentElement);
     expect(kind.parentElement?.parentElement).toBe(name.parentElement);

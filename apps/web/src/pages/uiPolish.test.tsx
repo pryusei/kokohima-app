@@ -172,14 +172,14 @@ describe("U-02 シートの外枠", () => {
 
 describe("U-09 バッジとカード", () => {
   it("返事待ちのバッジは灯りの淡い地で、枠線がない", () => {
-    render(<Badge tone="pending">返事をしてください</Badge>);
-    const badge = screen.getByText("返事をしてください");
+    render(<Badge tone="pending">届いています</Badge>);
+    const badge = screen.getByText("届いています");
     expect(badge.className).toMatch(/\bbg-lamp-soft\b/);
     expect(badge.className).not.toMatch(/\bborder\b/);
   });
 
   it("成立のカードに上端の帯がない", () => {
-    render(<InviteCard to="/invites/x" avatarName="あき" title="あき" subtitle="ここどう？" when="10/11（日） 19:00〜23:00" status="成立" tone="meet" />);
+    render(<InviteCard to="/invites/x" avatarName="あき" title="あき" subtitle="ここどう？" when="10/11（日） 19:00〜23:00" status="決まった" tone="meet" />);
     const card = screen.getByRole("link");
     expect(card.className).not.toMatch(/border-t-/);
     expect(card.className).toMatch(/\bshadow-card\b/);

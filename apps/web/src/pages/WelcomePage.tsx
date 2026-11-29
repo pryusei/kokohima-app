@@ -56,22 +56,44 @@ function OneAvailability() {
   const day = firstStepDay(presets.data, openedAt);
   return (
     <Section title={`${day.label}のここ暇を1つ出す`}>
+      {/* 押す前は3つとも枠のボタン。出せたものだけを灯りの色にし、ほかの2つは押せない見た目（docs/specs/T-65-review-small-fixes.md「5.」） */}
       <div className="grid grid-cols-3 gap-2">
-        {PRESET_NAMES.map((preset) => (
-          <SendButton
-            key={preset}
-            variant="lamp"
-            disabled={create.isSuccess || day.ended(preset)}
-            pending={create.isPending}
-            className="min-h-16 flex-col gap-0"
-            onClick={() => create.mutate({ date: day.date, preset })}
-          >
-            {rowLabel(presets.data, preset)}
+        {PRESET_NAMES.map((preset) => {
+          const chosen = create.variables?.preset === preset;
+          const times = (
             <span className="text-s font-normal tabular-nums">
               {presets.data[preset].start}〜{presets.data[preset].end}
             </span>
-          </SendButton>
-        ))}
+          );
+          if (create.isSuccess && chosen) {
+            // 出せたボタンは disabled にせず aria-disabled（disabled の灰色が地の色より必ず勝つため。決めたこと8）。押しても何もしない
+            return (
+              <Button key={preset} variant="lamp" aria-disabled="true" className="min-h-16 flex-col gap-0 cursor-default">
+                <span>
+                  <span aria-hidden="true">✓ </span>
+                  {rowLabel(presets.data, preset)}
+                </span>
+                {times}
+              </Button>
+            );
+          }
+          return (
+            <SendButton
+              key={preset}
+              variant="secondary"
+              disabled={create.isSuccess || day.ended(preset)}
+              pending={create.isPending && chosen}
+              className="min-h-16 flex-col gap-0"
+              onClick={() => {
+                // 送っている間は、ほかのボタンを押しても送らない
+                if (!create.isPending) create.mutate({ date: day.date, preset });
+              }}
+            >
+              {rowLabel(presets.data, preset)}
+              {times}
+            </SendButton>
+          );
+        })}
       </div>
       {create.isSuccess && (
         <p role="status" className="text-s text-ink-muted">

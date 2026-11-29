@@ -148,7 +148,7 @@ function WithdrawSection({ reopen, name }: { reopen: boolean; name: string | nul
               <li>行きたい</li>
             </ul>
             <p>友達の誘い・募集・予定の履歴には「退会したユーザー」と残ります。</p>
-            <p>これからの成立した予定は「やっぱり難しい」になり、相手に知らせます。</p>
+            <p>これからの決まった予定は「やっぱり難しい」になり、相手に知らせます。</p>
             <p>退会は取り消せません。退会の前に、もう一度ログインしてもらうことがあります。</p>
             {failed && (
               <p role="status" className="text-ink-muted">

@@ -117,6 +117,12 @@ export function formatUntil(base: number | string, endsAt: number | string) {
   return `${next ? "翌" : ""}${formatTime(endsAt)}`;
 }
 
+/** 夜中の時刻の終わり（この時刻から押す前の今ひまのボタンを出す。docs/specs/T-65-review-small-fixes.md「3.」） */
+const NIGHT_END_HOUR = 6;
+
+/** 夜中（TIME_ZONE の 0:00〜5:59）か。表示の時刻と同じく端末の時計で決める */
+export const isNightTime = (now: number) => Number(formatTime(now).slice(0, 2)) < NIGHT_END_HOUR;
+
 /** 「今」の印：今ひまを今押したときの開始（今を15分で切り上げた時刻）までに始まり、まだ終わっていない枠 */
 export const isNow = (slot: { startsAt: string; endsAt: string }, now: number) =>
   Date.parse(slot.startsAt) <= ceilQuarter(now) && Date.parse(slot.endsAt) > now;
