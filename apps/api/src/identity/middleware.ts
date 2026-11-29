@@ -33,6 +33,18 @@ export async function optionalViewerId(c: Context<AppEnv>): Promise<string | nul
   return viewer?.userId ?? null;
 }
 
+/**
+ * optionalViewerId に加えて、セッションが失効していないことを D1 で確かめる。失効・退会していれば null（未ログインと同じ）。
+ * ログインしたときだけ中身を返す公開の経路で、残っていた古いアクセストークンで中身を読ませないため（T-37「振る舞い 2.」）
+ */
+export async function optionalActiveViewerId(c: Context<AppEnv>): Promise<string | null> {
+  const header = c.req.header("Authorization");
+  const match = header?.match(/^Bearer ([A-Za-z0-9._~+/-]+=*)$/);
+  const viewer = match?.[1] ? await verifyAccessToken(c.env, match[1], c.var.deps.now()) : null;
+  if (!viewer) return null;
+  return (await isSessionActive({ env: c.env, deps: c.var.deps }, viewer)) ? viewer.userId : null;
+}
+
 /** 重要な操作用：requireAuth に加えて、セッションが失効していないことをD1で毎回確認する */
 export const requireActiveSession = createMiddleware<AppEnv>(async (c, next) => {
   const active = await isSessionActive({ env: c.env, deps: c.var.deps }, c.var.viewer);

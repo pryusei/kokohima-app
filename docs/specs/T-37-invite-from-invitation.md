@@ -65,7 +65,7 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 - `linkInviteSchema`：`{ id, startsAt, endsAt, area, message, url, expiresAt, createdAt }`（送り手の一覧用。返事待ちだけを返すので状態の項目は持たない）。
 - `linkInviteLookupResponseSchema`：
   - `linkInviteId`、`inviter`：`{ displayName, avatarUrl }`（ID は返さない）、`startsAt`、`endsAt`
-  - `details`：ログインしていて（Bearer が正しく）、送り手との間にブロックがないときだけ `{ area, message, url }`。ほかは `null`（項目は省かない）
+  - `details`：ログインしていて（Bearer が正しく、セッションが失効していない）、送り手との間にブロックがないときだけ `{ area, message, url }`。ほかは `null`（項目は省かない）
   - 送り手のここ暇・期限（`expiresAt`）・作成日時は返さない。
 - 送り手のリンクの URL：`${APP_ORIGIN}/kokodou#t=<トークン>`。トークンはフラグメントに入れ、サーバーのログや Referer に残さない。作ったときの応答でだけ返す（T-02 と同じ）。
 
@@ -106,7 +106,7 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 
 ### 2. 開く（`lookup`。受け手）
 1. 本文のトークン（なければ Cookie のトークン）のハッシュでリンクを引く。次のどれかなら404（Cookie も消す）：ない、返事が来た、無効化、期限切れ、送り手が退会、Bearer があって閲覧者と送り手の間にどちらかの向きのブロックがある。長すぎるトークンも400でなく404。
-2. 有効なら Cookie を発行し、`linkInviteId`・送り手の名前とアイコン・日時を返す。`details` は Bearer が正しいときだけ中身を入れる（決めたこと7）。
+2. 有効なら Cookie を発行し、`linkInviteId`・送り手の名前とアイコン・日時を返す。`details` は Bearer が正しく、セッションが失効していないときだけ中身を入れる（`logout-all` のあとに残った古いアクセストークンでは中身を返さない）（決めたこと7）。
 3. 何も書かない（開いた記録・回数を残さない。決めたこと4）。
 4. 回数の上限：IP ごとに `RL_PUBLIC`（60秒に30回、拠点ごと、おおよそ）。まとまりの名前は `link_invite_lookup`（T-10 の表に足す。wrangler の設定は変えない）。
 - 送り手本人が開いても、ほかの人と同じ応答にする（自分のリンクかは `responses` の409で分かる）。
@@ -163,7 +163,7 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 ## 認可と秘匿
 - 閲覧者IDの使い方：
   - 作成・一覧・無効化は `requireAuth` の閲覧者だけ。`logout-all` は閲覧者の返事待ちのリンクだけを無効にする（`WHERE sender_id = :viewer AND claimed_at IS NULL`。決めたこと15）。一覧は `WHERE sender_id = :viewer`、無効化は `WHERE id = ? AND sender_id = :viewer`。
-  - `lookup` はトークンのハッシュだけでリンクを引く（ID では引かない）。Bearer は `optionalViewerId` で読み、ブロックの確かめと `details` にだけ使う。正しくなければ未ログインと同じ（401 にしない）。
+  - `lookup` はトークンのハッシュだけでリンクを引く（ID では引かない）。Bearer は `optionalActiveViewerId`（署名と期限に加えて、セッションが失効していないことを D1 で確かめる）で読み、ブロックの確かめと `details` にだけ使う。正しくなければ未ログインと同じ（401 にしない）。
   - `responses` は Cookie のトークンのハッシュと閲覧者 ID を UPDATE の条件に入れる。できる誘いの受け手は、いつも閲覧者（本文で受け手を指定できない）。
 - 他人のデータに届かないことの保証：条件を SQL に入れ、取得後にアプリ側で絞り込まない。他人のリンクの無効化と、存在しないリンクは同じ404。返事でできた誘いは、今の誘いの条件（`sender_id`・`recipient_id`）で守られる。
 - 区別させない応答：
@@ -267,3 +267,4 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 | 2026-11-28 | 初版 | T-37 の仕様書PR（pryusei/kokohima-app#185） |
 | 2026-11-29 | 返事の batch を、`claim_id` の `EXISTS` でつなぎ `changes()` を使わず、中身を消して `direct_invite_id` を書くのを最後にする順に直した。閲覧者の退会を条件に足し、`FriendshipEstablished` を友達の行の追加より前に、まだ友達でないときだけ書くことにした。`friendshipEstablishStatements`・`noBlockBetween` は今の main にないので先に入る実装PRが切り出すと書き、T-38 と共通にする部品を書いた。プライバシー ポリシー4.の1つめの文などと8.の保存期間の文を直した。アイコンの URL を返す相手、T-64 の定数、掃除の step、ログアウトで Cookie を消すこと、`logout-all` で止めること（決めたこと15）、`lineShareHref` の本文の引数を足した。決めたこと6〜13を確定にした | 仕様書PR #253 のレビュー |
 | 2026-11-29 | 実装に合わせた：状態を実装済みに、決めたこと15 を A に確定、共通の部品の置き場所、マイグレーションの番号（0024。0022 は T-63、0023 は T-48）と掃除のインデックス（`created_at`。`direct_invite_id` も）、送ったあとの共有は同じシートの中身を変える | T-37 実装PR |
+| 2026-11-29 | 返事（`responses`）は、閲覧者と送り手の間にブロックがあれば、表示名・代わりの時間を確かめる前に404にする（409・400 で区別させない）。`lookup` の `details` は、セッションが失効していないときだけ返す | T-37 実装PR のセキュリティの見直し |

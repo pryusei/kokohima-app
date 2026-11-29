@@ -16,7 +16,7 @@ import { problem, problemFrom } from "../http/problem";
 import { idempotent } from "../http/idempotency";
 import { validationFailed } from "../http/validation";
 import {
-  optionalViewerId,
+  optionalActiveViewerId,
   requireActiveSession,
   requireActiveSessionForWrites,
   requireAuth,
@@ -214,7 +214,7 @@ export function invitationRoutes() {
       const body = linkInviteLookupRequestSchema.safeParse((await json(c)) ?? {});
       // 形の正しくない本文も、使えないリンクと同じ404（長すぎるトークンも）
       const token = body.success ? (body.data.token ?? getLinkInviteCookie(c)) : undefined;
-      const found = await linkInvites.lookupLinkInvite(ctx(c), token, await optionalViewerId(c));
+      const found = await linkInvites.lookupLinkInvite(ctx(c), token, await optionalActiveViewerId(c));
       if (!found || !token) {
         clearLinkInviteCookie(c);
         return linkNotFound(c);

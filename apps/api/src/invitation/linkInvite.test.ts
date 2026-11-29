@@ -364,6 +364,19 @@ describe("開く（POST /link-invites/lookup）", () => {
     await expectSameNotFound(await lookup(gone.token));
   });
 
+  it("失効したセッションのアクセストークンでは、ログインしていないのと同じく中身（エリア・ひとこと・URL）を返さない", async () => {
+    const a = await u.user("あき");
+    const b = await u.user("びー");
+    const link = await created(a);
+    const before = linkInviteLookupResponseSchema.parse(await (await lookup(link.token, { viewer: b })).json());
+    expect(before.details).not.toBeNull();
+    expect((await u.call("POST", "/api/v1/auth/logout-all", { token: b.token })).status).toBe(204);
+    // 期限の前のアクセストークン（署名は正しい）が残っていても、セッションは失効している
+    const after = await lookup(link.token, { viewer: b });
+    expect(after.status).toBe(200);
+    expect(linkInviteLookupResponseSchema.parse(await after.json()).details).toBeNull();
+  });
+
   it("開いても D1 の行は増えない（開いた記録を残さない）", async () => {
     const a = await u.user();
     const link = await created(a);
@@ -517,6 +530,25 @@ describe("返事する（POST /link-invites/responses）", () => {
     const own = await respond(a, link.token, { linkInviteId: link.id, response: "accept" });
     expect(own.status).toBe(409);
     await expectSameNotFound(await respond(b, undefined, { linkInviteId: link.id, response: "accept" }));
+  });
+
+  it("ブロックがあれば、表示名が未設定でも・代わりの時間が正しくなくても、使えないリンクと同じ404（409・400 で区別させない）", async () => {
+    const a = await u.user("あき");
+    const r = await h.login("google", `sub-${crypto.randomUUID()}`);
+    const me = (await (await u.call("GET", "/api/v1/me", { token: r.accessToken })).json()) as { id: string };
+    const nameless: User = { id: me.id, token: r.accessToken, refreshToken: r.refreshToken, name: "" };
+    const c = await u.user("しー");
+    const link = await created(a);
+    await env.DB.prepare("INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?1, ?2, ?3)").bind(a.id, nameless.id, h.clock.now).run();
+    await env.DB.prepare("INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?1, ?2, ?3)").bind(c.id, a.id, h.clock.now).run();
+    const before = await countAll();
+    await expectSameNotFound(await respond(nameless, link.token, { linkInviteId: link.id, response: "accept" }));
+    // 逆の向きのブロックで、過去の代わりの時間
+    await expectSameNotFound(
+      await respond(c, link.token, { linkInviteId: link.id, response: "counter", startsAt: "2026-10-09T11:00:00.000Z", endsAt: "2026-10-09T13:00:00.000Z" }),
+    );
+    expect(await countAll()).toBe(before);
+    expect(await row(link.id)).toMatchObject({ claimed_at: null });
   });
 
   it("表示名が未設定なら409で Cookie を消さず、名前を決めると同じ Cookie で返事できる", async () => {

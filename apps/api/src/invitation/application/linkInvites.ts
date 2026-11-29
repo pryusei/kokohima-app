@@ -199,6 +199,9 @@ export async function respondLinkInvite(
   const found = await usableByToken(ctx, token);
   if (!found) return { kind: "not_found" };
   const { link, tokenHash } = found;
+  // 閲覧者と送り手の間にどちらかの向きのブロックがあれば、使えないリンクと同じ404（「2.」の1と同じ条件。手前で 409・400 を返して区別させない）。
+  // batch の UPDATE の条件（noBlockBetween）は、確かめたあとにブロックされた競合を止めるために残す
+  if (link.sender_id !== viewerId && (await isBlockedEitherWay(ctx.env.DB, viewerId, link.sender_id))) return { kind: "not_found" };
   // 2. 画面に出したリンクと同じか
   if (link.id !== input.linkInviteId) return { kind: "not_found", keepCookie: true };
   // 3. 自分のリンク → 表示名
