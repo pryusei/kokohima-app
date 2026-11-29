@@ -337,7 +337,7 @@ describe("作成画面の ?wish=<id>", () => {
     });
     renderApp();
     expect(await screen.findByDisplayValue("〇〇のラーメン行きたい")).toBeVisible();
-    await waitFor(() => expect(screen.getByLabelText("相手")).toHaveValue(FRIEND));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "あき" })).toHaveAttribute("aria-checked", "true"));
     expect(screen.getByLabelText("エリア（任意）")).toHaveValue("渋谷");
     expect(screen.getByLabelText("リンク（任意）")).toHaveValue("https://example.com/ramen");
   });
@@ -352,23 +352,23 @@ describe("作成画面の ?wish=<id>", () => {
     });
     renderApp();
     expect(await screen.findByDisplayValue("〇〇のラーメン行きたい")).toBeVisible();
-    await waitFor(() => expect(screen.getByLabelText("相手")).toHaveValue(FRIEND));
-    expect(within(screen.getByLabelText("相手")).getByRole("option", { name: "あき" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("radio", { name: "あき" })).toHaveAttribute("aria-checked", "true"));
   });
 
   it("誘い：自分の行きたいなら、宛先は ?friend のまま", async () => {
     invitePage(`?wish=${WISH_ID}&friend=${uuid(2)}`, { [`/api/v1/wishes/${WISH_ID}`]: json(wish()) });
     renderApp();
     expect(await screen.findByDisplayValue("〇〇のラーメン行きたい")).toBeVisible();
-    await waitFor(() => expect(screen.getByLabelText("相手")).toHaveValue(uuid(2)));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "はる" })).toHaveAttribute("aria-checked", "true"));
   });
 
   it("誘い：読めなかったら空で開き、エラーを出さない", async () => {
     invitePage(`?wish=${WISH_ID}`, { [`/api/v1/wishes/${WISH_ID}`]: json({ code: "not_found" }, 404) });
     renderApp();
-    const message = await screen.findByLabelText("ひとこと（任意）");
-    expect(message).toHaveValue("");
-    expect(screen.getByLabelText("相手")).toHaveValue("");
+    // 何も入らないので、エリア・ひとこと・リンクは畳まれたまま。相手は誰も選ばれていない
+    expect(await screen.findByRole("button", { name: "＋ 場所やひとことを足す" })).toBeVisible();
+    expect(screen.queryByLabelText("ひとこと（任意）")).toBeNull();
+    expect(screen.getAllByRole("radio").every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
     expect(screen.queryByText(/読み込めませんでした/)).toBeNull();
   });
 
@@ -378,8 +378,7 @@ describe("作成画面の ?wish=<id>", () => {
       [`/api/v1/wishes/${WISH_ID}`]: json(friendsWish()),
     });
     renderApp();
-    const message = await screen.findByLabelText("ひとこと（任意）");
-    expect(message).toHaveValue("");
+    expect(await screen.findByRole("button", { name: "＋ 場所やひとことを足す" })).toBeVisible();
     expect(screen.queryByDisplayValue("〇〇のラーメン行きたい")).toBeNull();
   });
 

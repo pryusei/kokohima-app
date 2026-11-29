@@ -67,6 +67,7 @@ describe("誘いの作成の Idempotency-Key", () => {
     await waitFor(() => expect(keysSent(calls)).toHaveLength(3));
     await send();
     await waitFor(() => expect(keysSent(calls)).toHaveLength(4));
+    await userEvent.click(screen.getByRole("button", { name: "＋ 場所やひとことを足す" }));
     await userEvent.type(screen.getByLabelText("ひとこと（任意）"), "やあ");
     await send();
     await waitFor(() => expect(keysSent(calls)).toHaveLength(5));
