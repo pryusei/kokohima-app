@@ -1,6 +1,6 @@
 # T-18 仕様書：画面（PWA）のエラーの収集
 
-- 状態：実装済み（仕様書PR pryusei/kokohima-app#254。実装PR pryusei/kokohima-app#__PR__。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
+- 状態：実装済み（仕様書PR pryusei/kokohima-app#254。実装PR pryusei/kokohima-app#276。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
 - タスク票：docs/tasks/T-18-client-errors.md
 - 関係する要件：要求定義書「技術の選定」の監視、「AI時代の攻撃を前提にした運用」（異常のアラート、保存するデータを減らす）。issue pryusei/kokohima-app#88
 - 関係する仕様書：T-64（docs/specs/T-64-log-allowlist.md。API のログは `logEvent` で出し、項目は許可リスト `LOG_EVENTS` に足す）
