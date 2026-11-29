@@ -986,11 +986,16 @@ describe("退会・掃除・ログアウト・お知らせ・ログ", () => {
     }
     const ring = await createRing(a);
     await joinAll(b, ring);
-    const { results } = await env.DB.prepare("SELECT id, type, payload FROM outbox WHERE type = 'FriendshipEstablished' AND processed_at IS NULL").all<{
-      id: string;
-      type: OutboxType;
-      payload: string;
-    }>();
+    // このテストの2人の行だけを流す（同じファイルのほかのテストが残した行まで流すと、件数しだいで5秒を超える）
+    const { results } = await env.DB.prepare(
+      "SELECT id, type, payload FROM outbox WHERE type = 'FriendshipEstablished' AND processed_at IS NULL AND (payload LIKE ?1 OR payload LIKE ?2)",
+    )
+      .bind(`%${a.id}%`, `%${b.id}%`)
+      .all<{
+        id: string;
+        type: OutboxType;
+        payload: string;
+      }>();
     for (const r of results) await handleJob(h.ctx, { kind: "outbox", id: r.id, type: r.type, payload: r.payload });
     while (h.jobs.length > 0) {
       const job = h.jobs.shift();
