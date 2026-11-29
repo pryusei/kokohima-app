@@ -2,6 +2,7 @@ import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
 import type { Cursor } from "../../shared/cursor";
 import { friendships, inviteLinks } from "./schema";
+import { noBlockBetween } from "./sqlParts";
 
 // social のD1アクセス。条件つきの消費は単独で実行し、結果を見てから残りを書く
 
@@ -97,7 +98,9 @@ export type AcceptOutcome = "created" | "already_friends" | "unusable";
  * 「友達になる」の書き込み（人数の消費・両方向の行・FriendshipEstablished 2件）を1つのバッチ
  * （トランザクション）で行う。途中で落ちれば全部戻るので、片方向の関係は残らない。
  * D1 は書き込みを直列に処理するので、同じ人の同時の accept もバッチの途中に割り込まない。
- * 2つめ以降の文は、直前の文が1行を書いたとき（changes() = 1）だけ書く
+ * 2つめ以降の文は、直前の文が1行を書いたとき（changes() = 1）だけ書く。
+ * 招待リンクの UPDATE（使った回数を足すだけ）には遷移ごとの値がなく EXISTS で判定できないので、
+ * 共通の friendshipEstablishStatements（sqlParts.ts。誘いのリンク・輪のリンクが使う）には置き換えず、このつなぎのまま残す（T-37「前提」）
  */
 export async function acceptInBatch(
   d1: D1Database,
@@ -111,6 +114,7 @@ export async function acceptInBatch(
         "INSERT INTO outbox (id, type, payload, created_at) SELECT ?, 'FriendshipEstablished', ?, ? WHERE changes() = 1",
       )
       .bind(crypto.randomUUID(), JSON.stringify({ userId, friendId, occurredAt }), now);
+  const noBlock = noBlockBetween(acceptorId, inviterId);
   const results = await d1.batch([
     d1
       .prepare(
@@ -118,9 +122,9 @@ export async function acceptInBatch(
          WHERE id = ? AND uses < max_uses AND revoked_at IS NULL AND expires_at > ?
            AND NOT EXISTS (SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?)
            AND NOT EXISTS (SELECT 1 FROM users WHERE id IN (?, ?) AND withdrawn_at IS NOT NULL)
-           AND NOT EXISTS (SELECT 1 FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?))`,
+           AND ${noBlock.sql}`,
       )
-      .bind(linkId, now, acceptorId, inviterId, acceptorId, inviterId, acceptorId, inviterId, inviterId, acceptorId),
+      .bind(linkId, now, acceptorId, inviterId, acceptorId, inviterId, ...noBlock.binds),
     d1
       .prepare("INSERT INTO friendships (user_id, friend_id, created_at) SELECT ?, ?, ? WHERE changes() = 1")
       .bind(acceptorId, inviterId, now),
@@ -196,11 +200,12 @@ export function withdrawalPurgeStatements(d1: D1Database, userId: string): D1Pre
 
 /** どちらかの向きにブロックがあるか */
 export async function isBlockedEitherWay(d1: D1Database, a: string, b: string) {
+  const noBlock = noBlockBetween(a, b);
   const row = await d1
-    .prepare("SELECT 1 FROM blocks WHERE (blocker_id = ?1 AND blocked_id = ?2) OR (blocker_id = ?2 AND blocked_id = ?1) LIMIT 1")
-    .bind(a, b)
-    .first();
-  return row !== null;
+    .prepare(`SELECT (${noBlock.sql}) AS ok`)
+    .bind(...noBlock.binds)
+    .first<{ ok: number }>();
+  return row?.ok !== 1;
 }
 
 /**
