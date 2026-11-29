@@ -37,7 +37,7 @@
 
 | メソッド | パス | 変えること |
 | --- | --- | --- |
-| GET・PATCH | `/api/v1/me/notification-preferences` | `notificationPreferencesSchema` に `lockScreen`（`"hidden"`／`"detailed"`）を足す。行がなければ `"hidden"`。PATCH は今までどおり1項目以上（strict）。知らない値は400 |
+| GET・PATCH | `/api/v1/me/notification-preferences` | `notificationPreferencesSchema` に `lockScreen`（`"hidden"`／`"detailed"`）を足す。行がなければ `"hidden"`。PATCH は今までどおり1項目以上（strict）で、パッチにある項目だけを書く（T-07「入力」）。知らない値は400 |
 | POST | `/api/v1/push/subscriptions` | `pushSubscriptionRequestSchema` に任意の `keys: { p256dh, auth }`（base64url。p256dh は65バイトで先頭が `0x04`、auth は16バイト。strict）を足す。形が違えば400 |
 | DELETE | `/api/v1/push/subscriptions` | `pushUnsubscribeRequestSchema`（`{ endpoint }` だけ。strict）。鍵は受け取らない |
 
@@ -98,7 +98,7 @@
 - 部品 `LockScreenPicker`（`apps/web/src/notifications/LockScreenPicker.tsx`）：見出し（`legend`）「ロック画面に出す中身」、ラジオの2択を見本のロック画面（時刻と、ここ暇の通知の吹き出し）と並べる。
   - 「出さない」の見本：「誘いが届きました」。「名前と日時を出す」の見本：「ゆいさんから誘いが届きました」「11月28日(土) 19:00〜」。
   - 選んだ枠は lamp の輪（`border-lamp-line`・`shadow-lamp`）。赤・エラー色は使わない。トークンだけを使う。
-  - 選ぶとすぐ PATCH する（楽観的に変え、失敗したら戻して「変更できませんでした。もう一度お試しください」を `text-ink-muted` で）。オフラインの間は選べない。
+  - 選ぶとすぐ PATCH する（楽観的に変え、失敗したら戻して「変更できませんでした。もう一度お試しください」を `text-ink-muted` で。あとに並んだ変更があれば、その表示を残す。T-07）。オフラインの間は選べない。
   - 今の設定を読み込むまでは、どちらにも印（選んだ状態と lamp の輪）を付けず、選べない。読み込めなければ「今の設定を読み込めませんでした。もう一度お試しください」と「もう一度」（`LoadError`）を静かに出す。
   - 下に1行「どちらでも、ひとこと・場所・リンクは出ません」。
 - 友達になった直後の画面（T-31）：プッシュを受け取れる端末で、まだ受け取っていないとき、「お知らせを受け取る」の上に置く（許可はボタンを押したときに求める）。この画面は説明を1行に抑えるので、下の1行は出さない。
@@ -161,3 +161,4 @@
 | --- | --- | --- |
 | 2026-11-24 | 初版（実装と同じ PR） | pryusei/kokohima-app#183 |
 | 2026-11-24 | 見本の2択：読み込むまで印を付けない・読み込めないときの文を足した。付け替えられた端末ではブラウザがプッシュを捨てる（決まった文は出ない）に直した。E2E の3項目を済みにし、鍵が読めない購読と詰め物に入らない文の単体テストを足した。T-31・docs/design/README.md に見本の2択を書き足した | PR #211 のレビュー |
+| 2026-11-28 | PATCH はパッチにある項目だけを書き、画面の PATCH はスイッチと見本の2択をまとめて順に送り、失敗してもあとに並んだ変更の表示は戻さないと書いた（T-07 と同じ） | pryusei/kokohima-app#116 |
