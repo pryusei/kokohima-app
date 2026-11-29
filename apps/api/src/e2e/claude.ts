@@ -1,4 +1,4 @@
-// E2E用の偽の Claude API（docs/specs/T-29-wish-suggestion.md「E2E用の偽の Claude」）。src/e2e/entry.ts と単体テストからだけ読み込む。
+// E2E用の偽の Claude API（docs/specs/T-76-wish-connect-place.md「E2E用の偽の Claude」。土台は T-29）。src/e2e/entry.ts と単体テストからだけ読み込む。
 // 本物と同じストリーミングの形（SSE）で、Web検索の結果と構造化出力の答えを返す
 
 export const E2E_CLAUDE_HOST = "api.anthropic.com";
@@ -10,6 +10,8 @@ export type FakeClaudeReply = {
   /** 答えの文（構造化出力の JSON の値、または生の文字列） */
   output: unknown;
   stopReason?: "end_turn" | "refusal" | "max_tokens" | "pause_turn";
+  /** 断られて、サーバーの側で別のモデルが続けた（応答の頭に fallback の区切りを入れる。T-76） */
+  fallback?: boolean;
 };
 
 const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -33,6 +35,17 @@ export function claudeStreamBody(model: string, reply: FakeClaudeReply): string 
     }),
   );
   let index = 0;
+  if (reply.fallback) {
+    events.push(
+      sse("content_block_start", {
+        type: "content_block_start",
+        index,
+        content_block: { type: "fallback", from: { model }, to: { model: "claude-sonnet-5" } },
+      }),
+      sse("content_block_stop", { type: "content_block_stop", index }),
+    );
+    index++;
+  }
   if (reply.results.length > 0) {
     const toolUseId = `srvtoolu_e2e_${index}`;
     events.push(
@@ -93,7 +106,7 @@ const SHOPS: FakeSearchResult[] = [
   { url: "https://ogp.e2e.invalid/shop-c", title: "夜鳴きそば ほしの" },
 ];
 
-/** E2E の決まった答え。query に __empty__・__fail__・__slow__ があれば、0件・500・時間切れ */
+/** E2E の決まった答え。ひとことに __empty__・__fail__・__slow__ があれば、0件・500・時間切れ */
 function e2eReply(query: string): FakeClaudeReply | "fail" | "slow" {
   if (query.includes("__fail__")) return "fail";
   if (query.includes("__slow__")) return "slow";
@@ -102,11 +115,11 @@ function e2eReply(query: string): FakeClaudeReply | "fail" | "slow" {
     results: SHOPS,
     output: {
       candidates: [
-        { message: "E2E のお店のつけ麺行きたい", placeName: "E2E のお店", url: SHOPS[0]!.url, reason: "駅から3分", area: "渋谷駅" },
+        { placeName: "E2E のお店", url: SHOPS[0]!.url, kind: "つけ麺", area: "渋谷駅" },
         // 検索の結果にない URL（API が捨てる）
-        { message: "幻の店行きたい", placeName: "幻の店", url: "https://ogp.e2e.invalid/made-up", reason: "作った URL", area: "" },
-        { message: "らーめん灯の塩らーめん行きたい", placeName: "らーめん灯", url: SHOPS[1]!.url, reason: "深夜も開いている", area: "" },
-        { message: "ほしののしょうゆそば行きたい", placeName: "夜鳴きそば ほしの", url: SHOPS[2]!.url, reason: "2軒めに寄りやすい", area: "" },
+        { placeName: "幻の店", url: "https://ogp.e2e.invalid/made-up", kind: "ラーメン", area: "" },
+        { placeName: "らーめん灯", url: SHOPS[1]!.url, kind: "ラーメン", area: "" },
+        { placeName: "夜鳴きそば ほしの", url: SHOPS[2]!.url, kind: "", area: "" },
       ],
     },
   };
@@ -130,5 +143,5 @@ export async function e2eClaudeFetch(url: URL, init: RequestInit | undefined): P
       init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")));
     });
   }
-  return claudeStreamResponse(body.model ?? "claude-haiku-5-5", reply);
+  return claudeStreamResponse(body.model ?? "claude-sonnet-5-5", reply);
 }
