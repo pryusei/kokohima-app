@@ -38,7 +38,7 @@
 | 今回は難しい | Decline | 理由を持たない断り |
 | この時間なら | CounterProposal | 代替の時間の提案 |
 | 決める | Decide | 募集の締め。応じた人全員に名前を開示する |
-| 成立した予定 | Meetup | 会うことが決まった予定 |
+| 決まった予定 | Meetup | 会うことが決まった予定 |
 | やっぱり難しい | MeetupCancel ／ MeetupLeave | 成立後の定型のキャンセル。募集の予定では押した人だけが抜ける（MeetupLeave） |
 | 見せる／見せない | SharingPolicy | 自分のここ暇を友達ごとに見せるかどうか |
 | お知らせ | Notification | アプリの中で読む通知の1件。メールは種類だけを、プッシュは種類（本人が選んだときは相手の名前と日時も）を伝える。断り・見送り・取り消し・抜けたは鳴らさない（docs/specs/T-07-notification.md、docs/specs/T-35-notification-visibility.md） |
