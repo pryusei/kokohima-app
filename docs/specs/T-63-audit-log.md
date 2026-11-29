@@ -1,6 +1,6 @@
 # T-63 仕様書：監査ログ（30日・追記専用）
 
-- 状態：実装済み（実装PR。仕様書PR pryusei/kokohima-app#249。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
+- 状態：実装済み（実装PR。仕様書PR pryusei/kokohima-app#249。実装PR pryusei/kokohima-app#265。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
 - タスク票：docs/tasks/T-63-audit-log.md
 - 関係する要件：要求定義書「想定する脅威（STRIDE）」の否認（監査ログを30日保持。追記専用）、「悪用対策と運用」の監査ログ（ログイン、カレンダー連携、公開設定の変更を30日間保持）、F-17（退会）。issue pryusei/kokohima-app#41。T-01 決定事項6・T-02・T-03・T-06 のスコープ外で先送りしたもの
 
