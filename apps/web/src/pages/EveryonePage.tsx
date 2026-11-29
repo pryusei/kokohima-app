@@ -1,9 +1,10 @@
-import type { Friend, FriendAvailability } from "@kokohima/shared";
-import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import type { Friend, FriendAvailability, Ring } from "@kokohima/shared";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useState } from "react";
+import { keys } from "../api/keys";
 import { formatDate, formatSlot, isNow, localDateOf, relativeDay } from "../availability/format";
 import { FreeNowCard } from "../availability/FreeNowCard";
-import { everyoneQuery, isRateLimited, today } from "../availability/queries";
+import { everyoneQuery, isNotFound, isRateLimited, today } from "../availability/queries";
 import { useNow } from "../availability/useNow";
 import { initialRange } from "../invitations/format";
 import { AvailabilityChip } from "../ui/AvailabilityChip";
@@ -16,10 +17,14 @@ import { everyFriendQuery } from "../account/friends";
 import { InviteLinkSheet } from "../account/InviteLinkSheet";
 import { displayNameOf } from "../account/me";
 import { FriendWishes } from "../wish/FriendWishes";
+import { ringFriendIds, ringListQuery, ringMembersQuery } from "../rings/queries";
+import { navigate } from "../router";
+import { Chip } from "../ui/form";
 
 // ホーム＝「みんな」（docs/specs/T-03-availability.md「画面」、キャンバス「4 みんな」）
 // 「誰を誘う？」と、友達の有無で分けた空の状態は docs/specs/T-34-kokodou-entry.md
 // 一番上の今ひまのボタンと、友達の行の「今」の印は docs/specs/T-40-ima-hima.md
+// 見出しの下のグループのチップで、グループの友達のここ暇に絞る（?ring=<id>。docs/specs/T-68-ring-group.md「4.」）
 
 /** 枠の時間を入れた誘いの作成へ（開始は次の15分の区切り以降、長さは24時間まで）。終わりかけの枠は null */
 function inviteLink(item: FriendAvailability) {
@@ -109,12 +114,43 @@ function DayLabel({ day, today }: { day: string; today: string }) {
   );
 }
 
-export function EveryonePage() {
+/** グループのチップ。先頭は「みんな」（絞らない）。選んだグループは URL のクエリに持つ（ブラウザのストレージに置かない） */
+function RingFilter({ rings, ringId }: { rings: Ring[]; ringId: string | null }) {
+  const pick = (id: string | null) => navigate(id ? `/?ring=${encodeURIComponent(id)}` : "/", { replace: true });
+  return (
+    <div role="group" aria-label="グループで絞る" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 lg:-mx-6 lg:px-6">
+      <Chip selected={ringId === null} onClick={() => pick(null)}>
+        みんな
+      </Chip>
+      {rings.map((r) => (
+        <Chip key={r.id} selected={r.id === ringId} onClick={() => pick(r.id)}>
+          {r.name}
+        </Chip>
+      ))}
+    </div>
+  );
+}
+
+export function EveryonePage({ search = "" }: { search?: string }) {
   const date = today();
+  const queryClient = useQueryClient();
+  const ringId = new URLSearchParams(search).get("ring");
   // 友達とここ暇は並列に読む（取得の連鎖を作らない。data-fetching スキル）
   const friends = useQuery(everyFriendQuery());
-  const everyone = useQuery(everyoneQuery(date));
+  const everyone = useQuery(everyoneQuery(date, ringId ?? undefined));
+  const rings = useQuery(ringListQuery());
+  const members = useQuery({ ...ringMembersQuery(ringId ?? ""), enabled: ringId !== null });
   const [inviting, setInviting] = useState(false);
+  // グループが消えた・外された（404）：チップの列を読み直し、「みんな」に戻す（何も出さない）
+  const gone = ringId !== null && (isNotFound(everyone.error) || isNotFound(members.error));
+  useEffect(() => {
+    if (!gone) return;
+    void queryClient.invalidateQueries({ queryKey: keys.rings.all() });
+    navigate("/", { replace: true });
+  }, [gone, queryClient]);
+  const ringFriends = ringId !== null && members.data ? new Set(ringFriendIds(members.data.items)) : null;
+  // グループで絞っているときは、顔の列もグループの友達だけ（読み込むまでは出さない）
+  const faces = friends.data && (ringId === null ? friends.data : ringFriends ? friends.data.filter((f) => ringFriends.has(f.id)) : null);
 
   // 友達が0人：招待の1つのボタンだけを出す（顔の列・募るボタン・ここ暇の一覧は出さない）
   if (friends.data?.length === 0) {
@@ -137,13 +173,14 @@ export function EveryonePage() {
   return (
     <TabScreen title="みんな">
       <FreeNowCard />
-      {friends.data && <WhoToInvite friends={friends.data} />}
+      {rings.data && rings.data.items.length > 0 && <RingFilter rings={rings.data.items} ringId={ringId} />}
+      {faces && faces.length > 0 && <WhoToInvite friends={faces} />}
       {friends.isError && <LoadError text="友達を読み込めませんでした" retry={() => void friends.refetch()} />}
-      <ButtonLink to="/broadcasts/new" variant="lamp" block>
+      <ButtonLink to={ringId ? `/broadcasts/new?ring=${encodeURIComponent(ringId)}` : "/broadcasts/new"} variant="lamp" block>
         暇な人いる？と募る
       </ButtonLink>
       {everyone.isPending && <Loading variant="chips" />}
-      {everyone.isError && !isRateLimited(everyone.error) && <LoadError retry={() => void everyone.refetch()} />}
+      {everyone.isError && !isRateLimited(everyone.error) && !gone && <LoadError retry={() => void everyone.refetch()} />}
       {/* 回数の上限（429。T-14）：前に読めた内容があれば出したまま。なければ静かに待ってもらう（取り直さない） */}
       {everyone.isError && isRateLimited(everyone.error) && !everyone.data && (
         <LoadError text="少し時間をおいて、もう一度開いてください" />
@@ -152,8 +189,8 @@ export function EveryonePage() {
           顔の列が出ていない（友達の一覧を読み込み中・読めない）ときは、顔を指す説明を出さない */}
       {everyone.data?.length === 0 && (
         <EmptyState
-          title="まだ友達のここ暇はありません"
-          description={friends.data ? "ここ暇がなくても、上の顔から「ここどう？」と誘えます" : undefined}
+          title={ringId ? "このグループの友達のここ暇はまだありません" : "まだ友達のここ暇はありません"}
+          description={faces && faces.length > 0 ? "ここ暇がなくても、上の顔から「ここどう？」と誘えます" : undefined}
         />
       )}
       {everyone.data && everyone.data.length > 0 && (

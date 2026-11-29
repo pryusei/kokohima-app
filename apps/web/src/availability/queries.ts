@@ -20,13 +20,18 @@ const query = (range: { from: string; to: string }) =>
 /** 回数の上限（429）に当たった失敗 */
 export const isRateLimited = (error: unknown) => error instanceof ApiError && error.status === 429;
 
+/** 見つからない（404）。グループで絞ったときの、入っていない・消えたグループ（docs/specs/T-68-ring-group.md「4.」） */
+export const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
+
 /** 「みんな」：今日から7日分。続きがあれば最後まで読む（黙って切らない） */
-export const everyoneQuery = (date: string) => ({
-  queryKey: keys.availability.everyone(date),
-  // 回数の上限（429。T-14）のあとは取り直さない（取り直すとさらに上限を使う）
-  retry: (count: number, error: unknown) => !isRateLimited(error) && count < 3,
+export const everyoneQuery = (date: string, ringId?: string) => ({
+  queryKey: keys.availability.everyone(date, ringId),
+  // 回数の上限（429。T-14）のあとは取り直さない（取り直すとさらに上限を使う）。
+  // グループに入っていない（404。T-68）も取り直さない（画面が「みんな」に戻す）
+  retry: (count: number, error: unknown) => !isRateLimited(error) && !isNotFound(error) && count < 3,
   queryFn: async () => {
-    const base = query(rangeFrom(date, 7));
+    // グループで絞る（docs/specs/T-68-ring-group.md「4.」）。入っていないグループは404
+    const base = `${query(rangeFrom(date, 7))}${ringId ? `&ringId=${encodeURIComponent(ringId)}` : ""}`;
     const items: FriendAvailability[] = [];
     let cursor: string | null = null;
     do {

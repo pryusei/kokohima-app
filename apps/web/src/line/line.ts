@@ -14,7 +14,7 @@ export function withOpenExternalBrowser(url: string): string {
 
 /**
  * 「LINEで送る」の行き先。本文は固定の文とリンクだけ（名前・ひとことは入れない）。
- * 文は招待リンクなら「ここ暇で友達になろう」、輪のリンクなら「ここ暇の輪に入ってね」（docs/specs/T-38-ring-link.md「振る舞い 8.」）
+ * 文は招待リンクなら「ここ暇で友達になろう」、グループのリンクなら「ここ暇のグループに入ってね」（docs/specs/T-38-ring-link.md「振る舞い 8.」、T-68）
  */
 export function lineShareHref(inviteUrl: string, lead = "ここ暇で友達になろう"): string {
   const text = `${lead}\n${withOpenExternalBrowser(inviteUrl)}`;
