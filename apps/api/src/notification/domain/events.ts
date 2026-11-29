@@ -62,7 +62,12 @@ export function draftsFor(type: string, payload: Record<string, unknown>, lookup
       // participantIds は残った人。抜けた人の名前は出さないので actor を持たない
       return many(ids(payload.participantIds), null, "meetup_left", { subjectId: str(payload.meetupId) });
     case "FriendshipEstablished":
-      return one(userId, "friend_added", { actorId: str(payload.friendId), subjectId: str(payload.friendId) });
+      // 輪に入った人の側（quiet: true）は鳴らさない（docs/specs/T-38-ring-link.md 決めたこと13）
+      return one(userId, "friend_added", {
+        actorId: str(payload.friendId),
+        subjectId: str(payload.friendId),
+        ...(payload.quiet === true ? { quiet: true } : {}),
+      });
     case "AvailabilityCancelledByCalendar":
       return one(userId, "availability_cancelled", {
         count: Array.isArray(payload.ranges) ? payload.ranges.length : 0,
