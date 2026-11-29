@@ -106,7 +106,7 @@ describe("お知らせ一覧", () => {
     renderApp();
     expect(await screen.findByRole("link", { name: "未読：誘いが届きました" })).toHaveAttribute("href", "/invites/i1");
     expect(screen.getByRole("link", { name: "未読：誘いに返事がありました" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "未読：予定が成立しました" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "未読：予定が決まりました" })).toBeVisible();
     expect(screen.getByRole("link", { name: "未読：友達が増えました" })).toBeVisible();
     expect(screen.queryByText(/名前未設定の友達/)).toBeNull();
   });

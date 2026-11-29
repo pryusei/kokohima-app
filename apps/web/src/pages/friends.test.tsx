@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keys } from "../api/keys";
 import { App } from "../App";
@@ -350,28 +351,45 @@ describe("友達タブ", () => {
     await waitFor(() => expect(toggle).toBeChecked());
   });
 
-  it("招待リンクを作ると、URLを一度だけ表示する", async () => {
-    const url = "http://localhost:5173/invite#t=abc";
-    renderFriends({
-      "/api/v1/invite-links": [
-        json({ items: [], nextCursor: null }),
-        json({
-          id: LINK_ID,
-          url,
-          expiresAt: "2026-10-10T00:00:00.000Z",
-          maxUses: 5,
-          uses: 0,
-          createdAt: "2026-10-07T00:00:00.000Z",
-        }, 201),
-        json({ items: [], nextCursor: null }),
-      ],
-    });
-    renderApp();
+  // 招待リンクを1タップで送る（docs/specs/T-65-review-small-fixes.md「4.」）
+  const URL1 = "http://localhost:5173/invite#t=abc";
+  const URL2 = "http://localhost:5173/invite#t=def";
+  const LINK2 = "44444444-4444-4444-8444-444444444444";
+  const created = (id: string, url: string, maxUses = 5) =>
+    json({ id, url, expiresAt: "2026-10-10T00:00:00.000Z", maxUses, uses: 0, createdAt: "2026-10-07T00:00:00.000Z" }, 201);
+  /** GET は空の一覧、POST は順に posts の応答を返す */
+  const linkRoutes = (posts: Array<() => Response | Promise<Response>>) => {
+    let n = 0;
+    return (req: { init: RequestInit }) => {
+      if (req.init.method !== "POST") return json({ items: [], nextCursor: null })();
+      const r = posts[Math.min(n, posts.length - 1)]!;
+      n += 1;
+      return r();
+    };
+  };
+  const posts = (calls: { url: string; init: RequestInit }[]) =>
+    calls.filter((c) => c.url === "/api/v1/invite-links" && c.init.method === "POST");
+  const bodyOf = (c: { init: RequestInit }) => JSON.parse(String(c.init.body)) as unknown;
+  const openSheet = async () => {
     await userEvent.click(await screen.findByRole("button", { name: "招待リンクを作る" }));
-    const sheet = screen.getByRole("dialog", { name: "招待リンクを作る" });
-    await userEvent.click(await within(sheet).findByRole("button", { name: "招待リンクを作る" }));
-    expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(url);
-    expect(screen.getByText(/この画面でしか表示できません/)).toBeVisible();
+    return screen.getByRole("dialog", { name: "招待リンクを作る" });
+  };
+  const failed429 = json({ type: "about:blank", title: "Too Many Requests", status: 429, code: "rate_limited", requestId: "r" }, 429);
+
+  it("開くと既定（3日・5人）で1本作り、1行・URL・「共有する」・「LINEで送る」を出す（シートの中でもう一度押さない）", async () => {
+    const { calls } = renderFriends({ "/api/v1/invite-links": linkRoutes([created(LINK_ID, URL1)]) });
+    renderApp();
+    const sheet = await openSheet();
+    expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(URL1);
+    expect(within(sheet).getByText("3日間・5人まで使えます")).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "共有する" })).toBeVisible();
+    expect(within(sheet).getByText(/この画面でしか表示できません/)).toBeVisible();
+    expect(within(sheet).queryByRole("button", { name: "招待リンクを作る" })).toBeNull();
+    expect(posts(calls).map(bodyOf)).toEqual([{ expiresInDays: 3, maxUses: 5 }]);
+    // 期間と人数は「設定を変える」にたたむ（初めは閉じている）
+    const toggle = within(sheet).getByRole("button", { name: "設定を変える" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(sheet).queryByText("使える期間")).toBeNull();
     // LINEで送る（T-28）：line.me の共有のURLを新しいタブで開く。本文に openExternalBrowser 付きの招待リンク
     const line = within(sheet).getByRole("link", { name: "LINEで送る" });
     expect(line).toHaveAttribute("target", "_blank");
@@ -381,5 +399,139 @@ describe("友達タブ", () => {
     expect(decodeURIComponent(href.slice("https://line.me/R/share?text=".length))).toBe(
       "ここ暇で友達になろう\nhttp://localhost:5173/invite?openExternalBrowser=1#t=abc",
     );
+    // URL はメモリだけに持つ
+    for (const store of [localStorage, sessionStorage]) {
+      for (let i = 0; i < store.length; i += 1) expect(store.getItem(store.key(i)!)).not.toContain("t=abc");
+    }
+  });
+
+  it("作っている間は読み込み中の表示。StrictMode でも作るのは1回だけ", async () => {
+    let release: () => void = () => {};
+    const { calls } = renderFriends({
+      "/api/v1/invite-links": linkRoutes([
+        () =>
+          new Promise<Response>((r) => {
+            release = () => r(created(LINK_ID, URL1)());
+          }),
+      ]),
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <StrictMode>
+        <QueryClientProvider client={client}>
+          <AuthProvider>
+            <App />
+          </AuthProvider>
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+    const sheet = await openSheet();
+    expect(await within(sheet).findByRole("status", { name: "招待リンクを作っています" })).toBeVisible();
+    expect(within(sheet).queryByRole("button", { name: "共有する" })).toBeNull();
+    release();
+    expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(URL1);
+    expect(posts(calls)).toHaveLength(1);
+  });
+
+  it("「設定を変える」で7日・2人にして作り直すと、先に作ってから前のリンクを無効にし、URL と1行が新しくなる", async () => {
+    const order: string[] = [];
+    const links = linkRoutes([created(LINK_ID, URL1), created(LINK2, URL2, 2)]);
+    const { calls } = renderFriends({
+      "/api/v1/invite-links": (req) => {
+        if (req.init.method === "POST") order.push("create");
+        return links(req);
+      },
+      [`/api/v1/invite-links/${LINK_ID}/revoke`]: () => {
+        order.push("revoke");
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp();
+    const sheet = await openSheet();
+    await within(sheet).findByLabelText("招待リンクのURL");
+    const toggle = within(sheet).getByRole("button", { name: "設定を変える" });
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    // 初めの値は今のリンクを作るときに送った値
+    expect(within(sheet).getByRole("button", { name: "3日" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(sheet).getByLabelText("使える人数")).toHaveValue("5");
+    await userEvent.click(within(sheet).getByRole("button", { name: "7日" }));
+    await userEvent.selectOptions(within(sheet).getByLabelText("使える人数"), "2");
+    await userEvent.click(within(sheet).getByRole("button", { name: "この設定で作り直す" }));
+    await waitFor(() => expect(within(sheet).getByLabelText("招待リンクのURL")).toHaveValue(URL2));
+    expect(within(sheet).getByText("7日間・2人まで使えます")).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "設定を変える" })).toHaveAttribute("aria-expanded", "false");
+    // 「この設定で作り直す」が消えたら、フォーカスは「共有する」へ（docs/specs/T-47-a11y.md「5.」の表）
+    await waitFor(() => expect(within(sheet).getByRole("button", { name: "共有する" })).toHaveFocus());
+    await waitFor(() => expect(order).toEqual(["create", "create", "revoke"]));
+    expect(posts(calls).map(bodyOf)).toEqual([
+      { expiresInDays: 3, maxUses: 5 },
+      { expiresInDays: 7, maxUses: 2 },
+    ]);
+    // 作り直すときに無効にするのは、このシートで作った前のリンクだけ
+    expect(calls.filter((c) => c.url.endsWith("/revoke")).map((c) => c.url)).toEqual([`/api/v1/invite-links/${LINK_ID}/revoke`]);
+  });
+
+  it.each([
+    ["429", failed429],
+    ["通信", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["5xx", json({ type: "about:blank", title: "x", status: 503 }, 503)],
+  ] as const)("作り直しで作れない（%s）：前のリンクを無効にせず、前の URL とボタンを残して静かに知らせる。自動では取り直さない", async (_name, fail) => {
+    const { calls } = renderFriends({
+      "/api/v1/invite-links": linkRoutes([created(LINK_ID, URL1), fail]),
+      [`/api/v1/invite-links/${LINK_ID}/revoke`]: () => new Response(null, { status: 204 }),
+    });
+    renderApp();
+    const sheet = await openSheet();
+    await within(sheet).findByLabelText("招待リンクのURL");
+    await userEvent.click(within(sheet).getByRole("button", { name: "設定を変える" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "1日" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "この設定で作り直す" }));
+    const note = await within(sheet).findByText("作り直せませんでした。時間をおいてもう一度お試しください。");
+    expect(note.className).not.toMatch(/red|rose|danger/);
+    expect(within(sheet).getByLabelText("招待リンクのURL")).toHaveValue(URL1);
+    expect(within(sheet).getByText("3日間・5人まで使えます")).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "共有する" })).toBeVisible();
+    expect(within(sheet).getByRole("link", { name: "LINEで送る" })).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "設定を変える" })).toHaveAttribute("aria-expanded", "true");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls.some((c) => c.url.endsWith("/revoke"))).toBe(false);
+    expect(posts(calls)).toHaveLength(2);
+  });
+
+  it("作れたが前のリンクを無効にできなかったとき：新しい URL を出し、前のリンクが一覧に残っていると静かに知らせる", async () => {
+    renderFriends({
+      "/api/v1/invite-links": linkRoutes([created(LINK_ID, URL1), created(LINK2, URL2)]),
+      [`/api/v1/invite-links/${LINK_ID}/revoke`]: () => new Response(null, { status: 503 }),
+    });
+    renderApp();
+    const sheet = await openSheet();
+    await within(sheet).findByLabelText("招待リンクのURL");
+    await userEvent.click(within(sheet).getByRole("button", { name: "設定を変える" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "この設定で作り直す" }));
+    expect(await within(sheet).findByText("前のリンクは「有効な招待リンク」に残っています。")).toBeVisible();
+    expect(within(sheet).getByLabelText("招待リンクのURL")).toHaveValue(URL2);
+  });
+
+  it.each([
+    ["429", failed429],
+    ["通信", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ] as const)("開いたときに作れない（%s）：静かな文言と「もう一度作る」。自動では取り直さず、押すと同じ設定で作る", async (_name, fail) => {
+    const { calls } = renderFriends({ "/api/v1/invite-links": linkRoutes([fail, created(LINK_ID, URL1)]) });
+    renderApp();
+    const sheet = await openSheet();
+    const note = await within(sheet).findByText("作れませんでした。時間をおいてもう一度お試しください。");
+    expect(note.className).not.toMatch(/red|rose|danger/);
+    expect(within(sheet).queryByLabelText("招待リンクのURL")).toBeNull();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(posts(calls)).toHaveLength(1);
+    await userEvent.click(within(sheet).getByRole("button", { name: "もう一度作る" }));
+    expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(URL1);
+    // 押したボタンが消えたら、フォーカスは「共有する」へ（body に落とさない。docs/specs/T-47-a11y.md「5.」の表）
+    await waitFor(() => expect(within(sheet).getByRole("button", { name: "共有する" })).toHaveFocus());
+    expect(posts(calls).map(bodyOf)).toEqual([
+      { expiresInDays: 3, maxUses: 5 },
+      { expiresInDays: 3, maxUses: 5 },
+    ]);
   });
 });

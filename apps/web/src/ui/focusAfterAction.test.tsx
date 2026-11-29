@@ -115,17 +115,17 @@ const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 /** 今ひまが灯っている「みんな」。やめると消え、元に戻すと作り直す（restore を渡すと、元に戻すの応答をそれにする）。時計は東京の土曜 15:20 */
 const freeNowItem = { source: "manual", id: FREE_NOW_ID, date: null, startsAt: "2026-10-10T06:30:00.000Z", endsAt: "2026-10-10T09:30:00.000Z", label: null, freeNow: true };
-const freeNowTab = ({ restore }: { restore?: Route } = {}) => {
-  const user = fakeAllTimers("2026-10-10T06:20:00Z");
+const freeNowTab = ({ restore, at = "2026-10-10T06:20:00Z", item = freeNowItem }: { restore?: Route; at?: string; item?: typeof freeNowItem } = {}) => {
+  const user = fakeAllTimers(at);
   window.history.replaceState(null, "", "/");
-  let list: unknown[] = [freeNowItem];
+  let list: unknown[] = [item];
   mockFetch({
     ...base,
     "/api/v1/availabilities": (req) => {
       if (req.init.method !== "POST") return json({ items: list, nextCursor: null })();
       if (restore) return restore(req);
-      list = [freeNowItem];
-      return json(freeNowItem, 201)();
+      list = [item];
+      return json(item, 201)();
     },
     [`/api/v1/availabilities/${FREE_NOW_ID}`]: () => {
       list = [];
@@ -339,6 +339,31 @@ describe("今ひま", () => {
     await user.click(undo);
     expect(await screen.findByText("元に戻せませんでした")).toBeVisible();
     await waitFor(() => expect(lampButton()).toHaveFocus());
+  });
+});
+
+describe("夜中の今ひま（今ひまのボタンを出さない。docs/specs/T-65-review-small-fixes.md「3.」）", () => {
+  // 東京の 1:20。22:30〜翌 1:30 の今ひまが灯っている
+  const night = { at: "2026-10-09T16:20:00Z", item: { ...freeNowItem, startsAt: "2026-10-09T13:30:00.000Z", endsAt: "2026-10-09T16:30:00.000Z" } };
+
+  it("「元に戻す」が数秒で消えたら、画面の見出しへ移る（body に落とさない）", async () => {
+    const user = freeNowTab(night);
+    await user.click(await within(await freeNowCard()).findByRole("button", { name: "やめる" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "元に戻す" })).toHaveFocus());
+    await advance(6_000);
+    expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /今から3時間ひま/ })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "みんな", level: 1 })).toHaveFocus());
+  });
+
+  it("元に戻せなかったら、画面の見出しへ移る", async () => {
+    const user = freeNowTab({ ...night, restore: serverError });
+    await user.click(await within(await freeNowCard()).findByRole("button", { name: "やめる" }));
+    const undo = await screen.findByRole("button", { name: "元に戻す" });
+    await waitFor(() => expect(undo).not.toHaveAttribute("aria-disabled"));
+    await user.click(undo);
+    expect(await screen.findByText("元に戻せませんでした")).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "みんな", level: 1 })).toHaveFocus());
   });
 });
 

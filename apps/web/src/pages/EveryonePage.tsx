@@ -1,5 +1,5 @@
 import type { Friend, FriendAvailability } from "@kokohima/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { formatDate, formatSlot, isNow, localDateOf, relativeDay } from "../availability/format";
 import { FreeNowCard } from "../availability/FreeNowCard";
@@ -98,6 +98,27 @@ function NowMark({ slot }: { slot: FriendAvailability }) {
   );
 }
 
+/**
+ * 「暇な人いる？と募る」の場所（docs/specs/T-65-review-small-fixes.md「2.」）。募集の宛先は2人以上なので、
+ * 友達が1人のときは代わりに「友達を招待する」。人数が分かる前（読み込み中）はどちらも出さない（あとで替わらないように）。
+ * 友達の一覧を読めないときは募るボタン（募集の作成の画面で宛先を読み直せる）
+ */
+function GatherOrInvite({ friends, failed, onInvite }: { friends: Friend[] | undefined; failed: boolean; onInvite: () => void }) {
+  if (friends?.length === 1) {
+    return (
+      <Button variant="primary" block onClick={onInvite}>
+        友達を招待する
+      </Button>
+    );
+  }
+  if (!friends && !failed) return null;
+  return (
+    <ButtonLink to="/broadcasts/new" variant="lamp" block>
+      暇な人いる？と募る
+    </ButtonLink>
+  );
+}
+
 /** 日付の帯の中身。今日・明日は言葉を前に付け、日付は細字にする（docs/specs/T-62-ui-polish.md「U-15」） */
 function DayLabel({ day, today }: { day: string; today: string }) {
   const word = relativeDay(day, today);
@@ -116,10 +137,12 @@ export function EveryonePage() {
   const everyone = useQuery(everyoneQuery(date));
   const [inviting, setInviting] = useState(false);
 
-  // 友達が0人：招待の1つのボタンだけを出す（顔の列・募るボタン・ここ暇の一覧は出さない）
-  if (friends.data?.length === 0) {
-    return (
-      <TabScreen title="みんな">
+  // 招待リンクのシートは、友達の人数で中身が替わっても木の同じ位置に置く。
+  // 0人で開いたまま友達が1人になったとき（LINE から戻って取り直したときなど）に、付け直して2本目を作らないように（T-65「4.」）
+  return (
+    <TabScreen title="みんな">
+      {friends.data?.length === 0 ? (
+        // 友達が0人：招待の1つのボタンだけを出す（顔の列・募るボタン・ここ暇の一覧は出さない）
         <EmptyState
           title="まだ友達はいません"
           description="友達を招待すると、ここに暇な時間が並びます"
@@ -129,19 +152,32 @@ export function EveryonePage() {
             </Button>
           }
         />
-        {inviting && <InviteLinkSheet onClose={() => setInviting(false)} />}
-      </TabScreen>
-    );
-  }
+      ) : (
+        <EveryoneContent date={date} friends={friends} everyone={everyone} onInvite={() => setInviting(true)} />
+      )}
+      {inviting && <InviteLinkSheet onClose={() => setInviting(false)} />}
+    </TabScreen>
+  );
+}
 
+/** 友達が1人以上（または人数が分かる前・読めないとき）の「みんな」の中身 */
+function EveryoneContent({
+  date,
+  friends,
+  everyone,
+  onInvite,
+}: {
+  date: string;
+  friends: UseQueryResult<Friend[]>;
+  everyone: UseQueryResult<FriendAvailability[], unknown>;
+  onInvite: () => void;
+}) {
   return (
-    <TabScreen title="みんな">
+    <>
       <FreeNowCard />
       {friends.data && <WhoToInvite friends={friends.data} />}
       {friends.isError && <LoadError text="友達を読み込めませんでした" retry={() => void friends.refetch()} />}
-      <ButtonLink to="/broadcasts/new" variant="lamp" block>
-        暇な人いる？と募る
-      </ButtonLink>
+      <GatherOrInvite friends={friends.data} failed={friends.isError} onInvite={onInvite} />
       {everyone.isPending && <Loading variant="chips" />}
       {everyone.isError && !isRateLimited(everyone.error) && <LoadError retry={() => void everyone.refetch()} />}
       {/* 回数の上限（429。T-14）：前に読めた内容があれば出したまま。なければ静かに待ってもらう（取り直さない） */}
@@ -186,6 +222,6 @@ export function EveryonePage() {
         </section>
       )}
       <FriendWishes />
-    </TabScreen>
+    </>
   );
 }

@@ -83,6 +83,31 @@ describe("mailFor（HTML）", () => {
     expect(html).toContain("すべての端末からログアウト");
   });
 
+  it("本文の1文目とプレヘッダーは返事を促さない文（docs/specs/T-65-review-small-fixes.md「1.」）", () => {
+    const mail = make("invite_received");
+    expect(mail.text.split("\n")[1]).toBe("アプリを開くと、お知らせを見られます。");
+    expect(mail.html).toContain("アプリを開くと、お知らせを見られます。");
+    expect(mail.html).toContain(`${mail.text.split("\n")[0]}アプリで見られます。`);
+    for (const kind of KINDS) {
+      const { text, html } = make(kind);
+      expect(text + html).not.toContain("確認してください");
+      expect(text + html).not.toContain("確認しましょう");
+    }
+  });
+
+  it("決まった予定のメールの見出しとテキストの1行めは「予定が決まりました」", () => {
+    const mail = make("meetup_confirmed");
+    expect(mail.text.split("\n")[0]).toBe("予定が決まりました。");
+    expect(mail.html).toContain("予定が決まりました。アプリで見られます。");
+    expect(mail.text + mail.html).not.toContain("成立");
+  });
+
+  it("新端末のログインの手順の文は今のまま", () => {
+    const { text, html } = make("new_login");
+    expect(text).toContain("心当たりがない場合は、アプリを開いて「すべての端末からログアウト」を押してください。");
+    expect(html).toContain("新しい端末でログインがありました。");
+  });
+
   it("新端末のログイン：端末が不明なら「不明」", () => {
     expect(make("new_login", null).html).toContain("不明");
   });

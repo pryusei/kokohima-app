@@ -26,7 +26,7 @@ const TEXT: Partial<Record<NotificationKind, { plain: string; named?: (name: str
   invite_countered: { plain: "別の時間の提案があります", named: (n) => `${n}から別の時間の提案があります` },
   broadcast_received: { plain: "募集が届きました", named: (n) => `${n}が募集しています` },
   broadcast_decided: { plain: "募集が決まりました！", named: (n) => `${n}の募集が決まりました！` },
-  meetup_confirmed: { plain: "予定が成立しました！", named: (n) => `${n}と予定が成立しました！` },
+  meetup_confirmed: { plain: "予定が決まりました！", named: (n) => `${n}と予定が決まりました！` },
   friend_added: { plain: "友達が増えました", named: (n) => `${n}と友達になりました` },
   calendar_reauth: { plain: "カレンダーの連携が切れました" },
 };

@@ -143,11 +143,11 @@ describe("読み上げ（「4.」）", () => {
     render(
       <ul>
         <NotificationRow to="/a" text="あきさんから誘いが届きました" unread avatarName="あき" />
-        <NotificationRow to="/b" text="予定が成立しました" unread={false} avatarName="あき" />
+        <NotificationRow to="/b" text="予定が決まりました" unread={false} avatarName="あき" />
       </ul>,
     );
     expect(screen.getByRole("link", { name: "未読：あきさんから誘いが届きました" })).toHaveAttribute("href", "/a");
-    expect(screen.getByRole("link", { name: "予定が成立しました" })).toHaveAttribute("href", "/b");
+    expect(screen.getByRole("link", { name: "予定が決まりました" })).toHaveAttribute("href", "/b");
   });
 
   it("友達一覧：スイッチの名前は「◯◯に自分の暇を見せる」で、友達ごとに違う", async () => {

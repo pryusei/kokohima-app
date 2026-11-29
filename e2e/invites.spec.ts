@@ -34,7 +34,7 @@ async function sendFromFriendDetail(page: Page, to: E2EUser) {
 
 async function meetupsOf(page: Page) {
   await page.goto("/invites?tab=meetups");
-  return page.getByRole("list", { name: "成立した予定" });
+  return page.getByRole("list", { name: "決まった予定" });
 }
 
 test("Aが「みんな」の「誰を誘う？」から、ここ暇のないBの顔を押すと、Bを入れた誘いの作成が「ここどう？」で開き、送れる", async ({ browser }) => {
@@ -45,7 +45,9 @@ test("Aが「みんな」の「誰を誘う？」から、ここ暇のないBの
 
   await a.page.goto("/");
   await expect(a.page.getByText("まだ友達のここ暇はありません")).toBeVisible();
-  await expect(a.page.getByRole("link", { name: "暇な人いる？と募る" })).toBeVisible();
+  // 友達が1人なので、募るボタンの場所に「友達を招待する」（docs/specs/T-65-review-small-fixes.md「2.」）
+  await expect(a.page.getByRole("button", { name: "友達を招待する" })).toBeVisible();
+  await expect(a.page.getByRole("link", { name: "暇な人いる？と募る" })).toHaveCount(0);
   await a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: new RegExp(`^${b.displayName}\\s?を誘う$`) }).click();
   const create = sheet(a.page, "誘う");
   await expect(create.getByLabel("相手").locator("option:checked")).toHaveText(b.displayName);
@@ -60,7 +62,7 @@ test("Aが「みんな」の「誰を誘う？」から、ここ暇のないBの
   await expect(sheet(b.page).getByText("ここどう？", { exact: true })).toBeVisible();
 });
 
-test("AがBの見えている枠から誘う（あそぼ）→ Bが「行く」→ 双方の「成立」に予定が出る", { tag: "@iphone" }, async ({ browser }) => {
+test("AがBの見えている枠から誘う（あそぼ）→ Bが「行く」→ 双方の「決まった」に予定が出る", { tag: "@iphone" }, async ({ browser }) => {
   const a = await newUser(browser, "A");
   const b = await newUser(browser, "B");
   await befriend(a, b);
@@ -78,12 +80,14 @@ test("AがBの見えている枠から誘う（あそぼ）→ Bが「行く」�
   await openReceived(b.page, a);
   await expect(sheet(b.page).getByText("あそぼ", { exact: true })).toBeVisible();
   await expect(sheet(b.page).getByText("ごはんどう？")).toBeVisible();
+  // 受け取った誘いは返事を急かさない（docs/specs/T-65-review-small-fixes.md「1.」）
+  await expect(sheet(b.page).getByText("届いています", { exact: true })).toBeVisible();
   await b.page.getByRole("button", { name: "行く" }).click();
-  await expect(sheet(b.page).getByText("成立", { exact: true })).toBeVisible();
-  // 「成立した予定を見る」は meet の塗りのボタンで、そこから予定を開ける（M-04）
-  await sheet(b.page).getByRole("link", { name: "成立した予定を見る" }).click();
+  await expect(sheet(b.page).getByText("決まった", { exact: true })).toBeVisible();
+  // 「決まった予定を見る」は meet の塗りのボタンで、そこから予定を開ける（M-04）
+  await sheet(b.page).getByRole("link", { name: "決まった予定を見る" }).click();
   await expect(b.page).toHaveURL(/\/meetups\/[0-9a-f-]+$/);
-  await expect(sheet(b.page, "成立した予定")).toBeVisible();
+  await expect(sheet(b.page, "決まった予定")).toBeVisible();
 
   await expect((await meetupsOf(a.page)).getByText(b.displayName)).toBeVisible();
   await expect((await meetupsOf(b.page)).getByText(a.displayName)).toBeVisible();
@@ -118,7 +122,7 @@ test("AがCに、ここ暇がない時間で誘う（ここどう？）→ Cが�
   const [cardBox, badgeBox, nameBox] = await Promise.all([card.boundingBox(), badge.boundingBox(), name.boundingBox()]);
   expect(badgeBox!.x + badgeBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
   expect(nameBox!.width).toBeGreaterThan(40);
-  await a.page.getByRole("link", { name: "成立", exact: true }).focus();
+  await a.page.getByRole("link", { name: "決まった", exact: true }).focus();
   await a.page.keyboard.press("Tab");
   await expect(card).toBeFocused();
   await expect(card).toHaveCSS("outline-style", "solid");
@@ -126,7 +130,7 @@ test("AがCに、ここ暇がない時間で誘う（ここどう？）→ Cが�
 
   await card.click();
   await a.page.getByRole("button", { name: "13:00〜で決める" }).click();
-  await expect(sheet(a.page).getByText("成立", { exact: true })).toBeVisible();
+  await expect(sheet(a.page).getByText("決まった", { exact: true })).toBeVisible();
 
   await expect((await meetupsOf(a.page)).getByText(/13:00〜15:00/)).toBeVisible();
   await expect((await meetupsOf(c.page)).getByText(a.displayName)).toBeVisible();
@@ -155,13 +159,13 @@ test("成立した予定で「やっぱり難しい」→ 双方の「成立」�
   const inviteUrl = a.page.url();
   await openReceived(b.page, a);
   await b.page.getByRole("button", { name: "行く" }).click();
-  await b.page.getByRole("link", { name: "成立した予定を見る" }).click();
+  await b.page.getByRole("link", { name: "決まった予定を見る" }).click();
   await b.page.getByRole("button", { name: "やっぱり難しい" }).click();
   await expect(sheet(b.page).getByText("やっぱり難しくなりました")).toBeVisible();
 
   for (const page of [a.page, b.page]) {
     await page.goto("/invites?tab=meetups");
-    await expect(page.getByText("これからの成立した予定はありません")).toBeVisible();
+    await expect(page.getByText("これからの決まった予定はありません")).toBeVisible();
   }
   await a.page.goto(inviteUrl);
   await expect(sheet(a.page).getByText("やっぱり難しくなりました")).toBeVisible();
@@ -184,7 +188,7 @@ test("成立の演出（T-43）：Bが「行く」で流れ、再読み込みで
   await expect(moment.getByRole("button", { name: "カレンダーに追加", exact: true })).toBeVisible();
   await expect(moment.getByTestId("meet-dot")).toHaveCount(2);
   await b.page.reload();
-  await expect(sheet(b.page).getByText("成立", { exact: true })).toBeVisible();
+  await expect(sheet(b.page).getByText("決まった", { exact: true })).toBeVisible();
   await expect(sheet(b.page).getByText(/^\d+\/\d+（.） 10:00〜12:00$/)).toBeVisible();
   await expect(sheet(b.page).getByRole("region", { name: "決まった！" })).toHaveCount(0);
 
@@ -197,6 +201,6 @@ test("成立の演出（T-43）：Bが「行く」で流れ、再読み込みで
   await expect(dot).toHaveCSS("animation-name", "none");
   await expect(dot).toHaveCSS("background-color", "rgb(15, 127, 133)");
   await a.page.reload();
-  await expect(sheet(a.page).getByText("成立", { exact: true })).toBeVisible();
+  await expect(sheet(a.page).getByText("決まった", { exact: true })).toBeVisible();
   await expect(sheet(a.page).getByRole("region", { name: "決まった！" })).toHaveCount(0);
 });

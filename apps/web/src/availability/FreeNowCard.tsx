@@ -5,10 +5,10 @@ import { ApiError, apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
 import { SendButton } from "../ui/Button";
-import { useFocusAfterAction } from "../ui/focus";
+import { screenHeading, useFocusAfterAction } from "../ui/focus";
 import { MOTION_MS, useExitAnimation } from "../ui/motion";
 import { useOnline } from "../ui/online";
-import { formatTime, formatUntil, freeNowRange } from "./format";
+import { formatTime, formatUntil, freeNowRange, isNightTime } from "./format";
 import { mineQuery, today } from "./queries";
 import { useNow } from "./useNow";
 
@@ -81,12 +81,13 @@ export function FreeNowCard() {
   });
 
   // 「やめる」「元に戻す」を押してボタンが消え、フォーカスが外れたら、次に押すボタンへ移す（docs/specs/T-47-a11y.md「5.」）：
-  // やめたら「元に戻す」、戻したら灯った今ひまの「やめる」（戻せなかった・「元に戻す」が消えたら今ひまのボタン）。
+  // やめたら「元に戻す」、戻したら灯った今ひまの「やめる」（戻せなかった・「元に戻す」が消えたら今ひまのボタン。
+  // 夜中は今ひまのボタンを出さないので、画面の見出し。T-65「3.」）。
   // 押したとき（と、フォーカスのある「元に戻す」が消えるとき）に1回だけ予約する。30秒ごとの描き直しや読み直しではフォーカスを動かさない
   const stopButton = useRef<HTMLButtonElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const lampButton = useRef<HTMLButtonElement>(null);
-  const focusAfter = useFocusAfterAction(() => stopButton.current ?? undoButton.current ?? lampButton.current);
+  const focusAfter = useFocusAfterAction(() => stopButton.current ?? undoButton.current ?? lampButton.current ?? screenHeading());
   /** フォーカスのある「元に戻す」が、押さずに消えるとき（やめられなかった・数秒たった） */
   const keepFocusFromUndo = useCallback(() => {
     const undo = undoButton.current;
@@ -225,6 +226,10 @@ export function FreeNowCard() {
       </section>
     );
   }
+
+  // 夜中（0:00〜5:59）は押す前のボタンを節ごと出さない。6:00 になれば useNow の取り直しで出る（docs/specs/T-65-review-small-fixes.md「3.」）。
+  // 「元に戻す」が失敗したときなどの文言だけは夜中も出す（やめた操作の結果を伝えるため。T-40「ないとき」）
+  if (isNightTime(now)) return message ? <section aria-label="今ひま">{message}</section> : null;
 
   const next = freeNowRange(now);
   return (

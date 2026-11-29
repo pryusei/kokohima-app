@@ -192,7 +192,50 @@ describe("友達になった直後の1画面（/welcome）", () => {
     const post = calls.find((c) => c.url === "/api/v1/availabilities");
     expect(JSON.parse(String(post?.init.body))).toEqual({ date: "2026-10-10", preset: "night" });
     expect(new Headers(post?.init.headers).get("Idempotency-Key")).toBeTruthy();
-    for (const b of within(section).getAllByRole("button")) expect(b).toBeDisabled();
+    // 出せた「夜」だけが灯りの色。disabled でなく aria-disabled で押せない（docs/specs/T-65-review-small-fixes.md「5.」決めたこと8）
+    const night = within(section).getByRole("button", { name: /^夜/ });
+    expect(night.className).toContain("bg-lamp");
+    expect(night).toHaveAttribute("aria-disabled", "true");
+    expect(night).not.toBeDisabled();
+    expect(night.className).not.toContain("opacity-");
+    expect(night.textContent).toContain("✓");
+    // 押したボタンは出せたボタンに替わる。フォーカスは出せたボタンへ（body に落とさない。docs/specs/T-47-a11y.md「5.」の表）
+    await waitFor(() => expect(night).toHaveFocus());
+    expect(within(section).getByRole("button", { name: /^昼/ })).toBeDisabled();
+    expect(within(section).getByRole("button", { name: /^夕方/ })).toBeDisabled();
+    // もう一度押しても・Enter を押しても送らない
+    await userEvent.click(night);
+    night.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(calls.filter((c) => c.url === "/api/v1/availabilities" && c.init.method === "POST")).toHaveLength(1);
+  });
+
+  it("押す前の3つは枠のボタン（灯りの色の塗りでない）。送っている間は押したボタンだけが送信中", async () => {
+    let release: () => void = () => {};
+    const { calls } = welcome({
+      "/api/v1/availabilities": () =>
+        new Promise<Response>((r) => {
+          release = () => r(created("2026-10-10")());
+        }),
+    });
+    renderApp();
+    const section = (await screen.findByRole("heading", { name: "今日のここ暇を1つ出す" })).closest("section") as HTMLElement;
+    const buttons = within(section).getAllByRole("button");
+    expect(buttons).toHaveLength(3);
+    for (const b of buttons) {
+      expect(b.className).not.toContain("bg-lamp");
+      expect(b.className).toContain("border-line-strong");
+    }
+    await userEvent.click(within(section).getByRole("button", { name: /^夕方/ }));
+    expect(within(section).getByRole("button", { name: /^夕方/ })).toHaveAttribute("data-pending", "true");
+    expect(within(section).getByRole("button", { name: /^昼/ })).not.toHaveAttribute("data-pending");
+    expect(within(section).getByRole("button", { name: /^夜/ })).not.toHaveAttribute("data-pending");
+    // 送っている間にほかを押しても送らない
+    await userEvent.click(within(section).getByRole("button", { name: /^夜/ }));
+    expect(calls.filter((c) => c.url === "/api/v1/availabilities")).toHaveLength(1);
+    release();
+    expect(await screen.findByText("出しました")).toBeVisible();
+    expect(within(section).getByRole("button", { name: /^夕方/ }).className).toContain("bg-lamp");
   });
 
   it("今日のうち終わったプリセットは押せない", async () => {
@@ -224,6 +267,12 @@ describe("友達になった直後の1画面（/welcome）", () => {
     await userEvent.click(await screen.findByRole("button", { name: /^夜/ }));
     const text = await screen.findByText("出せませんでした。ここ暇タブから出してください。");
     expect(text.className).not.toMatch(/red|rose|error/);
+    // 3つとも枠のボタンに戻る
+    for (const name of [/^昼/, /^夕方/, /^夜/]) {
+      const b = screen.getByRole("button", { name });
+      expect(b.className).not.toContain("bg-lamp");
+      expect(b).not.toHaveAttribute("aria-disabled");
+    }
   });
 
   it("受け取れるブラウザなら「お知らせを受け取る」で許可を求めて購読し、endpoint を送る", async () => {

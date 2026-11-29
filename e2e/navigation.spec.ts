@@ -32,10 +32,12 @@ test("下のタブで画面を移ると、新しい画面の <h1> にフォー�
 });
 
 test("スマホの幅で、みんなタブから開いた募集の作成のシートを「閉じる」のボタンで閉じると、みんなタブに戻り、開いたボタンにフォーカスが戻る", { tag: "@iphone" }, async ({ browser }) => {
-  // 募るボタンは友達がいるときだけ出る（友達0人は招待のボタンだけ。docs/specs/T-34-kokodou-entry.md）
+  // 募るボタンは友達が2人以上のときだけ出る（0人は招待のボタンだけ。docs/specs/T-34-kokodou-entry.md。1人は「友達を招待する」。T-65「2.」）
   const a = await newUser(browser, "A");
   const b = await newUser(browser, "B");
+  const c = await newUser(browser, "C");
   await befriend(b, a);
+  await befriend(c, a);
   const page = a.page;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -79,7 +81,7 @@ test("誘いの一覧のカードから詳細がシートで開き、「行く�
   const detail = sheet(b.page, `${a.displayName}さんからの誘い`);
   await expect(detail).toBeVisible();
   await detail.getByRole("button", { name: "行く" }).click();
-  await expect(detail.getByText("成立", { exact: true })).toBeVisible();
+  await expect(detail.getByText("決まった", { exact: true })).toBeVisible();
   // 押したボタンが消えたら、フォーカスはシートの見出しへ（body に落とさない。docs/specs/T-47-a11y.md「5.」）
   await expect(detail.getByRole("heading", { name: a.displayName, level: 2 })).toBeFocused();
   await detail.getByRole("button", { name: "閉じる" }).click();

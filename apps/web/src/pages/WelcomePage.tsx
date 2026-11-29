@@ -1,6 +1,6 @@
 import { myAvailabilitySchema, type PresetName, type Presets } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
@@ -13,6 +13,7 @@ import { Button, ButtonLink, SendButton } from "../ui/Button";
 import { LoadError, Loading, Note } from "../ui/feedback";
 import { Section } from "../ui/Navigation";
 import { useDocumentTitle } from "../ui/documentTitle";
+import { useFocusAfterAction } from "../ui/focus";
 
 // 友達になった直後の1画面（docs/specs/T-31-display-name-first-step.md「友達になった直後の1画面」）
 // 「ここ暇を1つ出す」と「お知らせを受け取る」だけ。どちらも飛ばせる。説明の文はこの画面で1行だけ
@@ -45,6 +46,9 @@ function OneAvailability() {
     onSettled: (_data, error) => idempotency.settle(error),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.availability.all() }),
   });
+  // 出せたボタンは別の部品に替わる（押したボタンが外れる）ので、フォーカスを出せたボタンへ移す（docs/specs/T-47-a11y.md「5.」の表）
+  const doneButton = useRef<HTMLButtonElement>(null);
+  const focusAfter = useFocusAfterAction(() => doneButton.current);
 
   if (!presets.data) {
     return (
@@ -56,22 +60,46 @@ function OneAvailability() {
   const day = firstStepDay(presets.data, openedAt);
   return (
     <Section title={`${day.label}のここ暇を1つ出す`}>
+      {/* 押す前は3つとも枠のボタン。出せたものだけを灯りの色にし、ほかの2つは押せない見た目（docs/specs/T-65-review-small-fixes.md「5.」） */}
       <div className="grid grid-cols-3 gap-2">
-        {PRESET_NAMES.map((preset) => (
-          <SendButton
-            key={preset}
-            variant="lamp"
-            disabled={create.isSuccess || day.ended(preset)}
-            pending={create.isPending}
-            className="min-h-16 flex-col gap-0"
-            onClick={() => create.mutate({ date: day.date, preset })}
-          >
-            {PRESET_LABELS[preset]}
+        {PRESET_NAMES.map((preset) => {
+          const chosen = create.variables?.preset === preset;
+          const times = (
             <span className="text-s font-normal tabular-nums">
               {presets.data[preset].start}〜{presets.data[preset].end}
             </span>
-          </SendButton>
-        ))}
+          );
+          if (create.isSuccess && chosen) {
+            // 出せたボタンは disabled にせず aria-disabled（disabled の灰色が地の色より必ず勝つため。決めたこと8）。押しても何もしない
+            return (
+              <Button key={preset} ref={doneButton} variant="lamp" aria-disabled="true" className="min-h-16 flex-col gap-0 cursor-default">
+                <span>
+                  <span aria-hidden="true">✓ </span>
+                  {PRESET_LABELS[preset]}
+                </span>
+                {times}
+              </Button>
+            );
+          }
+          return (
+            <SendButton
+              key={preset}
+              variant="secondary"
+              disabled={create.isSuccess || day.ended(preset)}
+              pending={create.isPending && chosen}
+              className="min-h-16 flex-col gap-0"
+              onClick={(e) => {
+                // 送っている間は、ほかのボタンを押しても送らない
+                if (create.isPending) return;
+                focusAfter(e.currentTarget);
+                create.mutate({ date: day.date, preset });
+              }}
+            >
+              {PRESET_LABELS[preset]}
+              {times}
+            </SendButton>
+          );
+        })}
       </div>
       {create.isSuccess && (
         <p role="status" className="text-s text-ink-muted">

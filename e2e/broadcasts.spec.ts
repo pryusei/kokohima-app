@@ -67,25 +67,25 @@ test("AがB・C・Dに募集 → BとCが応じる → Aには人数だけ → �
   const moment = sheet(a.page).getByRole("region", { name: "決まった！" });
   await expect(moment).toBeVisible();
   await expect(moment.getByTestId("meet-dot")).toHaveCount(3);
-  await a.page.getByRole("link", { name: "成立した予定を見る" }).click();
+  await a.page.getByRole("link", { name: "決まった予定を見る" }).click();
   await expect(sheet(a.page).getByText(b.displayName)).toBeVisible();
   await expect(sheet(a.page).getByText(c.displayName)).toBeVisible();
 
   await openReceived(b.page, a);
-  await expect(sheet(b.page).getByText("成立", { exact: true })).toBeVisible();
-  await b.page.getByRole("link", { name: "成立した予定を見る" }).click();
+  await expect(sheet(b.page).getByText("決まった", { exact: true })).toBeVisible();
+  await b.page.getByRole("link", { name: "決まった予定を見る" }).click();
   await expect(sheet(b.page).getByText(a.displayName)).toBeVisible();
   await expect(sheet(b.page).getByText(c.displayName)).toBeVisible();
 
   await openReceived(c.page, a);
-  await c.page.getByRole("link", { name: "成立した予定を見る" }).click();
+  await c.page.getByRole("link", { name: "決まった予定を見る" }).click();
   await expect(sheet(c.page).getByText(a.displayName)).toBeVisible();
   await expect(sheet(c.page).getByText(b.displayName)).toBeVisible();
 
   // A・B・C の「成立」に予定が出る
   for (const p of [a.page, b.page, c.page]) {
     await meetupsOf(p);
-    await expect(p.getByRole("list", { name: "成立した予定" }).getByRole("listitem")).toHaveCount(1);
+    await expect(p.getByRole("list", { name: "決まった予定" }).getByRole("listitem")).toHaveCount(1);
   }
 
   await openReceived(d.page, a);
@@ -125,17 +125,17 @@ test("3人の予定でBが「やっぱり難しい」→ Bの「成立」から�
   }
   await a.page.goto(`/broadcasts/${id}`);
   await a.page.getByRole("button", { name: "決める" }).click();
-  await expect(a.page.getByRole("link", { name: "成立した予定を見る" })).toBeVisible();
+  await expect(a.page.getByRole("link", { name: "決まった予定を見る" })).toBeVisible();
 
   await openReceived(b.page, a);
-  await b.page.getByRole("link", { name: "成立した予定を見る" }).click();
+  await b.page.getByRole("link", { name: "決まった予定を見る" }).click();
   await b.page.getByRole("button", { name: "やっぱり難しい" }).click();
   await expect(sheet(b.page).getByText("やっぱり難しくなりました")).toBeVisible();
 
   await meetupsOf(b.page);
-  await expect(b.page.getByText("これからの成立した予定はありません")).toBeVisible();
+  await expect(b.page.getByText("これからの決まった予定はありません")).toBeVisible();
   for (const p of [a.page, c.page]) {
     await meetupsOf(p);
-    await expect(p.getByRole("list", { name: "成立した予定" }).getByRole("listitem")).toHaveCount(1);
+    await expect(p.getByRole("list", { name: "決まった予定" }).getByRole("listitem")).toHaveCount(1);
   }
 });

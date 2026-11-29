@@ -89,7 +89,7 @@ function Actions({ b, onDecided }: { b: Broadcast; onDecided: () => void }) {
       )}
       {b.direction === "sent" && b.status === "open" && (b.responseCount ?? 0) >= 1 && button("decide", "決める", true)}
       {b.direction === "sent" && b.status === "open" && (b.responseCount ?? 0) >= 1 && (
-        <Note>決めると、参加する人どうしに名前が開示され、予定が成立します。</Note>
+        <Note>決めると、参加する人どうしに名前が開示され、予定が決まります。</Note>
       )}
       {b.direction === "sent" && b.status === "expired" && (
         <ButtonLink to={`/broadcasts/new?from=${b.id}`} block>
@@ -103,7 +103,7 @@ function Actions({ b, onDecided }: { b: Broadcast; onDecided: () => void }) {
       )}
       {b.meetupId && (
         <ButtonLink to={`/meetups/${b.meetupId}`} variant="meet" block>
-          成立した予定を見る
+          決まった予定を見る
         </ButtonLink>
       )}
       {failed && (
