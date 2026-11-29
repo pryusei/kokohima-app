@@ -149,8 +149,8 @@ export async function findLinkInviteByTokenHash(d1: D1Database, tokenHash: strin
     .first<LinkInviteRow>();
 }
 
-/** 同じ batch に入れる SQL の条件の部品（social の noBlockBetween など） */
-type Guard = { sql: string; binds: unknown[] };
+/** 同じ batch の後続の文の WHERE に入れる条件と、その中の `?` に順に当てる値（social の friendshipEstablishStatements の guard と同じ形） */
+type Guard = { sql: string; values: unknown[] };
 
 export type Claim = {
   linkInviteId: string;
@@ -171,19 +171,32 @@ export type Claim = {
 /** この返事で使い切ったか（後続の文の条件。changes() の代わり） */
 export const claimedBy = (linkInviteId: string, claimId: string): Guard => ({
   sql: "EXISTS (SELECT 1 FROM link_invites WHERE id = ? AND claim_id = ?)",
-  binds: [linkInviteId, claimId],
+  values: [linkInviteId, claimId],
 });
 
 /**
+ * 友達になる文（social の friendshipEstablishStatements）の条件：この返事で使い切った、かつ送り手から閲覧者への行がまだない
+ * （すでに友達なら FriendshipEstablished を書かない。「振る舞い 3.」の手順5の4）。
+ * friendshipEstablishStatements は送り手側の行を最後に書くので、それまでの文ではこの条件は変わらない
+ */
+export const befriendGuard = (linkInviteId: string, claimId: string, senderId: string, viewerId: string): Guard => {
+  const claimed = claimedBy(linkInviteId, claimId);
+  return {
+    sql: `${claimed.sql} AND NOT EXISTS (SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?)`,
+    values: [...claimed.values, senderId, viewerId],
+  };
+};
+
+/**
  * 返事（「振る舞い 3.」の手順5）。1つの batch で、使い切る → 誘い → 予定 → 友達 → outbox → 中身を消す。
- * friendship は claimedBy を条件にした友達になる文（social の friendshipEstablishStatements）。
- * noBlock は送り手と閲覧者の間のブロックがない条件（social の noBlockBetween）。使い切れたら true
+ * friendship は befriendGuard を条件にした友達になる文（social の friendshipEstablishStatements）。
+ * noBlock は social の noBlockBetween（2つの式の間にブロックがない条件の文字列を作る）。使い切れたら true
  */
 export async function claimLinkInvite(
   d1: D1Database,
   claim: Claim,
   claimId: string,
-  noBlock: Guard,
+  noBlock: (a: string, b: string) => string,
   friendship: D1PreparedStatement[],
 ) {
   const { now } = claim;
@@ -192,24 +205,13 @@ export async function claimLinkInvite(
     // 1. 使い切る（中身はまだ消さない）
     d1
       .prepare(
-        `UPDATE link_invites SET claimed_at = ?, claim_id = ?
-         WHERE id = ? AND token_hash = ? AND sender_id = ? AND claimed_at IS NULL AND revoked_at IS NULL AND expires_at > ?
-           AND sender_id <> ?
-           AND NOT EXISTS (SELECT 1 FROM users WHERE id IN (?, ?) AND withdrawn_at IS NOT NULL)
-           AND ${noBlock.sql}`,
+        `UPDATE link_invites SET claimed_at = ?1, claim_id = ?2
+         WHERE id = ?3 AND token_hash = ?4 AND sender_id = ?5 AND claimed_at IS NULL AND revoked_at IS NULL AND expires_at > ?1
+           AND sender_id <> ?6
+           AND NOT EXISTS (SELECT 1 FROM users WHERE id IN (?5, ?6) AND withdrawn_at IS NOT NULL)
+           AND ${noBlock("?6", "?5")}`,
       )
-      .bind(
-        now,
-        claimId,
-        claim.linkInviteId,
-        claim.tokenHash,
-        claim.senderId,
-        now,
-        claim.viewerId,
-        claim.senderId,
-        claim.viewerId,
-        ...noBlock.binds,
-      ),
+      .bind(now, claimId, claim.linkInviteId, claim.tokenHash, claim.senderId, claim.viewerId),
     // 2. 誘い（中身はリンクから写す）。受け手はいつも閲覧者。from_link = 1 で送信の上限に二重に数えない
     d1
       .prepare(

@@ -2,33 +2,44 @@ import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv } from "../env";
 
-// リンクの Cookie（docs/specs/T-02-friends.md「招待リンクの受け口」、T-37「データ」）。ログインをはさんでも、リンクのトークンを失わないため。
-// identity（logout で消す）と、発行・使用する側（social の招待リンク、invitation の誘いのリンク）の両方から使うので、ここに置く。
-// どのリンクも作りは同じ（`__Host-`・HttpOnly・Secure・SameSite=Lax・Path=/・1時間）で、名前だけが違う
+// 招待Cookie（docs/specs/T-02-friends.md「招待リンクの受け口」）、輪のCookie（docs/specs/T-38-ring-link.md「データ」）、
+// 誘いのリンクのCookie（docs/specs/T-37-invite-from-invitation.md「データ」）。
+// ログインをはさんでも、リンクのトークンを失わないため。名前だけが違い、`__Host-`・HttpOnly・Secure・SameSite=Lax・1時間は同じ
+// identity（logout で消す）と social・invitation（発行・使用）の両方から使うので、ここに置く
 
-function linkCookie(name: string) {
-  return {
-    get: (c: Context<AppEnv>) => getCookie(c, name, "host"),
-    set: (c: Context<AppEnv>, token: string) =>
-      setCookie(c, name, token, { prefix: "host", path: "/", secure: true, httpOnly: true, sameSite: "Lax", maxAge: 3600 }),
-    clear: (c: Context<AppEnv>) => deleteCookie(c, name, { prefix: "host", path: "/", secure: true }),
-  };
-}
+const INVITE = "kh_invite";
+const RING = "kh_ring";
+const LINK_INVITE = "kh_link_invite";
 
-/** 招待リンク（T-02）：`__Host-kh_invite` */
-const invite = linkCookie("kh_invite");
-export const getInviteCookie = invite.get;
-export const setInviteCookie = invite.set;
-export const clearInviteCookie = invite.clear;
+const get = (c: Context<AppEnv>, name: string) => getCookie(c, name, "host");
 
-/** 誘いのリンク（T-37）：`__Host-kh_link_invite` */
-const linkInvite = linkCookie("kh_link_invite");
-export const getLinkInviteCookie = linkInvite.get;
-export const setLinkInviteCookie = linkInvite.set;
-export const clearLinkInviteCookie = linkInvite.clear;
+const set = (c: Context<AppEnv>, name: string, token: string) =>
+  setCookie(c, name, token, {
+    prefix: "host",
+    path: "/",
+    secure: true,
+    httpOnly: true,
+    sameSite: "Lax",
+    maxAge: 3600,
+  });
 
-/** ログアウト・退会：共有の端末で、次の人に前の人のリンクを引き継がない（T-02・T-37） */
+const clear = (c: Context<AppEnv>, name: string) => deleteCookie(c, name, { prefix: "host", path: "/", secure: true });
+
+export const getInviteCookie = (c: Context<AppEnv>) => get(c, INVITE);
+export const setInviteCookie = (c: Context<AppEnv>, token: string) => set(c, INVITE, token);
+export const clearInviteCookie = (c: Context<AppEnv>) => clear(c, INVITE);
+
+export const getRingCookie = (c: Context<AppEnv>) => get(c, RING);
+export const setRingCookie = (c: Context<AppEnv>, token: string) => set(c, RING, token);
+export const clearRingCookie = (c: Context<AppEnv>) => clear(c, RING);
+
+export const getLinkInviteCookie = (c: Context<AppEnv>) => get(c, LINK_INVITE);
+export const setLinkInviteCookie = (c: Context<AppEnv>, token: string) => set(c, LINK_INVITE, token);
+export const clearLinkInviteCookie = (c: Context<AppEnv>) => clear(c, LINK_INVITE);
+
+/** ログアウト・退会：共有の端末で、次の人に前の人の招待・輪・誘いのリンクを引き継がない */
 export function clearLinkCookies(c: Context<AppEnv>) {
   clearInviteCookie(c);
+  clearRingCookie(c);
   clearLinkInviteCookie(c);
 }

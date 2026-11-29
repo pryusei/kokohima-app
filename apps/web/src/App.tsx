@@ -22,6 +22,8 @@ import { NotificationsPage } from "./pages/NotificationsPage";
 import { MeetupDetailPage } from "./pages/MeetupDetailPage";
 import { InvitePage } from "./pages/InvitePage";
 import { KokodouPage } from "./pages/KokodouPage";
+import { RingDetailPage } from "./pages/RingDetailPage";
+import { RingPage } from "./pages/RingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { WelcomePage } from "./pages/WelcomePage";
 import { AccountSettingsPage, PresetSettingsPage, SettingsPage } from "./pages/SettingsPage";
@@ -128,6 +130,8 @@ function Routes() {
   if (pathname === "/invite") return <InvitePage />;
   // 誘いのリンクの受け口も同じ。名前の画面（T-31）の対象から外す（名前は受け口の中で聞く。docs/specs/T-37-invite-from-invitation.md「6.」）
   if (pathname === "/kokodou") return <KokodouPage />;
+  // 輪のリンクの受け口も同じ（名前の画面の対象からも外す。docs/specs/T-38-ring-link.md「振る舞い 10.」）
+  if (pathname === "/ring") return <RingPage />;
   // プライバシー ポリシーと利用規約は、ログインの状態によらず出す（docs/specs/T-19-privacy-terms.md「1.」）
   if (pathname === "/privacy" || pathname === "/terms") {
     return <Suspense fallback={<PageLoading />}>{pathname === "/privacy" ? <PrivacyPage /> : <TermsPage />}</Suspense>;
@@ -176,6 +180,9 @@ function SignedIn({ pathname, search }: { pathname: string; search: string }) {
   if (pathname === "/settings/account") return <AccountSettingsPage search={search} />;
   // 問い合わせ（T-24）。公開の日より前は、知らない経路と同じ扱い（みんなのタブ）
   if (pathname === "/settings/contact" && isContactOpenNow()) return <ContactPage />;
+  // 輪の画面（T-38）
+  const ring = /^\/rings\/([^/]+)$/.exec(pathname)?.[1];
+  if (ring) return <RingDetailPage key={ring} ringId={decodeURIComponent(ring)} />;
   // ブロックした人（T-33）。始める日より前は、知らない経路と同じ扱い
   if (pathname === "/settings/blocks" && isSafetyOpenNow()) return <BlockedUsersPage />;
 

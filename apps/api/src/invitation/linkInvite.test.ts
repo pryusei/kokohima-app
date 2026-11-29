@@ -15,7 +15,7 @@ import { CRON_STEPS } from "../jobs/cronSteps";
 import { RATE_LIMIT_GROUPS } from "../http/rateLimitGroups";
 import { friendshipEstablishStatements, noBlockBetween } from "../social/application/friendships";
 import { DAY_MS, HOUR_MS } from "./domain/directInvite";
-import { claimedBy, claimLinkInvite } from "./infra/linkInviteRepository";
+import { befriendGuard, claimLinkInvite } from "./infra/linkInviteRepository";
 
 // 誘いのリンク（docs/specs/T-37-invite-from-invitation.md「テスト計画」）。時計は 2026-10-10T00:00:00Z
 let h: Awaited<ReturnType<typeof createHarness>>;
@@ -673,8 +673,13 @@ describe("batch の中身（「振る舞い 3.」の手順5）", () => {
         now: h.clock.now,
       },
       claimId,
-      noBlockBetween(b.id, a.id),
-      friendshipEstablishStatements(d1, b.id, a.id, h.clock.now, claimedBy(link.id, claimId)),
+      noBlockBetween,
+      friendshipEstablishStatements(d1, {
+        viewerId: b.id,
+        otherId: a.id,
+        now: h.clock.now,
+        guard: befriendGuard(link.id, claimId, a.id, b.id),
+      }),
     );
     expect(ok).toBe(false);
     expect(await countAll()).toBe(before);

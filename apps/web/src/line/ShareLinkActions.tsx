@@ -11,14 +11,14 @@ async function share(url: string) {
   else await navigator.clipboard?.writeText(url).catch(() => undefined);
 }
 
-/** lineText は「LINEで送る」の本文の固定の文（名前・日時・ひとことは入れない） */
-export function ShareLinkActions({ url, lineText }: { url: string; lineText?: string }) {
+/** lead は「LINEで送る」の本文の固定の文（lineShareHref の lead。名前・日時・ひとことは入れない） */
+export function ShareLinkActions({ url, lead }: { url: string; lead?: string }) {
   return (
     <>
       <Button variant="primary" onClick={() => void share(url)}>
         共有する
       </Button>
-      <a className={buttonClass("secondary")} href={lineShareHref(url, lineText)} target="_blank" rel="noopener noreferrer">
+      <a className={buttonClass("secondary")} href={lineShareHref(url, lead)} target="_blank" rel="noopener noreferrer">
         LINEで送る
       </a>
       <Note>このURLはこの画面でしか表示できません。今のうちに友達に送ってください。</Note>

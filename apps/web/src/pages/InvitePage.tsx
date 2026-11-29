@@ -6,12 +6,12 @@ import {
   type MeResponse,
 } from "@kokohima/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { useLinkLookup } from "../account/linkLookup";
+import { useEffect, useRef, useState } from "react";
 import { meGateQuery } from "../account/me";
 import { ApiError, apiFetch, apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { useAuth } from "../auth/AuthProvider";
+import { tokenStore } from "../auth/tokenStore";
 import { isLineInAppBrowser, withOpenExternalBrowser } from "../line/line";
 import { LineBrowserNotice } from "../line/LineBrowserNotice";
 import { LoginButtons } from "../auth/LoginButtons";
@@ -24,7 +24,13 @@ import { Field, inputClass } from "../ui/form";
 import { LegalLinks } from "./LegalDocument";
 
 // 招待リンクの受け口（docs/specs/T-02-friends.md「招待リンクの受け口」）
-// トークンはURLのフラグメントから読んだらすぐ消し、ブラウザのストレージには置かない（サーバーが招待Cookieで持ち越す。account/linkLookup.ts）
+// トークンはURLのフラグメントから読んだらすぐ消し、ブラウザのストレージには置かない（サーバーが招待Cookieで持ち越す）
+
+export function readAndClearInviteToken(): string | null {
+  const token = new URLSearchParams(window.location.hash.slice(1)).get("t");
+  if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
+  return token;
+}
 
 type State =
   | { kind: "loading" }
@@ -44,12 +50,44 @@ export function InvitePage() {
   const { status } = useAuth();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [sending, setSending] = useState(false);
+  // LINEのアプリ内ブラウザから開き直すために、読んだトークンを画面のメモリにだけ持つ（ストレージに置かない。T-28）
+  const [token, setToken] = useState<string | null>(null);
+  const started = useRef(false);
+  const read = useRef<{ token: string | null } | null>(null);
+
+  // トークンは開いてすぐ URL から消す（ログインの確かめを待たない）
+  useEffect(() => {
+    if (read.current) return;
+    read.current = { token: readAndClearInviteToken() };
+    setToken(read.current.token);
+  }, []);
+
   // lookup はログインの確かめが終わってから。ログインしていればアクセストークンを付け、
   // 発行者との間にブロックがあれば、使えないリンクと同じ表示にする（docs/specs/T-33-block-report.md「振る舞い 2.」）
-  const { token } = useLinkLookup("/api/v1/invite-links/lookup", inviteLookupResponseSchema, (result) => {
-    if (result.kind === "ready") setState({ kind: "ready", invite: result.data });
-    else setState({ kind: result.kind === "network" ? "lookupNetwork" : result.kind });
-  });
+  useEffect(() => {
+    if (started.current || status === "checking" || !read.current) return;
+    started.current = true;
+    const token = read.current.token;
+    const access = status === "authenticated" ? tokenStore.get() : null;
+    void (async () => {
+      try {
+        const res = await fetch("/api/v1/invite-links/lookup", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}) },
+          body: JSON.stringify(token ? { token } : {}),
+        });
+        if (res.status === 429) {
+          setState({ kind: "busy" });
+          return;
+        }
+        const parsed = inviteLookupResponseSchema.safeParse(res.ok ? await res.json() : null);
+        setState(parsed.success ? { kind: "ready", invite: parsed.data } : { kind: "unusable" });
+      } catch {
+        setState({ kind: "lookupNetwork" });
+      }
+    })();
+  }, [status]);
 
   const queryClient = useQueryClient();
   // 名前があるか（docs/specs/T-31-display-name-first-step.md「名前の画面（招待リンクの受け口）」）

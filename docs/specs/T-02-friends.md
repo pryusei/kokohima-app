@@ -68,7 +68,7 @@
 ### 招待リンクの発行
 - 期限は1・3・7日から選ぶ（既定3日）。人数上限は1〜10人（既定5人）（決定事項1）
 - 発行者の表示名が未設定（`null`）なら409 `invalid_state`。受け口で発行者の名前を見せて確かめてもらうため（「表示名」の節）
-- 1人が24時間に発行できるのは20本まで。無効化したリンクも数える。発行の前に、閲覧者が直近24時間に作った行をD1で数え、20以上なら429 `rate_limited` と、その中で一番古い発行から24時間たつまでの秒数を `Retry-After` に入れる（決定事項4）。上限の判定と追加は `INSERT ... SELECT ... WHERE (直近24時間の本数) < 20` の1つの文で行い、同時に送られても上限を超えない
+- 1人が24時間に発行できるのは20本まで（輪のリンク（T-38）とあわせて数える）。無効化したリンク・止めた輪のリンクも数える。発行の前に、閲覧者が直近24時間に作った行をD1で数え、20以上なら429 `rate_limited` と、その中で一番古い発行から24時間たつまでの秒数を `Retry-After` に入れる（決定事項4）。上限の判定と追加は `INSERT ... SELECT ... WHERE (直近24時間の招待リンクと輪のリンクの本数) < 20` の1つの文で行い、同時に送られても上限を超えない
 - 応答の `url` は発行時だけ返す
 
 ### 招待リンクの受け口（フロント）
@@ -101,14 +101,15 @@
    2. 閲覧者→発行者の行を書く（直前の文が1行を書いたとき＝`changes() = 1` のときだけ）
    3. 4. `FriendshipEstablished` を発行者あて・参加者あてに書く（同じく `changes() = 1` のときだけ）
    5. 発行者→閲覧者の行を `INSERT OR IGNORE` で書く（同じく `changes() = 1` のときだけ）
-   - 友達になる経路は、誘いのリンクの返事（T-37）も増えた。そちらは social の `friendshipEstablishStatements`（`EXISTS` の条件を引数に取り、`changes()` を使わない共通の部品）を使う。招待リンクの `accept` は、手順4の1の UPDATE（使った回数を足すだけ）に遷移ごとの値がなく同じ形の `EXISTS` で判定できないので、この `changes()` のつなぎのまま残す
+   - 2〜5 は、輪のリンク（T-38）・誘いのリンク（T-37）と共通の `friendshipEstablishStatements`（`social/infra/repository.ts`。各文の条件 `guard` を引数に取る）で作る。招待リンクの `accept` は `guard` に `changes() = 1` を渡す。誘いのリンクは `changes()` を使わず、使い切った返事の `claim_id` の `EXISTS` を渡す
    - 1が1行を書いたら201。0行なら、閲覧者→発行者の行があれば200（すでに友達。人数は消費しない）、なければ404（同時に使われて上限に達した、無効化された）
 - `FriendshipEstablished` のペイロード：`{ userId（通知の受け取り手）, friendId, occurredAt }`。メールアドレスや表示名は入れない。通知と「公開をオフにする」導線は通知タスクで作る
 - 解除した相手が同じリンクを再び開いた場合も、通常どおり人数を1消費して友達に戻る（F-09）
-- どちらかがもう一方をブロックしている間は、手順4の1の `UPDATE` の条件に「どちらの向きの `blocks` の行もない」（social の SQL の部品 `noBlockBetween`。`lookup` の `isBlockedEitherWay` も同じ部品を使う。誘いのリンク・輪のリンクと共通。T-37）を足すので0行になり、ほかの使えないリンクと同じ404（招待Cookieも消す）。`lookup` も、Bearer があって正しければ閲覧者として読み、ブロックがあれば使えないリンクと同じ404にする（未ログインでは確かめられないので、発行者が出る）。受け口は、ログインの確かめが終わってから、ログインしていればアクセストークンを付けて `lookup` を送る（docs/specs/T-33-block-report.md「振る舞い 2.」）
+- どちらかがもう一方をブロックしている間は、手順4の1の `UPDATE` の条件に「どちらの向きの `blocks` の行もない」（social の SQL の部品 `noBlockBetween`。`lookup` の `isBlockedEitherWay` も同じ部品を使う。輪のリンク・誘いのリンクと共通。T-38 が作った）を足すので0行になり、ほかの使えないリンクと同じ404（招待Cookieも消す）。`lookup` も、Bearer があって正しければ閲覧者として読み、ブロックがあれば使えないリンクと同じ404にする（未ログインでは確かめられないので、発行者が出る）。受け口は、ログインの確かめが終わってから、ログインしていればアクセストークンを付けて `lookup` を送る（docs/specs/T-33-block-report.md「振る舞い 2.」）
 
 ### 友達の解除
 - `DELETE /friends/{friendId}`：両方向の `friendships` を1つのバッチで消す。相手には通知しない。outboxにも何も書かない
+- 同じバッチで、その組の `ring_connections` を両方向とも消す（あとで招待リンクで友達に戻った組を、輪から外す操作で消さないため。T-38「データ」）
 - 友達でない（存在しないユーザーを含む）なら404
 - 同じバッチで、両方向の `sharing_policies` のうち「見せる」（`visible = 1`）の行だけを消す（文は availability の `unfriendPurgeSharingStatements`。T-17「7.」）。「見せない」の行は消さない。友達に戻ったときも、以前の「見せない」が残る。「見せる」の行は初期値と同じなので、消しても見え方は変わらない
 
@@ -130,11 +131,13 @@
 - 友達タブ（`/friends`）：友達一覧（1人1行でアイコン・表示名・「自分の暇を見せる」スイッチ。スイッチの説明は一覧の上に1回。読み上げの名前は「（表示名）に自分の暇を見せる」。T-62「U-13」）、解除、「招待リンクを作る」（T-11：解除は友達の詳細だけに置く）。友達が0人のときは、「みんな」の「友達を招待する」からも同じシートを開く（T-34）
 - 招待リンクの発行（T-11：URL を持たないシートで開く）：シートを開くと既定（3日・5人）で1本作り、すぐ URL をコピー（`navigator.clipboard`）またはWeb Share APIで共有できる。期間と人数は「設定を変える」にたたみ、「この設定で作り直す」は先に作ってから前のリンクを無効にする（作れなければ前のリンクがそのまま使える。T-65「4.」）。「LINEで送る」で、`openExternalBrowser=1` を付けたURLをLINEの共有の画面に渡す（T-28）。作ったURLはこの画面でしか表示できないことを伝える
 - 自分の有効なリンクの一覧と「無効にする」
+- 「招待リンクを作る」の下に副ボタン「輪のリンクを作る」と、入っている輪があるときだけ節「輪」（T-38「振る舞い 8.」）
 - スイッチは楽観的更新にする（data-fetching スキル）。失敗したら元に戻し、静かな文言を出す
 - 解除は確認を1回だけはさむ（「解除しても相手には通知されません」）。T-33 で、友達の詳細の「…」のシートに移し、上の1行「どれを選んでも〇〇さんには知らせません。」で知らせる（docs/specs/T-33-block-report.md「振る舞い 1.」）
 
 ## 認可と秘匿
-- 友達関係を作る・変える経路（`POST /invite-links`、`POST /invite-links/accept`、`PATCH /friends/:friendId`）は `requireActiveSession` を付け、失効したセッションのアクセストークン（最長10分）では使えない。全端末ログアウト（`POST /auth/logout-all`）は、セッションの失効のあと、その人の未使用の招待リンクもすべて無効にする（返事待ちの誘いのリンクも止める。T-37 決めたこと15）
+- 友達になる経路は、招待リンク・輪のリンク（docs/specs/T-38-ring-link.md）・誘いのリンク（docs/specs/T-37-invite-from-invitation.md）の3つ。「友達になる」の文（閲覧者側の行・`FriendshipEstablished` 2件・相手側の行）は `friendshipEstablishStatements`、ブロックの条件は `noBlockBetween` で共通にした（`social/infra/repository.ts`）
+- 友達関係を作る・変える経路（`POST /invite-links`、`POST /invite-links/accept`、`PATCH /friends/:friendId`）は `requireActiveSession` を付け、失効したセッションのアクセストークン（最長10分）では使えない。全端末ログアウト（`POST /auth/logout-all`）は、セッションの失効のあと、その人の未使用の招待リンクと、作った輪のリンク（T-38）と返事待ちの誘いのリンク（T-37 決めたこと15）もすべて無効にする。`logout`・`logout-all`・退会は、招待 Cookie・輪の Cookie（`__Host-kh_ring`）・誘いのリンクの Cookie（`__Host-kh_link_invite`）をすべて消す
 - 閲覧者IDの使い方：すべて `requireAuth` の閲覧者IDだけを使う。パスの `friendId`・`id` は「閲覧者の持ち物の中から探すキー」としてだけ使う
   - 招待リンクの無効化：`WHERE id = :id AND owner_id = :viewerId`
   - 友達一覧：`WHERE user_id = :viewerId`
@@ -231,5 +234,6 @@
 | 2026-11-23 | 表示名が未設定の閲覧者の `accept` を409にし、受け口で表示名の入力と「これで友達になる」を1つにした。友達タブの表示名の入力をなくした | T-31（docs/specs/T-31-display-name-first-step.md） |
 | 2026-11-24 | 招待リンクの `lookup`・`accept` で、どちらかの向きのブロックを使えないリンクと同じ404にすることと、受け口の `lookup` にアクセストークンを付けることを足した。友達の詳細の解除は「…」のシートに移した | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-28 | 友達一覧を1人1行にし、スイッチの読み上げの名前に表示名を入れた | T-62 実装PR（docs/specs/T-62-ui-polish.md「U-13」） |
-| 2026-11-29 | 友達になる経路に誘いのリンクを足し、`friendshipEstablishStatements` と `noBlockBetween` を共通の部品にした（招待リンクの `accept` の友達の文は `changes()` のまま）。アイコンの URL が入る相手に誘いのリンクの送り手を足し、ログアウトで誘いのリンクの Cookie も消す・`logout-all` で誘いのリンクも止めることを足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
+| 2026-11-29 | 友達になる経路に誘いのリンクを足し、T-38 が作った `friendshipEstablishStatements` と `noBlockBetween` を誘いのリンクでも使うことにした。アイコンの URL が入る相手に誘いのリンクの送り手を足し、ログアウトで誘いのリンクの Cookie も消す・`logout-all` で誘いのリンクも止めることを足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 「画面」の招待リンクの発行を、開いたときに既定で作る形と「設定を変える」に直した | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「4.」） |
+| 2026-11-29 | 友達になる経路に輪のリンクを足し、作る回数を輪のリンクとあわせて数えるようにした。解除で `ring_connections` を消す、ログアウトで輪の Cookie も消す・`logout-all` で輪のリンクも止める、友達タブの「輪のリンクを作る」と節「輪」を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |

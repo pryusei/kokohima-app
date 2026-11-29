@@ -258,8 +258,13 @@ export async function respondLinkInvite(
       now,
     },
     claimId,
-    noBlockBetween(viewerId, link.sender_id),
-    friendshipEstablishStatements(ctx.env.DB, viewerId, link.sender_id, now, repo.claimedBy(link.id, claimId)),
+    noBlockBetween,
+    friendshipEstablishStatements(ctx.env.DB, {
+      viewerId,
+      otherId: link.sender_id,
+      now,
+      guard: repo.befriendGuard(link.id, claimId, link.sender_id, viewerId),
+    }),
   );
   // 6. 効かなければ、同時に別の人が返事した・無効化された・期限が過ぎた・どちらかが退会した・ブロックがある
   if (!claimed) return { kind: "not_found" };

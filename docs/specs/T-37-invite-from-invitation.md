@@ -31,12 +31,12 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 
 ## 前提
 - コンテキスト：誘いのリンクは `invitation`（`apps/api/src/invitation/{domain,application,infra}`）。
-  - 友達になる文は `social` の application 層が作って渡す（`friendshipEstablishStatements(viewerId, otherId, now, guard)`。`invitation` は `friendships` に直接書かない。T-17 の `unfriendPurgeSharingStatements` と同じ渡し方）。T-37 の実装PRが、今の招待リンクの `accept`（`social/infra/repository.ts` の `acceptInBatch`）の両方向の `friendships` と `FriendshipEstablished` の文から切り出して作った（`social/infra/sqlParts.ts`。ほかのコンテキストへは `social/application/friendships.ts` から渡す。引数の先頭に `d1` を取る）。
-    - 今の `acceptInBatch` の文は `WHERE changes() = 1` で直前の文につながっている。切り出す関数は `changes()` を使わず、後続の条件 `guard`（`EXISTS` の SQL の部品とその値）を引数に取る。誘いのリンクでは `claim_id` の `EXISTS` を渡す（「振る舞い 3.」）。
-    - `FriendshipEstablished` の2件は、閲覧者から相手への `friendships` の行がまだないときだけ書き、その文を `friendships` の追加より前に置く（すでに友達なら書かない）。
-    - 招待リンクの `accept` は、`invite_links` の UPDATE（使った回数を足すだけ）に遷移ごとの値がなく同じ形の `EXISTS` で判定できないので、今の `changes()` のつなぎのまま残す。
-  - ブロックの確かめは `social` の SQL の部品 `noBlockBetween(a, b)`（どちらかの向きの `blocks` の行がないという条件の文字列とその値）を使う（T-33）。T-37 の実装PRが、招待リンクの `accept` の UPDATE と `isBlockedEitherWay` から切り出して作り、両方の経路をそれに置き換えた（同じ `sqlParts.ts`。部品の中の値はどれも名前のない `?` で渡す）。
-  - T-38（#258。輪のリンク）と共通にする部品は、T-37 が作り、T-38 が使う：上の2つ、トークンの生成とハッシュ（`apps/api/src/shared/crypto.ts`）、リンクの Cookie の発行と消去（名前だけ違う。`apps/api/src/http/inviteCookie.ts`）、使えないリンクの404の本文、`lookup` の Origin の確かめと回数の上限、受け口のフラグメントの読み取りとログインの確かめを待ってからの `lookup`（`apps/web/src/account/linkLookup.ts`）、共有のシート（`apps/web/src/line/ShareLinkActions.tsx`。`lineShareHref` に足す本文の引数を含む）。
+  - 友達になる文は、T-38（輪のリンク。#269 で先に入った）が作った `social` の部品 `friendshipEstablishStatements(d1, { viewerId, otherId, now, guard })`（`social/infra/repository.ts`。閲覧者側の行 → `FriendshipEstablished` 2件 → 相手側の行。`guard` は各文の WHERE に入れる条件とその値 `{ sql, values }`）を使う。`invitation` は `friendships` に直接書かず、`social/application/friendships.ts` から受け取る（T-17 の `unfriendPurgeSharingStatements` と同じ渡し方）。
+    - 誘いのリンクの `guard` は `changes()` を使わず、「この返事で使い切った（`claim_id` の `EXISTS`）かつ、送り手から閲覧者への `friendships` の行がまだない」にする（`invitation/infra/linkInviteRepository.ts` の `befriendGuard`。「振る舞い 3.」）。部品は相手側の行を最後に書くので、それまでの文ではこの条件は変わらず、すでに友達なら `FriendshipEstablished` も行も書かない。
+    - 招待リンクの `accept` は、同じ部品に `changes() = 1` を渡す（T-38 が置き換えた）。
+  - ブロックの確かめは、T-38 が作った `social` の SQL の部品 `noBlockBetween(a, b)`（どちらかの向きの `blocks` の行がないという条件の文字列。`a`・`b` は呼び出し側の文の中の式で、値は呼び出し側が bind する）と `isBlockedEitherWay` を使う（T-33）。返事の UPDATE は値に番号を振り、`noBlockBetween("?6", "?5")`（閲覧者・送り手）を入れる。
+  - T-38 と共通の部品（T-38 が作り、T-37 が使う）：上の2つ、トークンの生成とハッシュ（`apps/api/src/shared/crypto.ts`）、リンクの Cookie の発行と消去（`apps/api/src/http/inviteCookie.ts`。名前だけ違い、`clearLinkCookies` が招待・輪・誘いのリンクの3つを消す）、使えないリンクの404の本文、`lookup` の Origin の確かめと回数の上限（`RATE_LIMIT_GROUPS` に種類を足す）、受け口のフラグメントの読み取り（`apps/web/src/pages/InvitePage.tsx` の `readAndClearInviteToken`）、「LINEで送る」の本文の文を渡す `lineShareHref(url, lead)`（`apps/web/src/line/line.ts`）。
+    - 誘いのリンクの受け口は、ログインの確かめを待ってからアクセストークンを付けて `lookup` を送る処理を `apps/web/src/account/linkLookup.ts` の `useLinkLookup` にまとめて使う（招待リンク・輪のリンクの受け口と同じ手順）。送ったあとの「共有する」「LINEで送る」は `apps/web/src/line/ShareLinkActions.tsx`（招待リンクのシートと共通。本文の文は `lead`）。
   - 送り手の表示名とアイコンは `identity` の `getInviterProfile`（T-02・T-27）。渡すのは、トークンのハッシュで SQL から引いたリンクの送り手の ID だけ。アイコンの URL を返す相手（api-conventions・T-02・T-27 の「閲覧者自身と友達（と招待リンクの発行者）」）に、誘いのリンクの送り手（`lookup`）を足す。
 - 状態は集約 `LinkInvite`（`invitation/domain/linkInvite.ts`）のメソッドで決め、D1 の更新は条件付きの UPDATE にする。返事でできる誘いは今の集約 `DirectInvite` の遷移で作る（domain は Cloudflare・D1 を import しない）。
 - 用語（実装PRで `invitation-domain` スキルの用語表に足す）：
@@ -120,7 +120,7 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
    1. `UPDATE link_invites SET claimed_at = :now, claim_id = :cid WHERE id = ? AND token_hash = ? AND claimed_at IS NULL AND revoked_at IS NULL AND expires_at > :now AND sender_id <> :viewer AND (送り手も閲覧者も退会していない) AND (どちらの向きの blocks の行もない)`。中身はまだ消さない。退会の条件は T-02 の `accept` と T-16（友達になるのは両方が退会していないときだけ）と同じ。
    2. `direct_invites` に1行：送り手＝`sender_id`、受け手＝閲覧者、`kind = 'kokodou'`、時間・エリア・ひとこと・リンク・`expires_at` はリンクのもの（`INSERT ... SELECT ... FROM link_invites WHERE id = ? AND claim_id = :cid` で中身を写す）、`from_link = 1`。状態は返事を `DirectInvite` の遷移に当てたもの：`accept` → `confirmed`、`decline` → `declined`、`counter` → `counter_proposed`（代わりの時間つき）。`responded_at`・`transition_id` も書く
    3. `accept` なら成立した予定と参加者2人（T-04 と同じ）
-   4. 友達になる文（`friendshipEstablishStatements`。「前提」）：先に `FriendshipEstablished` を2件（送り手あて・閲覧者あて。T-02 決定事項7）を、閲覧者から送り手への `friendships` の行がまだないときだけ書く。そのあとで両方向の `friendships` を `INSERT OR IGNORE`
+   4. 友達になる文（`friendshipEstablishStatements`。「前提」）：閲覧者から送り手への `friendships` → `FriendshipEstablished` を2件（送り手あて・閲覧者あて。T-02 決定事項7）→ 送り手から閲覧者への `friendships`（`INSERT OR IGNORE`）。どれも、使い切った `claim_id` の `EXISTS` かつ送り手から閲覧者への行がまだないときだけ書く
    5. outbox：`accept` は `MeetupConfirmed`（成立させた人でない方＝送り手に通知。T-07）、`decline` は `DirectInviteDeclined`（送り手あて。鳴らさない。T-35）、`counter` は `DirectInviteCounterProposed`（送り手あて）。`DirectInviteSent` は書かない（受け手は今その画面にいる）。リンクがあれば `LinkAttached`（T-08。payload は ID だけ）
    6. 最後に `UPDATE link_invites SET direct_invite_id = :inviteId, area = NULL, message = NULL, url = NULL WHERE id = ? AND claim_id = :cid`（`direct_invites` の行ができたあとなので外部キーで失敗しない）
 6. 1が効けば201とできた誘い。効かなければ404（同時に別の人が返事した、無効化された、期限が過ぎた、どちらかが退会した）。どちらでも Cookie を消す。
@@ -268,3 +268,4 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 | 2026-11-29 | 返事の batch を、`claim_id` の `EXISTS` でつなぎ `changes()` を使わず、中身を消して `direct_invite_id` を書くのを最後にする順に直した。閲覧者の退会を条件に足し、`FriendshipEstablished` を友達の行の追加より前に、まだ友達でないときだけ書くことにした。`friendshipEstablishStatements`・`noBlockBetween` は今の main にないので先に入る実装PRが切り出すと書き、T-38 と共通にする部品を書いた。プライバシー ポリシー4.の1つめの文などと8.の保存期間の文を直した。アイコンの URL を返す相手、T-64 の定数、掃除の step、ログアウトで Cookie を消すこと、`logout-all` で止めること（決めたこと15）、`lineShareHref` の本文の引数を足した。決めたこと6〜13を確定にした | 仕様書PR #253 のレビュー |
 | 2026-11-29 | 実装に合わせた：状態を実装済みに、決めたこと15 を A に確定、共通の部品の置き場所、マイグレーションの番号（0024。0022 は T-63、0023 は T-48）と掃除のインデックス（`created_at`。`direct_invite_id` も）、送ったあとの共有は同じシートの中身を変える | T-37 実装PR |
 | 2026-11-29 | 返事（`responses`）は、閲覧者と送り手の間にブロックがあれば、表示名・代わりの時間を確かめる前に404にする（409・400 で区別させない）。`lookup` の `details` は、セッションが失効していないときだけ返す | T-37 実装PR のセキュリティの見直し |
+| 2026-11-29 | 先に main に入った T-38（#269）の共通の部品に合わせた：`friendshipEstablishStatements`・`noBlockBetween` は `social/infra/repository.ts` の形（`guard` は `{ sql, values }`、`noBlockBetween` は式を取る文字列）を使い、友達の文は閲覧者側の行から書く順にした（`FriendshipEstablished` を書かない条件は `guard` に入れる）。フラグメントの読み取りは `readAndClearInviteToken`、`lineShareHref` の引数は `lead`。Cookie・回数の上限・掃除の段・プライバシー ポリシーの文は輪のリンクと両方を扱う | T-37 実装PR（main の取り込み） |

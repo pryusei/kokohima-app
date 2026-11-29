@@ -9,6 +9,8 @@ export const RETENTION = {
   notificationsDays: 30,
   /** 招待リンク：期限から */
   inviteLinksDays: 30,
+  /** 輪と輪のリンク：期限から（止めたものも。輪でできた友達は残る。T-38） */
+  ringsDays: 30,
   /** ログインの記録（セッション・更新用トークン）：失効・期限切れから */
   deadSessionsDays: 30,
   /** カレンダーの連携の休眠：最後に使ってから */

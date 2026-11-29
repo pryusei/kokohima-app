@@ -2,16 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { ZodType } from "zod";
 import { useAuth } from "../auth/AuthProvider";
 import { tokenStore } from "../auth/tokenStore";
+import { readAndClearInviteToken } from "../pages/InvitePage";
 
-// リンクの受け口で共通の部品（docs/specs/T-02-friends.md「招待リンクの受け口」、T-37「6.」、T-38「前提」）。
-// トークンは URL のフラグメントから読んだらすぐ消し、ブラウザのストレージには置かない（サーバーがリンクの Cookie で持ち越す）
-
-/** フラグメントの t を読み、URL からフラグメント（と openExternalBrowser などのクエリ）を消す */
-export function readAndClearLinkToken(): string | null {
-  const token = new URLSearchParams(window.location.hash.slice(1)).get("t");
-  if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
-  return token;
-}
+// 誘いのリンクの受け口の lookup（docs/specs/T-37-invite-from-invitation.md「6.」）。招待リンク（InvitePage）・輪のリンク（RingPage）と同じ手順。
+// トークンは URL のフラグメントから読んだらすぐ消し（T-38 も使う readAndClearInviteToken）、ブラウザのストレージには置かない（サーバーがリンクの Cookie で持ち越す）
 
 export type LookupResult<T> =
   | { kind: "ready"; data: T }
@@ -40,7 +34,7 @@ export function useLinkLookup<T>(path: string, schema: ZodType<T>, onResult: (re
   // トークンは開いてすぐ URL から消す（ログインの確かめを待たない）
   useEffect(() => {
     if (read.current) return;
-    read.current = { token: readAndClearLinkToken() };
+    read.current = { token: readAndClearInviteToken() };
     setToken(read.current.token);
   }, []);
 

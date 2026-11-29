@@ -21,7 +21,6 @@ import {
 import { friendSlotsQuery, presetsQuery, today } from "../availability/queries";
 import { EXPIRES, linkInviteErrorText, rangeOf, sendErrorText } from "../invitations/form";
 import { formatRange, isPresetSelected, KIND_LABELS, nextQuarter } from "../invitations/format";
-import { LINK_INVITE_SHARE_TEXT } from "../line/line";
 import { ShareLinkActions } from "../line/ShareLinkActions";
 import { swapSheet, useLocation } from "../router";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
@@ -39,6 +38,8 @@ import { wishQuery } from "../wish/queries";
 const MINUTE_MS = 60 * 1000;
 /** 「相手」の「まだ使っていない人（リンクで送る）」の値（docs/specs/T-37-invite-from-invitation.md「5.」）。友達の ID（UUID）とは重ならない */
 const LINK_RECIPIENT = "link";
+/** 誘いのリンクの「LINEで送る」の本文の文（名前・日時・ひとことは入れない。docs/specs/T-37-invite-from-invitation.md 決めたこと13） */
+const LINK_INVITE_SHARE_LEAD = "ここどう？";
 
 type Initial = { friendId: string; date: string; start: string; end: string; area: string; message: string; url: string };
 
@@ -169,7 +170,7 @@ function InviteForm({ initial }: { initial: Initial }) {
           「ここどう？」のリンクを作りました
         </p>
         <p className="tabular-nums text-ink-muted">{formatRange(createdLink)}</p>
-        <ShareLinkActions url={createdLink.shareUrl} lineText={LINK_INVITE_SHARE_TEXT} />
+        <ShareLinkActions url={createdLink.shareUrl} lead={LINK_INVITE_SHARE_LEAD} />
       </div>
     );
   }

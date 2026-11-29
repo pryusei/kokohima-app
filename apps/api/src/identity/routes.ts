@@ -13,6 +13,7 @@ import { problem, problemFrom } from "../http/problem";
 import { rateLimit } from "../http/rateLimit";
 import { validationFailed } from "../http/validation";
 import * as social from "../social/application/social";
+import * as rings from "../social/application/rings";
 import * as auth from "./application/auth";
 import { withdraw } from "./application/withdrawal";
 import {
@@ -120,7 +121,7 @@ export function identityRoutes() {
   app.post("/auth/logout", requireSameOrigin, async (c) => {
     await auth.logout(ctx(c), getRefreshCookie(c));
     clearRefreshCookie(c);
-    // 共有の端末で、次の人に前の人の招待リンク・誘いのリンクを引き継がない（T-02・T-37）
+    // 共有の端末で、次の人に前の人の招待・輪・誘いのリンクを引き継がない（T-02・T-38・T-37）
     clearLinkCookies(c);
     return c.body(null, 204);
   });
@@ -129,6 +130,8 @@ export function identityRoutes() {
     await auth.logoutAll(ctx(c), c.var.viewer);
     // セッションを失効させてから無効にする（盗まれたトークンで、その間に新しいリンクを作らせない）
     await social.revokeAllInviteLinks(ctx(c), c.var.viewer.userId);
+    // 作った輪のリンクも止める（T-38「データ」）
+    await rings.revokeAllRings(ctx(c), c.var.viewer.userId);
     // 返事待ちの誘いのリンクも止める（docs/specs/T-37-invite-from-invitation.md 決めたこと15）
     await revokeAllLinkInvites(ctx(c), c.var.viewer.userId);
     clearRefreshCookie(c);

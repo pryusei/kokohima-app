@@ -657,7 +657,7 @@ describe("リンクの置き場所", () => {
   });
 });
 
-// ブロックと通報（docs/specs/T-33-block-report.md「振る舞い 7.」）
+// 誘いのリンク（docs/specs/T-37-invite-from-invitation.md「プライバシー ポリシー」）
 describe("誘いのリンクの本文（T-37）", () => {
   it("プライバシー ポリシー：2.・4.・8.・9.・10. と退会。日数は retention.ts から", async () => {
     window.history.replaceState(null, "", "/privacy");
@@ -668,10 +668,12 @@ describe("誘いのリンクの本文（T-37）", () => {
       "誘いのリンク（日時・エリア・ひとこと・リンク。リンクの鍵は、元に戻せない形でだけ保存します）",
     );
     const four = clause("4. ほかの利用者に見えるもの").textContent ?? "";
-    expect(four).toContain("友達になるのは、招待リンクを開いて「友達になる」を押したときと、誘いのリンクで返事をしたときだけです。");
-    expect(four).toContain("（アイコンの画像は、友達どうしと、招待リンク・誘いのリンクを開いた人にだけ見えます）");
-    expect(four).toContain("どちらの招待リンク・誘いのリンクからも友達になれません。");
-    expect(four).toContain("誘いのリンクでは日時も見えます）");
+    expect(four).toContain(
+      "友達になるのは、招待リンクを開いて「友達になる」を押したときと、輪のリンクで輪に入ったときと、誘いのリンクで返事をしたときだけです。",
+    );
+    expect(four).toContain("（アイコンの画像は、友達どうしと、招待リンク・輪のリンク・誘いのリンクを開いた人にだけ見えます）");
+    expect(four).toContain("どちらの招待リンク・輪のリンク・誘いのリンクからも友達になれません。");
+    expect(four).toContain("誘いのリンクをログインせずに開くと、送った人の表示名とアイコンの画像と日時が見えます）");
     expect(four).toContain(
       "誘いのリンクを開いた人には、ログインしていなくても、送った人の表示名とアイコンの画像と日時が見えます。ログインすると、エリア・ひとこと・リンクも見えます。",
     );
@@ -683,13 +685,14 @@ describe("誘いのリンクの本文（T-37）", () => {
       `誘いのリンク：返事が来た・無効にしたら、中身をすぐ消します。返事が来た・無効にした・期限が過ぎたリンクは、作ってから${RETENTION.linkInvitesHours}時間を過ぎたら記録ごと消します（返事を待つのは長くて${RETENTION.linkInviteMaxDays}日）。返事でできた誘いは、ほかの誘いと同じです。`,
     );
     expect(eight).toContain("送った誘いのリンク");
-    expect(clause("9. 安全のための取り組み").textContent).toContain("ログイン・招待リンク・誘いのリンクの鍵は元に戻せない形で保存します。");
+    expect(clause("9. 安全のための取り組み").textContent).toContain("ログイン・招待リンク・輪のリンク・誘いのリンクの鍵は元に戻せない形で保存します。");
     expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
-      "招待リンクや誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）",
+      "招待リンク・輪のリンク・誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）",
     );
   });
 });
 
+// ブロックと通報（docs/specs/T-33-block-report.md「振る舞い 7.」）
 describe("ブロックと通報の本文", () => {
   it("プライバシー ポリシー：「2.」の預かる情報、「4.」の見え方、「8.」の期間と退会。日数は retention.ts から", async () => {
     window.history.replaceState(null, "", "/privacy");
@@ -713,6 +716,33 @@ describe("ブロックと通報の本文", () => {
     await screen.findByRole("heading", { name: "利用規約", level: 1 });
     expect(clause("第6条（してはいけないこと）").textContent).toContain("事実でない通報をくり返すこと");
     expect(clause("第7条（利用の停止）").textContent).toContain("通報を受けたときは、運営が内容を確かめ");
+  });
+});
+
+describe("輪のリンクの本文（T-38）", () => {
+  it("プライバシー ポリシー：「2.」の預かる情報、「4.」の見え方、「8.」の期間と退会、「9.」の鍵、「10.」の Cookie。日数は retention.ts から", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    expect(clause("2. 預かる情報").textContent).toContain(
+      "友達の関係と、発行した招待リンク・輪のリンク（輪の名前、入っている人、輪でできた友達の組。リンクの鍵は、元に戻せない形でだけ保存します）",
+    );
+    const four = clause("4. ほかの利用者に見えるもの").textContent ?? "";
+    expect(four).toContain(
+      "友達になるのは、招待リンクを開いて「友達になる」を押したときと、輪のリンクで輪に入ったときと、誘いのリンクで返事をしたときだけです。",
+    );
+    expect(four).toContain("輪のリンクを開いた人には、ログインしていなくても、輪の名前と、輪を作った人と輪に入っている人（「この輪の人と友達になる」を選んだ人）の表示名とアイコンの画像が見えます。");
+    expect(four).toContain("輪を作った人には、輪が消えるまで、入った人全員（抜けた人を含みます）の表示名とアイコンの画像が見えます。");
+    expect(four).toContain("選ばなかったこと・輪から抜けたこと・外したことは、相手に知らせません。輪を作った人が人を輪から外すと、その輪でできたその人との友達もなくなります。");
+    expect(four).toContain("（アイコンの画像は、友達どうしと、招待リンク・輪のリンク・誘いのリンクを開いた人にだけ見えます）");
+    expect(four).toContain("どちらの招待リンク・輪のリンク・誘いのリンクからも友達になれません");
+    expect(four).toContain("輪のリンクをログインせずに開くと、輪の名前と輪の人の表示名とアイコンの画像が見えます");
+    const eight = clause("8. 保存する期間").textContent ?? "";
+    expect(eight).toContain(`輪と輪のリンク：期限から${RETENTION.ringsDays}日で消します（輪でできた友達は残ります）。`);
+    expect(eight).toContain("友達・作った輪と、入っている輪・ブロック");
+    expect(clause("9. 安全のための取り組み").textContent).toContain("ログイン・招待リンク・輪のリンク・誘いのリンクの鍵は元に戻せない形で保存します。");
+    expect(clause("10. Cookie と、端末に置くもの").textContent).toContain("招待リンク・輪のリンク・誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）");
   });
 });
 
