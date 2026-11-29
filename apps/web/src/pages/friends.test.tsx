@@ -179,7 +179,7 @@ describe("招待リンクの受け口", () => {
         "/api/v1/invite-links/lookup": lookupOk,
         "/api/v1/me": [json(me(null)), json(me("ゆう"))],
         "/api/v1/invite-links/accept": json({ friend: friend(), alreadyFriends: false }, 201),
-        "/api/v1/me/presets": json({ day: { start: "11:00", end: "15:00" }, evening: { start: "16:00", end: "19:00" }, night: { start: "19:00", end: "23:00" } }),
+        "/api/v1/me/presets": json({ day: { start: "11:00", end: "15:00", label: "day" }, evening: { start: "16:00", end: "19:00", label: "evening" }, night: { start: "19:00", end: "23:00", label: "night" } }),
       });
       renderApp();
       expect(await screen.findByText("あきさんから、ここ暇の友達の招待が届いています。")).toBeVisible();

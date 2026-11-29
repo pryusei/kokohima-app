@@ -1,4 +1,5 @@
 import {
+  DEFAULT_PRESETS,
   directInviteSchema,
   isValidInviteRange,
   type ExpiresIn,
@@ -10,12 +11,7 @@ import { useState } from "react";
 import { apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
-import {
-  formatTime,
-  localDateOf,
-  PRESET_LABELS,
-  PRESET_NAMES,
-} from "../availability/format";
+import { formatTime, localDateOf, PRESET_NAMES, rowLabel } from "../availability/format";
 import { friendSlotsQuery, presetsQuery, today } from "../availability/queries";
 import { EXPIRES, rangeOf, sendErrorText } from "../invitations/form";
 import { KIND_LABELS, nextQuarter } from "../invitations/format";
@@ -157,7 +153,7 @@ function InviteForm({ initial }: { initial: Initial }) {
         <div className="flex flex-wrap gap-2">
           {PRESET_NAMES.map((name) => (
             <button key={name} type="button" className={buttonClass("secondary", { size: "s" })} onClick={() => applyPreset(name)}>
-              {PRESET_LABELS[name]}
+              {rowLabel(presets.data ?? DEFAULT_PRESETS, name)}
             </button>
           ))}
         </div>

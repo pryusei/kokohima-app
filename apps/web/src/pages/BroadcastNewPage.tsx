@@ -2,6 +2,7 @@ import {
   BROADCAST_MAX_RECIPIENTS,
   BROADCAST_MIN_RECIPIENTS,
   broadcastSchema,
+  DEFAULT_PRESETS,
   isValidInviteRange,
   type Broadcast,
   type ExpiresIn,
@@ -14,7 +15,7 @@ import { useState } from "react";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
-import { formatTime, localDateOf, PRESET_LABELS, PRESET_NAMES } from "../availability/format";
+import { formatTime, localDateOf, PRESET_NAMES, rowLabel } from "../availability/format";
 import { presetsQuery, today } from "../availability/queries";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
 import { buttonClass } from "../ui/Button";
@@ -168,7 +169,7 @@ function BroadcastForm({ friends, initial }: { friends: Friend[]; initial: Initi
       <div className="flex flex-wrap gap-2">
         {PRESET_NAMES.map((name) => (
           <button key={name} type="button" className={buttonClass("secondary", { size: "s" })} onClick={() => applyPreset(name)}>
-            {PRESET_LABELS[name]}
+            {rowLabel(presets.data ?? DEFAULT_PRESETS, name)}
           </button>
         ))}
       </div>

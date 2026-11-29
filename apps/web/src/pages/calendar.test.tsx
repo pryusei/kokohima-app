@@ -12,9 +12,9 @@ const none = json({ google: { status: "none", connectedAt: null } });
 const connected = json({ google: { status: "connected", connectedAt: "2026-10-01T00:00:00.000Z" } });
 const empty = json({ items: [], nextCursor: null });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 
 beforeEach(() => {

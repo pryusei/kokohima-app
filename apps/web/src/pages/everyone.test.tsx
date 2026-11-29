@@ -12,9 +12,9 @@ type Routes = Record<string, Route | Route[]>;
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const empty = json({ items: [], nextCursor: null });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const friend = (n: number, name: string | null) => ({
   id: uuid(n),
@@ -207,5 +207,23 @@ describe("みんなタブの動き（docs/specs/T-56-motion.md「M-06」「M-10�
     renderApp();
     const face = within(await whoToInvite()).getByRole("link", { name: "あきを誘う" });
     expect(face).toHaveClass("active:scale-[.95]", "duration-(--duration-press)", "transition-transform");
+  });
+});
+
+// 学生の時間帯（docs/specs/T-41-student-presets.md「振る舞い 4.」）
+describe("友達の枠の名前（T-41）", () => {
+  it("友達の枠は「名前 時刻」（放課後 15:30〜18:00）。名前のない枠は時刻だけ", async () => {
+    everyoneTab({
+      "/api/v1/friend-availabilities": json({
+        items: [
+          { ...slot(1, "あき"), startsAt: "2026-10-10T06:30:00.000Z", endsAt: "2026-10-10T09:00:00.000Z", label: null, presetLabel: "after_school" },
+          { ...slot(2, "はる"), startsAt: "2026-10-10T10:00:00.000Z", endsAt: "2026-10-10T12:00:00.000Z", label: null, presetLabel: null },
+        ],
+        nextCursor: null,
+      }),
+    });
+    renderApp();
+    expect(await screen.findByText("放課後 15:30〜18:00")).toBeVisible();
+    expect(screen.getByText("19:00〜21:00")).toBeVisible();
   });
 });

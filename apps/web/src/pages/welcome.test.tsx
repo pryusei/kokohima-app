@@ -11,9 +11,9 @@ const ME_ID = "6f1c1f9e-6c2a-4c55-9b7e-2d1f0b0c4a11";
 const me = (displayName: string | null) => ({ id: ME_ID, displayName, avatarUrl: null });
 const empty = json({ items: [], nextCursor: null });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const problem = (status: number, code: string) => json({ type: "about:blank", title: "x", status, code, requestId: "r" }, status);
 const created = (date: string) =>
@@ -320,5 +320,58 @@ describe("友達になった直後の1画面（/welcome）", () => {
     await userEvent.click(await screen.findByRole("button", { name: "友達の一覧へ" }));
     await waitFor(() => expect(window.location.pathname).toBe("/friends"));
     expect(calls.some((c) => c.url === "/api/v1/availabilities")).toBe(false);
+  });
+});
+
+// 学生の時間帯（docs/specs/T-41-student-presets.md「振る舞い 4.」）
+describe("直後の1画面の時間帯の名前と「学生の時間帯にする ›」（T-41）", () => {
+  const student = json({
+    day: { start: "12:00", end: "13:00", label: "lunch_break" },
+    evening: { start: "16:15", end: "19:00", label: "after_4th_period" },
+    night: { start: "19:00", end: "23:00", label: "night" },
+  });
+
+  it("3つのボタンの文字は今の各行の名前", async () => {
+    window.history.replaceState(null, "", "/welcome");
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/me": json(me("ゆう")),
+      "/api/v1/me/presets": student,
+      "/api/v1/me/notification-preferences": json(PREFS),
+    });
+    renderApp();
+    const section = (await screen.findByRole("heading", { name: "今日のここ暇を1つ出す" })).closest("section") as HTMLElement;
+    expect(within(section).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "昼休み12:00〜13:00",
+      "4限のあと16:15〜19:00",
+      "夜19:00〜23:00",
+    ]);
+  });
+
+  it("「ここ暇を1つ出す」の下のリンクで時間帯プリセットを開き、履歴は置き換えず、戻るで直後の1画面に戻る", async () => {
+    window.history.replaceState(null, "", "/welcome");
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/me": json(me("ゆう")),
+      "/api/v1/me/presets": presets,
+      "/api/v1/me/notification-preferences": json(PREFS),
+      "/api/v1/notifications/unread-count": json({ count: 0 }),
+    });
+    renderApp();
+    const section = (await screen.findByRole("heading", { name: "今日のここ暇を1つ出す" })).closest("section") as HTMLElement;
+    const link = within(section).getByRole("link", { name: "学生の時間帯にする ›" });
+    expect(link).toHaveAttribute("href", "/settings/presets");
+    // 押せる大きさ（44px。docs/specs/T-47-a11y.md「1.」）
+    expect(link.className).toMatch(/\bmin-h-11\b/);
+    const depth = window.history.length;
+    await userEvent.click(link);
+    expect(await screen.findByRole("heading", { name: "時間帯プリセット", level: 1 })).toBeVisible();
+    expect(window.location.pathname).toBe("/settings/presets");
+    expect(window.history.length).toBe(depth + 1);
+    // 学年などは聞かない
+    expect(screen.queryByText(/学年|年齢/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "戻る" }));
+    expect(await screen.findByRole("heading", { name: "友達になりました" })).toBeVisible();
+    expect(window.location.pathname).toBe("/welcome");
   });
 });

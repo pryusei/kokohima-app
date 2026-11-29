@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import { apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
-import { addDays, localDateOf, localInstant, PRESET_LABELS, PRESET_NAMES } from "../availability/format";
+import { addDays, localDateOf, localInstant, PRESET_NAMES, rowLabel } from "../availability/format";
 import { presetsQuery } from "../availability/queries";
 import { LockScreenPicker } from "../notifications/LockScreenPicker";
 import { enablePush, pushEnabled, pushSupported } from "../notifications/push";
 import { navigate } from "../router";
 import { Button, ButtonLink, SendButton } from "../ui/Button";
+import { Link } from "../ui/Link";
 import { LoadError, Loading, Note } from "../ui/feedback";
 import { Section } from "../ui/Navigation";
 
@@ -65,7 +66,7 @@ function OneAvailability() {
             className="min-h-16 flex-col gap-0"
             onClick={() => create.mutate({ date: day.date, preset })}
           >
-            {PRESET_LABELS[preset]}
+            {rowLabel(presets.data, preset)}
             <span className="text-s font-normal tabular-nums">
               {presets.data[preset].start}〜{presets.data[preset].end}
             </span>
@@ -82,6 +83,10 @@ function OneAvailability() {
           出せませんでした。ここ暇タブから出してください。
         </p>
       )}
+      {/* 学生の時間帯（T-41）。履歴は置き換えず、戻るでこの画面に戻る。学年などは聞かない */}
+      <Link to="/settings/presets" className="flex min-h-11 items-center self-start text-s text-action underline">
+        学生の時間帯にする ›
+      </Link>
     </Section>
   );
 }
