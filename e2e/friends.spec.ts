@@ -1,4 +1,4 @@
-import { createInviteUrl, expect, friendList, loginAs, newUser, sheet, test, uniqueName } from "./fixtures";
+import { createInviteUrl, expect, friendList, loginAs, newPage, newUser, sheet, test, uniqueName } from "./fixtures";
 
 // T-02 友達と招待リンク（docs/specs/T-02-friends.md「E2Eテスト」）
 // 相手を見分けるため、テスト用ユーザーに一意な表示名を付ける
@@ -11,9 +11,61 @@ test("友達が0人なら「みんな」は「友達を招待する」の1つの
   await expect(page.getByRole("link", { name: "暇な人いる？と募る" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "誰を誘う？" })).toHaveCount(0);
   await page.getByRole("button", { name: "友達を招待する" }).click();
+  // 開くと既定で1本作り、すぐ送れる（docs/specs/T-65-review-small-fixes.md「4.」）
   const dialog = sheet(page, "招待リンクを作る");
-  await dialog.getByRole("button", { name: "招待リンクを作る" }).click();
   await expect(dialog.getByLabel("招待リンクのURL")).toHaveValue(/\/invite#t=/);
+  await expect(dialog.getByText("3日間・5人まで使えます")).toBeVisible();
+});
+
+// T-65 招待リンクを1タップで送る・友達が1人の「みんな」（docs/specs/T-65-review-small-fixes.md「E2Eテスト」）
+test("「設定を変える」で1人にして作り直したリンクで友達になれる。前のリンクは使えなくなる", async ({ browser }) => {
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  const c = await newUser(browser, "C");
+  const first = await createInviteUrl(a.page);
+  const dialog = sheet(a.page, "招待リンクを作る");
+  await dialog.getByRole("button", { name: "設定を変える" }).click();
+  await dialog.getByLabel("使える人数").selectOption("1");
+  await dialog.getByRole("button", { name: "この設定で作り直す" }).click();
+  await expect(dialog.getByText("3日間・1人まで使えます")).toBeVisible();
+  const field = dialog.getByLabel("招待リンクのURL");
+  await expect(field).not.toHaveValue(first);
+  const remade = await field.inputValue();
+  expect(remade).toMatch(/\/invite#t=/);
+
+  await b.page.goto(remade);
+  await b.page.getByRole("button", { name: "友達になる" }).click();
+  await expect(friendList(b.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
+
+  await c.page.goto(first);
+  await expect(c.page.getByText(/このリンクは使えません/)).toBeVisible();
+});
+
+test("友達が1人の「みんな」は「暇な人いる？と募る」の代わりに「友達を招待する」。2人目と友達になると募るボタンに替わる", async ({ browser }) => {
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  const c = await newUser(browser, "C");
+  const url = await createInviteUrl(a.page);
+  await b.page.goto(url);
+  await b.page.getByRole("button", { name: "友達になる" }).click();
+  await expect(friendList(b.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
+
+  await a.page.goto("/");
+  await expect(a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: `${b.displayName}を誘う` })).toBeVisible();
+  await expect(a.page.getByRole("link", { name: "暇な人いる？と募る" })).toHaveCount(0);
+  await a.page.getByRole("button", { name: "友達を招待する" }).click();
+  const dialog = sheet(a.page, "招待リンクを作る");
+  const field = dialog.getByLabel("招待リンクのURL");
+  await expect(field).toHaveValue(/\/invite#t=/);
+  const second = await field.inputValue();
+
+  await c.page.goto(second);
+  await c.page.getByRole("button", { name: "友達になる" }).click();
+  await expect(friendList(c.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
+
+  await a.page.goto("/");
+  await expect(a.page.getByRole("link", { name: "暇な人いる？と募る" })).toBeVisible();
+  await expect(a.page.getByRole("button", { name: "友達を招待する" })).toHaveCount(0);
 });
 
 test("リンクを開いて「友達になる」と、双方の友達一覧に相手が出る", async ({ browser }) => {
@@ -36,7 +88,7 @@ test("未ログインでリンクを開くとログインを求められ、ロ�
   const url = await createInviteUrl(a.page);
 
   const context = await browser.newContext();
-  const page = await context.newPage();
+  const page = await newPage(context);
   await page.goto(url);
   await expect(page.getByText(a.displayName)).toBeVisible();
   await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
@@ -57,7 +109,7 @@ test("名前のないユーザーが招待を開くと、名前を入れて「�
   const url = await createInviteUrl(a.page);
 
   const context = await browser.newContext();
-  const page = await context.newPage();
+  const page = await newPage(context);
   await page.goto(url);
   await expect(page.getByText(a.displayName)).toBeVisible();
   // 表示名のないテスト用ユーザーでログインする（招待Cookieが残っている）
@@ -87,7 +139,7 @@ test("名前のないユーザーが招待を開くと、名前を入れて「�
 
 test("名前のないユーザーでアプリを開くと名前の画面が出て、決めると「みんな」が開く", async ({ browser }) => {
   const context = await browser.newContext();
-  const page = await context.newPage();
+  const page = await newPage(context);
   await loginAs(context, "n");
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "表示名を決めてください" })).toBeVisible();
@@ -158,7 +210,7 @@ test("LINEのアプリ内ブラウザで招待リンクを開くと、発行者�
   const context = await browser.newContext({
     userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/15.2.0",
   });
-  const page = await context.newPage();
+  const page = await newPage(context);
   await page.goto(url);
   await expect(page.getByText(a.displayName)).toBeVisible();
   await expect(page.getByRole("link", { name: "ブラウザで開き直す" })).toHaveAttribute(

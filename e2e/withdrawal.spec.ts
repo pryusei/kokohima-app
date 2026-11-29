@@ -1,5 +1,5 @@
 import type { BrowserContext } from "@playwright/test";
-import { befriend, expect, friendList, loginAs, newUser, sheet, test, uniqueName } from "./fixtures";
+import { befriend, expect, friendList, loginAs, newPage, newUser, sheet, test, uniqueName } from "./fixtures";
 
 // T-16 退会（docs/specs/T-16-withdrawal.md「E2Eテスト」）
 
@@ -26,7 +26,7 @@ test("設定から退会すると、相手の予定は「やっぱり難しい�
   const aContext = await browser.newContext();
   const aName = uniqueName("A");
   const aUser = await loginAs(aContext, "w", aName);
-  const a = { context: aContext, page: await aContext.newPage(), displayName: aName };
+  const a = { context: aContext, page: await newPage(aContext), displayName: aName };
   const b = await newUser(browser, "B");
   await befriend(a, b);
   const aId = await idOf(a.context);

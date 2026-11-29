@@ -29,12 +29,13 @@
 ## 画面
 
 ### 招待リンクの発行のシート（`InviteLinkSheet`。T-02・T-11）
-- 招待リンクを作ったあとの「共有する」の下に、「LINEで送る」（副ボタン）を足す。
+- 招待リンクを作ったあとの「共有する」の下に、「LINEで送る」（副ボタン）を足す。シートを開くと既定で1本作るので、開いてすぐ押せる（T-65「4.」。「設定を変える」で作り直すと、新しいリンクの URL で送る）。
 - 押すと、新しいタブ（`target="_blank"`、`rel="noopener noreferrer"`）で次を開く。`<a href>` で作り、JS で画面遷移しない。
   - `https://line.me/R/share?text=<encodeURIComponent(本文)>`
   - 本文：`ここ暇で友達になろう\n<LINE用の招待リンク>`。名前・ひとことは入れない（送る本人がトークで書ける）。
 - LINE用の招待リンク：API の応答の `url`（`${APP_ORIGIN}/invite#t=<トークン>`）の、`#` の前に `?openExternalBrowser=1` を入れたもの。フロントで作る（`withOpenExternalBrowser(url)`。`URL` で解析し、`searchParams.set("openExternalBrowser", "1")` を足す。`hash` はそのまま。共有の行き先は `lineShareHref(url)`。どちらも `apps/web/src/line/line.ts`。開き直しのリンクにも `withOpenExternalBrowser` を使う）。API の `url` の形は変えない。
 - 「共有する」（Web Share API）と「このURLはこの画面でしか表示できません」の文は今のまま。
+- 輪のリンクのシート（T-38）も同じ形で「LINEで送る」を出す。本文は `ここ暇の輪に入ってね\n<LINE用の輪のリンク>`（`lineShareHref(url, "ここ暇の輪に入ってね")`）。受け口 `/ring` の「ブラウザで開き直す」は `/ring?openExternalBrowser=1#t=<トークン>`。
 
 ### LINEのアプリ内ブラウザ向けの案内の帯
 - 出す画面：招待の受け口（`/invite`）と、ログインの画面。ほかの画面には出さない。
@@ -107,3 +108,5 @@
 | 2026-11-23 | 「LINEで送る」だけに絞った。LINEで受け取るは T-28b として需要が見えてから。実機の確認を実装の前に置き、LINEのアプリ内ブラウザ向けの案内の帯を足した | 設計の見直しの議論（利用者の回答） |
 | 2026-11-23 | 実装した。iPhone の実機でトークンが残ることを確かめた。受け口の帯は、トークンを読めたときだけ出すことにした。Android の確認はマージのあとに回した。プライバシー ポリシーは変えない。帯の文言は端末で分けない。共有と見分けの関数は `apps/web/src/line/line.ts`、帯は `apps/web/src/line/LineBrowserNotice.tsx` | 実装PR |
 | 2026-11-24 | LINE ログインを足したので、帯の文を直し、「ブラウザで開き直す」を副ボタンにした | T-32 実装PR（docs/specs/T-32-line-login.md 決めたこと9） |
+| 2026-11-29 | 「LINEで送る」は、シートを開いたときに作るリンクですぐ押せることを書き足した | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「4.」） |
+| 2026-11-29 | 輪のリンクの共有の本文と、`/ring` の開き直しのリンクを足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |

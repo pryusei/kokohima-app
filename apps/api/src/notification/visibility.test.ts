@@ -172,7 +172,7 @@ describe("プッシュの本文", () => {
     await respond(b, id, { response: "accept" });
     await flush(id);
     const bodies = (await pushesTo(endpoint, keys)).map((p) => p.body);
-    expect(bodies).toEqual(["名前未設定の友達さんと予定が成立しました！\n10月11日(日) 11:00〜"]);
+    expect(bodies).toEqual(["名前未設定の友達さんと予定が決まりました！\n10月11日(日) 11:00〜"]);
   });
 
   it("募集：決める前に応答者の名前を誰にも出さない。決まった知らせに出るのは募集者の名前だけ", async () => {
@@ -314,7 +314,7 @@ describe("鳴らさない知らせ", () => {
     // a に届いたプッシュは「別の時間の提案」と「成立」だけ。b へのメールは誘いと成立の知らせだけ
     expect((await pushesTo(as.endpoint, as.keys)).map((p) => p.body.split("\n")[0])).toEqual([
       "べにさんから別の時間の提案があります",
-      "べにさんと予定が成立しました！",
+      "べにさんと予定が決まりました！",
     ]);
     expect(mailsTo(b).map((m) => m.text)).not.toEqual(
       expect.arrayContaining([expect.stringMatching(/見送り|なくなりました/)]),

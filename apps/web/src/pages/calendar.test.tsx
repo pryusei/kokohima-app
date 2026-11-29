@@ -41,8 +41,8 @@ describe("設定のカレンダー連携", () => {
     renderApp();
     expect(await screen.findByText("連携していません")).toBeVisible();
     expect(screen.getByText(/予定のタイトル・場所・参加者は読みません/)).toBeVisible();
-    expect(screen.getByText("Appleカレンダーとの連携は準備中です。成立した予定は、予定の画面の「カレンダーに追加」から入れられます")).toBeVisible();
-    expect(screen.getByText(/成立した予定は、予定の画面から自分で追加できます/)).toBeVisible();
+    expect(screen.getByText("Appleカレンダーとの連携は準備中です。決まった予定は、予定の画面の「カレンダーに追加」から入れられます")).toBeVisible();
+    expect(screen.getByText(/決まった予定は、予定の画面から自分で追加できます/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "連携をやめる" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Googleカレンダーと連携" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("https://accounts.google.com/o/oauth2/v2/auth?x=1"));
