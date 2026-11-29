@@ -1,4 +1,4 @@
-import { createInviteUrl, expect, friendList, loginAs, newUser, sheet, test, uniqueName } from "./fixtures";
+import { createInviteUrl, expect, friendList, loginAs, newPage, newUser, sheet, test, uniqueName } from "./fixtures";
 
 // T-02 友達と招待リンク（docs/specs/T-02-friends.md「E2Eテスト」）
 // 相手を見分けるため、テスト用ユーザーに一意な表示名を付ける
@@ -36,7 +36,7 @@ test("未ログインでリンクを開くとログインを求められ、ロ�
   const url = await createInviteUrl(a.page);
 
   const context = await browser.newContext();
-  const page = await context.newPage();
+  const page = await newPage(context);
   await page.goto(url);
   await expect(page.getByText(a.displayName)).toBeVisible();
   await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
@@ -57,7 +57,7 @@ test("名前のないユーザーが招待を開くと、名前を入れて「�
   const url = await createInviteUrl(a.page);
 
   const context = await browser.newContext();
-  const page = await context.newPage();
+  const page = await newPage(context);
   await page.goto(url);
   await expect(page.getByText(a.displayName)).toBeVisible();
   // 表示名のないテスト用ユーザーでログインする（招待Cookieが残っている）
@@ -87,7 +87,7 @@ test("名前のないユーザーが招待を開くと、名前を入れて「�
 
 test("名前のないユーザーでアプリを開くと名前の画面が出て、決めると「みんな」が開く", async ({ browser }) => {
   const context = await browser.newContext();
-  const page = await context.newPage();
+  const page = await newPage(context);
   await loginAs(context, "n");
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "表示名を決めてください" })).toBeVisible();
@@ -158,7 +158,7 @@ test("LINEのアプリ内ブラウザで招待リンクを開くと、発行者�
   const context = await browser.newContext({
     userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/15.2.0",
   });
-  const page = await context.newPage();
+  const page = await newPage(context);
   await page.goto(url);
   await expect(page.getByText(a.displayName)).toBeVisible();
   await expect(page.getByRole("link", { name: "ブラウザで開き直す" })).toHaveAttribute(

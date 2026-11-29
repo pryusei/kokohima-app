@@ -29,6 +29,9 @@ test("スマホの幅で、みんなタブから開いた募集の作成のシ�
   const page = a.page;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
+  // 募るボタンは友達の読み込みより先に出て、読み込むと上に「誰を誘う？」が入って下へずれる。
+  // 押して離すまでのあいだにずれると、押したことにならないので、ずれ終わってから押す（docs/specs/T-30-ci-review.md「5-2.」）
+  await expect(page.getByRole("region", { name: "誰を誘う？" })).toBeVisible();
   await page.getByRole("link", { name: "暇な人いる？と募る" }).click();
   const create = sheet(page, "暇な人いる？と募る");
   await expect(create).toBeVisible();

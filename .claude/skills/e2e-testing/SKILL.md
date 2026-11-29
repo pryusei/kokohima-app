@@ -46,6 +46,8 @@ Playwright公式のベストプラクティス（playwright.dev/docs/best-practi
 - ロケーターは `getByRole`・`getByLabel`・`getByText` を優先する。足りないときだけ `data-testid`。CSSクラスやXPathは使わない
 - アサーションは自動で待つもの（`toBeVisible`、`toHaveText` など）を使う。固定のwaitは使わない
 - 「見えた」と「操作を受けられる」は違う。シートなどを開いた直後にキーを押すときは、見えたことだけでなく、操作を受けられる状態（例：シートにフォーカスが入った `toBeFocused()`）を待つ。URL を直接開いたときのように、シートが通信のあとに描かれると、見えてから Esc を受ける処理が付くまでに間があり、WebKit ではその間が長いことがある（docs/specs/T-30-ci-review.md「5.」）
+- テストのページは `fixtures.ts` の `newUser`・`loggedInPage`・既定の `page`、または `newPage(context)` で作る（`context.newPage()` を直接使わない）。これらは、シートが見えている間、操作の前にシートの動きが終わるのを待つ。WebKit では動きの途中でも Playwright の「止まった」の確かめが通り、押して離すまでにシートが動くと押したことにならない（docs/specs/T-30-ci-review.md「5-2.」）
+- 押す前に、そのボタンが読み込みでずれないかを考える。上に読み込みのあとで入るもの（みんなタブの「誰を誘う？」など）があるときは、それが出てから押す
 - CIではリトライ時だけトレースを取る（`trace: 'on-first-retry'`）
 - 失敗の調査は `pnpm exec playwright test --debug` とトレースビューアーで行う
 
