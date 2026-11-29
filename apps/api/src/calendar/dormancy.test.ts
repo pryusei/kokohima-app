@@ -343,6 +343,7 @@ describe("戻す", () => {
       tokenHash: `x-${sessionId}`,
       tokenExpiresAt: h.clock.now + DAY,
       sessionExpiresAt: h.clock.now + DAY,
+      provider: "google",
       event: { userId: a.id },
       now: h.clock.now,
       afterSession: [wakeConnectionsStatement(env.DB, a.id, sessionId, h.clock.now)],

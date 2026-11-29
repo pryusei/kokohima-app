@@ -5,6 +5,7 @@ import {
   withdrawalPurgeStatements as calendarPurge,
 } from "../../calendar/application/connections";
 import type { AppDeps, Bindings, Viewer } from "../../env";
+import { auditStatement } from "../../shared/audit";
 import { cleanupInvitationsForWithdrawal } from "../../invitation/application/withdrawal";
 import { withdrawalPurgeStatements as notificationPurge } from "../../notification/application/subscriptions";
 import { withdrawalPurgeIdempotencyStatements } from "../../shared/idempotency";
@@ -47,6 +48,12 @@ export async function withdraw(ctx: Ctx, viewer: Viewer): Promise<WithdrawResult
   const d1 = ctx.env.DB;
   const userId = viewer.userId;
   await d1.batch([
+    // 監査ログ（account_withdrawn。T-63）。抜け殻にする文の前に置き、まだ退会していないときだけ書く
+    auditStatement(
+      d1,
+      { action: "account_withdrawn", actorId: userId, sessionId: viewer.sessionId, occurredAt: now },
+      { sql: "EXISTS (SELECT 1 FROM users WHERE id = ? AND withdrawn_at IS NULL)", params: [userId] },
+    ),
     // 最初に抜け殻にする（同時に進む要求は、ここから先 withdrawn_at の条件で止まる）
     ...repo.withdrawalStatements(d1, userId, now),
     ...socialPurge(d1, userId),

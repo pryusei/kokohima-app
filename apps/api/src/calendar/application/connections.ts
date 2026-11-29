@@ -1,5 +1,5 @@
 import type { CalendarConnections } from "@kokohima/shared";
-import type { AppDeps, Bindings } from "../../env";
+import type { AppDeps, Bindings, Viewer } from "../../env";
 import { decryptSecret, encryptSecret, pkceChallenge, randomToken, secretKid, sha256, timingSafeEqual } from "../../shared/crypto";
 import { ProviderUnavailable, ReauthRequired, type CalendarProvider } from "../domain/provider";
 import { GOOGLE_SCOPES, googleProvider } from "../infra/google/provider";
@@ -182,8 +182,9 @@ export async function getConnections(ctx: Ctx, viewerId: string): Promise<Calend
 }
 
 /** 解除。連携していなければ false。Google の失効は試みるだけで、保存したトークンは必ず消す */
-export async function disconnectGoogle(ctx: Ctx, viewerId: string): Promise<boolean> {
-  const token = await repo.disconnect(ctx.env.DB, viewerId, "google", ctx.deps.now());
+export async function disconnectGoogle(ctx: Ctx, viewer: Viewer): Promise<boolean> {
+  const viewerId = viewer.userId;
+  const token = await repo.disconnect(ctx.env.DB, viewer, "google", ctx.deps.now());
   if (token === undefined) return false;
   if (token) {
     try {

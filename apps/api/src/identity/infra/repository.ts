@@ -1,6 +1,7 @@
 import { RETENTION, RETENTION_UNIT_MS } from "@kokohima/shared";
 import { and, eq, exists, gt, inArray, isNull, lte, ne, or } from "drizzle-orm";
 import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
+import { auditStatement } from "../../shared/audit";
 import { outboxRow } from "../../shared/outbox/schema";
 import type { Provider } from "../domain/idTokenClaims";
 import {
@@ -143,7 +144,7 @@ export async function findOrCreateUser(
 }
 
 /**
- * セッション・更新用トークン・SessionStarted を書く。退会した人（T-16）には作らない（同時に進んでいたログインで、抜け殻に
+ * セッション・更新用トークン・SessionStarted・監査ログ（session_started。T-63）を書く。退会した人（T-16）には作らない（同時に進んでいたログインで、抜け殻に
  * セッションを作り直さない）。後続の文はセッションの行があるときだけ書く。作れたら true。
  * afterSession は、セッションの INSERT の直後に同じ batch で走らせる、ほかのコンテキストの文（セッションの行があるときだけ
  * 書く条件を、文の側に持つ。休眠中の連携を戻す文。docs/specs/T-17-retention.md「8.」）
@@ -156,12 +157,13 @@ export async function createSessionRows(
     tokenHash: string;
     tokenExpiresAt: number;
     sessionExpiresAt: number;
+    provider: Provider;
     event: Record<string, unknown>;
     now: number;
     afterSession?: D1PreparedStatement[];
   },
 ) {
-  const { sessionId, userId, tokenHash, tokenExpiresAt, sessionExpiresAt, event, now, afterSession = [] } = params;
+  const { sessionId, userId, tokenHash, tokenExpiresAt, sessionExpiresAt, provider, event, now, afterSession = [] } = params;
   const d1 = db.$client;
   const ev = outboxRow("SessionStarted", event, now);
   const [inserted] = await d1.batch([
@@ -171,6 +173,11 @@ export async function createSessionRows(
          SELECT ?1, ?2, ?3, ?3, ?4 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2 AND withdrawn_at IS NULL)`,
       )
       .bind(sessionId, userId, now, sessionExpiresAt),
+    auditStatement(
+      d1,
+      { action: "session_started", actorId: userId, sessionId, provider, occurredAt: now },
+      { sql: "EXISTS (SELECT 1 FROM sessions WHERE id = ?)", params: [sessionId] },
+    ),
     ...afterSession,
     d1
       .prepare(
@@ -254,18 +261,38 @@ export async function tryRotate(
   return true;
 }
 
-export async function revokeSession(db: Db, sessionId: string, now: number) {
-  await db
-    .update(sessions)
-    .set({ revokedAt: now })
-    .where(and(eq(sessions.id, sessionId), isNull(sessions.revokedAt)));
+/** 1つのセッションを失効させる。この要求で失効させたときだけ、同じ batch で監査ログ（sessions_revoked。T-63）を書く */
+export async function revokeSession(
+  db: Db,
+  session: { id: string; userId: string },
+  reason: "logout" | "reuse",
+  now: number,
+) {
+  const d1 = db.$client;
+  await d1.batch([
+    auditStatement(
+      d1,
+      { action: "sessions_revoked", actorId: session.userId, sessionId: session.id, reason, occurredAt: now },
+      { sql: "EXISTS (SELECT 1 FROM sessions WHERE id = ? AND revoked_at IS NULL)", params: [session.id] },
+    ),
+    d1.prepare("UPDATE sessions SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL").bind(session.id, now),
+  ]);
 }
 
-export async function revokeAllSessions(db: Db, userId: string, now: number) {
-  await db
-    .update(sessions)
-    .set({ revokedAt: now })
-    .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
+/**
+ * 利用者のすべてのセッションを失効させる。失効させる行が1つ以上あるときだけ、要求したセッションで
+ * 監査ログ（sessions_revoked・logout_all。T-63）を1行書く
+ */
+export async function revokeAllSessions(db: Db, viewer: { userId: string; sessionId: string }, now: number) {
+  const d1 = db.$client;
+  await d1.batch([
+    auditStatement(
+      d1,
+      { action: "sessions_revoked", actorId: viewer.userId, sessionId: viewer.sessionId, reason: "logout_all", occurredAt: now },
+      { sql: "EXISTS (SELECT 1 FROM sessions WHERE user_id = ? AND revoked_at IS NULL)", params: [viewer.userId] },
+    ),
+    d1.prepare("UPDATE sessions SET revoked_at = ?2 WHERE user_id = ?1 AND revoked_at IS NULL").bind(viewer.userId, now),
+  ]);
 }
 
 /** 閲覧者自身のセッションが有効か（重要な操作で毎回確認する） */

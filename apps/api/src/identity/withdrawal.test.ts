@@ -284,6 +284,7 @@ describe("退会のあと", () => {
       tokenHash: "x",
       tokenExpiresAt: h.clock.now + HOUR,
       sessionExpiresAt: h.clock.now + HOUR,
+      provider: "google",
       event: { userId: me.id },
       now: h.clock.now,
     });

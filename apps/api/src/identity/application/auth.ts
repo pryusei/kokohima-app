@@ -144,6 +144,7 @@ export async function createSession(
     tokenHash: await sha256(refreshToken),
     tokenExpiresAt: refreshExpiresAt,
     sessionExpiresAt,
+    provider,
     event: {
       userId,
       sessionId,
@@ -179,7 +180,7 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
     const decision = decideRefresh(token, session, successor, now);
     if (decision.kind === "reject") return { kind: "unauthenticated" };
     if (decision.kind === "reuse") {
-      await repo.revokeSession(db, session.id, now);
+      await repo.revokeSession(db, session, "reuse", now);
       // 盗んだ側のブラウザに、お知らせの合図を届け続けない（docs/specs/T-07-notification.md）
       await deleteSubscriptionsOfSession(ctx, session.id);
       console.warn(JSON.stringify({ event: "refresh_token_reuse", sessionId: session.id }));
@@ -214,13 +215,13 @@ export async function logout(ctx: Ctx, cookieToken: string | undefined) {
   const db = repo.db(ctx.env.DB);
   const found = await repo.findRefreshToken(db, await sha256(cookieToken));
   if (found) {
-    await repo.revokeSession(db, found.session.id, ctx.deps.now());
+    await repo.revokeSession(db, found.session, "logout", ctx.deps.now());
     await deleteSubscriptionsOfSession(ctx, found.session.id);
   }
 }
 
 export async function logoutAll(ctx: Ctx, viewer: Viewer) {
-  await repo.revokeAllSessions(repo.db(ctx.env.DB), viewer.userId, ctx.deps.now());
+  await repo.revokeAllSessions(repo.db(ctx.env.DB), viewer, ctx.deps.now());
   await deleteSubscriptionsOf(ctx, viewer.userId);
 }
 
