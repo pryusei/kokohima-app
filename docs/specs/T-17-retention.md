@@ -87,6 +87,7 @@
 | カレンダーの連携の更新用トークン・埋まりの記録 | 解除のとき・Google 側で失効したとき（埋まりの記録は休眠になったときも。更新用トークンは休眠中も残す） | T-06、この仕様書 |
 | カレンダーの連携の行 | 退会のとき（解除しても `disconnected` の行が残る） | T-06、T-16 |
 | 利用者・ログインの方法・友達・時間帯・くり返しのルール・通知の設定 | 退会のとき（利用者の行は ID だけ残す） | T-16 |
+| 監査ログ（`audit_events`） | 起きてから30日（退会しても消さない。`RETENTION.auditEventsDays`） | T-63 |
 | 定期処理の記録（`cron_runs`） | 処理ごとに1行を上書き | T-13 |
 | Workers Logs | 7日 | T-13 |
 
@@ -188,7 +189,7 @@
 - 退会した人の連携は、今のとおり扱わない（T-16）。
 
 ### 9. 掃除の書き方とログ
-- 毎分の掃除：`apps/api/src/jobs/dispatch.ts` の `cleanupExpired` に足す。ほかの掃除と同じく `runStep` で1つずつ独立させる（T-12 データの増加）。step の名前：`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`。お知らせは今の `cleanup_notifications` の期間を変え、上限を付ける（「3.」）。
+- 毎分の掃除：`apps/api/src/jobs/dispatch.ts` の `cleanupExpired` に足す。ほかの掃除と同じく `runStep` で1つずつ独立させる（T-12 データの増加）。step の名前：`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`。監査ログ（T-63）は `cleanup_audit_events`。お知らせは今の `cleanup_notifications` の期間を変え、上限を付ける（「3.」）。
 - 15分ごと：`apps/api/src/worker.ts` の `runScheduled` の `CRON_CALENDAR_SYNC`（`*/15 * * * *`）の分岐で、`assign_syncs` の前に、`runStep` で次を足す（休眠にした行を、同じ実行で割り当てないように）。
   - `mark_dormant_connections`：休眠にする（「8.」。100行）
   - `wake_dormant_connections`：取りこぼしを戻す（「8.」。100行）
@@ -198,7 +199,7 @@
 - 上限いっぱいまで処理した（残っている見込み）ときは、どの step も `{ event: "cleanup_capped", step, count }` を出す（`count` は、その実行で消した行、または休眠にした・戻した行の数。件数だけで、ID は出さない。T-13 のログの一覧に足す）。
   - 対象は、この仕様書で足した・変えた step（毎分の5つと `cleanup_notifications`、15分ごとの3つ）。T-12 の `cleanup_outbox`・`cleanup_availabilities` などには付けない（ログの形を変えない）。共通の道具は `apps/api/src/jobs/dispatch.ts` の `runCappedStep`。
   - T-13 の「気づけばよい」の一覧に、モニターを2つに分けて足す（Monitors は絞った行の合計の件数で数えるので、実行の間隔が違う step を1つにまとめると、15分ごとの step は閾値に届かない）。
-    - `cleanup_capped_minutely`：毎分の step（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`）。1時間に30件以上。毎分の step の合計で数える。1つの step が上限に届き続けると1時間に60件になるので、半分以上の実行で上限に届く（詰まり続けている）と鳴る。
+    - `cleanup_capped_minutely`：毎分の step（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_rings`（T-38）・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`cleanup_audit_events`（T-63））。1時間に30件以上。毎分の step の合計で数える。1つの step が上限に届き続けると1時間に60件になるので、半分以上の実行で上限に届く（詰まり続けている）と鳴る。
     - `cleanup_capped_15min`：15分ごとの step（`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`）。1時間に3件以上（1つの step なら、1時間の4回の実行のうち3回で上限に届く）。
     - どちらも本文の `"event":"cleanup_capped"` と、`"step":"<名前>"` のどれかを含むことで絞る（手順書の既存の「かつ」「／」の書き方。「含まない」で除く書き方は手順書で確かめていないので使わず、毎分の step も名前を並べる）。step を足したら、どちらかのモニターの並びに足す。
     - お知らせを30日に変えた直後などは、毎分のほうが一時的に鳴る。
@@ -254,7 +255,7 @@
 - `calendar-integration` スキル：休眠中は確認しないこと。
 
 ## スコープ外
-- 成立数の集計（NF-08。#46）・監査ログ（#41）。
+- 成立数の集計（NF-08。#46）。監査ログは T-63（docs/specs/T-63-audit-log.md）。
 - D1 のバックアップ（Time Travel）と、外部サービスに残るデータ（#89）。
 - 退避キューを読む処理（T-13）。
 - 休眠中の Google の許可を revoke すること（利用者と決めた。残す）。
@@ -278,5 +279,6 @@
 | 2026-11-23 | 表に行きたいのAI提案の回数の記録（`wishSuggestionAttemptsDaysBefore`）を足した | T-29 実装PR（docs/specs/T-29-wish-suggestion.md） |
 | 2026-11-24 | 保持期間の一覧にブロックと通報を足した（Slack のメッセージは問い合わせと同じ行。`retention.ts` の値は増やさない） | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-28 | 休眠中も止まらないものを「前に書いた予定の削除」にした（成立した予定の書き込みはやめた） | T-59 実装PR（docs/specs/T-59-choose-calendar-add.md） |
-| 2026-11-29 | 保持期間の一覧と「5.」に輪（期限から30日。step は `cleanup_rings`）を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
+| 2026-11-29 | 保持期間の一覧に監査ログ（`audit_events`。30日）を足し、毎分の step と `cleanup_capped_minutely` の並びに `cleanup_audit_events` を足した | T-63 実装PR（docs/specs/T-63-audit-log.md「4.」） |
+| 2026-11-29 | 保持期間の一覧と「5.」に輪（期限から30日。step は `cleanup_rings`）を足し、`cleanup_capped_minutely` の並びにも足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | グループの保持（作った人しかいないまま期限から30日）、抜けた行（30日）、`ring_link_issues`（24時間）を足した | T-68 実装PR（docs/specs/T-68-ring-group.md） |

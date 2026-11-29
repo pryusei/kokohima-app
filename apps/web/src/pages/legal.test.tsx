@@ -419,7 +419,7 @@ describe("プライバシー ポリシーの本文", () => {
     const three = clause("3. 使う目的");
     const purposes = Array.from(three.querySelectorAll("ol > li")).map((li) => li.textContent);
     expect(purposes[6]).toBe(
-      "不正な利用を防ぎ、障害に気づいて直すため。問い合わせで知らせてもらった不具合を直すため。通報を受けて、危ない使い方や規約に反する使い方に対応するため",
+      "不正な利用を防ぎ、障害に気づいて直すため。ログインや設定の変更を、あとから確かめるため。問い合わせで知らせてもらった不具合を直すため。通報を受けて、危ない使い方や規約に反する使い方に対応するため",
     );
     expect(purposes[8]).toBe("問い合わせでもらったご意見をもとに、このサービスを良くするため");
     expect(three.textContent).toContain("問い合わせのときは、返信先として運営の連絡用の Slack に届けます");
@@ -500,6 +500,7 @@ describe("プライバシー ポリシーの本文", () => {
       `作ってから${R.staleNotificationOutboxDays}日で消します`,
       `${PLATFORM_RETENTION.deadLetterQueueDays}日で消えます`,
       `${R.idempotencyKeysHours}時間で消します`,
+      `監査の記録：起きてから${R.auditEventsDays}日で消します`,
       `ログ：${PLATFORM_RETENTION.workersLogsDays}日で消えます`,
       `最大${PLATFORM_RETENTION.databaseRestoreDays}日は復元のための記録に残ります`,
     ];
@@ -701,6 +702,41 @@ describe("グループの本文（T-38・T-68）", () => {
     expect(eight).toContain("友達・作ったグループと、入っているグループ・ブロック");
     expect(clause("9. 安全のための取り組み").textContent).toContain("ログイン・招待リンク・グループのリンクの鍵は元に戻せない形で保存します。");
     expect(screen.getByText("招待リンクやグループのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）")).toBeInTheDocument();
+  });
+});
+
+// 監査ログ（docs/specs/T-63-audit-log.md「7.」）
+describe("監査の記録の本文（T-63）", () => {
+  it("プライバシー ポリシー：「2.」の中身、「3.」の目的、「8.」の期間と退会、「12.」の求め。日数は retention.ts から", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const generated = within(clause("2. 預かる情報"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent?.replace(/\s+/g, " "));
+    expect(generated).toContain(
+      "監査の記録：ログイン・ログアウト、カレンダーの連携と解除、「見せる／見せない」の変更、退会をした時刻と、その種類です。あとから確かめるためのもので、利用者を区別する番号（「見せる／見せない」では相手の番号も）が入ります。メールアドレス・名前・IP アドレス・ブラウザの情報・トークンは入れません。",
+    );
+    const purposes = Array.from(clause("3. 使う目的").querySelectorAll("ol > li")).map((li) => li.textContent?.trim());
+    expect(purposes[6]).toBe(
+      "不正な利用を防ぎ、障害に気づいて直すため。ログインや設定の変更を、あとから確かめるため。問い合わせで知らせてもらった不具合を直すため。通報を受けて、危ない使い方や規約に反する使い方に対応するため",
+    );
+    const eight = clause("8. 保存する期間");
+    const items = within(eight).getAllByRole("listitem").map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    expect(items).toContain(`監査の記録：起きてから${RETENTION.auditEventsDays}日で消します。途中で書き換えたり消したりはしません。`);
+    // 「ログ」の行の前に置く
+    expect(items.indexOf(`監査の記録：起きてから${RETENTION.auditEventsDays}日で消します。途中で書き換えたり消したりはしません。`)).toBe(
+      items.indexOf(`ログ：${PLATFORM_RETENTION.workersLogsDays}日で消えます。`) - 1,
+    );
+    const withdrawal = within(eight).getByRole("heading", { name: "退会したとき", level: 3 }).closest("section") as HTMLElement;
+    expect(withdrawal.textContent?.replace(/\s+/g, " ")).toContain(
+      `監査の記録は、退会しても消さず、上の期間（起きてから${RETENTION.auditEventsDays}日）で消えます（乗っ取りなどを、あとから確かめられるようにするため）。`,
+    );
+    expect(clause("12. 開示・訂正・削除などの求め").textContent).toContain(
+      `監査の記録は、退会しても、消去を求められても、起きてから${RETENTION.auditEventsDays}日は残し、そのあとに消えます。`,
+    );
+    expect(RETENTION.auditEventsDays).toBe(30);
   });
 });
 

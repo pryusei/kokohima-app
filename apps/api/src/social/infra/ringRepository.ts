@@ -83,20 +83,21 @@ export async function findRingByTokenHash(d1: D1Database, tokenHash: string): Pr
   };
 }
 
-export type ViewerInRing = { removed: boolean; active: boolean; blockedWithOwner: boolean };
+export type ViewerInRing = { removed: boolean; active: boolean; left: boolean; blockedWithOwner: boolean };
 
-/** 閲覧者とこの輪の関係（外された・今も入っている・作った人とのブロック） */
+/** 閲覧者とこの輪の関係（外された・今も入っている・抜けた・作った人とのブロック） */
 export async function viewerInRing(d1: D1Database, ringId: string, viewerId: string): Promise<ViewerInRing> {
   const row = await d1
     .prepare(
       `SELECT
          EXISTS (SELECT 1 FROM ring_members WHERE ring_id = ?1 AND user_id = ?2 AND removed_at IS NOT NULL) AS removed,
          EXISTS (SELECT 1 FROM ring_members WHERE ring_id = ?1 AND user_id = ?2 AND left_at IS NULL AND removed_at IS NULL) AS active,
+         EXISTS (SELECT 1 FROM ring_members WHERE ring_id = ?1 AND user_id = ?2 AND left_at IS NOT NULL AND removed_at IS NULL) AS left_ring,
          NOT (SELECT ${noBlockBetween("?2", "r.owner_id")} FROM rings r WHERE r.id = ?1) AS blocked`,
     )
     .bind(ringId, viewerId)
-    .first<{ removed: number; active: number; blocked: number }>();
-  return { removed: row?.removed === 1, active: row?.active === 1, blockedWithOwner: row?.blocked === 1 };
+    .first<{ removed: number; active: number; left_ring: number; blocked: number }>();
+  return { removed: row?.removed === 1, active: row?.active === 1, left: row?.left_ring === 1, blockedWithOwner: row?.blocked === 1 };
 }
 
 /**
@@ -267,7 +268,7 @@ const VIEWER_ACTIVE = (ring: string, viewer: string) =>
  * グループの人の一覧・「みんな」の絞り込み・募集のチップは、どれもこの部品で範囲を決める（一覧に出ない人が絞り込みに出ないように）。
  * - 閲覧者が今も入っているときだけ。閲覧者自身は除く
  * - 今も入っている人だけ（作った人にも、抜けた人は返さない）
- * - 作った人には全員。ほかの閲覧者には、作った人（閲覧者とのブロックがあっても出す）と、
+ * - 作った人には全員。ほかの閲覧者には、作った人（作った人とのブロックはグループから外すのと同じになるので、ここには来ない。T-38）と、
  *   「このグループの人と友達になる」で入り、閲覧者とのブロックがない人（受け口で見えるのと同じ範囲。決めたこと7）
  * SELECT m.user_id … の部分。ring・viewer はバインドの名前（`?1` など）
  */
@@ -414,6 +415,54 @@ export async function renewLinkWithinLimit(
 }
 
 // ---- 外す・抜ける・止める ----
+
+/**
+ * ブロックの組（a・b）のうち、片方が作った輪の、もう片方の ring_connections の行（どちらの向きでも）。
+ * ?1 = a、?2 = b を bind する文の中の条件
+ */
+const BLOCK_RING_CONNECTIONS = `(ring_id IN (SELECT id FROM rings WHERE owner_id = ?1) AND ?2 IN (user_id, friend_id))
+  OR (ring_id IN (SELECT id FROM rings WHERE owner_id = ?2) AND ?1 IN (user_id, friend_id))`;
+
+/**
+ * ブロックで外す前に、外される人のその輪でできた組を読む（公開設定の文を組むため。外すときの removalTarget と同じ）。
+ * 組は1つにまとめる（[小さい ID, 大きい ID]）
+ */
+export async function blockRemovalPairs(d1: D1Database, a: string, b: string) {
+  const { results } = await d1
+    .prepare(
+      `SELECT DISTINCT MIN(user_id, friend_id) AS x, MAX(user_id, friend_id) AS y FROM ring_connections WHERE ${BLOCK_RING_CONNECTIONS}`,
+    )
+    .bind(a, b)
+    .all<{ x: string; y: string }>();
+  return results.map((r) => [r.x, r.y] as const);
+}
+
+/**
+ * ブロック（T-33）の batch に足す文：作った人と相手の間のブロック（どちらの向きでも）を、作った人の輪からの「外す」と同じに扱う
+ * （docs/specs/T-38-ring-link.md「認可と秘匿」のブロックとの関係）。片方が作った輪にいるもう片方に removed_at を入れ
+ * （抜けた人も。外された人はもう入れない。決めたこと12）、その人のその輪でできた友達（両方向）と ring_connections を消す（決めたこと11）。
+ * ブロックの行がある（この batch で書けた、または前からある）ときだけ効く
+ */
+export function blockRemovalStatements(d1: D1Database, a: string, b: string, now: number): D1PreparedStatement[] {
+  const blocked = "EXISTS (SELECT 1 FROM blocks WHERE blocker_id = ?1 AND blocked_id = ?2)";
+  return [
+    d1
+      .prepare(
+        `DELETE FROM friendships WHERE ${blocked} AND (user_id, friend_id) IN (
+           SELECT user_id, friend_id FROM ring_connections WHERE ${BLOCK_RING_CONNECTIONS})`,
+      )
+      .bind(a, b),
+    d1
+      .prepare(
+        `UPDATE ring_members SET removed_at = ?3
+         WHERE removed_at IS NULL AND ${blocked}
+           AND ((user_id = ?2 AND ring_id IN (SELECT id FROM rings WHERE owner_id = ?1))
+             OR (user_id = ?1 AND ring_id IN (SELECT id FROM rings WHERE owner_id = ?2)))`,
+      )
+      .bind(a, b, now),
+    d1.prepare(`DELETE FROM ring_connections WHERE ${blocked} AND (${BLOCK_RING_CONNECTIONS})`).bind(a, b),
+  ];
+}
 
 /** 外す前に、作った人の輪のその ref の人と、その人の ring_connections の相手を読む（公開設定の文を組むため） */
 export async function removalTarget(d1: D1Database, ringId: string, ref: string, viewerId: string) {
