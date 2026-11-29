@@ -462,6 +462,14 @@ export async function activeSessionCreatedAt(db: Db, viewer: { userId: string; s
 }
 
 /** 利用者のログインの方法（アカウント連携がないので1つ。T-16 のログインし直しで使う）。なければ null */
+/** ログインの身元のうち、作成の古い1つ（provider と sub）。なければ null（T-48「振る舞い 1.」） */
+export async function oldestIdentityOf(d1: D1Database, userId: string) {
+  return d1
+    .prepare("SELECT provider, subject FROM user_identities WHERE user_id = ?1 ORDER BY created_at, id LIMIT 1")
+    .bind(userId)
+    .first<{ provider: string; subject: string }>();
+}
+
 export async function identityProviderOf(d1: D1Database, userId: string) {
   const row = await d1.prepare("SELECT provider FROM user_identities WHERE user_id = ? LIMIT 1").bind(userId).first<{ provider: string }>();
   return row?.provider ?? null;
