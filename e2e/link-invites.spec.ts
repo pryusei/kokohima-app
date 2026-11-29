@@ -75,7 +75,7 @@ test("A が誘いのリンクを作り、未ログインの B が開いて「行
     await p.goto("/invites?tab=meetups");
     await expect(p.getByRole("list", { name: "成立した予定" }).getByText(other)).toBeVisible();
     await p.goto("/friends");
-    await expect(friendList(p).getByText(other)).toBeVisible();
+    await expect(friendList(p).getByRole("link", { name: other, exact: true })).toBeVisible();
   }
   // 返事が来たら「リンクで送った誘い」から消える
   await a.page.goto("/invites?tab=sent");
@@ -120,7 +120,7 @@ test("名前のある D が「今回は難しい」で返事すると友達に�
   await d.page.getByRole("button", { name: "返事する" }).click();
   await expect(d.page).toHaveURL(/\/invites\/[0-9a-f-]+$/);
   await d.page.goto("/friends");
-  await expect(friendList(d.page).getByText(a.displayName)).toBeVisible();
+  await expect(friendList(d.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
 
   await a.page.goto("/invites?tab=sent");
   await expect(a.page.getByRole("list", { name: "送信した誘い" }).getByText("今回は難しいみたい")).toBeVisible();
