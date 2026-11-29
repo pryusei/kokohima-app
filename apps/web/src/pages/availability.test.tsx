@@ -42,7 +42,7 @@ describe("表示", () => {
 });
 
 describe("みんな", () => {
-  it("日付ごとに友達の表示名と時刻を出し、自分と重なる枠に印をつける。今日から7日分を読む", async () => {
+  it("日付ごとに友達の表示名と時刻を出し、自分と重なる枠に印をつける。今日から14日分を読む（友達の詳細とそろえる。T-65「6.」）", async () => {
     window.history.replaceState(null, "", "/");
     const { calls } = mockFetch({
       "/api/v1/auth/refresh": json(tokenBody()),
@@ -65,7 +65,7 @@ describe("みんな", () => {
     expect(screen.getByRole("heading", { name: "10/12（月）" })).toBeVisible();
     const url = new URL(calls.find((c) => c.url.startsWith("/api/v1/friend-availabilities"))?.url ?? "", "http://x");
     expect(url.searchParams.get("from")).toBe("2026-10-09T15:00:00.000Z");
-    expect(url.searchParams.get("to")).toBe("2026-10-16T15:00:00.000Z");
+    expect(url.searchParams.get("to")).toBe("2026-10-23T15:00:00.000Z");
   });
 
   it("続きがあれば最後まで読む。空なら「まだ友達のここ暇はありません」", async () => {

@@ -103,10 +103,10 @@ async function openMeetupFromInvite(a: E2EUser, b: E2EUser) {
   await b.page.goto("/invites?tab=received");
   await b.page.getByRole("list", { name: "受信した誘い" }).getByRole("link").filter({ hasText: a.displayName }).click();
   await b.page.getByRole("button", { name: "行く" }).click();
-  await expect(sheet(b.page).getByText("成立", { exact: true })).toBeVisible();
+  await expect(sheet(b.page).getByText("決まった", { exact: true })).toBeVisible();
 
   await a.page.goto("/invites?tab=meetups");
-  await a.page.getByRole("list", { name: "成立した予定" }).getByRole("link").filter({ hasText: b.displayName }).click();
+  await a.page.getByRole("list", { name: "決まった予定" }).getByRole("link").filter({ hasText: b.displayName }).click();
   return date;
 }
 

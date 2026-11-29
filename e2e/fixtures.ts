@@ -27,15 +27,14 @@ export type E2EUser = Awaited<ReturnType<typeof newUser>>;
 /** 開いているシート（docs/specs/T-11-design.md「画面のつながり」）。後ろのタブと文言が重なるので、シートの中で探す */
 export const sheet = (page: Page, name?: string | RegExp) => page.getByRole("dialog", name === undefined ? {} : { name });
 
-/** 招待リンクの発行はシートで開く */
+/** 招待リンクの発行はシートで開く。開くと既定（3日・5人）で1本作る（docs/specs/T-65-review-small-fixes.md「4.」） */
 export async function createInviteUrl(page: Page) {
   await page.goto("/friends");
   await page.getByRole("button", { name: "招待リンクを作る" }).click();
   const dialog = sheet(page, "招待リンクを作る");
-  await dialog.getByRole("button", { name: "招待リンクを作る" }).click();
-  const url = await dialog.getByLabel("招待リンクのURL").inputValue();
-  expect(url).toMatch(/\/invite#t=/);
-  return url;
+  const field = dialog.getByLabel("招待リンクのURL");
+  await expect(field).toHaveValue(/\/invite#t=/);
+  return field.inputValue();
 }
 
 export const friendList = (page: Page) => page.getByRole("list", { name: "友達一覧" });
