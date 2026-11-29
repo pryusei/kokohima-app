@@ -27,7 +27,7 @@ const TABS = [
   { id: "received", label: "受信" },
   { id: "sent", label: "送信" },
   { id: "broadcasts", label: "募集" },
-  { id: "meetups", label: "成立" },
+  { id: "meetups", label: "決まった" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -158,10 +158,10 @@ function MeetupList() {
   const meetups = useQuery(meetupsQuery());
   if (meetups.isPending) return <Loading />;
   if (meetups.isError) return <LoadError retry={() => void meetups.refetch()} />;
-  if (meetups.data.items.length === 0) return <EmptyState title="これからの成立した予定はありません" />;
+  if (meetups.data.items.length === 0) return <EmptyState title="これからの決まった予定はありません" />;
   return (
     <FadeIn>
-      <ul aria-label="成立した予定" className="flex flex-col gap-4">
+      <ul aria-label="決まった予定" className="flex flex-col gap-4">
         {meetups.data.items.map((m) => (
           <li key={m.id}>
             <InviteCard
@@ -172,7 +172,7 @@ function MeetupList() {
               subtitle="予定"
               when={formatRange(m)}
               note={m.message}
-              status="成立"
+              status="決まった"
               tone="meet"
             />
           </li>

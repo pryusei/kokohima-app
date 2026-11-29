@@ -185,7 +185,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
           )}
           {d.meetupId && (
             <ButtonLink to={`/meetups/${d.meetupId}`} variant="meet" block>
-              成立した予定を見る
+              決まった予定を見る
             </ButtonLink>
           )}
 

@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { keys } from "../api/keys";
 import { tokenStore } from "../auth/tokenStore";
 import { json, mockFetch, renderApp, tokenBody, type Route } from "../test/helpers";
 
@@ -54,6 +56,13 @@ const everyoneTab = (over: Routes = {}) => {
     ...over,
   });
 };
+
+const INVITE_URL = "http://localhost:5173/invite#t=abc";
+/** 招待リンク：GET は空の一覧、POST は作れたリンク */
+const inviteLinks: Route = (req) =>
+  req.init.method === "POST"
+    ? json({ id: uuid(800), url: INVITE_URL, expiresAt: "2026-10-13T00:00:00.000Z", maxUses: 5, uses: 0, createdAt: "2026-10-10T00:00:00.000Z" }, 201)()
+    : empty();
 
 const whoToInvite = () => screen.findByRole("region", { name: "誰を誘う？" });
 
@@ -150,6 +159,7 @@ describe("空の状態（友達の有無で分ける）", () => {
   it("友達が0人：「まだ友達はいません」と「友達を招待する」、その下の「ここどう？とリンクで誘う」だけ（T-37）。招待を押すと発行のシートが開く", async () => {
     everyoneTab({
       "/api/v1/friends": empty,
+      "/api/v1/invite-links": inviteLinks,
       "/api/v1/me": json({ id: uuid(900), displayName: "わたし", avatarUrl: null }),
     });
     renderApp();
@@ -167,7 +177,83 @@ describe("空の状態（友達の有無で分ける）", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "友達を招待する" }));
     const sheet = await screen.findByRole("dialog", { name: "招待リンクを作る" });
-    expect(await within(sheet).findByRole("button", { name: "招待リンクを作る" })).toBeVisible();
+    // 開くと既定で1本作り、URL を出す（docs/specs/T-65-review-small-fixes.md「4.」）
+    expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(INVITE_URL);
+  });
+
+  it("友達が0人でシートを開いたまま友達が1人になっても、シートは開いたままで、招待リンクを2本目は作らない（T-65「4.」）", async () => {
+    // POST のたびに別の URL を返す（作り直されたら URL が替わって分かるように）
+    let made = 0;
+    const countingLinks: Route = (req) => {
+      if (req.init.method !== "POST") return empty();
+      made += 1;
+      return json(
+        { id: uuid(800 + made), url: `${INVITE_URL}${made}`, expiresAt: "2026-10-13T00:00:00.000Z", maxUses: 5, uses: 0, createdAt: "2026-10-10T00:00:00.000Z" },
+        201,
+      )();
+    };
+    everyoneTab({
+      // 1回目は0人、取り直し（LINE から戻ったときの取り直しなど）では1人
+      "/api/v1/friends": [empty, json({ items: [friend(1, "あき")], nextCursor: null })],
+      "/api/v1/invite-links": countingLinks,
+      "/api/v1/me": json({ id: uuid(900), displayName: "わたし", avatarUrl: null }),
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderApp(client);
+    await userEvent.click(await screen.findByRole("button", { name: "友達を招待する" }));
+    const sheet = await screen.findByRole("dialog", { name: "招待リンクを作る" });
+    expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(`${INVITE_URL}1`);
+
+    await client.invalidateQueries({ queryKey: keys.friends.everyone() });
+    expect(within(await whoToInvite()).getByRole("link", { name: "あきを誘う" })).toBeVisible();
+
+    const still = screen.getByRole("dialog", { name: "招待リンクを作る" });
+    expect(within(still).getByLabelText("招待リンクのURL")).toHaveValue(`${INVITE_URL}1`);
+    expect(made).toBe(1);
+  });
+});
+
+// 友達が1人のときの「みんな」（docs/specs/T-65-review-small-fixes.md「2.」）
+describe("募るボタンの場所（友達の人数で分ける）", () => {
+  it("友達が1人：「暇な人いる？と募る」を出さず「友達を招待する」。押すと招待リンクのシートが開く。顔の列と今ひまは今のまま", async () => {
+    everyoneTab({
+      "/api/v1/friends": json({ items: [friend(1, "あき")], nextCursor: null }),
+      "/api/v1/invite-links": inviteLinks,
+      "/api/v1/me": json({ id: uuid(900), displayName: "わたし", avatarUrl: null }),
+    });
+    renderApp();
+    expect(within(await whoToInvite()).getByRole("link", { name: "あきを誘う" })).toBeVisible();
+    const invite = await screen.findByRole("button", { name: "友達を招待する" });
+    expect(invite.className).toContain("bg-action");
+    expect(invite.className).toContain("w-full");
+    expect(screen.queryByRole("link", { name: "暇な人いる？と募る" })).toBeNull();
+    expect(screen.getByRole("region", { name: "今ひま" })).toBeVisible();
+    await userEvent.click(invite);
+    const sheet = await screen.findByRole("dialog", { name: "招待リンクを作る" });
+    expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(INVITE_URL);
+  });
+
+  it("友達が2人以上：募るボタンだけ（「友達を招待する」は出さない）", async () => {
+    everyoneTab();
+    renderApp();
+    expect(await screen.findByRole("link", { name: "暇な人いる？と募る" })).toHaveAttribute("href", "/broadcasts/new");
+    expect(screen.queryByRole("button", { name: "友達を招待する" })).toBeNull();
+  });
+
+  it("友達の一覧を読み込み中は、どちらも出さない", async () => {
+    everyoneTab({ "/api/v1/friends": () => new Promise<Response>(() => {}) });
+    renderApp();
+    expect(await screen.findByRole("region", { name: "今ひま" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "暇な人いる？と募る" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "友達を招待する" })).toBeNull();
+  });
+
+  it("友達の一覧を読めないときは、募るボタンを出す", async () => {
+    everyoneTab({ "/api/v1/friends": json({ type: "about:blank", title: "Internal Server Error", status: 500 }, 500) });
+    renderApp();
+    expect(await screen.findByText("友達を読み込めませんでした")).toBeVisible();
+    expect(screen.getByRole("link", { name: "暇な人いる？と募る" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "友達を招待する" })).toBeNull();
   });
 });
 

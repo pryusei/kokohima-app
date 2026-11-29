@@ -20,7 +20,7 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 決める | Decide | 募集の締め |
 | 応じる／応じるのをやめる | Respond / Withdraw | 募集の宛先の人の操作。断る操作はない |
 | 締め切りました | （画面の状態 closed） | 宛先の人に、決まったか期限切れかを区別させずに出す |
-| 成立 | Meetup | 会うことが決まった予定 |
+| 決まった（決まった予定） | Meetup | 会うことが決まった予定 |
 | やっぱり難しい | MeetupCancel ／ MeetupLeave | 成立後の定型キャンセル。募集の予定では押した人だけが抜ける（MeetupLeave） |
 | お知らせ | Notification | アプリの中で読む通知の1件（notification コンテキスト。docs/specs/T-07-notification.md）。メールは種類だけ、プッシュは種類（本人が選んだときは相手の名前と日時も。docs/specs/T-35-notification-visibility.md）を伝える |
 | ロック画面に出す中身 | lockScreen（hidden／detailed） | 「出さない」（初期値。種類だけ）／「名前と日時を出す」。どちらでもひとこと・エリア・リンクは出さない（T-35） |

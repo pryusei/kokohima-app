@@ -40,7 +40,7 @@ async function openAnonymously(browser: Browser, url: string) {
 
 const sentLinks = (page: Page) => page.getByRole("list", { name: "リンクで送った誘い" });
 
-test("A が誘いのリンクを作り、未ログインの B が開いて「行く」→ ログインして名前を決めて返事 → 成立して友達になる", async ({ browser }) => {
+test("A が誘いのリンクを作り、未ログインの B が開いて「行く」→ ログインして名前を決めて返事 → 決まって友達になる", async ({ browser }) => {
   const a = await newUser(browser, "A");
   const url = await createLinkInvite(a);
   await a.page.goto("/invites?tab=sent");
@@ -67,13 +67,13 @@ test("A が誘いのリンクを作り、未ログインの B が開いて「行
   await page.getByRole("button", { name: "返事する" }).click();
 
   await expect(page).toHaveURL(/\/invites\/[0-9a-f-]+$/);
-  await expect(sheet(page).getByText("成立", { exact: true }).first()).toBeVisible();
+  await expect(sheet(page).getByText("決まった", { exact: true }).first()).toBeVisible();
   for (const [p, other] of [
     [page, a.displayName],
     [a.page, name],
   ] as const) {
     await p.goto("/invites?tab=meetups");
-    await expect(p.getByRole("list", { name: "成立した予定" }).getByText(other)).toBeVisible();
+    await expect(p.getByRole("list", { name: "決まった予定" }).getByText(other)).toBeVisible();
     await p.goto("/friends");
     await expect(friendList(p).getByRole("link", { name: other, exact: true })).toBeVisible();
   }

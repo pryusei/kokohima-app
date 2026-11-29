@@ -20,15 +20,14 @@ import {
 } from "../availability/format";
 import { friendSlotsQuery, presetsQuery, today } from "../availability/queries";
 import { EXPIRES, linkInviteErrorText, rangeOf, sendErrorText } from "../invitations/form";
-import { formatRange, KIND_LABELS, nextQuarter } from "../invitations/format";
+import { formatRange, isPresetSelected, KIND_LABELS, nextQuarter } from "../invitations/format";
 import { LINK_INVITE_SHARE_TEXT } from "../line/line";
 import { ShareLinkActions } from "../line/ShareLinkActions";
 import { swapSheet, useLocation } from "../router";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
 import { Badge } from "../ui/Badge";
-import { buttonClass } from "../ui/Button";
 import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
-import { inputClass, labelClass } from "../ui/form";
+import { Chip, inputClass, labelClass } from "../ui/form";
 import { everyFriendQuery } from "../account/friends";
 import { displayNameOf, meQuery } from "../account/me";
 import { Loading, Note } from "../ui/feedback";
@@ -203,10 +202,11 @@ function InviteForm({ initial }: { initial: Initial }) {
           <input className={inputClass} type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
         </label>
         <div className="flex flex-wrap gap-2">
+          {/* 今の時刻がプリセットと同じなら、そのチップを選ばれた見た目にする（docs/specs/T-65-review-small-fixes.md「5.」） */}
           {PRESET_NAMES.map((name) => (
-            <button key={name} type="button" className={buttonClass("secondary", { size: "s" })} onClick={() => applyPreset(name)}>
+            <Chip key={name} selected={isPresetSelected(presets.data?.[name], start, end)} onClick={() => applyPreset(name)}>
               {PRESET_LABELS[name]}
-            </button>
+            </Chip>
           ))}
         </div>
         <div className="flex gap-2">
