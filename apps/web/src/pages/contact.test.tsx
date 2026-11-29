@@ -103,7 +103,7 @@ describe("入口と画面の枠", () => {
 });
 
 describe("公開の日（「11.」）", () => {
-  it("前は、設定のトップに「問い合わせ」の行がなく、/settings/contact はみんなのタブになる", async () => {
+  it("前は、設定のトップに「問い合わせ」の行がなく、/settings/contact は設定のトップに置き換わる（T-77）", async () => {
     at(START - 1);
     window.history.replaceState(null, "", "/settings");
     mockFetch({
@@ -121,12 +121,13 @@ describe("公開の日（「11.」）", () => {
     mockFetch({
       "/api/v1/auth/refresh": json(tokenBody()),
       "/api/v1/notifications/unread-count": json({ count: 0 }),
-      "/api/v1/friend-availabilities": json({ items: [], nextCursor: null }),
-      "/api/v1/friends": json({ items: [], nextCursor: null }),
+      "/api/v1/me": json({ id: "6f1c1f9e-6c2a-4c55-9b7e-2d1f0b0c4a11", displayName: "ゆう", avatarUrl: null }),
+      "/api/v1/calendar/connections": json({ google: { status: "none", connectedAt: null } }),
     });
     renderApp();
-    // 知らない経路と同じく、みんなのタブを出す
-    expect(await screen.findByRole("heading", { name: "みんな", level: 1 })).toBeVisible();
+    // 設定の下の知らない経路と同じく、設定のトップに置き換える（docs/specs/T-77-settings-small-fixes.md「2.」）
+    expect(await screen.findByRole("heading", { name: "設定", level: 1 })).toBeVisible();
+    expect(window.location.pathname).toBe("/settings");
     expect(screen.queryByRole("heading", { name: "問い合わせ" })).toBeNull();
   });
 

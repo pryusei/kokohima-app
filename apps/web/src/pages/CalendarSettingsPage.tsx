@@ -65,7 +65,27 @@ export function CalendarSettingsPage({ search }: { search: string }) {
 
   return (
     <SubScreen title="カレンダー連携" back="/settings">
-      <p>読むのは空き／埋まりだけで、予定のタイトル・場所・参加者は読みません。決まった予定は、予定の画面から自分で追加できます。</p>
+      {/* 連携の中身（docs/specs/T-77-settings-small-fixes.md「4.」）。プライバシー ポリシーの「2.」「3.」「11.」と同じ事実だけを書く */}
+      <Section title="連携すると">
+        <ul className="flex list-disc flex-col gap-2 rounded-l bg-surface p-4 pl-8 shadow-card">
+          <li>
+            <span className="font-bold">読むもの：</span>
+            Googleカレンダーのメインのカレンダーの、空き／埋まりの時刻だけ。予定のタイトル・場所・参加者・説明は読みません。
+          </li>
+          <li>
+            <span className="font-bold">使うこと：</span>
+            予定が入った時間の「ここ暇」を自動で取り消し、空いている時間を週の帯の点で知らせます。取り消した「ここ暇」への返事待ちの誘いは「今回は難しい」になります（理由は相手に伝えません）。
+          </li>
+          <li>
+            <span className="font-bold">友達に見えるもの：</span>
+            今までどおり「ここ暇」だけです。予定があることや予定の中身は、友達に見えません。
+          </li>
+          <li>
+            <span className="font-bold">やめたとき：</span>
+            「連携をやめる」で、受け取った許可と空き／埋まりの記録を消します。決まった予定は、予定の画面から自分でカレンダーに追加できます。
+          </li>
+        </ul>
+      </Section>
       <Section title="Googleカレンダー">
         <div className="flex flex-col gap-3 rounded-l bg-surface p-4 shadow-card">
           {status && (
