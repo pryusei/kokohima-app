@@ -34,12 +34,8 @@ export function RingLinkSheet({ onClose }: { onClose: () => void }) {
     if (navigator.share) await navigator.share({ url }).catch(() => undefined);
     else await navigator.clipboard?.writeText(url).catch(() => undefined);
   };
-  const [copied, setCopied] = useState(false);
   const copy = async (url: string) => {
-    await navigator.clipboard?.writeText(url).then(
-      () => setCopied(true),
-      () => undefined,
-    );
+    await navigator.clipboard?.writeText(url).catch(() => undefined);
   };
 
   return (
@@ -52,7 +48,7 @@ export function RingLinkSheet({ onClose }: { onClose: () => void }) {
             共有する
           </Button>
           <Button block onClick={() => void copy(created.url)}>
-            {copied ? "コピーしました" : "コピー"}
+            コピー
           </Button>
           {/* LINEのAPIは呼ばず、共有のURLを開くだけ。外のブラウザで開くよう openExternalBrowser=1 を付ける（T-28） */}
           <a className={buttonClass("secondary", { block: true })} href={lineShareHref(created.url, RING_SHARE_LEAD)} target="_blank" rel="noopener noreferrer">
