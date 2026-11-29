@@ -34,7 +34,7 @@
 | T-15 | 初回設定 | 一部は T-31 へ移った | docs/specs/T-15-onboarding.md | |
 | T-16 | 退会 | 済み | docs/specs/T-16-withdrawal.md | |
 | T-17 | 古いデータの掃除と保持期間 | 済み | docs/specs/T-17-retention.md | |
-| T-18 | 画面（PWA）のエラーの収集 | 仕様書（下書き） | docs/specs/T-18-client-errors.md | |
+| T-18 | 画面（PWA）のエラーの収集 | 仕様書 | docs/specs/T-18-client-errors.md | |
 | T-19 | プライバシー ポリシーと利用規約 | 済み | docs/specs/T-19-privacy-terms.md | |
 | T-20 | PC で見るための画面の配置 | 済み | docs/specs/T-20-desktop-layout.md | |
 | T-21 | iPhone の Safari で E2E | 済み | docs/specs/T-21-webkit-e2e.md | |
