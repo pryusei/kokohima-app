@@ -69,7 +69,8 @@ describe("誰を誘う？（顔の列）", () => {
     const row = await whoToInvite();
     await waitFor(() => expect(within(row).getAllByRole("link")).toHaveLength(3));
     const links = within(row).getAllByRole("link");
-    expect(links.map((l) => l.querySelector("span.truncate")?.textContent)).toEqual(["あきを誘う", "名前未設定の友達を誘う", "なつを誘う"]);
+    // 読み上げの名前で確かめる（アイコンの頭文字が aria-hidden から外れると名前に混ざる。docs/specs/T-47-a11y.md「4.」）
+    ["あきを誘う", "名前未設定の友達を誘う", "なつを誘う"].forEach((name, i) => expect(links[i]).toHaveAccessibleName(name));
     expect(links.map((l) => l.getAttribute("href"))).toEqual([1, 2, 3].map((n) => `/invites/new?friend=${uuid(n)}`));
     expect(calls.some((c) => c.url === "/api/v1/friends?limit=50&cursor=c1")).toBe(true);
     // 顔の列は横にスクロールする
@@ -92,7 +93,9 @@ describe("誰を誘う？（顔の列）", () => {
     const [a, h, n] = items as [HTMLElement, HTMLElement, HTMLElement];
     expect(shape(h, 2, "はる")).toBe(shape(n, 3, "なつ"));
     expect(shape(a, 1, "あき")).toBe(shape(n, 3, "なつ"));
-    expect(within(row).getAllByRole("link").map((l) => l.querySelector("span.truncate")?.textContent)).toEqual(["あきを誘う", "はるを誘う", "なつを誘う"]);
+    const faces = within(row).getAllByRole("link");
+    expect(faces).toHaveLength(3);
+    ["あきを誘う", "はるを誘う", "なつを誘う"].forEach((name, i) => expect(faces[i]).toHaveAccessibleName(name));
   });
 
   it("顔を押すと誘いの作成が相手を入れて開き、相手のここ暇と重ならなければ「ここどう？」になる", async () => {
