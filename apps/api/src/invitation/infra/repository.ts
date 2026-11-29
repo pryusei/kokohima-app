@@ -645,8 +645,10 @@ export function withdrawalCloseStatements(d1: D1Database, userId: string, now: n
          WHERE sender_id = ?1 AND status = 'counter_proposed' AND counter_starts_at > ?2`,
       )
       .bind(userId, now),
+    // 募集者の退会による打ち切りは、期限前の decided の募集にも行う（status は変えない）。open だけを締めると、
+    // 参加者でない宛先の人に、決まったかどうか（誰かが応じたかどうか）が伝わる（T-16 決定事項11。pryusei/kokohima-app#112）
     d1
-      .prepare("UPDATE broadcasts SET expires_at = ?2 WHERE owner_id = ?1 AND status = 'open' AND expires_at > ?2")
+      .prepare("UPDATE broadcasts SET expires_at = ?2 WHERE owner_id = ?1 AND status IN ('open', 'decided') AND expires_at > ?2")
       .bind(userId, now),
   ];
 }
