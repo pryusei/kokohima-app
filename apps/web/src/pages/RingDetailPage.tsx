@@ -1,5 +1,4 @@
 import { ringMemberListSchema, ringPageSchema, RING_MAX_MEMBERS, type Ring, type RingMember } from "@kokohima/shared";
-import type { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiGet, apiSend } from "../api/client";
@@ -24,7 +23,7 @@ const MAX_PAGES = 10;
 async function findRing(id: string): Promise<Ring | null> {
   let cursor: string | null = null;
   for (let i = 0; i < MAX_PAGES; i++) {
-    const page: z.infer<typeof ringPageSchema> = await apiGet(`/api/v1/rings?limit=${PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, ringPageSchema);
+    const page: { items: Ring[]; nextCursor: string | null } = await apiGet(`/api/v1/rings?limit=${PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, ringPageSchema);
     const found = page.items.find((r) => r.id === id);
     if (found) return found;
     cursor = page.nextCursor;

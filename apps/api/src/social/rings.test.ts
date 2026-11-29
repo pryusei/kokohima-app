@@ -88,10 +88,12 @@ const refOf = async (ringId: string, userId: string) =>
 const remove = (owner: User, ringId: string, ref: string) =>
   u.call("POST", `/api/v1/rings/${ringId}/members/${ref}/remove`, { token: owner.token });
 
+const COUNTED = ["rings", "ring_members", "ring_connections", "friendships", "outbox", "notifications"] as const;
+
+/** 表ごとの行の数（何も書かれないことを確かめる） */
 async function counts() {
-  const tables = ["rings", "ring_members", "ring_connections", "friendships", "outbox", "notifications"];
-  const out: Record<string, number> = {};
-  for (const t of tables) out[t] = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>())?.n ?? 0;
+  const out = {} as Record<(typeof COUNTED)[number], number>;
+  for (const t of COUNTED) out[t] = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>())?.n ?? 0;
   return out;
 }
 
