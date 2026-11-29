@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import wranglerConfig from "../../wrangler.jsonc?raw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness } from "../../test/identity-harness";
+import { stripJsonc } from "../../test/jsonc";
 import { handleBatch } from "../jobs/consumer";
 import { runScheduled } from "../worker";
 import { CRON_CALENDAR_SYNC_STALE_MS, CRON_MINUTELY_STALE_MS, OUTBOX_BACKLOG_MS } from "./health";
@@ -196,8 +197,10 @@ describe("深い死活確認 GET /api/v1/health/ready", () => {
 describe("ログの重さ", () => {
   it("job_failed・job_dead_lettered は warn で出す。項目は変わらない", async () => {
     const err = vi.spyOn(console, "error");
+    // outbox の行の ID は crypto.randomUUID()（ログは UUID の形だけを出す。docs/specs/T-64-log-allowlist.md「3.」）
+    const id = "0f8b6a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
     const message = (attempts: number) => ({
-      body: { kind: "outbox" as const, id: "m1", type: "MeetupLeft", payload: "not-json" },
+      body: { kind: "outbox" as const, id, type: "MeetupLeft", payload: "not-json" },
       attempts,
       ack: vi.fn(),
       retry: vi.fn(),
@@ -205,8 +208,8 @@ describe("ログの重さ", () => {
     await handleBatch(h.ctx, { messages: [message(1), message(6)] } as unknown as MessageBatch<never>);
     const jobs = warns.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => String(l.event).startsWith("job_"));
     expect(jobs).toEqual([
-      { event: "job_failed", kind: "outbox", type: "MeetupLeft", id: "m1", attempts: 1, error: "SyntaxError" },
-      { event: "job_dead_lettered", kind: "outbox", type: "MeetupLeft", id: "m1", attempts: 6, error: "SyntaxError" },
+      { event: "job_failed", kind: "outbox", type: "MeetupLeft", id, attempts: 1, error: "SyntaxError" },
+      { event: "job_dead_lettered", kind: "outbox", type: "MeetupLeft", id, attempts: 6, error: "SyntaxError" },
     ]);
     expect(err).not.toHaveBeenCalled();
   });
@@ -221,29 +224,6 @@ describe("ログの重さ", () => {
     expect(err.mock.calls.flat().join("\n")).toContain('"event":"unhandled_error"');
   });
 });
-
-/** JSONC のコメントを、文字列の中を壊さずに取り除く */
-function stripJsonc(text: string) {
-  let out = "";
-  let inString = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inString) {
-      out += ch;
-      if (ch === "\\") out += text[++i] ?? "";
-      else if (ch === '"') inString = false;
-    } else if (ch === '"') {
-      inString = true;
-      out += ch;
-    } else if (ch === "/" && text[i + 1] === "/") {
-      while (i < text.length && text[i] !== "\n") i++;
-      out += "\n";
-    } else if (ch === "/" && text[i + 1] === "*") {
-      i = text.indexOf("*/", i + 2) + 1;
-    } else out += ch;
-  }
-  return out.replace(/,(\s*[}\]])/g, "$1");
-}
 
 describe("wrangler の設定", () => {
   it("トップレベルと prod で Workers Issues が有効で、invocation_logs は false のまま", () => {

@@ -8,6 +8,7 @@ import { handleBatch, handleJob } from "../jobs/consumer";
 import { dispatchOutbox } from "../jobs/dispatch";
 import { countWithinLimit } from "./infra/repository";
 import { runScheduled } from "../worker";
+import type { OutboxType } from "../shared/outbox/types";
 
 // 通知（docs/specs/T-07-notification.md）。時計は 2026-10-10T00:00:00Z（土曜、東京は 09:00）
 
@@ -51,7 +52,7 @@ async function flush(idPart: string, types?: string[]) {
     "SELECT id, type, payload FROM outbox WHERE payload LIKE ?1 AND processed_at IS NULL ORDER BY created_at, rowid",
   )
     .bind(`%${idPart}%`)
-    .all<{ id: string; type: string; payload: string }>();
+    .all<{ id: string; type: OutboxType; payload: string }>();
   for (const r of results) {
     if (types && !types.includes(r.type)) continue;
     await handleJob(h.ctx, { kind: "outbox", id: r.id, type: r.type, payload: r.payload });
@@ -380,7 +381,7 @@ describe("重複と再試行", () => {
     const row = await env.DB.prepare("SELECT id, type, payload FROM outbox WHERE type = 'DirectInviteSent' AND payload LIKE ?1")
       .bind(`%${id}%`)
       .first<{ id: string; type: string; payload: string }>();
-    const job = { kind: "outbox" as const, id: row?.id ?? "", type: "DirectInviteSent", payload: row?.payload ?? "{}" };
+    const job = { kind: "outbox" as const, id: row?.id ?? "", type: "DirectInviteSent" as const, payload: row?.payload ?? "{}" };
     await handleJob(h.ctx, job);
     await drain();
     await handleJob(h.ctx, job);
@@ -1180,13 +1181,13 @@ describe("指摘への追加の確認", () => {
     log.mockRestore();
   });
 
-  it("メールの一時的でない失敗は、状態コードをログに出す", async () => {
+  it("メールの一時的でない失敗は、状態コードを code としてログに出す", async () => {
     const log = vi.spyOn(console, "log");
     const { a, b } = await pair();
     h.delivery.state.mailNext.push(422);
     await flush(await invite(a, b));
     expect((await rowsOf(b)).at(-1)).toMatchObject({ outcome: "failed" });
-    expect(log.mock.calls.flat().join("\n")).toContain('"event":"notification_mail_rejected","kind":"invite_received","status":422');
+    expect(log.mock.calls.flat().join("\n")).toContain('"event":"notification_mail_rejected","kind":"invite_received","code":"422"');
     log.mockRestore();
   });
 
