@@ -11,9 +11,61 @@ test("友達が0人なら「みんな」は「友達を招待する」の1つの
   await expect(page.getByRole("link", { name: "暇な人いる？と募る" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "誰を誘う？" })).toHaveCount(0);
   await page.getByRole("button", { name: "友達を招待する" }).click();
+  // 開くと既定で1本作り、すぐ送れる（docs/specs/T-65-review-small-fixes.md「4.」）
   const dialog = sheet(page, "招待リンクを作る");
-  await dialog.getByRole("button", { name: "招待リンクを作る" }).click();
   await expect(dialog.getByLabel("招待リンクのURL")).toHaveValue(/\/invite#t=/);
+  await expect(dialog.getByText("3日間・5人まで使えます")).toBeVisible();
+});
+
+// T-65 招待リンクを1タップで送る・友達が1人の「みんな」（docs/specs/T-65-review-small-fixes.md「E2Eテスト」）
+test("「設定を変える」で1人にして作り直したリンクで友達になれる。前のリンクは使えなくなる", async ({ browser }) => {
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  const c = await newUser(browser, "C");
+  const first = await createInviteUrl(a.page);
+  const dialog = sheet(a.page, "招待リンクを作る");
+  await dialog.getByRole("button", { name: "設定を変える" }).click();
+  await dialog.getByLabel("使える人数").selectOption("1");
+  await dialog.getByRole("button", { name: "この設定で作り直す" }).click();
+  await expect(dialog.getByText("3日間・1人まで使えます")).toBeVisible();
+  const field = dialog.getByLabel("招待リンクのURL");
+  await expect(field).not.toHaveValue(first);
+  const remade = await field.inputValue();
+  expect(remade).toMatch(/\/invite#t=/);
+
+  await b.page.goto(remade);
+  await b.page.getByRole("button", { name: "友達になる" }).click();
+  await expect(friendList(b.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
+
+  await c.page.goto(first);
+  await expect(c.page.getByText(/このリンクは使えません/)).toBeVisible();
+});
+
+test("友達が1人の「みんな」は「暇な人いる？と募る」の代わりに「友達を招待する」。2人目と友達になると募るボタンに替わる", async ({ browser }) => {
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  const c = await newUser(browser, "C");
+  const url = await createInviteUrl(a.page);
+  await b.page.goto(url);
+  await b.page.getByRole("button", { name: "友達になる" }).click();
+  await expect(friendList(b.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
+
+  await a.page.goto("/");
+  await expect(a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: `${b.displayName}を誘う` })).toBeVisible();
+  await expect(a.page.getByRole("link", { name: "暇な人いる？と募る" })).toHaveCount(0);
+  await a.page.getByRole("button", { name: "友達を招待する" }).click();
+  const dialog = sheet(a.page, "招待リンクを作る");
+  const field = dialog.getByLabel("招待リンクのURL");
+  await expect(field).toHaveValue(/\/invite#t=/);
+  const second = await field.inputValue();
+
+  await c.page.goto(second);
+  await c.page.getByRole("button", { name: "友達になる" }).click();
+  await expect(friendList(c.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
+
+  await a.page.goto("/");
+  await expect(a.page.getByRole("link", { name: "暇な人いる？と募る" })).toBeVisible();
+  await expect(a.page.getByRole("button", { name: "友達を招待する" })).toHaveCount(0);
 });
 
 test("リンクを開いて「友達になる」と、双方の友達一覧に相手が出る", async ({ browser }) => {

@@ -15,7 +15,7 @@ const LOOK: Record<NotificationKind, { summary: string; emoji: string; tone: Ton
   invite_skipped: { summary: "誘いが見送りになりました", emoji: "🌙", tone: "quiet" },
   broadcast_received: { summary: "募集が届きました", emoji: "📣", tone: "lamp" },
   broadcast_decided: { summary: "募集が決まりました", emoji: "🎉", tone: "meet" },
-  meetup_confirmed: { summary: "予定が成立しました", emoji: "🎉", tone: "meet" },
+  meetup_confirmed: { summary: "予定が決まりました", emoji: "🎉", tone: "meet" },
   meetup_cancelled: { summary: "予定がなくなりました", emoji: "🌙", tone: "quiet" },
   meetup_left: { summary: "予定から1人抜けました", emoji: "🌙", tone: "quiet" },
   friend_added: { summary: "友達が増えました", emoji: "🙌", tone: "lamp" },
@@ -25,7 +25,7 @@ const LOOK: Record<NotificationKind, { summary: string; emoji: string; tone: Ton
 };
 
 const FOOTER = "通知はアプリの設定で止められます（新しい端末でのログインのお知らせは止められません）。";
-const OPEN_APP = "アプリを開いて、お知らせを確認してください。";
+const OPEN_APP = "アプリを開くと、お知らせを見られます。";
 
 export type Mail = { subject: string; text: string; html: string };
 
@@ -215,7 +215,7 @@ export function mailFor(
     html: buildHtml({
       kind: n.kind,
       heading: summary,
-      preheader: `${summary}。アプリを開いて確認しましょう。`,
+      preheader: `${summary}。アプリで見られます。`,
       body: [OPEN_APP, "くわしい内容はメールに載せていません。アプリで確認できます。"],
       details: [],
       origin: app.origin,

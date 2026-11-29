@@ -150,7 +150,7 @@ describe("出さないとき", () => {
   ])("%sには「カレンダーに追加」を出さない", async (_name, over) => {
     openMeetup({}, `/meetups/${MEETUP_ID}`, meetupBody(over));
     renderApp();
-    expect(await screen.findByRole("heading", { name: "成立した予定" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "決まった予定" })).toBeVisible();
     await screen.findByText("あき");
     expect(screen.queryByRole("button", { name: ADD })).toBeNull();
   });

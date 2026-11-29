@@ -20,13 +20,16 @@ const query = (range: { from: string; to: string }) =>
 /** 回数の上限（429）に当たった失敗 */
 export const isRateLimited = (error: unknown) => error instanceof ApiError && error.status === 429;
 
-/** 「みんな」：今日から7日分。続きがあれば最後まで読む（黙って切らない） */
+/** 見える範囲の日数。「みんな」・友達の詳細・自分のここ暇でそろえる（API の最長も14日。docs/specs/T-65-review-small-fixes.md「6.」） */
+export const VIEW_DAYS = 14;
+
+/** 「みんな」：今日から14日分。続きがあれば最後まで読む（黙って切らない） */
 export const everyoneQuery = (date: string) => ({
   queryKey: keys.availability.everyone(date),
   // 回数の上限（429。T-14）のあとは取り直さない（取り直すとさらに上限を使う）
   retry: (count: number, error: unknown) => !isRateLimited(error) && count < 3,
   queryFn: async () => {
-    const base = query(rangeFrom(date, 7));
+    const base = query(rangeFrom(date, VIEW_DAYS));
     const items: FriendAvailability[] = [];
     let cursor: string | null = null;
     do {
@@ -41,7 +44,7 @@ export const everyoneQuery = (date: string) => ({
 
 export const mineQuery = (date: string) => ({
   queryKey: keys.availability.mine(date),
-  queryFn: () => apiGet(`/api/v1/availabilities?${query(rangeFrom(date, 14))}`, myAvailabilityListSchema),
+  queryFn: () => apiGet(`/api/v1/availabilities?${query(rangeFrom(date, VIEW_DAYS))}`, myAvailabilityListSchema),
 });
 
 export const rulesQuery = () => ({
@@ -57,5 +60,5 @@ export const presetsQuery = () => ({
 export const friendSlotsQuery = (friendId: string, date: string) => ({
   queryKey: keys.availability.friend(friendId, date),
   queryFn: () =>
-    apiGet(`/api/v1/friends/${encodeURIComponent(friendId)}/availabilities?${query(rangeFrom(date, 14))}`, slotListSchema),
+    apiGet(`/api/v1/friends/${encodeURIComponent(friendId)}/availabilities?${query(rangeFrom(date, VIEW_DAYS))}`, slotListSchema),
 });

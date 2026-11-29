@@ -26,7 +26,7 @@ export function textOf(n: NotificationDto): string {
     case "broadcast_decided":
       return withActor(n, (name) => `${name}の募集が決まりました`, "募集が決まりました");
     case "meetup_confirmed":
-      return withActor(n, (name) => `${name}と予定が成立しました`, "予定が成立しました");
+      return withActor(n, (name) => `${name}と予定が決まりました`, "予定が決まりました");
     case "meetup_cancelled":
       return "予定がなくなりました";
     case "meetup_left":
