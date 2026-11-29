@@ -341,7 +341,7 @@ describe("プッシュの購読（15分ごと）", () => {
 describe("上限と cleanup_capped", () => {
   beforeEach(async () => {
     await env.DB.batch(
-      ["direct_invites", "broadcasts", "notifications", "invite_links", "recurrence_exceptions", "outbox", "push_subscriptions"].map((t) =>
+      ["direct_invites", "broadcasts", "notifications", "invite_links", "rings", "recurrence_exceptions", "outbox", "push_subscriptions"].map((t) =>
         env.DB.prepare(`DELETE FROM ${t}`),
       ),
     );
@@ -353,6 +353,7 @@ describe("上限と cleanup_capped", () => {
     "broadcasts",
     "notifications",
     "invite_links",
+    "rings",
     "recurrence_exceptions",
     "outbox WHERE type = 'BroadcastSent'",
     "push_subscriptions",
@@ -384,6 +385,11 @@ describe("上限と cleanup_capped", () => {
     await seed(CLEANUP_BATCH + 1, () =>
       env.DB.prepare(
         "INSERT INTO invite_links (id, owner_id, token_hash, max_uses, uses, expires_at, created_at) VALUES (?1, ?2, ?1, 1, 0, ?3, ?3)",
+      ).bind(crypto.randomUUID(), owner, old),
+    );
+    await seed(CLEANUP_BATCH + 1, () =>
+      env.DB.prepare(
+        "INSERT INTO rings (id, owner_id, name, token_hash, expires_at, created_at) VALUES (?1, ?2, '輪', ?1, ?3, ?3)",
       ).bind(crypto.randomUUID(), owner, old),
     );
     await seed(CLEANUP_BATCH + 1, (i) =>
@@ -425,12 +431,13 @@ describe("上限と cleanup_capped", () => {
         { event: "cleanup_capped", step: "cleanup_invitations", count: 1000 },
         { event: "cleanup_capped", step: "cleanup_broadcasts", count: 100 },
         { event: "cleanup_capped", step: "cleanup_invite_links", count: 1000 },
+        { event: "cleanup_capped", step: "cleanup_rings", count: 1000 },
         { event: "cleanup_capped", step: "cleanup_recurrence_exceptions", count: 1000 },
         { event: "cleanup_capped", step: "cleanup_stale_notification_outbox", count: 1000 },
         { event: "cleanup_capped", step: "cleanup_push_subscriptions", count: 1000 },
       ]),
     );
-    expect(capped).toHaveLength(7);
+    expect(capped).toHaveLength(8);
     for (const t of SEEDED) expect(await count(t), t).toBe(1);
     // ログには件数と step だけ（ID は出さない）
     expect(logs.join("\n")).not.toContain(a.id);
