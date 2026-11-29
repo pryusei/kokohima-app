@@ -41,12 +41,12 @@ export function statusText(invite: Pick<DirectInvite, "status" | "direction" | "
   const sent = invite.direction === "sent";
   switch (invite.status) {
     case "pending":
-      return sent ? "返事待ち" : "返事をしてください";
+      return sent ? "返事待ち" : "届いています";
     case "counter_proposed":
       // 送信者のバッジは短い語だけ。代わりの時間はカードと詳細の本文に大きく出す（inviteTimes。T-46）
       return sent ? "この時間なら" : "この時間ならと返しました";
     case "confirmed":
-      return "成立";
+      return "決まった";
     case "declined":
       return sent ? "今回は難しいみたい" : "今回は難しいと返しました";
     case "expired":
@@ -105,7 +105,7 @@ export function broadcastStatusText(b: Pick<Broadcast, "status" | "direction" | 
       }
       return b.respondedByMe ? "応じました" : "募集中";
     case "decided":
-      return "成立";
+      return "決まった";
     case "expired":
       return "期限が過ぎました";
     case "closed":
@@ -124,4 +124,13 @@ export function broadcastStatusTone(b: Pick<Broadcast, "status" | "direction" | 
     case "closed":
       return "quiet";
   }
+}
+
+/**
+ * 時間帯プリセットのチップが選ばれた見た目か（docs/specs/T-65-review-small-fixes.md「5.」）。
+ * 今の開始と終了がプリセットと同じときだけ。終了の 24:00 は入力欄の 00:00 とみなす（applyPreset と同じ）
+ */
+export function isPresetSelected(preset: { start: string; end: string } | undefined, start: string, end: string) {
+  if (!preset) return false;
+  return start === preset.start && end === (preset.end === "24:00" ? "00:00" : preset.end);
 }

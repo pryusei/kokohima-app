@@ -3,7 +3,7 @@
 タスクID（`T-xx`）は、この台帳で取る。T-12・T-26・T-28・T-30 で、別々の作業が同じ番号を使ってしまったため（pryusei/kokohima-app#198）。
 
 ## 番号の取り方
-1. 下の「使っている番号」の一番大きい番号の次を、**次に使える番号**として取る（今は **T-68**）。
+1. 下の「使っている番号」の一番大きい番号の次を、**次に使える番号**として取る（今は **T-69**）。
 2. 仕様書やタスク票を書く前に、この表に1行足す PR を出すか、仕様書PRの最初のコミットで行を足す。どちらでも、**main に先に入った方がその番号を持つ**。
 3. 取った PR がマージされる前に main で同じ番号が使われたら、取り直す（番号を変えて、表の行も直す）。
 4. 欠番は詰めない。やめたタスクも行を残し、状態を「やめた」にする。
@@ -34,7 +34,7 @@
 | T-15 | 初回設定 | 一部は T-31 へ移った | docs/specs/T-15-onboarding.md | |
 | T-16 | 退会 | 済み | docs/specs/T-16-withdrawal.md | |
 | T-17 | 古いデータの掃除と保持期間 | 済み | docs/specs/T-17-retention.md | |
-| T-18 | 画面（PWA）のエラーの収集 | 仕様書（下書き） | docs/specs/T-18-client-errors.md | |
+| T-18 | 画面（PWA）のエラーの収集 | 仕様書 | docs/specs/T-18-client-errors.md | |
 | T-19 | プライバシー ポリシーと利用規約 | 済み | docs/specs/T-19-privacy-terms.md | |
 | T-20 | PC で見るための画面の配置 | 済み | docs/specs/T-20-desktop-layout.md | |
 | T-21 | iPhone の Safari で E2E | 済み | docs/specs/T-21-webkit-e2e.md | |
@@ -79,11 +79,12 @@
 | T-60 | メールの送信を Cloudflare Email Service に移す | 作業中 | docs/specs/T-60-cloudflare-email.md | 仕様書 #234（T-59 から番号を変えた）、実装PR① #237 |
 | T-61 | 紹介のページを「窓の灯り」に作り直す | 作業中 | docs/specs/T-61-landing-lamps.md | 仕様書 #238・実装 #240 |
 | T-62 | 画面の崩れと、作り物っぽい見た目の直し | 作業中 | docs/specs/T-62-ui-polish.md | #242・#243・#244。仕様書 #246 |
-| T-63 | 監査ログ（30日・追記専用） | 作業中 | docs/specs/T-63-audit-log.md | #41・仕様書 #249 |
+| T-63 | 監査ログ（30日・追記専用） | 作業中 | docs/specs/T-63-audit-log.md | #41・仕様書 #249・実装 #265 |
 | T-64 | ログの許可リスト（共通のロガー） | 作業中 | docs/specs/T-64-log-allowlist.md | 仕様書 #251・実装 #263（issue #87。T-62 から番号を変えた） |
-| T-65 | 辛口レビューの小さな直し | 作業中 | docs/specs/T-65-review-small-fixes.md | 仕様書 #257 |
-| T-66 | 誘いタブと「みんな」の並び・誘うフォームの作り直し | 作業中 | docs/specs/T-66-invites-and-form.md | #255。仕様書PR |
+| T-65 | 辛口レビューの小さな直し | 作業中 | docs/specs/T-65-review-small-fixes.md | 仕様書 #257、実装 #266 |
+| T-66 | 誘いタブと「みんな」の並び・誘うフォームの作り直し | 作業中 | docs/specs/T-66-invites-and-form.md | #255。仕様書 #273 |
 | T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 予約 | | #256 |
+| T-68 | グループ（T-38 の輪を続く集まりにする） | 作業中 | docs/specs/T-68-ring-group.md・docs/tasks/T-68-ring-group.md | #178・#260。仕様書PR |
 
 ## 重なり（番号が2回使われたもの）
 
