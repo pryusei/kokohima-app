@@ -14,12 +14,43 @@ export async function loginAs(context: BrowserContext, name: string, displayName
 /** 相手を見分けるための一意な表示名 */
 export const uniqueName = (prefix: string) => `${prefix}${crypto.randomUUID().slice(0, 6)}`;
 
+type SheetRoot = { querySelectorAll(selector: string): Iterable<{ getAnimations(): readonly unknown[] }> };
+
+/** シート（role="dialog"）がどれも動いていない（出入り・差し替えの動きの途中でない）か。ブラウザの中で動かす（root を省くと document） */
+export const sheetsAtRest = (root?: SheetRoot) =>
+  [...(root ?? (globalThis as unknown as { document: SheetRoot }).document).querySelectorAll('[role="dialog"]')].every(
+    (el) => el.getAnimations().length === 0,
+  );
+
+/**
+ * シートが見えている間は、操作と自動で待つ確かめの前に、シートの動き（docs/specs/T-56-motion.md「M-01」「M-03」）が終わるのを待つ。
+ * WebKit では、入る動きの途中でも Playwright の「止まった」の確かめ（2回の描画で位置が同じ）が通ることがあり、
+ * 押した（mousedown）あと離す（mouseup）までにシートが動くと、click が押したボタンに届かない（docs/specs/T-30-ci-review.md「5-2.」）。
+ * noWaitAfter：待ったあとシートが消えるのは待たない（シートは開いたまま操作する）
+ */
+export async function waitForSheetMotion(page: Page) {
+  await page.addLocatorHandler(
+    page.getByRole("dialog").last(),
+    async () => {
+      await page.waitForFunction(sheetsAtRest, undefined);
+    },
+    { noWaitAfter: true },
+  );
+}
+
+/** テストのページはこれで作る（シートの動きを待つ設定を付ける） */
+export async function newPage(context: BrowserContext) {
+  const page = await context.newPage();
+  await waitForSheetMotion(page);
+  return page;
+}
+
 /** 別のブラウザコンテキストで、表示名つきのユーザーとしてログインする */
 export async function newUser(browser: Browser, prefix: string) {
   const context = await browser.newContext();
   const displayName = uniqueName(prefix);
   await loginAs(context, prefix.toLowerCase(), displayName);
-  return { context, page: await context.newPage(), displayName };
+  return { context, page: await newPage(context), displayName };
 }
 
 export type E2EUser = Awaited<ReturnType<typeof newUser>>;
@@ -78,6 +109,11 @@ export async function befriend(inviter: E2EUser, invitee: E2EUser) {
 }
 
 export const test = base.extend<{ loggedInPage: Page }>({
+  /** 既定のページにも、シートの動きを待つ設定を付ける */
+  page: async ({ page }, use) => {
+    await waitForSheetMotion(page);
+    await use(page);
+  },
   /** ユーザーAとしてログイン済みのページ。名前の画面（docs/specs/T-31-display-name-first-step.md）を通らないよう表示名を付ける */
   loggedInPage: async ({ context, page }, use) => {
     await loginAs(context, "a", uniqueName("A"));
