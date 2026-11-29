@@ -37,17 +37,41 @@ const FilledIcon = ({ children }: { children: ReactNode }) => (
   </svg>
 );
 
+/** 下のタブの絵の線（今いないタブの版）。空の状態でも大きく使う（TabIcon。docs/specs/T-67-first-time-copy.md「12.」） */
+const TAB_PATHS = {
+  "/": (
+    <>
+      <circle cx="9" cy="9" r="3.2" />
+      <circle cx="16.5" cy="10" r="2.6" />
+      <path d="M3.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5M14.5 15.2c2.6-.5 4.8.8 5.8 3.8" />
+    </>
+  ),
+  // 窓の絵（紹介のページの窓と同じ形。docs/specs/T-62-ui-polish.md「U-16」）
+  "/availability": (
+    <>
+      <rect x="4.5" y="4.5" width="15" height="15" rx="3" />
+      <path d="M12 4.5v15M4.5 12h15" />
+    </>
+  ),
+  "/invites": (
+    <>
+      <path d="M4 6h16v12H4z" />
+      <path d="m4 7 8 6 8-6" />
+    </>
+  ),
+  "/friends": (
+    <>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 20c1-3.6 3.8-5.5 7-5.5s6 1.9 7 5.5" />
+    </>
+  ),
+};
+
 export const TABS = [
   {
     to: "/",
     label: "みんな",
-    icon: (
-      <Icon>
-        <circle cx="9" cy="9" r="3.2" />
-        <circle cx="16.5" cy="10" r="2.6" />
-        <path d="M3.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5M14.5 15.2c2.6-.5 4.8.8 5.8 3.8" />
-      </Icon>
-    ),
+    icon: <Icon>{TAB_PATHS["/"]}</Icon>,
     filled: (
       <FilledIcon>
         <circle cx="9" cy="9" r="3.2" />
@@ -60,13 +84,7 @@ export const TABS = [
   {
     to: "/availability",
     label: "ここ暇",
-    icon: (
-      // 窓の絵（紹介のページの窓と同じ形。docs/specs/T-62-ui-polish.md「U-16」）
-      <Icon>
-        <rect x="4.5" y="4.5" width="15" height="15" rx="3" />
-        <path d="M12 4.5v15M4.5 12h15" />
-      </Icon>
-    ),
+    icon: <Icon>{TAB_PATHS["/availability"]}</Icon>,
     filled: (
       <FilledIcon>
         <rect x="4.5" y="4.5" width="15" height="15" rx="3" />
@@ -77,12 +95,7 @@ export const TABS = [
   {
     to: "/invites",
     label: "誘い",
-    icon: (
-      <Icon>
-        <path d="M4 6h16v12H4z" />
-        <path d="m4 7 8 6 8-6" />
-      </Icon>
-    ),
+    icon: <Icon>{TAB_PATHS["/invites"]}</Icon>,
     filled: (
       <FilledIcon>
         <path d="M4 6h16v12H4z" />
@@ -93,12 +106,7 @@ export const TABS = [
   {
     to: "/friends",
     label: "友達",
-    icon: (
-      <Icon>
-        <circle cx="12" cy="8.5" r="3.5" />
-        <path d="M5 20c1-3.6 3.8-5.5 7-5.5s6 1.9 7 5.5" />
-      </Icon>
-    ),
+    icon: <Icon>{TAB_PATHS["/friends"]}</Icon>,
     filled: (
       <FilledIcon>
         <circle cx="12" cy="8.5" r="3.5" />
@@ -124,6 +132,15 @@ const BELL_PATHS = (
   </>
 );
 const BELL = <Icon>{BELL_PATHS}</Icon>;
+
+/** 下のタブと同じ絵を大きさを変えて出す。空の状態で使う（docs/specs/T-67-first-time-copy.md「12.」） */
+export function TabIcon({ tab, size }: { tab: TabPath; size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {TAB_PATHS[tab]}
+    </svg>
+  );
+}
 
 /** 鐘の絵（ヘッダーと同じ形）。お知らせの空の状態で大きく使う（docs/specs/T-62-ui-polish.md「U-11」） */
 export function BellIcon({ size }: { size: number }) {

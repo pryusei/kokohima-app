@@ -281,6 +281,15 @@ describe("友達タブ", () => {
     });
   }
 
+  it("友達がいなければ、空の状態に下のタブの「友達」と同じ絵を56pxで出す（docs/specs/T-67-first-time-copy.md「12.」）", async () => {
+    renderFriends({ "/api/v1/friends": json({ items: [], nextCursor: null }) });
+    renderApp();
+    const title = await screen.findByText("まだ友達はいません");
+    const icon = title.parentElement?.querySelector("svg");
+    expect(icon).toHaveAttribute("width", "56");
+    expect(icon?.innerHTML).toContain("M5 20c1-3.6 3.8-5.5 7-5.5s6 1.9 7 5.5");
+  });
+
   it("表示名が null の友達を「名前未設定の友達」と表示する", async () => {
     renderFriends();
     renderApp();

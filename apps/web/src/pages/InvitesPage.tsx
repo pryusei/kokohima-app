@@ -13,7 +13,7 @@ import { ButtonLink } from "../ui/Button";
 import { EmptyState, FadeIn, LoadError, Loading } from "../ui/feedback";
 import { BroadcastCard, InviteCard } from "../ui/InviteCard";
 import { Link } from "../ui/Link";
-import { Section, TabScreen } from "../ui/Navigation";
+import { Section, TabIcon, TabScreen } from "../ui/Navigation";
 import { honorificOf, nameOfProfile } from "../account/me";
 
 // 誘いタブ（docs/specs/T-04-direct-invite.md・T-05-broadcast.md「画面」、キャンバス「6 誘い」）：受信・送信・募集・成立
@@ -31,7 +31,7 @@ function InviteList({ box }: { box: "received" | "sent" }) {
   if (invites.isPending) return <Loading />;
   if (invites.isError) return <LoadError retry={() => void invites.refetch()} />;
   if (invites.data.items.length === 0) {
-    return <EmptyState title={box === "received" ? "まだ誘いは届いていません" : "まだ誘っていません"} />;
+    return <EmptyState title={box === "received" ? "まだ誘いは届いていません" : "まだ誘っていません"} icon={<TabIcon tab="/invites" size={56} />} />;
   }
   return (
     <FadeIn>
@@ -109,7 +109,7 @@ function MeetupList() {
   const meetups = useQuery(meetupsQuery());
   if (meetups.isPending) return <Loading />;
   if (meetups.isError) return <LoadError retry={() => void meetups.refetch()} />;
-  if (meetups.data.items.length === 0) return <EmptyState title="これからの決まった予定はありません" />;
+  if (meetups.data.items.length === 0) return <EmptyState title="これからの決まった予定はありません" icon={<TabIcon tab="/invites" size={56} />} />;
   return (
     <FadeIn>
       <ul aria-label="決まった予定" className="flex flex-col gap-4">

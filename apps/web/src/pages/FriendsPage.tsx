@@ -12,7 +12,7 @@ import { Badge } from "../ui/Badge";
 import { Button, SendButton } from "../ui/Button";
 import { EmptyState, LoadError, Loading, Note } from "../ui/feedback";
 import { Link } from "../ui/Link";
-import { Section, TabScreen } from "../ui/Navigation";
+import { Section, TabIcon, TabScreen } from "../ui/Navigation";
 import { markCreatedRow, MotionRow, useRowExits } from "../ui/RowMotion";
 import { Switch } from "../ui/Switch";
 
@@ -153,7 +153,7 @@ export function FriendsPage() {
       <Section title="友達一覧" aside={friends.data ? `${friends.data.items.length}人` : undefined}>
         {friends.isPending && <Loading variant="list" />}
         {friends.isError && <LoadError retry={() => void friends.refetch()} />}
-        {friends.data?.items.length === 0 && <EmptyState title="まだ友達はいません" description="招待リンクを作って、友達に送ってください" />}
+        {friends.data?.items.length === 0 && <EmptyState title="まだ友達はいません" description="招待リンクを作って、友達に送ってください" icon={<TabIcon tab="/friends" size={56} />} />}
         {friends.data && friends.data.items.length > 0 && (
           <>
             <Note>右のスイッチで、自分の暇を見せるかを選べます。切り替えても、相手には通知されません。</Note>
