@@ -19,6 +19,7 @@ import { notificationRoutes } from "./notification/routes";
 import { socialRoutes } from "./social/routes";
 import { SUGGEST_TIMEOUT_MS } from "./wish/domain/suggestion";
 import { wishRoutes } from "./wish/routes";
+import { logEvent } from "./shared/log/log";
 
 export { problem };
 
@@ -38,13 +39,13 @@ export function defaultDeps(): AppDeps {
     rateLimit: async (env, limiter, key) => {
       const binding = env[limiter];
       if (!binding) {
-        console.log(JSON.stringify({ event: "rate_limit_skipped", limiter, reason: "no_binding" }));
+        logEvent("rate_limit_skipped", { limiter, reason: "no_binding" });
         return true;
       }
       try {
         return (await binding.limit({ key })).success;
       } catch (e) {
-        console.log(JSON.stringify({ event: "rate_limit_skipped", limiter, reason: "error", name: (e as Error).name }));
+        logEvent("rate_limit_skipped", { limiter, reason: "error", name: (e as Error).name });
         return true;
       }
     },
@@ -89,7 +90,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   // 例外の中身（スタックトレースや内部の値）はレスポンスにもログにも出さない
   app.onError((err, c) => {
-    console.error(JSON.stringify({ event: "unhandled_error", requestId: c.get("requestId"), name: err.name }));
+    logEvent("unhandled_error", { requestId: c.get("requestId"), name: err.name });
     return problem(c.get("requestId"), 500, "internal_error", "Internal Server Error");
   });
 

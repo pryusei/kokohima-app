@@ -2,6 +2,7 @@ import { RETENTION, RETENTION_UNIT_MS } from "@kokohima/shared";
 import { and, eq, exists, gt, inArray, isNull, lte, ne, or } from "drizzle-orm";
 import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
 import { outboxRow } from "../../shared/outbox/schema";
+import type { OutboxType } from "../../shared/outbox/types";
 import type { Provider } from "../domain/idTokenClaims";
 import {
   loginCodes,
@@ -466,7 +467,7 @@ export async function identityProviderOf(d1: D1Database, userId: string) {
   return row?.provider ?? null;
 }
 
-/** 本人だけに関わる outbox の型（端末の情報やここ暇の時刻が入る。T-16） */
+/** 本人だけに関わる outbox の型（端末の情報やここ暇の時刻が入る。T-16）。OUTBOX_TYPES の部分（T-64） */
 export const PERSONAL_OUTBOX_TYPES = [
   "SessionStarted",
   "CalendarConnected",
@@ -476,7 +477,7 @@ export const PERSONAL_OUTBOX_TYPES = [
   "ContactMessageSubmitted",
   // 通報（通報した人の ID で消す。まだ届けていなければ届かない。T-33「振る舞い 6.」）
   "UserReported",
-] as const;
+] as const satisfies readonly OutboxType[];
 
 /**
  * 退会（T-16 入口を止める段）：利用者の行を抜け殻にし、identity の行を消し、`UserWithdrew` を書く文。
