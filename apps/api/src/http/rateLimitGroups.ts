@@ -14,6 +14,8 @@ export const RATE_LIMIT_GROUPS = [
   // 問い合わせと通報（contact/routes.ts。D1 の行で数える。docs/specs/T-24-contact.md・docs/specs/T-33-block-report.md）
   "contact_messages",
   "reports",
+  // 画面のエラーの受け口（http/clientErrors.ts。docs/specs/T-18-client-errors.md）
+  "client_errors",
 ] as const;
 
 export type RateLimitGroup = (typeof RATE_LIMIT_GROUPS)[number];

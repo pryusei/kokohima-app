@@ -173,6 +173,25 @@ describe("落とす決まり", () => {
     expect(out.rejectedFields).toBe(1);
   });
 
+  it.each(["a1b2c3", "A1B2C3D", "a1b2c3d4e5f6a", "2026112915301", "dev", "https://x", 1234567])(
+    "appVersion の項目に形の違う値（%s）を渡すと落ちる",
+    (appVersion) => {
+      loose("client_error", { kind: "render", name: "TypeError", route: "/", appVersion });
+      expect(parsed()).toEqual({ event: "client_error", kind: "render", name: "TypeError", route: "/", rejectedFields: 1 });
+    },
+  );
+
+  it("client_error は warn で、kind・name・route（enum）と appVersion（git の短い SHA か YYYYMMDDHHmm）を出す", () => {
+    logEvent("client_error", { kind: "chunk_load", name: "TypeError", route: "/privacy", appVersion: "0123abcd" });
+    logEvent("client_error", { kind: "render", name: "other", route: "other", appVersion: "202611291530" });
+    loose("client_error", { kind: "render", name: "MyError", route: "/invites/abc", appVersion: "0123abcd", message: "あき" });
+    expect(lines()).toEqual([
+      { level: "warn", text: JSON.stringify({ event: "client_error", kind: "chunk_load", name: "TypeError", route: "/privacy", appVersion: "0123abcd" }) },
+      { level: "warn", text: JSON.stringify({ event: "client_error", kind: "render", name: "other", route: "other", appVersion: "202611291530" }) },
+      { level: "warn", text: JSON.stringify({ event: "client_error", kind: "render", appVersion: "0123abcd", rejectedFields: 3 }) },
+    ]);
+  });
+
   it("enumCounts の項目は、決まったキーと数を出す", () => {
     logEvent("wish_suggest_call", { ...wishCall(), dropped: { notInResults: 1, invalid: 0, duplicate: 2, overLimit: 0 } });
     expect(parsed().dropped).toEqual({ notInResults: 1, invalid: 0, duplicate: 2, overLimit: 0 });
@@ -288,8 +307,15 @@ describe("enum の定数（Monitors と手順書が本文で絞る値）", () =>
     expect(OUTBOX_TYPES).toContain("ContactMessageSubmitted");
   });
 
-  it("RATE_LIMIT_GROUPS に contact_messages・reports が入っている", () => {
-    expect(RATE_LIMIT_GROUPS).toEqual(expect.arrayContaining(["contact_messages", "reports"]));
+  it("RATE_LIMIT_GROUPS に contact_messages・reports・client_errors が入っている", () => {
+    expect(RATE_LIMIT_GROUPS).toEqual(expect.arrayContaining(["contact_messages", "reports", "client_errors"]));
+  });
+
+  it("rate_limit_skipped の limiter に、画面のエラーの受け口の2つのバインディングが入っている（T-18）", () => {
+    for (const limiter of ["RL_PUBLIC", "RL_USER", "RL_CLIENT_ERRORS_IP", "RL_CLIENT_ERRORS_GLOBAL"] as const) {
+      logEvent("rate_limit_skipped", { limiter, reason: "no_binding" });
+    }
+    expect(lines().map((l) => JSON.parse(l.text).limiter)).toEqual(["RL_PUBLIC", "RL_USER", "RL_CLIENT_ERRORS_IP", "RL_CLIENT_ERRORS_GLOBAL"]);
   });
 
   it("定数に重なりがない", () => {

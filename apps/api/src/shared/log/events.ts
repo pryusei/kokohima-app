@@ -1,3 +1,4 @@
+import { APP_VERSION_PATTERN, CLIENT_ERROR_KINDS, CLIENT_ERROR_NAMES, CLIENT_ERROR_ROUTES } from "@kokohima/shared";
 import { RATE_LIMIT_GROUPS } from "../../http/rateLimitGroups";
 import { CRON_STEPS } from "../../jobs/cronSteps";
 import { CATEGORY_OF, type NotificationKind } from "../../notification/domain/kinds";
@@ -7,7 +8,8 @@ import { OUTBOX_TYPES } from "../outbox/types";
 // event ごとに、重さと、出してよい項目の名前と値の型を決める。ここにない event・項目・型の合わない値は logEvent が落とす。
 // 自由な文字列（例外のメッセージ・URL・本文・名前・メールアドレス・IP・User-Agent・トークン）を入れられる型は作らない。
 // ログを足すときは、ここに1行足し、その機能の仕様書のログの欄と T-64「4.」の表を同じPRで直す。
-// ここは、ほかを import しない定数のファイル（cronSteps.ts・outbox/types.ts・rateLimitGroups.ts・notification/domain/kinds.ts）だけを読む
+// ここは、ほかを import しない定数のファイル（cronSteps.ts・outbox/types.ts・rateLimitGroups.ts・notification/domain/kinds.ts）と
+// packages/shared（画面のエラーの値の一覧。docs/specs/T-18-client-errors.md）だけを読む
 // （ロガーを使うファイルを読むと、import が輪になって定数が読めない）
 
 export type LogLevel = "log" | "info" | "warn" | "error";
@@ -22,6 +24,7 @@ export type FieldSpec = Common &
     | { type: "errorName" }
     | { type: "label" }
     | { type: "enumCounts"; keys: readonly string[] }
+    | { type: "appVersion" }
   );
 
 /** 重さ。`byField` は、項目の値で重さを変えるもの（calendar_connect_failed だけ） */
@@ -42,6 +45,9 @@ const httpStatus = <O extends Options = object>(o?: O) =>
   ({ type: "httpStatus", ...o }) as { type: "httpStatus" } & Opt<O> & Nul<O>;
 const errorName = <O extends Options = object>(o?: O) => ({ type: "errorName", ...o }) as { type: "errorName" } & Opt<O> & Nul<O>;
 const label = <O extends Options = object>(o?: O) => ({ type: "label", ...o }) as { type: "label" } & Opt<O> & Nul<O>;
+/** 画面のアプリのバージョン（git の短い SHA か YYYYMMDDHHmm。T-18） */
+const appVersion = <O extends Options = object>(o?: O) =>
+  ({ type: "appVersion", ...o }) as { type: "appVersion" } & Opt<O> & Nul<O>;
 const enumCounts = <const K extends readonly string[], O extends Options = object>(keys: K, o?: O) =>
   ({ type: "enumCounts", keys, ...o }) as { type: "enumCounts"; keys: K } & Opt<O> & Nul<O>;
 
@@ -85,7 +91,7 @@ export const CALENDAR_CONNECT_FAILURES = [
 export type CalendarConnectFailure = (typeof CALENDAR_CONNECT_FAILURES)[number];
 const JOB_KINDS = ["outbox", "calendar_sync", "notification_deliver"] as const;
 const HEALTH_REASONS = ["db", "cron_minutely", "cron_calendar_sync", "outbox_backlog"] as const;
-const RATE_LIMITERS = ["RL_PUBLIC", "RL_USER"] as const;
+const RATE_LIMITERS = ["RL_PUBLIC", "RL_USER", "RL_CLIENT_ERRORS_IP", "RL_CLIENT_ERRORS_GLOBAL"] as const;
 const LINK_PREVIEW_OUTCOMES = ["ok", "failed", "transient", "error"] as const;
 const WISH_SUGGEST_OUTCOMES = ["found", "empty", "failed"] as const;
 const WISH_SUGGEST_FAILURES = ["api_error", "timeout", "aborted", "refusal", "bad_output", "incomplete"] as const;
@@ -169,6 +175,17 @@ export const LOG_EVENTS = {
   },
   rate_limited: { level: "log", fields: { group: oneOf(RATE_LIMIT_GROUPS) } },
   unhandled_error: { level: "error", fields: { requestId: uuid(), name: errorName() } },
+  // 画面のエラー（http/clientErrors.ts。docs/specs/T-18-client-errors.md）。requestId・IP・User-Agent・利用者 ID は出さない
+  client_error: {
+    level: "warn",
+    fields: {
+      kind: oneOf(CLIENT_ERROR_KINDS),
+      name: oneOf(CLIENT_ERROR_NAMES),
+      route: oneOf(CLIENT_ERROR_ROUTES),
+      appVersion: appVersion(),
+    },
+  },
+  client_error_dropped: { level: "warn", fields: {} },
   // link-preview
   link_preview_fetch: {
     level: "log",
@@ -242,3 +259,4 @@ export type LogFields<E extends LogEventName> = Simplify<FieldsOf<(typeof LOG_EV
 export const ERROR_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const LABEL_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+export { APP_VERSION_PATTERN };
