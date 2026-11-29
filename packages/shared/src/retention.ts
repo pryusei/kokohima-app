@@ -42,6 +42,8 @@ export const RETENTION = {
   linkInvitesHours: 24,
   /** 誘いのリンクが返事を待つ最長（作ってから。T-37 決めたこと10） */
   linkInviteMaxDays: 7,
+  /** 監査ログ（ログイン・ログアウト・カレンダーの連携と解除・公開設定の変更・退会）：起きてから。退会しても消さない（T-63） */
+  auditEventsDays: 30,
   /** 冪等キー */
   idempotencyKeysHours: 24,
   /** カレンダーの埋まりのキャッシュ（KV） */

@@ -21,6 +21,7 @@ import { MAX_LENGTH_MS } from "../availability/domain/validation";
 import { retryIncompleteWithdrawals } from "../identity/application/withdrawal";
 import { deleteOldAttempts as deleteOldWishSuggestionAttempts } from "../wish/application/suggestions";
 import { deleteOldPosts as deleteOldWishPosts } from "../wish/application/wishes";
+import { AUDIT_EVENTS_RETENTION_MS, deleteExpiredAuditEvents } from "../shared/audit";
 import { logEvent } from "../shared/log/log";
 import type { OutboxType } from "../shared/outbox/types";
 import type { CronStep } from "./cronSteps";
@@ -142,7 +143,7 @@ async function dispatchOnce(ctx: Ctx) {
 /**
  * 期限を過ぎた連携の state・.ics のトークン・ログイン開始の記録とログインコード・冪等キー、失効・期限切れから30日を過ぎたセッションと更新用トークン、古いお知らせと日ごとの数、
  * 参照されないリンクのプレビューと画像、終わってから30日を過ぎた誘い・募集（予定ごと）、期限から30日を過ぎた招待リンク、過去のくり返しの例外、
- * 流れないままの通知の記録を消す（保持期間の一覧は docs/specs/T-17-retention.md「1.」）
+ * 流れないままの通知の記録、起きてから30日を過ぎた監査ログを消す（保持期間の一覧は docs/specs/T-17-retention.md「1.」）
  */
 export async function cleanupExpired(ctx: Ctx) {
   const now = ctx.deps.now();
@@ -182,6 +183,10 @@ export async function cleanupExpired(ctx: Ctx) {
   // 行きたいのAI提案の回数の記録（UTC で3日前の日付より前。docs/specs/T-29-wish-suggestion.md「データ」）
   await runCappedStep("cleanup_wish_suggestion_attempts", CLEANUP_BATCH, () =>
     deleteOldWishSuggestionAttempts(d1, now, CLEANUP_BATCH),
+  );
+  // 監査ログ（起きてから30日。退会しても消さない。docs/specs/T-63-audit-log.md「4.」）
+  await runCappedStep("cleanup_audit_events", CLEANUP_BATCH, () =>
+    deleteExpiredAuditEvents(d1, now - AUDIT_EVENTS_RETENTION_MS, CLEANUP_BATCH),
   );
   // 退会の後始末の取りこぼし（docs/specs/T-16-withdrawal.md）
   await runStep("retry_withdrawals", () => retryIncompleteWithdrawals(ctx));

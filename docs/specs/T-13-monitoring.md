@@ -3,7 +3,7 @@
 - 状態：実装済み（実装PRマージ）
 - タスク票：docs/tasks/T-13-monitoring.md
 - 関係する要件：要求定義書「技術の選定」の監視、「AI時代の攻撃を前提にした運用」（異常のアラート）、「残りの論点」（異常検知のアラートの条件と通知先）、NF-02、NF-03
-- 関係する issue：pryusei/kokohima-app#85。関連は #42（利用料アラート）、#41（監査ログ）、#52（本番までに人が行う作業）
+- 関係する issue：pryusei/kokohima-app#85。関連は #42（利用料アラート）、#41（監査ログ。T-63：docs/specs/T-63-audit-log.md）、#52（本番までに人が行う作業）
 
 ## 概要
 - いまのコードは、乗っ取りの疑い（`refresh_token_reuse`）・通知の失敗（`job_dead_lettered`）・想定外の例外（`unhandled_error`）などをログに出している。しかし、ログは Workers Logs に7日残るだけで、誰にも届かない。
@@ -136,7 +136,7 @@
 | `wish_suggest_config_invalid` | 1時間に1件以上 | 行きたいのAI提案の設定値（`ANTHROPIC_API_KEY`・上限）がない・形が違う（T-29）。機能が止まっている |
 | `calendar_sync_held` | 1時間に5件以上 | カレンダーの大きな変化での保留が多い（T-06） |
 | `contact_delivered_after_withdrawal` | 1時間に1件以上 | 問い合わせを Slack に届けている間に送り主が退会した（T-24）。ログの `id`（受付番号）のメッセージを `#kokohima-contact` で探して消す |
-| `cleanup_capped`（毎分の step：`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_link_invites`（T-37）・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`） | 1時間に30件以上（これらの step の合計の件数） | 毎分の保持期間の掃除が、上限いっぱいまで処理する実行が続いている（1つの step が詰まり続けると1時間に60件。T-17「9.」）。`step` を見て上限の見直し。お知らせを30日に変えた直後や、最初の掃除では一時的に出る |
+| `cleanup_capped`（毎分の step：`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_link_invites`（T-37）・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`cleanup_audit_events`（T-63）） | 1時間に30件以上（これらの step の合計の件数） | 毎分の保持期間の掃除が、上限いっぱいまで処理する実行が続いている（1つの step が詰まり続けると1時間に60件。T-17「9.」）。`step` を見て上限の見直し。お知らせを30日に変えた直後や、最初の掃除では一時的に出る |
 | `cleanup_capped`（15分ごとの step：`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`） | 1時間に3件以上（これらの step の合計の件数） | 休眠の処理・購読の掃除が、上限いっぱいまで処理する実行が続いている（1時間に4回の実行。T-17「9.」）。`step` を見て上限の見直し |
 
 - 通知の中身：Monitors の通知は、モニターの名前と数だけにする。モニターの名前に、個人を表す値を入れない。ログの本文（`sessionId` など）は Slack に流さず、Cloudflare の管理画面で見る。
@@ -203,7 +203,7 @@
 - Workers Logs・Issues・Monitors を見られるのは、Cloudflare のアカウントのメンバーだけ。いまは開発者本人だけ。2段階認証を必ず有効にする。
 - 人を足すときは、読み取りだけの役割にする。足したら手順書の一覧に書く。
 - Slack の2つのチャンネルは非公開にし、メンバーは運営者だけにする。問い合わせの `#kokohima-contact`（T-24）も同じく非公開で、メンバーは運営者だけ（アプリの投稿を消せる役割）。
-- ログの保持は Workers Logs の7日。それより長く残す仕組み（Logpush など）は作らない（保存するデータを減らす方針。監査ログは #41）。
+- ログの保持は Workers Logs の7日。それより長く残す仕組み（Logpush など）は作らない（保存するデータを減らす方針。監査ログは D1 に置く。docs/specs/T-63-audit-log.md）。
 
 ## 認可と秘匿
 - 閲覧者IDの使い方：追加する API は認証なしで、利用者のデータを読まない。閲覧者IDは使わない。読むのは `cron_runs` と、outbox の未処理の最古の `created_at` だけ。
@@ -243,7 +243,7 @@
 
 ## スコープ外
 - 利用料アラート、WAF・ボット対策（#42）。
-- 監査ログ（#41）、匿名の集計（NF-08、#46）。
+- 監査ログ（T-63。docs/specs/T-63-audit-log.md）、匿名の集計（NF-08、#46）。
 - ログを7日より長く残す仕組み（Logpush、R2 への保存）。
 - 退避キューを自動で読む処理、やり直しを行う運営用の API・画面。
 - 画面に問い合わせ番号を出すこと。
@@ -290,4 +290,5 @@
 | 2026-11-23 | 「9. 問い合わせの調べ方」を「9. 不具合の知らせの調べ方」にした（問い合わせのフォームと名前が重なるため。手順書の「4.」と同じ名前） | T-24 実装PR（docs/specs/T-24-contact.md） |
 | 2026-11-23 | 監視の表に `wish_suggest_global_limit`・`wish_suggest_config_invalid` を足した | T-29 実装PR（docs/specs/T-29-wish-suggestion.md） |
 | 2026-11-28 | 「3.」に、重さは許可リスト `LOG_EVENTS` で event ごとに決めることと、T-64 への参照を足した | T-64 実装PR（docs/specs/T-64-log-allowlist.md） |
+| 2026-11-29 | `cleanup_capped` の毎分の step に `cleanup_audit_events` を足し、監査ログ（#41）を T-63 への参照にした | T-63 実装PR（docs/specs/T-63-audit-log.md「4.」） |
 | 2026-11-29 | `cleanup_capped` の毎分の step に `cleanup_link_invites` を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |

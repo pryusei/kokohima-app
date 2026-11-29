@@ -1,12 +1,14 @@
 import { AVATAR_GRACE_MS } from "../identity/application/avatar";
 import { RETENTION } from "@kokohima/shared";
 import { describe, expect, it } from "vitest";
+import auditMigration from "../../migrations/0022_audit_events.sql?raw";
 import { MAX_LENGTH_MS } from "../availability/domain/validation";
 import { FREE_BUSY_CACHE_SECONDS } from "../calendar/application/freeSlots";
 import { DORMANT_AFTER_MS } from "../calendar/application/dormancy";
 import { DEAD_SESSION_RETENTION_MS } from "../identity/infra/repository";
 import { IMAGE_GRACE_MS, PREVIEW_RETENTION_MS } from "../link-preview/application/previews";
 import { countsCutoffDay, NOTIFICATION_RETENTION_MS } from "../notification/application/delivery";
+import { AUDIT_EVENTS_RETENTION_MS } from "../shared/audit";
 import { IDEMPOTENCY_TTL_MS } from "../shared/idempotency";
 import { WISH_POSTS_RETENTION_MS } from "../wish/application/wishes";
 import { LINK_INVITE_KEEP_MS, LINK_INVITE_MAX_LIFETIME_MS } from "../invitation/domain/linkInvite";
@@ -65,6 +67,13 @@ describe("保存期間の定数（T-19「9.」）", () => {
     expect(LINK_INVITE_KEEP_MS).toBe(DAY);
     expect(LINK_INVITE_MAX_LIFETIME_MS).toBe(RETENTION.linkInviteMaxDays * DAY);
     expect(LINK_INVITE_MAX_LIFETIME_MS).toBe(7 * DAY);
+  });
+
+  it("監査ログは30日で、早すぎる削除を止めるトリガーは auditEventsDays - 1 日（T-63）", () => {
+    expect(AUDIT_EVENTS_RETENTION_MS).toBe(RETENTION.auditEventsDays * DAY);
+    expect(AUDIT_EVENTS_RETENTION_MS).toBe(30 * DAY);
+    const days = [...auditMigration.matchAll(/- (\d+) \* 86400/g)].map((m) => Number(m[1]));
+    expect(days).toEqual([RETENTION.auditEventsDays - 1]);
   });
 
   it("くり返しの例外は UTC の今日の2日前の日付より前", () => {
