@@ -53,11 +53,12 @@
 | `notification_push_rejected` | `"event":"notification_push_rejected"` | 1時間に10件以上 |
 | `notification_mail_rejected` | `"event":"notification_mail_rejected"` | 1時間に10件以上 |
 | `notification_mail_global_limit` | `"event":"notification_mail_global_limit"` | 1時間に1件以上 |
+| `notification_mail_provider_limit` | `"event":"notification_mail_provider_limit"` | 1時間に1件以上 |
 | `wish_suggest_global_limit` | `"event":"wish_suggest_global_limit"` | 1時間に1件以上 |
 | `wish_suggest_config_invalid` | `"event":"wish_suggest_config_invalid"` | 1時間に1件以上 |
 | `calendar_sync_held` | `"event":"calendar_sync_held"` | 1時間に5件以上 |
 | `contact_delivered_after_withdrawal` | `"event":"contact_delivered_after_withdrawal"` | 1時間に1件以上 |
-| `cleanup_capped_minutely` | `"event":"cleanup_capped"` かつ `"step":"cleanup_notifications"`／`"step":"cleanup_invitations"`／`"step":"cleanup_broadcasts"`／`"step":"cleanup_invite_links"`／`"step":"cleanup_recurrence_exceptions"`／`"step":"cleanup_stale_notification_outbox"` | 1時間に30件以上 |
+| `cleanup_capped_minutely` | `"event":"cleanup_capped"` かつ `"step":"cleanup_notifications"`／`"step":"cleanup_invitations"`／`"step":"cleanup_broadcasts"`／`"step":"cleanup_invite_links"`／`"step":"cleanup_recurrence_exceptions"`／`"step":"cleanup_stale_notification_outbox"`／`"step":"cleanup_audit_events"` | 1時間に30件以上 |
 | `cleanup_capped_15min` | `"event":"cleanup_capped"` かつ `"step":"mark_dormant_connections"`／`"step":"wake_dormant_connections"`／`"step":"cleanup_push_subscriptions"` | 1時間に3件以上 |
 
 - 閾値は、友達だけ（100人程度）の運用を前提にした最初の値。変えたら、この表と仕様書の「アラートの一覧」を一緒に直す。
@@ -106,8 +107,9 @@
 | `rate_limited` | 回数の上限の超過が多い | `group` を見る。悪用か、上限が低すぎるか |
 | `login_failed` | ログインの失敗が多い | 同じ時間帯の `rate_limited`（`auth_start`）を見る |
 | `rate_limit_skipped` | 回数の上限が効いていない | wrangler の `ratelimits` の設定を確かめる |
-| `notification_push_rejected`・`notification_mail_rejected` | 送り先・配信サービスに拒否されている | `status` を見る。Resend の管理画面・プッシュの鍵（VAPID）を確かめる |
+| `notification_push_rejected`・`notification_mail_rejected` | 送り先・配信サービスに拒否されている | プッシュは `status`、メールは `code` を見る（Resend は状態コード、Cloudflare Email Service は `E_...`・`invalid_argument`・`invalid_from`。`invalid_from` は `MAIL_FROM` の形の誤り）。Resend の管理画面・プッシュの鍵（VAPID）を確かめる |
 | `notification_mail_global_limit` | サービス全体の1日のメール数の上限（`MAIL_DAILY_LIMIT`）に達した | 1日の量を見て、上限か Resend の枠の見直し |
+| `notification_mail_provider_limit` | Cloudflare Email Service の1日の枠（`E_DAILY_LIMIT_EXCEEDED`）に当たり、メールを送らなかった（T-60） | 管理画面の Email Sending で今の枠を確かめ、`MAIL_DAILY_LIMIT` を枠より下にするか、枠を上げる申請をする |
 | `calendar_sync_held` | カレンダーの大きな変化での保留が多い（T-06） | 一時的なものか、同じ人で続いていないかを見る |
 | `job_dead_lettered`（`type` が `ContactMessageSubmitted`） | 問い合わせを Slack に届けられなかった（T-24） | webhook の作り直し・チャンネルの削除・`CONTACT_SLACK_WEBHOOK_URL` の設定を疑う（`error` が `ContactWebhookNotConfigured` なら URL の形、`ContactWebhookRejected` なら Slack の応答）。直したら、その `id` の outbox の行の `processed_at` を NULL に戻す（「3.」）。退避キューのメッセージには受付番号しかないので、本文を見る必要はない |
 | `contact_delivered_after_withdrawal` | 問い合わせを届けている間に、送り主が退会した（T-24） | ログの `id`（受付番号）のメッセージを `#kokohima-contact` で探して消す。返事はしない |
@@ -159,7 +161,7 @@ pnpm --filter api exec wrangler d1 execute kokohima-prod --remote --env prod --c
 
 | 対象 | 見られる人 | 条件 |
 | --- | --- | --- |
-| Cloudflare のアカウント（Workers Logs・Issues・Monitors・D1） | 開発者本人 | 2段階認証を必ず有効にする |
+| Cloudflare のアカウント（Workers Logs・Issues・Monitors・D1。D1 には監査ログ `audit_events` を含む。「8.」） | 開発者本人 | 2段階認証を必ず有効にする |
 | Slack の `#kokohima-alerts`・`#kokohima-notices` | 開発者本人 | 非公開のチャンネル |
 | Slack の `#kokohima-contact`（問い合わせ。内容とメールアドレスが入る） | 開発者本人 | 非公開のチャンネル。アプリの投稿を消せる役割 |
 | Better Stack | 開発者本人 | 2段階認証を必ず有効にする |
@@ -191,3 +193,18 @@ pnpm --filter api exec wrangler d1 execute kokohima-prod --remote --env prod --c
   - Slack のスマホの通知に、内容とメールアドレスが出ない。
   - 運営者の役割で、そのメッセージを消せる。
 - チャンネルが非公開で、メンバーが運営者だけであること。
+
+## 8. 監査ログの読み方（docs/specs/T-63-audit-log.md「6.」）
+D1 の表 `audit_events` に、ログイン・ログアウト（全端末・更新用トークンの再利用による失効を含む）・カレンダーの連携と解除・公開設定（見せる／見せない）の変更・退会を、ID と決まった値だけで起きてから30日残す。読む API・画面はない。
+
+- 見られる人は「5.」の表と同じ（開発者本人。Cloudflare のアカウントに2段階認証）。
+- 読むのは、漏えいやそのおそれの調査、本人からの問い合わせ（「ログインした覚えがない」など）、開示の求め（プライバシー ポリシーの12.）のときだけ。
+- 読むのは SELECT だけ。例：ある利用者の30日の記録
+  ```sh
+  pnpm --filter api exec wrangler d1 execute kokohima-prod --remote --env prod --command "SELECT occurred_at, action, session_id, provider, reason, visible, subject_id FROM audit_events WHERE actor_id = '<利用者の ID>' ORDER BY occurred_at"
+  ```
+- トリガー（`audit_events_no_update`・`audit_events_no_early_delete`）を外さない。`wrangler d1 execute` で `DROP TRIGGER` を実行しない。UPDATE・DELETE もしない（取り違えて入った値なども、30日の掃除を待つ）。
+- 本人からの問い合わせ・開示の求めでは、本人の利用者 ID を `user_identities` から確かめる（退会した人は ID を辿れないので、答えられないことを伝える）。
+  - 答えるのは `actor_id` が本人の行だけ。`subject_id` が本人の行（ほかの人が本人を見せる／見せないにした記録）は、本人から求められても開示しない（ほかの人の権利利益を害するおそれがあるため。個人情報保護法33条2項1号）。
+  - `sharing_changed` の行は、相手（`subject_id`）の ID を出さず、「見せない／見せるにした時刻」だけを伝える。
+- 読んだ結果を Slack・issue に貼らない。

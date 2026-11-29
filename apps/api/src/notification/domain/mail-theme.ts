@@ -35,7 +35,7 @@ export const LIGHT: MailTheme = {
   "on-meet": "#ffffff",
   "quiet-bg": "#edebe8",
   "quiet-ink": "#65625b",
-  action: "#0077c7",
+  action: "#23221e",
   "on-action": "#ffffff",
 };
 
@@ -52,6 +52,6 @@ export const DARK: MailTheme = {
   "on-meet": "#0b2a2c",
   "quiet-bg": "#2e2c28",
   "quiet-ink": "#b3afa8",
-  action: "#4da3e8",
-  "on-action": "#0b1b29",
+  action: "#f2f1f0",
+  "on-action": "#1b1a17",
 };

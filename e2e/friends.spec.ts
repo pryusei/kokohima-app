@@ -25,10 +25,10 @@ test("リンクを開いて「友達になる」と、双方の友達一覧に�
   await expect(b.page.getByText(a.displayName)).toBeVisible();
   await b.page.getByRole("button", { name: "友達になる" }).click();
   await expect(b.page).toHaveURL(/\/friends$/);
-  await expect(friendList(b.page).getByText(a.displayName)).toBeVisible();
+  await expect(friendList(b.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
 
   await a.page.reload();
-  await expect(friendList(a.page).getByText(b.displayName)).toBeVisible();
+  await expect(friendList(a.page).getByRole("link", { name: b.displayName, exact: true })).toBeVisible();
 });
 
 test("未ログインでリンクを開くとログインを求められ、ログイン後に /invite を開くと友達になれる", async ({ browser }) => {
@@ -48,7 +48,7 @@ test("未ログインでリンクを開くとログインを求められ、ロ�
   await page.goto("/invite");
   await expect(page.getByText(a.displayName)).toBeVisible();
   await page.getByRole("button", { name: "友達になる" }).click();
-  await expect(friendList(page).getByText(a.displayName)).toBeVisible();
+  await expect(friendList(page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
 });
 
 // T-31 表示名を最初のログインで必須にし、友達になった直後の1画面を出す（docs/specs/T-31-display-name-first-step.md「E2Eテスト」）
@@ -76,12 +76,12 @@ test("名前のないユーザーが招待を開くと、名前を入れて「�
   await expect(page.getByText("出しました")).toBeVisible();
   await page.getByRole("button", { name: "友達の一覧へ" }).click();
   await expect(page).toHaveURL(/\/friends$/);
-  await expect(friendList(page).getByText(a.displayName)).toBeVisible();
+  await expect(friendList(page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
 
   // 発行者の友達一覧には、入れた名前が出る（「名前未設定の友達」にならない）
   await a.page.keyboard.press("Escape");
   await a.page.reload();
-  await expect(friendList(a.page).getByText(name)).toBeVisible();
+  await expect(friendList(a.page).getByRole("link", { name: name, exact: true })).toBeVisible();
   await context.close();
 });
 
@@ -117,7 +117,7 @@ test("友達を解除すると、双方の一覧から消える", async ({ brows
   const url = await createInviteUrl(a.page);
   await b.page.goto(url);
   await b.page.getByRole("button", { name: "友達になる" }).click();
-  await expect(friendList(b.page).getByText(a.displayName)).toBeVisible();
+  await expect(friendList(b.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
 
   // 解除は友達の詳細（シート）の「…」から。確認は1回だけ（T-33）
   await a.page.goto("/friends");
@@ -125,7 +125,10 @@ test("友達を解除すると、双方の一覧から消える", async ({ brows
   await a.page.getByRole("button", { name: `${b.displayName}さんへの操作` }).click();
   await a.page.getByRole("button", { name: "友達を解除" }).click();
   await a.page.getByRole("button", { name: `${b.displayName}さんとの友達を解除する` }).click();
-  await a.page.getByRole("button", { name: "戻る" }).click();
+  // 解除が終わるまでは、メニューの「戻る」（メニューに戻るだけ）が同じ名前で出ている。終わった知らせを待ってから押す
+  const done = a.page.getByRole("status").filter({ hasText: "友達を解除しました。" });
+  await expect(done).toBeVisible();
+  await done.getByRole("button", { name: "戻る" }).click();
   await expect(a.page).toHaveURL(/\/friends$/);
   await expect(a.page.getByText("まだ友達はいません")).toBeVisible();
 

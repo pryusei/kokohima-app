@@ -40,7 +40,7 @@
     - 全端末ログアウトで、その人の購読をすべて消す（`deleteSubscriptionsOf`）。
 
 ### 外部とのつなぎ方
-- 外部呼び出しは `AppDeps.fetch` を通す。Resend とプッシュの宛先は、テストと E2E で差し替える。タイムアウトは5秒。
+- 外部呼び出しは `AppDeps.fetch` を通す。Resend とプッシュの宛先は、テストで差し替える。E2E では、メールは送る口（`e2eMailSender`）で、プッシュは宛先で差し替える。タイムアウトは5秒。
 - メールの配信は Resend（決定事項1）。
   - `POST https://api.resend.com/emails`、`Authorization: Bearer <RESEND_API_KEY>`。
   - `Idempotency-Key` にお知らせの ID を入れる。
@@ -50,6 +50,10 @@
     - `Idempotency-Key` は24時間有効で、256文字まで。
     - 同じキーの処理中の再送は 409 `concurrent_idempotent_requests`（再試行してよい）。同じキーで内容が違えば 409 `invalid_idempotent_request`（再試行しても通らないので、一時的でない失敗）。
   - 429 は一時的な失敗として Queue の再試行に任せるので、consumer の同時実行数（`max_concurrency`）は絞らない。
+- メールを送る口は1つ（`notification/infra/mail-sender.ts`。T-60「1.」）。`application/delivery.ts` は口だけを呼び、どちらで送るかを知らない。
+  - 実装は2つ：Resend（`resend.ts`）と Cloudflare Email Service（`cloudflare-email.ts`。`send_email` のバインディング `EMAIL`。T-60「2.」）。設定値 `MAIL_PROVIDER` で選ぶ（`mailSenderFor`）。
+  - 結果は `sent`・`rejected`（`notification_mail_rejected` に種類と `code` を出し、`failed`）・`limited`（Cloudflare の1日の枠。`notification_mail_provider_limit` に種類だけを出す）。一時的な失敗は投げる（Queue の再試行）。
+  - Cloudflare には冪等キーがなく、まれな二重送信を受け入れる（T-60「2.」）。
 - Webプッシュは RFC 8030 と RFC 8292（VAPID）。
   - 中身は RFC 8291（aes128gcm）で暗号化して送る。購読の `p256dh`・`auth` の鍵を受け取り、暗号化して保存する（T-35 で「実装しない」を改めた。docs/specs/T-35-notification-visibility.md「暗号化」）。鍵のない購読には本文なしで送る。
   - 公式で確かめたこと（実装PR）
@@ -392,6 +396,8 @@
 | `VAPID_PUBLIC_KEY` | vars | VAPID の公開鍵（base64url、非圧縮の点） |
 | `VAPID_SUBJECT` | vars | `mailto:` の連絡先（prod は `mailto:ops@kokohima.app`。T-12） |
 | `MAIL_FROM` | vars | 差出人 |
+| `MAIL_PROVIDER` | vars | メールをどちらで送るか。`"cloudflare"` なら Cloudflare Email Service、それ以外（空・未設定を含む）なら Resend。今はどの環境も `"resend"`（T-60「1.」） |
+| `EMAIL` | `send_email` のバインディング | Cloudflare Email Service の送信。すべての環境にある。prod は差出人を `notify@kokohima.app` に、staging は `notify@staging.example.invalid` に絞る。ローカル・E2E は `wrangler dev` のまねで送らない（T-60「3.」） |
 | `NOTIFICATION_START_AT` | vars | T-07 を有効にした時刻（Unixミリ秒）。これより前の通知だけの型の outbox の行は送らない（「古い outbox の行」）。未設定・正の整数でなければ、お知らせを作らない。prod は `1`（新しい D1 で古い行がないため。T-12）、staging は有効にするときに人が入れる（ローカル・E2E・単体テストは `1`） |
 | `MAIL_DAILY_LIMIT` | vars | サービス全体の1日のメール数の上限（決定事項8）。正の整数でなければ90（Resend の無料枠の1日100通より少し下）として扱う。E2E は偽の配信なので実質なしにする |
 
@@ -399,10 +405,10 @@
 - 送信ドメインの SPF・DKIM・DMARC は、Resend の手順で DNS に設定する（人が行う）。Terraform で管理するなら、`infra-change` スキルに従って別の PR にする。
 
 ### E2E用の偽のメール・プッシュ
-- E2E のエントリで、Resend とプッシュの宛先への `fetch` を偽の実装に向ける（T-06 の `e2eFetch` に足す）。
+- E2E のエントリで、プッシュの宛先への `fetch` を偽の実装に向ける（T-06 の `e2eFetch` に足す）。メールは送る口の手前で偽の口（`e2eMailSender`）に差し替え、呼ばれるたびに主キーのない表 `e2e_mails` に1行を書く（冪等キーでまとめない。T-60「1.」）。
 - 偽のプッシュのホストは、`createWorker` に渡す許可リストで足す。
 - テスト用ログインの利用者には、届かない宛先（`<user>@mail.e2e.invalid`）のメールアドレスを持たせる（メールの送り先を確かめるため）。
-- `/__e2e__/outbox/drain`（T-06）は、未処理の行がなくなるまで処理したあと、閲覧者宛ての届けていないお知らせも Queue を待たずに届ける。
+- `/__e2e__/outbox/drain`（T-06）は、未処理の行がなくなるまで処理したあと、閲覧者宛ての届けていないお知らせも Queue を待たずに届ける。drain の中では、お知らせを届ける `notification_deliver` を Queue に流さない（E2E の consumer と同時に届けて二重にしない。T-60「1.」）。
 - 送った中身（メールの宛先と件名・本文、プッシュの本文の長さ）は、E2E のエントリだけが作る表に残す。
 - `/__e2e__/notifications/sent` で、閲覧者に送ったものを読めるようにする（`E2E_MODE=1` のときだけ）。
 - 購読の登録は、テストから `POST /push/subscriptions` に偽の endpoint を送って行う（ブラウザの許可の画面は使わない）。
@@ -590,4 +596,6 @@
 | 2026-11-24 | お知らせにしないものに、ブロック・ブロックをやめたこと・通報を足した | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-24 | プッシュの中身を RFC 8291 で暗号化して送る（決定事項2と「実装しない」を改めた）、購読の鍵、Service Worker の文、断り・見送り・取り消し・抜けたはプッシュもメールも送らない、夜のプッシュを鳴らさない | T-35 実装PR（docs/specs/T-35-notification-visibility.md） |
 | 2026-11-24 | メールアドレスがない人（LINE でログインした人）の扱いを書いた。送り先の決め方は変えない | T-32 実装PR（docs/specs/T-32-line-login.md 決めたこと6） |
+| 2026-11-28 | メールを送る口を1つにし、Resend と Cloudflare Email Service を `MAIL_PROVIDER` で選ぶようにした（どの環境も Resend のまま）。`notification_mail_rejected` は `status` でなく `code` を出す。E2E の偽のメールは送る口で差し替える | T-60 実装PR①（docs/specs/T-60-cloudflare-email.md） |
+| 2026-11-28 | 「外部とのつなぎ方」で、Resend の項目（再試行で二重に送らない・公式で確かめたこと・429）と送る口の項目を分け、Cloudflare はまれな二重送信を受け入れると書いた。E2E のメールは送る口で差し替えると書いた。E2E の drain は `notification_deliver` を Queue に流さない | T-60 実装PR①のレビュー（PR #237） |
 | 2026-11-28 | 設定の部分更新を、パッチにある項目だけを1つの文で書くと明記した。設定画面の PATCH を順に送り、失敗時はその項目だけを戻し、あとに並んだ PATCH が変える項目は戻さないと書いた（T-35 の `lockScreen` も同じ扱い） | pryusei/kokohima-app#116（同時の部分更新で変更が失われる） |

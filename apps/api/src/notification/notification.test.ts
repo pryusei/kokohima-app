@@ -1181,13 +1181,13 @@ describe("指摘への追加の確認", () => {
     log.mockRestore();
   });
 
-  it("メールの一時的でない失敗は、状態コードをログに出す", async () => {
+  it("メールの一時的でない失敗は、状態コードを code としてログに出す", async () => {
     const log = vi.spyOn(console, "log");
     const { a, b } = await pair();
     h.delivery.state.mailNext.push(422);
     await flush(await invite(a, b));
     expect((await rowsOf(b)).at(-1)).toMatchObject({ outcome: "failed" });
-    expect(log.mock.calls.flat().join("\n")).toContain('"event":"notification_mail_rejected","kind":"invite_received","status":422');
+    expect(log.mock.calls.flat().join("\n")).toContain('"event":"notification_mail_rejected","kind":"invite_received","code":"422"');
     log.mockRestore();
   });
 
