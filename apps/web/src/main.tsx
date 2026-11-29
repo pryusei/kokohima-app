@@ -9,12 +9,14 @@ import { App } from "./App";
 import { AuthProvider } from "./auth/AuthProvider";
 import { ErrorBoundary } from "./errors/ErrorBoundary";
 import { startInstallListener } from "./install/install";
+import { startAppShell } from "./native/startAppShell";
 import { registerServiceWorker } from "./notifications/push";
 import { createQueryClient } from "./queryClient";
 import "./index.css";
 
 registerServiceWorker();
 startInstallListener();
+startAppShell();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("root element not found");
