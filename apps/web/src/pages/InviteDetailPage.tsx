@@ -40,6 +40,8 @@ function CounterForm({ invite, onSubmit }: { invite: DirectInvite; onSubmit: (st
   const [date, setDate] = useState(localDateOf(invite.startsAt));
   const [start, setStart] = useState(formatTime(invite.startsAt));
   const [end, setEnd] = useState(formatTime(invite.endsAt));
+  // 元と同じ日時は返せない（サーバーも断る）。同じあいだは押せなくし、案内を出す（docs/specs/T-66-invites-and-form.md「7.」）
+  const unchanged = date === localDateOf(invite.startsAt) && start === formatTime(invite.startsAt) && end === formatTime(invite.endsAt);
   return (
     <form
       className="flex flex-col gap-3 rounded-l bg-lamp-soft p-4"
@@ -64,7 +66,8 @@ function CounterForm({ invite, onSubmit }: { invite: DirectInvite; onSubmit: (st
           <input type="time" step={900} className={inputClass} value={end} onChange={(e) => setEnd(e.target.value)} />
         </Field>
       </div>
-      <SendButton type="submit" variant="primary">
+      {unchanged && <p className="text-s text-ink-muted">時間を変えると返せます</p>}
+      <SendButton type="submit" variant="primary" disabled={unchanged}>
         この時間で返す
       </SendButton>
     </form>

@@ -14,6 +14,7 @@ import { goBack, swappedSheetHeight } from "../router";
 import { OfflineBanner } from "./feedback";
 import { MOTION_MS, prefersReducedMotion, useExitAnimation } from "./motion";
 import { dragVelocity, sheetDragOffset, sheetDragOutcome, type DragOrigin, type DragSample } from "./sheetDrag";
+import { useDismissResultBand } from "./ResultBand";
 import { useDesktop } from "./useDesktop";
 
 // 下から出るシート（docs/specs/T-11-design.md「画面のつながり」、デザインシステム「BottomSheet」）
@@ -70,6 +71,11 @@ export function BottomSheet({ title, label, onClose, dismiss = false, children }
   // onClose を呼んだあと、外す（アンマウント）までは、出た形のまま描く（goBack は popstate が後から届くので、その間に戻って見えないように）
   const [gone, setGone] = useState(false);
   const desktop = useDesktop();
+  // 開いたら、出ている結果の帯を閉じる（帯がシートの入力欄やボタンに重ならないように。docs/specs/T-66-invites-and-form.md「8.」）
+  const dismissBand = useDismissResultBand();
+  useEffect(() => {
+    dismissBand();
+  }, [dismissBand]);
   // 差し替えの前のシートの高さ（M-03）。最初の描画で1回だけ読む。動きを止める設定では使わない（高さも中身も即時）
   const [swapFrom] = useState(() => (prefersReducedMotion() ? null : swappedSheetHeight()));
   // hold＝前の高さのまま（読み込み中）、reveal＝測った高さへ縮めている、null＝ふつう
