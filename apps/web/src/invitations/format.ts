@@ -125,3 +125,12 @@ export function broadcastStatusTone(b: Pick<Broadcast, "status" | "direction" | 
       return "quiet";
   }
 }
+
+/**
+ * 時間帯プリセットのチップが選ばれた見た目か（docs/specs/T-65-review-small-fixes.md「5.」）。
+ * 今の開始と終了がプリセットと同じときだけ。終了の 24:00 は入力欄の 00:00 とみなす（applyPreset と同じ）
+ */
+export function isPresetSelected(preset: { start: string; end: string } | undefined, start: string, end: string) {
+  if (!preset) return false;
+  return start === preset.start && end === (preset.end === "24:00" ? "00:00" : preset.end);
+}

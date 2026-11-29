@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../auth/tokenStore";
-import { broadcastStatusText, decideLabel, initialRange, inviteTimes, linkLabel, nextQuarter, statusText } from "../invitations/format";
+import { broadcastStatusText, decideLabel, isPresetSelected, initialRange, inviteTimes, linkLabel, nextQuarter, statusText } from "../invitations/format";
 import { json, mockFetch, renderApp, tokenBody, waitForShellGone } from "../test/helpers";
 
 // 時計は 2026-10-10T00:00:00Z（東京は土曜 09:00）
@@ -113,6 +113,15 @@ describe("表示の関数", () => {
     );
   });
 
+
+  it("isPresetSelected：開始と終了がプリセットと同じときだけ。終了の 24:00 は 00:00 とみなす（T-65「5.」）", () => {
+    expect(isPresetSelected({ start: "19:00", end: "23:00" }, "19:00", "23:00")).toBe(true);
+    expect(isPresetSelected({ start: "19:00", end: "23:00" }, "19:00", "22:00")).toBe(false);
+    expect(isPresetSelected({ start: "19:00", end: "23:00" }, "18:45", "23:00")).toBe(false);
+    expect(isPresetSelected({ start: "20:00", end: "24:00" }, "20:00", "00:00")).toBe(true);
+    expect(isPresetSelected(undefined, "19:00", "23:00")).toBe(false);
+  });
+
   it("「この時間なら」が返った送信の誘いは、代わりの時間を大きく、最初の時間を小さく出す（T-46）", () => {
     const base = { startsAt: "2026-10-10T06:00:00Z", endsAt: "2026-10-10T08:00:00Z" };
     const counterProposal = { startsAt: "2026-10-10T04:00:00Z", endsAt: "2026-10-10T06:00:00Z" };
@@ -211,6 +220,49 @@ describe("誘いの作成", () => {
       url: null,
       expiresIn: "until_start",
     });
+  });
+
+  // 時間帯のチップの選ばれた見た目（docs/specs/T-65-review-small-fixes.md「5.」）
+  it("ここ暇の枠（19:00〜23:00）から開くと「夜」だけが選ばれた見た目。時刻を変えると外れ、チップを押すとそのチップが選ばれる", async () => {
+    newPage(`?friend=${FRIEND_ID}&startsAt=2026-10-10T10:00:00.000Z&endsAt=2026-10-10T14:00:00.000Z`);
+    renderApp();
+    expect(await screen.findByText("あそぼ")).toBeVisible();
+    const chip = (name: string) => screen.getByRole("button", { name });
+    await waitFor(() => expect(chip("夜")).toHaveAttribute("aria-pressed", "true"));
+    expect(chip("昼")).toHaveAttribute("aria-pressed", "false");
+    expect(chip("夕方")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.change(screen.getByLabelText("終了"), { target: { value: "22:00" } });
+    expect(chip("夜")).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(chip("昼"));
+    expect(screen.getByLabelText("開始")).toHaveValue("11:00");
+    expect(chip("昼")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("夜")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("終了が 24:00 のプリセットも、押すと終了 00:00 になって選ばれた見た目", async () => {
+    newPage(`?friend=${FRIEND_ID}`, {
+      "/api/v1/me/presets": json({
+        day: { start: "11:00", end: "15:00" },
+        evening: { start: "16:00", end: "19:00" },
+        night: { start: "20:00", end: "24:00" },
+      }),
+    });
+    renderApp();
+    const night = await screen.findByRole("button", { name: "夜" });
+    await waitFor(() => expect(night).toHaveAttribute("aria-pressed", "false"));
+    await userEvent.click(night);
+    expect(screen.getByLabelText("終了")).toHaveValue("00:00");
+    expect(night).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("プリセットを読み込む前は、どれも選ばれていない見た目", async () => {
+    newPage(`?friend=${FRIEND_ID}&startsAt=2026-10-10T10:00:00.000Z&endsAt=2026-10-10T14:00:00.000Z`, {
+      "/api/v1/me/presets": () => new Promise<Response>(() => {}),
+    });
+    renderApp();
+    const night = await screen.findByRole("button", { name: "夜" });
+    expect(screen.getByLabelText("開始")).toHaveValue("19:00");
+    expect(night).toHaveAttribute("aria-pressed", "false");
   });
 
   it("送ると「送っています…」（押せない・灰色にしない）のあと、「✓ 送りました」を見せてから詳細へ置き換わる（シートは1つだけ。T-56 M-03）", async () => {

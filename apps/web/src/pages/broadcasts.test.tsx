@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../auth/tokenStore";
@@ -91,6 +91,29 @@ describe("募集の作成", () => {
       endsAt: "2026-10-10T03:15:00.000Z",
       expiresIn: "until_start",
     });
+  });
+
+  // 時間帯のチップの選ばれた見た目（docs/specs/T-65-review-small-fixes.md「5.」）
+  it("「昼・夕方・夜」はチップ。押すとそのチップだけが選ばれ、時刻を変えると外れる。終了 24:00 のプリセットも選ばれる", async () => {
+    newPage("", [friend(1), friend(2)], {
+      "/api/v1/me/presets": json({
+        day: { start: "11:00", end: "15:00" },
+        evening: { start: "16:00", end: "19:00" },
+        night: { start: "20:00", end: "24:00" },
+      }),
+    });
+    renderApp();
+    await screen.findByRole("list", { name: "宛先" });
+    const chip = (name: string) => screen.getByRole("button", { name });
+    for (const name of ["昼", "夕方", "夜"]) expect(chip(name)).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(chip("夕方"));
+    expect(chip("夕方")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("昼")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.change(screen.getByLabelText("開始"), { target: { value: "16:15" } });
+    expect(chip("夕方")).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(chip("夜"));
+    expect(screen.getByLabelText("終了")).toHaveValue("00:00");
+    expect(chip("夜")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("送ると「募っています…」、「✓ 募りました」を見せてから詳細へ置き換わる（送る操作のボタンと同じ部品。T-56 M-03）", async () => {
