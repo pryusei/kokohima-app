@@ -11,7 +11,7 @@ import { Field, inputClass } from "../ui/form";
 import { addDays, localInstant } from "./format";
 import { today } from "./queries";
 
-// 「時間を細かく決めて入れる」のシート（docs/specs/T-55-availability-week-grid.md「振る舞い 4.」。T-03 の開始・終了の指定）
+// 「時間を決めてここ暇にする」のシート（docs/specs/T-55-availability-week-grid.md「振る舞い 4.」。T-03 の開始・終了の指定。文言は T-67「9.」）
 // 昼・夕方・夜は週の帯で押す。ここでは日付・開始・終了を決めて作る。60日先まで選べる
 
 const HORIZON_DAYS = 60;
@@ -46,7 +46,7 @@ export function TimeRangeSheet({ onClose, onCreated }: { onClose: () => void; on
     onSuccess: (item) => {
       void queryClient.invalidateQueries({ queryKey: keys.availability.all() });
       if (item) onCreated(item);
-      // 「✓ 入れました」を短く見せてから、出る動きで閉じる（docs/specs/T-56-motion.md「M-03」）
+      // 「✓ ここ暇にしました」を短く見せてから、出る動きで閉じる（docs/specs/T-56-motion.md「M-03」）
       submit.succeed(() => setDismiss(true));
     },
   });
@@ -61,7 +61,7 @@ export function TimeRangeSheet({ onClose, onCreated }: { onClose: () => void; on
   };
 
   return (
-    <BottomSheet title="時間を決めて入れる" label="時間を決めて入れる" onClose={onClose} dismiss={dismiss}>
+    <BottomSheet title="時間を決めてここ暇にする" label="時間を決めてここ暇にする" onClose={onClose} dismiss={dismiss}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -89,8 +89,8 @@ export function TimeRangeSheet({ onClose, onCreated }: { onClose: () => void; on
           </Field>
         </div>
         <Note>終了が開始より前なら、翌日の時刻になります（22:00〜翌02:00）。60日先まで入れられます。</Note>
-        <SubmitButton state={submit.state} variant="lamp" sending="入れています…" done="入れました" disabled={date === ""}>
-          入れる
+        <SubmitButton state={submit.state} variant="lamp" sending="ここ暇にしています…" done="ここ暇にしました" disabled={date === ""}>
+          ここ暇にする
         </SubmitButton>
       </form>
       {create.isError && (
