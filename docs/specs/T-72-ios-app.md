@@ -1,6 +1,6 @@
 # T-72 仕様書：iOS アプリの土台（Capacitor・TestFlight・Universal Links）
 
-- 状態：下書き
+- 状態：実装中（実装PR①：Apple の登録なしで作れるもの。実装PR②：Apple の登録のあとの TestFlight の送信の確認・技術検証・本番の `APPLE_TEAM_ID`）
 - タスク票：docs/tasks/T-72-ios-app.md
 - 関係する要件：要求定義書「形態」、F-01（認証）、F-13（成立。カレンダーに追加）、F-16（通知）。docs/specs/T-12-release.md（Apple Developer Program を使わない）・T-25-installable-pwa.md 決めたこと1・T-28-line-share.md・T-59-choose-calendar-add.md・T-30-ci-review.md。docs/roadmap.md「あとで」のストア公開
 
@@ -82,14 +82,16 @@
 - 使うプラグインは `@capacitor/app`（Universal Links の受け取り）、`@capacitor/browser`（SFSafariViewController）、`@capacitor/app-launcher`（Safari・LINE に渡す）だけ。足すときは仕様書を直す。
 - 対応する iOS は 17.4 以上（決めたこと5）。iPhone だけにし、iPad は対象外（iPad では iPhone のアプリとして動く）。画面の向きは縦だけ。
 - 署名の設定は自動（Automatic Signing）にし、Team ID はプロジェクトに書かずビルドのときに渡す。Associated Domains の entitlement（`applinks:kokohima.app`）は T-73 で入れる（決めたこと11）。プッシュの entitlement（`aps-environment`）は T-74 で入れる。
-- アプリのアイコンは `apps/web/public/icon.svg` から作った 1024×1024 の透過なしの PNG（`apple-touch-icon.png` と同じ全面の黄色）。作り方は `apps/ios/README.md` に1行で残す。起動の画面は Capacitor の既定の storyboard の背景を `#f8f7f6`（`--kh-bg`）にするだけで、スプラッシュのプラグインは使わない。
+- アプリのアイコンは `apps/web/public/icon.svg` から作った 1024×1024 の透過なしの PNG（`apple-touch-icon.png` と同じ全面の黄色）。起動の画面は Capacitor の既定の storyboard のまま、その画像（`Splash.imageset`）を `#f8f7f6`（`--kh-bg`）の一色にする。スプラッシュのプラグインは使わない。作り方は `apps/ios/README.md` に残す。
+- `Info.plist` に `ITSAppUsesNonExemptEncryption = false` を入れる（HTTPS のほかに暗号を使わないので、App Store Connect の輸出の確認を送るたびに聞かれないようにする）。
+- `xcodebuild` が CI でスキームを見つけられるよう、共有のスキーム（`App.xcodeproj/xcshareddata/xcschemes/App.xcscheme`）をコミットする。送信の設定は `apps/ios/ios/ExportOptions.plist`（`teamID` は CI が足す）。
 - 安全領域（ノッチ・ホームバー）は `ios.contentInset: "automatic"` で WebView の外に出す。見え方は実機で確かめる（「確認事項」）。
 - バージョンは `1.0.0` で固定し、ビルド番号は CI の実行番号（`github.run_number`）。バージョンの付け方は T-52 で決める。
 
 ### 2. アプリ用の画面のビルド
 - `apps/web` に `build:app`（`vite build --mode app --outDir dist-app`）を足す。`apps/web/.env.app` に `VITE_API_ORIGIN=https://kokohima.app` を置く（秘密ではないのでコミットする）。
 - `apps/ios` の `build` は `pnpm --filter web build:app && npx cap sync ios`。
-- アプリ用のビルドの `index.html` には、Worker が付ける CSP と同じ中身の `<meta http-equiv="Content-Security-Policy">` を入れる（同梱したファイルには Worker のヘッダーが付かないため）。違いは `connect-src 'self' https://kokohima.app` と `img-src 'self' data: https://kokohima.app` だけ。`frame-ancestors` は meta では効かないので入れない。
+- アプリ用のビルドの `index.html` には、Worker が付ける CSP と同じ中身の `<meta http-equiv="Content-Security-Policy">` を入れる（同梱したファイルには Worker のヘッダーが付かないため）。`vite.config.ts` が Worker の `PAGE_CSP` から作る（`apps/web/src/native/appCsp.ts`）ので、Worker の CSP を変えるとアプリにも入る。違いは `connect-src 'self' https://kokohima.app` と `img-src 'self' data: https://kokohima.app` だけ。`frame-ancestors` は meta では効かないので入れない。
 - 紹介のページ（`landing.html`）はアプリに入れない。アプリは `index.html` から始まる。
 
 ### 3. アプリの中の画面の違い（`MODE === "app"` のときだけ）
@@ -103,6 +105,7 @@
 | `window.location.origin` で作って外に渡す URL（Google カレンダーの追加の `MeetupCalendarActions`、LINE の共有の `line.ts`） | 今のまま | 公開のオリジン（`VITE_API_ORIGIN`）で作る。アプリの中の遷移だけに使う `App.tsx`・`router.ts` は変えない |
 
 - アプリの中から送る API の要求は、T-73 で `VITE_API_ORIGIN` を前に付ける。このタスクでは要求を送らないので、`apiFetch` の宛先は変えない。
+- アプリかどうかは `apps/web/src/native/shell.ts` の `isAppShell()` で決める。Capacitor を読み込む所（`native/capacitor.ts` を動的に読み込む所）では、ビルドで分岐ごと落ちるよう `import.meta.env.MODE === "app"` をその場に書く。
 
 ### 4. 外のリンク
 - アプリの中で `target="_blank"` のリンクを押したとき、`window.open` を呼んだとき、.ics の一時的な URL へ移るときは、次の1つの関数（`apps/web/src/native/openExternal.ts`）を通す。
@@ -184,3 +187,4 @@
 | --- | --- | --- |
 | 2026-11-29 | 初版 | iOS のアプリを App Store に出すと持ち主が決めた |
 | 2026-11-29 | Associated Domains を T-73 へ、API キーを Admin・`main` だけに、APNs の検証を本番の環境に、ログインの検証を T-73 へ。T-73〜T-75 を台帳で予約 | #291 のレビュー |
+| 2026-11-29 | 起動の画面の画像・輸出の確認・共有のスキーム・CSP の作り方・`isAppShell` を実装に合わせて書いた。実装PRを①（Apple の登録なしで作れるもの）と②に分けた | 実装PR① |

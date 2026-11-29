@@ -7,7 +7,7 @@
 ## 概要
 - 最初のリリースは、友達だけに向けた Web アプリ（PWA）にする（Google の OAuth は本番の公開ステータスにする。使うスコープはすべて機微でないので、受けるのはブランドの確認だけ。決定事項7）。アプリストアには出さない（利用者と決めた）。ホーム画面への追加の体験は docs/specs/T-25-installable-pwa.md で整える。
 - 画面（`apps/web` のビルド）を、API と同じ Worker の静的アセットとして `https://kokohima.app` から出す。`/api` と画面が同じオリジンになるので、今の `__Host-` の Cookie と Origin の検査がそのまま使える。
-- ログインは Google だけにする。Sign in with Apple は設定で止め、コードは残す（Apple Developer Program を使わない。利用者と決めた）。
+- ログインは Google だけにする。Sign in with Apple は設定で止め、コードは残す（Apple Developer Program を使わない。利用者と決めた）。→ iOS のアプリを出すため、T-72 で Apple Developer Program を使うことにした。Sign in with Apple を戻すのは T-73（docs/specs/T-72-ios-app.md 決めたこと1・3）。
 - 画面と API の応答に、ブラウザ向けのセキュリティのヘッダー（CSP・HSTS など）を付ける。
 
 ## 前提

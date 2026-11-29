@@ -8,6 +8,7 @@ import { Section, SubScreen } from "../ui/Navigation";
 import { Switch } from "../ui/Switch";
 import { LockScreenPicker } from "../notifications/LockScreenPicker";
 import { useUpdatePreferences } from "../notifications/preferences";
+import { isAppShell } from "../native/shell";
 import { disablePush, enablePush, pushEnabled, pushSupported } from "../notifications/push";
 import { preferencesQuery } from "../notifications/queries";
 
@@ -22,7 +23,23 @@ const CATEGORIES: { key: Exclude<keyof NotificationPreferences, "lockScreen">; l
   { key: "calendar", label: "カレンダー" },
 ];
 
+/** iOS のアプリの通知（APNs）が入るまで（T-74）の案内（docs/specs/T-72-ios-app.md「3.」） */
+export const APP_PUSH_PENDING = "アプリの通知は、次の更新で使えるようになります。メールでは届きます";
+
 function PushSection() {
+  if (isAppShell()) {
+    return (
+      <Section title="この端末のプッシュ通知">
+        <div className="flex flex-col gap-3 rounded-l bg-surface p-4 shadow-card">
+          <Note>{APP_PUSH_PENDING}</Note>
+        </div>
+      </Section>
+    );
+  }
+  return <WebPushSection />;
+}
+
+function WebPushSection() {
   const supported = pushSupported();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [message, setMessage] = useState<string | null>(null);
