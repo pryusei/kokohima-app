@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { PRESET_NAMES, rowLabel } from "../availability/format";
 import { presetsQuery } from "../availability/queries";
 import { useAuth } from "../auth/AuthProvider";
+import { isAppShell } from "../native/shell";
 import { prefersReducedMotion } from "../ui/motion";
 import { BottomSheet } from "../ui/BottomSheet";
 import { connectionsQuery } from "../calendar/queries";
@@ -69,7 +70,8 @@ export function SettingsPage() {
         <ul className="rounded-l bg-surface px-4 shadow-card">
           {/* 問い合わせ（T-24）は公開の日から出す */}
           {isContactOpenNow() && <Row to="/settings/contact" label="問い合わせ" />}
-          <Row to="/settings/install" label="アプリとして使う" />
+          {/* ホーム画面に追加する案内（T-25）は、iOS のアプリの中では出さない（docs/specs/T-72-ios-app.md「3.」） */}
+          {!isAppShell() && <Row to="/settings/install" label="アプリとして使う" />}
           <Row to="/privacy" label="プライバシー ポリシー" />
           <Row to="/terms" label="利用規約" />
         </ul>

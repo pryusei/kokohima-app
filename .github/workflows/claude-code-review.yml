@@ -1,0 +1,42 @@
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  claude-review:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      # claude-code-action は OIDC のトークンを Claude の GitHub App のトークンに引き換えてコメントする
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Claude Code Review
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            このプルリクエストを日本語でレビューしてください。
+
+            観点：
+            1. 仕様書（docs/specs）・タスク台帳との整合性。T番号の重複や、台帳に未予約の番号を使っていないか
+            2. CLAUDE.md の規約に反していないか（秘密情報の扱いを含む）
+            3. ここ暇の設計思想（「知らせない」配慮、見せる／見せない設定）との整合性
+            4. バグ・セキュリティ・パフォーマンス上の問題
+            5. テストの過不足
+
+            出力：
+            - 総評を先に、その後に重要度順（高・中・低）の指摘
+            - 良い点も挙げる
+            - 推測で断定しない。根拠が弱い指摘は「要確認」と明記する
+            - 簡潔に。問題がなければその旨を伝える
+          claude_args: |
+            --max-turns 10
