@@ -29,6 +29,7 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 見せる／見せない | SharingPolicy | 自分のここ暇を友達ごとに見せるか（初期値：見せる） |
 | 行きたい | Wish | 行きたい店やしたいことを、日時を決めずに置いておくもの（wish コンテキスト。docs/specs/T-22-wishlist.md）。状態の遷移はない |
 | 見せない相手（行きたいの） | WishExclusion | その行きたいを見せない友達。行きたいごとに選ぶ。SharingPolicy とは別 |
+| ここ暇って？（見本） | GuestSample | ログインの前の受け口（ゲストページ）に出す、作り物のデータの画面の見本。本物のデータを使わず、API を呼ばない（docs/specs/T-80-guest-preview.md「6.」） |
 | 問い合わせ | ContactMessage | 設定から運営に送る問い合わせ（contact コンテキスト。docs/specs/T-24-contact.md）。Slack の非公開のチャンネルに届く |
 | 受付番号 | receiptId | 問い合わせの outbox の id。T-13 の問い合わせ番号（requestId）とは別 |
 | 輪 | Ring | 輪のリンクで入った人の集まり。作った人を含めて10人まで。期限から30日で消える（social。docs/specs/T-38-ring-link.md）。フォーカスの輪（T-46・T-47）とは別 |

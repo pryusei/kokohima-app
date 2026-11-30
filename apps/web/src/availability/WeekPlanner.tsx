@@ -1,6 +1,6 @@
 import { DEFAULT_PRESETS, myAvailabilitySchema, type MyAvailability, type PresetName, type Presets } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKeys } from "../api/idempotency";
 import { keys } from "../api/keys";
@@ -13,6 +13,7 @@ import { useOnline } from "../ui/online";
 import { useResultBand, type BandMessage } from "../ui/ResultBand";
 import { MotionRow, useRowExits } from "../ui/RowMotion";
 import { formatDate, localDateOf, PRESET_NAMES, rowLabel, WEEKDAYS } from "./format";
+import { showShareImageEntry } from "./imageExport";
 import { mineQuery, presetsQuery, rulesQuery, today as todayOf } from "./queries";
 import { RecurrenceSheet, ruleSummary } from "./RecurrenceSheet";
 import { createErrorText, TimeRangeSheet } from "./TimeRangeSheet";
@@ -43,6 +44,24 @@ import {
 // カレンダーと連携していれば、空いているマスに青緑の点（T-06 の空きの候補。予定の中身は出さない）
 
 type MyList = { items: MyAvailability[]; nextCursor: null };
+
+/** 読む前の自分のここ暇（同じ参照を渡して、画像のシートの描き直しを増やさない） */
+const NO_ITEMS: MyAvailability[] = [];
+
+// 画像でシェアのシート（docs/specs/T-79-availability-image.md「1.」）。押したときに読む。読めなければシートの中に静かに知らせる
+function ShareImageLoadFailed({ onClose }: { onClose: () => void }) {
+  return (
+    <BottomSheet title="画像でシェア" label="画像でシェア" onClose={onClose}>
+      <LoadError retry={() => window.location.reload()} />
+    </BottomSheet>
+  );
+}
+const ShareImageSheet = lazy(() =>
+  import("./ShareImageSheet").then(
+    (m) => ({ default: m.ShareImageSheet }),
+    () => ({ default: ShareImageLoadFailed }),
+  ),
+);
 
 /** 1回の操作。undo は「取り消す」で戻す操作（戻す操作には、さらに「取り消す」を出さない） */
 type Change =
@@ -445,7 +464,7 @@ function useNow() {
   return now;
 }
 
-type Open = { kind: "time" } | { kind: "rule" } | { kind: "cell"; cell: Cell } | null;
+type Open = { kind: "time" } | { kind: "rule" } | { kind: "image" } | { kind: "cell"; cell: Cell } | null;
 
 export function WeekPlanner() {
   // 日付は開いたときに決める（日をまたいで開いたままでも、読み込みのキーがずれないように）
@@ -454,6 +473,8 @@ export function WeekPlanner() {
   const [open, setOpen] = useState<Open>(null);
   // 結果の一文と「取り消す」は、アプリに1つの結果の帯に出す（シートを開いているときもシートの上。docs/specs/T-56-motion.md「M-09」）
   const showToast = useResultBand();
+  // アプリ（WKWebView）でファイルの共有を使えなければ、画像でシェアを出さない（T-79「5.」）
+  const [imageEntry] = useState(showShareImageEntry);
 
   // プリセットが読めるまではマスを押せない（時刻・過ぎた時間帯・どのマスに入るかが、プリセットで決まるため）
   const presetsResult = useQuery(presetsQuery());
@@ -525,7 +546,14 @@ export function WeekPlanner() {
         lastCreated={lastCreated}
         onPress={press}
       />
-      <Legend calendar={calendar.connected} />
+      <div className="flex items-center justify-between gap-2">
+        <Legend calendar={calendar.connected} />
+        {imageEntry && (
+          <Button variant="ghost" className="shrink-0" disabled={!ready} onClick={() => setOpen({ kind: "image" })}>
+            画像でシェア
+          </Button>
+        )}
+      </div>
       {calendar.reauth && (
         <Note>
           カレンダーの連携が切れています。
@@ -558,6 +586,11 @@ export function WeekPlanner() {
         />
       )}
       {open?.kind === "rule" && <RecurrenceSheet onClose={() => setOpen(null)} />}
+      {open?.kind === "image" && (
+        <Suspense fallback={null}>
+          <ShareImageSheet dates={dates} today={today} presets={presets} items={mineItems ?? NO_ITEMS} onClose={() => setOpen(null)} />
+        </Suspense>
+      )}
       {openCell && cellSheetShown && (
         <CellSheet
           cell={openCell}

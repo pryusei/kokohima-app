@@ -51,12 +51,8 @@ export function SettingsPage() {
     <SubScreen title="設定" back="/friends">
       <div className="flex items-center gap-4 py-2">
         <Avatar name={me.data?.displayName ?? null} src={me.data?.avatarUrl ?? null} size="l" />
-        <div className="flex min-w-0 flex-col">
-          <span className="truncate text-l font-bold">{me.data ? (me.data.displayName ?? "表示名は未設定です") : ""}</span>
-          <Link to="/settings/account" className="text-s text-action underline">
-            表示名・アイコンを変える
-          </Link>
-        </div>
+        {/* 名前とアイコンを変える入口は、下の行「アカウント」だけにする（docs/specs/T-81-settings-small-fixes.md「1.」） */}
+        <span className="min-w-0 truncate text-l font-bold">{me.data ? (me.data.displayName ?? "表示名は未設定です") : ""}</span>
       </div>
       <ul className="rounded-l bg-surface px-4 shadow-card">
         <Row to="/settings/calendar" label="カレンダー連携" value={status ? CALENDAR_STATUS[status] : undefined} />
@@ -64,7 +60,7 @@ export function SettingsPage() {
         <Row to="/settings/notifications" label="通知の設定" />
         {/* ブロックした人（T-33）は始める日から出す */}
         {isSafetyOpenNow() && <Row to="/settings/blocks" label="ブロックした人" />}
-        <Row to="/settings/account" label="アカウント" />
+        <Row to="/settings/account" label="アカウント" value="名前・アイコン・退会" />
       </ul>
       <Section title="このアプリについて">
         <ul className="rounded-l bg-surface px-4 shadow-card">

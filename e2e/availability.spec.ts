@@ -149,3 +149,26 @@ test("Aが時間帯プリセットで「大学」を押して保存すると、�
   const item = day.getByRole("listitem").filter({ hasText: a.displayName });
   await expect(item).toContainText("4限のあと 16:15〜19:00");
 });
+
+test("ここ暇を入れて「画像でシェア」→「横長（X）」→「画像を保存」で、1200×630 の PNG が保存される（T-79）", async ({ loggedInPage: page }) => {
+  const tomorrow = tokyoDate(1);
+  await addNight(page, tomorrow.date);
+
+  await page.getByRole("button", { name: "画像でシェア" }).click();
+  const dialog = sheet(page, "画像でシェア");
+  await expect(dialog.getByRole("img", { name: /^画像の見本。.+ のここ暇 1つ$/ })).toBeVisible();
+  await dialog.getByRole("button", { name: "横長（X）" }).click();
+  // Chromium の Playwright ではファイルの共有を使えないので、保存のボタンだけ
+  await expect(dialog.getByRole("button", { name: "共有する" })).toHaveCount(0);
+  const save = dialog.getByRole("button", { name: "画像を保存" });
+  await expect(save).not.toHaveAttribute("aria-disabled");
+  const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);
+  expect(download.suggestedFilename()).toBe(`kokohima-${tokyoDate(0).date}.png`);
+
+  // PNG の頭（署名8バイト＋IHDR）から大きさを読む
+  const chunks: Buffer[] = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer);
+  const png = Buffer.concat(chunks);
+  expect(png.subarray(1, 4).toString("ascii")).toBe("PNG");
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+});

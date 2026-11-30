@@ -53,7 +53,9 @@ describe("招待リンクの受け口", () => {
     expect(setItem).not.toHaveBeenCalled();
     const lookup = calls.find((c) => c.url === "/api/v1/invite-links/lookup");
     expect(JSON.parse(String(lookup?.init.body))).toEqual({ token: "secret-invite-token" });
-    // ログインは returnTo=/invite で始める
+    // ログインは「友達になる」を押してから、returnTo=/invite で始める（T-80）
+    await userEvent.click(screen.getByRole("button", { name: "友達になる" }));
+    expect(setItem).not.toHaveBeenCalled();
     expect(await screen.findByRole("link", { name: "Googleでログイン" })).toHaveAttribute(
       "href",
       "/api/v1/auth/google/start?returnTo=%2Finvite",
@@ -130,6 +132,10 @@ describe("招待リンクの受け口", () => {
       window.history.replaceState(null, "", "/invite?openExternalBrowser=1#t=secret-invite-token");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       renderApp();
+      // 帯は、ログインのボタンと同じく「友達になる」を押してから出す（T-80「2.」）
+      await screen.findByText("あきさんから、ここ暇の友達の招待が届いています。");
+      expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "友達になる" }));
       const reopen = await screen.findByRole("link", { name: "ブラウザで開き直す" });
       expect(reopen).toHaveAttribute("href", "/invite?openExternalBrowser=1#t=secret-invite-token");
       expect(window.location.hash).toBe("");
@@ -152,6 +158,7 @@ describe("招待リンクの受け口", () => {
       window.history.replaceState(null, "", "/invite");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       const { unmount } = renderApp();
+      await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
       expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
       unmount();
@@ -167,6 +174,7 @@ describe("招待リンクの受け口", () => {
       window.history.replaceState(null, "", "/invite#t=x");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       renderApp();
+      await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
       expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
     });
