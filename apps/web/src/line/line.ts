@@ -1,12 +1,15 @@
 // LINEで送る・LINEのアプリ内ブラウザの見分け（docs/specs/T-28-line-share.md）
 // LINEのAPIは呼ばない。共有は line.me の共有のURLを開くだけ
 
+import { publicOrigin } from "../native/shell";
+
 /** LINEのアプリ内ブラウザで開いたURLを、外のブラウザで開き直させるLINEの決まりのクエリ */
 export const OPEN_EXTERNAL_BROWSER = "openExternalBrowser";
 
 /** URL の `#` の前に `?openExternalBrowser=1` を足す。フラグメント（招待リンクのトークン）はそのまま */
 export function withOpenExternalBrowser(url: string): string {
-  const u = new URL(url, window.location.origin);
+  // iOS のアプリでは公開のオリジンで解く（docs/specs/T-72-ios-app.md「3.」）
+  const u = new URL(url, publicOrigin());
   u.searchParams.set(OPEN_EXTERNAL_BROWSER, "1");
   // 相対のURL（`/invite#t=…`）は相対のまま返す
   return /^https?:\/\//i.test(url) ? u.toString() : `${u.pathname}${u.search}${u.hash}`;

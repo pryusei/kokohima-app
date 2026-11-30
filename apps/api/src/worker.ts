@@ -2,6 +2,7 @@ import { createApp, defaultDeps } from "./app";
 import { DORMANCY_BATCH, markDormantConnections, wakeDormantConnections } from "./calendar/application/dormancy";
 import { assignSyncs } from "./calendar/application/sync";
 import type { AppDeps, Bindings, JobMessage } from "./env";
+import { APPLE_APP_SITE_ASSOCIATION_PATH, appleAppSiteAssociation } from "./http/appleAppSiteAssociation";
 import { isApiPath, withApiHeaders, withPageHeaders } from "./http/securityHeaders";
 import { REFRESH_COOKIE_NAME } from "./identity/cookies";
 import { handleBatch } from "./jobs/consumer";
@@ -74,6 +75,8 @@ export async function routeRequest(
   ctx: ExecutionContext,
 ): Promise<Response> {
   const { pathname } = new URL(request.url);
+  // iOS のアプリの Universal Links（docs/specs/T-72-ios-app.md「API」）。ASSETS の有無によらず、静的アセットより先に返す
+  if (pathname === APPLE_APP_SITE_ASSOCIATION_PATH) return appleAppSiteAssociation(request.method, env.APPLE_TEAM_ID);
   if (isApiPath(pathname) || !env.ASSETS) return withApiHeaders(await app.fetch(request, env, ctx));
   if (request.method !== "GET" && request.method !== "HEAD") {
     return withPageHeaders(pathname, new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } }));

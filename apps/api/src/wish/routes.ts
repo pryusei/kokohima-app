@@ -99,8 +99,8 @@ export function wishRoutes() {
     const body = createWishSuggestionRequestSchema.safeParse(await json(c));
     if (!body.success) return validationFailed(c, body.error);
     const started = await suggestions.startSuggestion(ctx(c), c.var.viewer.userId, {
-      area: body.data.area as string,
-      query: body.data.query as string,
+      message: body.data.message as string,
+      area: body.data.area,
     });
     if (started.kind === "unavailable") return problem(c.get("requestId"), 503, "unavailable", "Service Unavailable");
     if (started.kind === "in_flight") return conflict(c);

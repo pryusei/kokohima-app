@@ -27,6 +27,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { WelcomePage } from "./pages/WelcomePage";
 import { AccountSettingsPage, PresetSettingsPage, SettingsPage } from "./pages/SettingsPage";
 import { behindTab, navigate, useLocation, useNavigationScroll } from "./router";
+import { isAppShell } from "./native/shell";
 import { Button } from "./ui/Button";
 import { Loading } from "./ui/feedback";
 import { TabShell, type TabPath } from "./ui/Navigation";
@@ -174,7 +175,8 @@ function SignedIn({ pathname, search }: { pathname: string; search: string }) {
   if (pathname === "/settings/calendar") return <CalendarSettingsPage search={search} />;
   if (pathname === "/settings/presets") return <PresetSettingsPage />;
   if (pathname === "/settings/notifications") return <NotificationSettingsPage />;
-  if (pathname === "/settings/install") return <InstallPage />;
+  // ホーム画面に追加する案内（T-25）は、iOS のアプリの中では設定のトップに置き換える（docs/specs/T-72-ios-app.md「3.」）
+  if (pathname === "/settings/install") return isAppShell() ? <Redirect to="/settings" /> : <InstallPage />;
   if (pathname === "/settings/account") return <AccountSettingsPage search={search} />;
   // 問い合わせ（T-24）。公開の日より前は、知らない経路と同じ扱い（みんなのタブ）
   if (pathname === "/settings/contact" && isContactOpenNow()) return <ContactPage />;

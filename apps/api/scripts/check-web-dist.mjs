@@ -12,6 +12,7 @@ import {
   jstToday,
   revisionNoticeLine,
 } from "./lib/effective-date.mjs";
+import { APP_SHELL_PATTERNS } from "./lib/app-shell.mjs";
 import { landingProblems } from "./lib/landing.mjs";
 import { findPublishedStrings, PRODUCTION_ORIGIN } from "./lib/published-notice.mjs";
 
@@ -42,7 +43,7 @@ for (const name of ["_headers", "_redirects"]) {
   if (existsSync(join(dist, name))) errors.push(`dist に ${name} があります`);
 }
 
-// E2E 用の名前と Apple のログインのボタンが入っていないこと
+// E2E 用の名前・Apple のログインのボタン・iOS のアプリのコードが入っていないこと
 const forbidden = [
   /__e2e__/,
   /e2eLogin|e2eExpireBroadcast|e2eCalendar|e2eOutbox|e2eFetch|e2eNotification|e2eDeliverPending|e2eOgpFetch|E2E_LINK_PREVIEW|e2eContact|E2E_CONTACT/,
@@ -50,6 +51,8 @@ const forbidden = [
   /Appleでログイン/,
   // 文言が変わっても見つかるように、Apple のボタンには data-provider="apple-login" の目印を付けている
   /apple-login/,
+  // iOS のアプリだけのコード（Capacitor。docs/specs/T-72-ios-app.md「振る舞い 7.」）
+  ...APP_SHELL_PATTERNS,
 ];
 const walk = (dir) =>
   readdirSync(dir).flatMap((f) => {
