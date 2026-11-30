@@ -61,6 +61,7 @@
           <div class="lp-when">月曜 21:14</div>
           <h2 id="step-1">金曜の夜、<br />空いてる。</h2>
           <p>空いている時間に「ここ暇」を置くだけ。見せる友達は、自分で選べます。</p>
+          <p class="lp-aside">友達とは、招待リンクか「輪」でつながります。輪は、サークルやクラスなど、いつものメンバーで入るリンクで、入った人どうしが友達になります。</p>
           <p class="lp-aside">カレンダーをつなぐと、空いている時間を候補に出します。読むのは空き／埋まりだけです。</p>
           <div class="lp-stage" aria-hidden="true">
             <div class="lp-chips"><span class="lp-chip lp-chip-glow">金 夜 19:00〜23:00</span><span class="lp-chip lp-chip-repeat">毎週 土 昼</span></div>
@@ -106,6 +107,63 @@
           </div>
         </section>
       </div>
+
+      <div class="lp-wrap lp-more">
+        <section class="lp-screens" aria-labelledby="screens">
+          <h2 id="screens">実際の画面</h2>
+          <div class="lp-shots">
+            <figure>
+              <img src="/landing/minna.webp" width="780" height="1280" loading="lazy" decoding="async" alt="「みんな」の画面。みお・あやの「ここ暇」が、12月2日の夕方・夜などの時間で並び、それぞれに「この時間に誘う」のボタンがある" />
+              <figcaption>みんな：友達の「ここ暇」が、時間の順に並びます。</figcaption>
+            </figure>
+            <figure>
+              <img src="/landing/week.webp" width="780" height="940" loading="lazy" decoding="async" alt="「ここ暇」の画面。今日から7日間の昼・夕方・夜のマスが並び、水曜の夜と金曜の昼に「暇」の印がある" />
+              <figcaption>ここ暇：週の帯のマスを押すと、その時間が「ここ暇」になります。</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section class="lp-try" aria-labelledby="try">
+          <h2 id="try">さわってみる</h2>
+          <p>マスを押すと灯ります。見本なので、保存はされません。</p>
+          <fieldset class="lp-try-grid">
+            <legend>見本の週の帯</legend>
+            <span class="lp-try-corner"></span>
+            <span class="lp-try-day">土</span>
+            <span class="lp-try-day">日</span>
+            <span class="lp-try-day">月</span>
+            <span class="lp-try-day">火</span>
+            <span class="lp-try-day">水</span>
+            <span class="lp-try-day">木</span>
+            <span class="lp-try-day">金</span>
+            <span class="lp-try-row">昼</span>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="土 昼" checked /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="日 昼" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="月 昼" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="火 昼" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="水 昼" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="木 昼" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="金 昼" /><span></span></label>
+            <span class="lp-try-row">夕方</span>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="土 夕方" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="日 夕方" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="月 夕方" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="火 夕方" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="水 夕方" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="木 夕方" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="金 夕方" /><span></span></label>
+            <span class="lp-try-row">夜</span>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="土 夜" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="日 夜" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="月 夜" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="火 夜" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="水 夜" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="木 夜" /><span></span></label>
+            <label class="lp-try-cell"><input type="checkbox" aria-label="金 夜" checked /><span></span></label>
+          </fieldset>
+          <p class="lp-aside">見せる友達は、あとから選べます。</p>
+        </section>
+      </div>
     </main>
 
     <footer class="lp-end">
@@ -116,6 +174,7 @@
             <a class="lp-cta bg-lamp text-on-lamp" href="/login"
               >灯りをつけにいく<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg
             ></a>
+            <p class="lp-sub"><a href="/gacha">ログインなしで遊ぶ：暇つぶしガチャ</a></p>
           </div>
         </div>
         <p class="lp-age">13歳以上の人が使えます。18歳未満の人は、保護者の同意を得てから使ってください。</p>

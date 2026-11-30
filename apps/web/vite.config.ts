@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { PAGE_CSP } from "../api/src/http/securityHeaders";
+import { gachaExcludePlugin, gachaPagesPlugin } from "./gacha/vitePlugin";
 import { appCsp } from "./src/native/appCsp";
 
 // HTTPS で出すとき（iphone の E2E）は、Origin を https://localhost:5174 にした別の API（:8789）へ中継する（docs/specs/T-21-webkit-e2e.md）
@@ -29,7 +30,14 @@ export default defineConfig(({ mode }) => {
   return {
   // E2E_HTTPS=1 のときだけ、自己署名の証明書の HTTPS で出す。WebKit は http://localhost では
   // __Host- の Secure の Cookie を保存しないので、iphone（WebKit）の E2E はこちらで回す（docs/specs/T-21-webkit-e2e.md）
-  plugins: [react(), tailwindcss(), ...(https ? [basicSsl()] : []), ...(apiOrigin ? [appCspMeta(apiOrigin)] : [])],
+  // 暇つぶしガチャの結果のページ（docs/specs/T-84-gacha.md「振る舞い 3.」）。iOS のアプリには入れない
+  plugins: [
+    react(),
+    tailwindcss(),
+    ...(https ? [basicSsl()] : []),
+    ...(apiOrigin ? [appCspMeta(apiOrigin)] : []),
+    ...(app ? [gachaExcludePlugin()] : [gachaPagesPlugin()]),
+  ],
   // `zod` の読み込みを、CSP のための設定（jitless）を済ませるファイルに向ける（docs/specs/T-12-release.md「セキュリティのヘッダー」）。
   // zodConfig.ts 自身は `zod/v4` を読むので、ここには当たらない
   resolve: {
@@ -41,13 +49,18 @@ export default defineConfig(({ mode }) => {
     __CONTACT_FORCE_OPEN__: JSON.stringify(process.env.E2E === "1"),
     __SAFETY_FORCE_OPEN__: JSON.stringify(process.env.E2E === "1"),
   },
-  // 入口は SPA（index.html）と、JavaScript なしの紹介のページ（landing.html。docs/specs/T-44-landing.md「5.」）の2つ。
-  // iOS のアプリには紹介のページを入れない
+  // 入口は SPA（index.html）と、JavaScript なしの紹介のページ（landing.html。docs/specs/T-44-landing.md「5.」）と、
+  // 暇つぶしガチャ（gacha.html。docs/specs/T-84-gacha.md 決めたこと1）。iOS のアプリには紹介のページとガチャを入れない
   build: {
     rollupOptions: {
       input: {
         index: fileURLToPath(new URL("./index.html", import.meta.url)),
-        ...(app ? {} : { landing: fileURLToPath(new URL("./landing.html", import.meta.url)) }),
+        ...(app
+          ? {}
+          : {
+              landing: fileURLToPath(new URL("./landing.html", import.meta.url)),
+              gacha: fileURLToPath(new URL("./gacha.html", import.meta.url)),
+            }),
       },
     },
   },
