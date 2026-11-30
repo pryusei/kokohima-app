@@ -23,7 +23,7 @@ export const IMAGE_COLORS = {
   surface: "#ffffff",
   "surface-sunken": "#f2f1f0",
   ink: "#23221e",
-  "ink-muted": "#706d65",
+  "ink-muted": "#6c6961",
   line: "#d6d3d0",
   lamp: "#ffcc17",
   "lamp-soft": "#fff5d1",
