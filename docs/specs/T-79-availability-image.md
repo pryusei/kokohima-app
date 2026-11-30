@@ -131,6 +131,7 @@ PR の「判断してほしいこと」1〜7は、すべて A（推奨）に決�
 - [x] アプリ（`MODE === "app"`）：保存を出さない、判定が偽なら入口のボタンを出さない
 - [x] ストレージに書かない：シートを開いて共有・保存しても localStorage・sessionStorage に書かない
 - [x] 色の直書きの検査（`apps/web/src/ui/colors.test.ts`）がそのまま通る（新しいファイルも対象）
+- [x] Zod の `jitless`（`apps/web/src/zodConfig.test.ts`）：入口を通らずに共有のスキーマだけを読んでも済んでいる。シートを遅延読み込みにして共通の chunk ができても、本番と同じ形の E2E（`e2e/release.spec.ts`）で CSP の違反が出ない（T-12 を直した）
 - 他人のIDでは取得・更新できないテスト：新しい API がないので、今の API のテストのまま
 
 ### E2Eテスト（対象にする利用者の流れ）
@@ -155,3 +156,4 @@ PR の「判断してほしいこと」1〜7は、すべて A（推奨）に決�
 | 2026-11-29 | 初版 | issue pryusei/kokohima-app#284 |
 | 2026-11-29 | 実装した。見出しを1行（「11/24〜11/30 のここ暇」）にし、置き場所（`shareImage.ts`・`imageCanvas.ts`・`imageExport.ts`・`ShareImageSheet.tsx`）を書いた | 実装PR |
 | 2026-11-30 | 判断してほしいこと1〜7を A に決めた | レビュー |
+| 2026-11-30 | シートの遅延読み込みで共通の chunk ができ、Zod の `jitless` が間に合わずに CSP の違反が出たので、`zod` の読み込みを `zodConfig.ts` に向けた（T-12・T-49 を直した） | 実装PR（本番と同じ形の E2E） |
