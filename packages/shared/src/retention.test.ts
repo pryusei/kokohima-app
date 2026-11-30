@@ -25,6 +25,7 @@ describe("保存期間の数（T-19「9.」）", () => {
       linkInvitesHours: 24,
       linkInviteMaxDays: 7,
       auditEventsDays: 30,
+      landingCountsDays: 400,
       idempotencyKeysHours: 24,
       freeBusyCacheMinutes: 5,
     });

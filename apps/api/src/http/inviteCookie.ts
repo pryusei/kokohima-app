@@ -37,6 +37,12 @@ export const getLinkInviteCookie = (c: Context<AppEnv>) => get(c, LINK_INVITE);
 export const setLinkInviteCookie = (c: Context<AppEnv>, token: string) => set(c, LINK_INVITE, token);
 export const clearLinkInviteCookie = (c: Context<AppEnv>) => clear(c, LINK_INVITE);
 
+/**
+ * 招待・輪・誘いのリンクの Cookie（値が空でない）のどれかがあるか。新しい利用者の登録した数の経路を決めるだけに使う
+ * （docs/specs/T-83-landing-source-count.md「振る舞い 4.」）。値は返さず、残さない
+ */
+export const hasLinkCookie = (c: Context<AppEnv>) => !!get(c, INVITE) || !!get(c, RING) || !!get(c, LINK_INVITE);
+
 /** ログアウト・退会：共有の端末で、次の人に前の人の招待・輪・誘いのリンクを引き継がない */
 export function clearLinkCookies(c: Context<AppEnv>) {
   clearInviteCookie(c);

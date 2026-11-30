@@ -116,6 +116,7 @@
 | `link_preview_cleanup_failed` | log | `name`（errorName） | link-preview/application/previews.ts |
 | `wish_suggest_config_invalid`・`wish_suggest_global_limit` | log | なし | wish/application/suggestions.ts |
 | `wish_suggest_call` | log | `outcome`（enum）、`reason`・`stopReason`（enum、null）、`status`（httpStatus、null）、`model`（label）、`inputTokens`・`outputTokens`・`cacheReadTokens`・`cacheWriteTokens`・`searches`（count、null）、`candidates`（count）、`dropped`（enumCounts、null）、`fallback`（enum。`none`・`used`。T-76）、`ms`（count） | 同上 |
+| `landing_count_failed`・`signup_count_failed` | log | `name`（errorName） | analytics/application/counts.ts（T-83） |
 | `report_delivered_after_withdrawal`・`contact_delivered_after_withdrawal` | warn | `id`（uuid） | contact/application/report.ts・deliver.ts |
 | `unhandled_error` | error | `requestId`（uuid）、`name`（errorName） | app.ts |
 | `client_error` | warn | `kind`・`name`・`route`（enum。`packages/shared` の `CLIENT_ERROR_KINDS`・`CLIENT_ERROR_NAMES`・`CLIENT_ERROR_ROUTES`）、`appVersion`（appVersion） | http/clientErrors.ts（T-18） |
@@ -217,3 +218,4 @@
 | 2026-11-29 | 定数に `cleanup_link_invites`（`CRON_STEPS`）と `link_invite_lookup`（`RATE_LIMIT_GROUPS`）を足した。main に入った T-38 の `cleanup_rings`・`ring_lookup` も確かめの一覧に足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 「3.」の値の型に `appVersion`、「4.」に `client_error`・`client_error_dropped` を足した。`rate_limit_skipped` の `limiter` に `RL_CLIENT_ERRORS_IP`・`RL_CLIENT_ERRORS_GLOBAL`、`RATE_LIMIT_GROUPS` に `client_errors` を足したことを書いた | T-18 実装PR（docs/specs/T-18-client-errors.md） |
 | 2026-11-29 | `wish_suggest_call` に `fallback` を足し、`stopReason` の値にベータの `compaction` を足した | T-76 実装PR（docs/specs/T-76-wish-connect-place.md「ログ」） |
+| 2026-11-30 | 「4.」に `landing_count_failed`・`signup_count_failed` を足した | T-83 実装PR（docs/specs/T-83-landing-source-count.md「振る舞い 3.」「4.」） |

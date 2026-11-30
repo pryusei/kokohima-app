@@ -73,6 +73,7 @@
 | `GET /api/v1/health/ready` | `health_ready` | IP | 60秒に30回（拠点ごと、おおよそ） | `RL_PUBLIC` | 429 `rate_limited`（T-13） |
 | `PUT /api/v1/me/avatar` | `avatar_upload` | 利用者 ID | 60秒に20回（拠点ごと、おおよそ） | `RL_USER` | 429 `rate_limited`（T-27。配信の `GET /api/v1/avatars/{avatarId}` には付けない。T-27 決めたこと6） |
 | `POST /api/v1/client-errors` | `client_errors` | IP と全体（固定の鍵 `client_errors:global`） | IP ごとに60秒に10回、全体で60秒に60回（拠点ごと、おおよそ） | `RL_CLIENT_ERRORS_IP`・`RL_CLIENT_ERRORS_GLOBAL` | 429 `rate_limited`。超えたときの `rate_limited` のログは出さない。判定できないときは通さずに204で捨てる（T-18） |
+| 紹介のページ・ガチャを開いた数を足す前（`/`・`/gacha`・`/gacha/r/<番号>`。T-83） | `page_views` | IP | 60秒に30回（拠点ごと、おおよそ） | `RL_PUBLIC` | 返事は変えず、数を足さない（ログも出さない。docs/specs/T-83-landing-source-count.md「振る舞い 3.」） |
 | `POST /api/v1/meetups/{id}/ics-links` | — | 利用者 ID | 直近5分で20本（厳密） | D1（`ics_tokens` の行の数） | 429 `rate_limited` |
 | `POST /api/v1/contact-messages` | `contact_messages`（ログの `group`） | 利用者 ID | 直近24時間で3件（厳密） | D1（outbox の `ContactMessageSubmitted` の行の数） | 429 `rate_limited`（T-24） |
 
@@ -275,3 +276,4 @@
 | 2026-11-29 | 回数の上限の表に `ring_lookup` を、`Idempotency-Key` の対象外に輪のリンクの経路を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | 誘いのリンクの経路を対象外の経路に足し、`link_invite_lookup` の行を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 回数の上限の表に `client_errors`（専用のバインディング `RL_CLIENT_ERRORS_IP`・`RL_CLIENT_ERRORS_GLOBAL`、`by: "global"`、超えたときのログを止める設定、判定の戻り値を3つの値に）と `namespace_id`、「受け付けない経路と理由」に `POST /client-errors` を足した | T-18 実装PR（docs/specs/T-18-client-errors.md） |
+| 2026-11-30 | 回数の上限の表に `page_views`（開いた数を足す前。T-83）を足した | T-83 実装PR（#317） |

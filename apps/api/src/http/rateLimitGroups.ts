@@ -20,6 +20,8 @@ export const RATE_LIMIT_GROUPS = [
   "reports",
   // 画面のエラーの受け口（http/clientErrors.ts。docs/specs/T-18-client-errors.md）
   "client_errors",
+  // 紹介のページ・ガチャを開いた数を足す前（同じ IP からの数え過ぎ。超えても返事は変えず、ログも出さない。docs/specs/T-83-landing-source-count.md「振る舞い 3.」）
+  "page_views",
 ] as const;
 
 export type RateLimitGroup = (typeof RATE_LIMIT_GROUPS)[number];
