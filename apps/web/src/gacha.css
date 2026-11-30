@@ -1,0 +1,520 @@
+/*
+ * 暇つぶしガチャ（apps/web/gacha.html。docs/specs/T-84-gacha.md）の CSS。
+ * 色は index.css のトークンだけを使う（値を直書きしない。colors.test.ts で確かめる）。ページはいつも夜（night 系のトークン）で、
+ * 画面の設定（暗い表示）では変わらないトークンだけを使う。断り・当てはまるものがないときも、赤やエラー色を使わない。
+ * 動かすのは transform と opacity だけ（アニメーションも transition も。weight.test.ts で確かめる）。
+ * 動きを減らす設定では、index.css の決まりで CSS の動きが止まり、画面の JavaScript も演出をしない。
+ */
+@import "./index.css";
+
+@layer components {
+  .g-body {
+    /* 薄い灯りの色（紙吹雪・誘い文句の地）。暗い表示で変わる lamp-soft ではなく、夜の文字の色に灯りを混ぜて作る */
+    --g-lamp-pale: color-mix(in srgb, var(--color-lamp) 28%, var(--color-on-night));
+    --g-card: var(--color-on-night);
+    --g-card-ink: var(--color-on-lamp);
+    --g-card-muted: color-mix(in srgb, var(--color-on-lamp) 72%, var(--color-on-night));
+    --g-line: color-mix(in srgb, var(--color-on-night) 22%, var(--color-night));
+    min-height: 100dvh;
+    margin: 0;
+    background: var(--color-night);
+    color: var(--color-on-night);
+    overflow-x: clip;
+  }
+  .g-body [hidden] {
+    display: none !important;
+  }
+  .g-wrap {
+    width: 100%;
+    max-width: 440px;
+    margin: 0 auto;
+    padding: 16px 16px 40px;
+  }
+  .g-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+  }
+  .g-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--color-on-night);
+    text-decoration: none;
+  }
+  .g-logo::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-full);
+    background: var(--color-lamp);
+    box-shadow: var(--shadow-lamp);
+  }
+  .g-title {
+    margin: 6px 0 0;
+    font-size: var(--text-xl);
+    font-weight: 900;
+    letter-spacing: -0.01em;
+  }
+  .g-sound {
+    min-height: 36px;
+    padding: 6px 14px;
+    border: 1px solid var(--g-line);
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-on-night);
+    font: inherit;
+    font-size: var(--text-s);
+    cursor: pointer;
+  }
+  .g-sound[aria-pressed="true"] {
+    border-color: var(--color-lamp);
+    color: var(--color-lamp);
+  }
+
+  /* ---------- ガチャの台（夜の街の窓の前） ---------- */
+  .g-machine {
+    position: relative;
+    margin-top: 14px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--color-night-wall);
+    overflow: hidden;
+  }
+  .g-windows {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+    padding: 10px;
+    pointer-events: none;
+  }
+  .g-windows > span {
+    position: relative;
+    border-radius: 3px;
+    background: var(--color-night-window);
+  }
+  /* 窓の灯りは重ねた層の opacity で点ける（background を動かさない） */
+  .g-windows > span::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--color-lamp);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--color-lamp) 55%, transparent);
+    opacity: 0;
+    transition: opacity 0.2s var(--ease-out);
+  }
+  .g-windows > span.is-on::after {
+    opacity: 1;
+  }
+  .is-flicker .g-windows > span::after {
+    animation: g-flicker 0.16s steps(2) infinite;
+  }
+  .is-flicker .g-windows > span:nth-child(3n)::after {
+    animation-delay: 0.05s;
+  }
+  .is-flicker .g-windows > span:nth-child(4n + 1)::after {
+    animation-delay: 0.1s;
+  }
+  /* レアの溜め：地が灯りの色に変わり始める。溜め：画面が少し暗くなる */
+  .g-glow,
+  .g-shade {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s var(--ease-out);
+  }
+  .g-glow {
+    background: color-mix(in srgb, var(--color-lamp) 32%, var(--color-night-wall));
+  }
+  .g-shade {
+    background: var(--color-night);
+  }
+  .is-hold .g-shade {
+    opacity: 0.45;
+  }
+  .is-rare-hold .g-glow {
+    opacity: 1;
+  }
+  .is-rare-hold .g-shade {
+    opacity: 0.15;
+  }
+
+  .g-reel {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--g-card);
+  }
+  .g-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 300px;
+    padding: 18px 20px;
+    border-radius: 12px;
+    color: var(--g-card-ink);
+    background: var(--g-card);
+  }
+  .g-card.is-rare {
+    box-shadow: inset 0 0 0 5px var(--color-lamp);
+  }
+  /* ドンで縁が光る（レア） */
+  .g-card.is-rare::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+      inset 0 0 0 5px var(--color-lamp),
+      inset 0 0 28px color-mix(in srgb, var(--color-lamp) 70%, transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .g-card.is-rare.is-flash::after {
+    animation: g-flash 1.2s var(--ease-out) 1;
+  }
+  .is-spinning .g-card {
+    opacity: 0;
+  }
+  .g-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .g-no {
+    margin: 0;
+    font-size: 52px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .g-no-label {
+    margin-right: 2px;
+    font-size: 22px;
+    letter-spacing: 0;
+  }
+  .g-badge {
+    display: inline-block;
+    padding: 3px 12px;
+    border-radius: var(--radius-full);
+    background: var(--color-lamp);
+    color: var(--color-on-lamp);
+    font-size: var(--text-s);
+    font-weight: 900;
+  }
+  .g-h {
+    margin: 4px 0 0;
+    font-size: 23px;
+    font-weight: 900;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+  .g-d {
+    margin: 0;
+    color: var(--g-card-muted);
+    font-size: 15px;
+  }
+  .g-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: auto 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .g-tags li {
+    padding: 3px 9px;
+    border-radius: var(--radius-m);
+    background: color-mix(in srgb, var(--color-on-lamp) 8%, var(--g-card));
+    font-size: var(--text-s);
+    white-space: nowrap;
+  }
+  .g-drawing {
+    margin: auto;
+    color: var(--g-card-muted);
+    font-weight: 700;
+  }
+  .g-card-link {
+    margin: auto 0 0;
+  }
+
+  /* リール（回す・溜めの間だけ中身がある） */
+  .g-strip {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .g-mini {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    /* 上は番号のルーレットの場所 */
+    padding: 64px 20px 0;
+    background: var(--g-card);
+    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--color-on-lamp) 12%, var(--g-card));
+    color: var(--g-card-ink);
+    font-size: 20px;
+    font-weight: 800;
+    text-align: center;
+  }
+  .g-roll {
+    position: absolute;
+    top: 18px;
+    left: 20px;
+    margin: 0;
+    color: var(--g-card-ink);
+    font-size: 52px;
+    line-height: 1;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .g-huh {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    color: var(--color-lamp-line);
+    font-size: 44px;
+    font-weight: 900;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .g-confetti {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    color: var(--color-lamp);
+  }
+
+  /* 引き直す（台の中、カードのすぐ下。決めたこと9） */
+  .g-lever {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    margin-top: 12px;
+    border: 2px solid var(--color-lamp);
+    border-radius: 12px;
+    background: var(--color-night);
+    color: var(--color-lamp);
+    font: inherit;
+    font-size: 17px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: transform var(--duration-press) var(--ease-out);
+  }
+  .g-lever.is-primary {
+    background: var(--color-lamp);
+    color: var(--color-on-lamp);
+  }
+  .g-lever:active {
+    transform: translateY(2px);
+  }
+
+  /* ---------- 結果の下 ---------- */
+  .g-send {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--g-line);
+    border-radius: 12px;
+    background: var(--color-night-wall);
+  }
+  .g-send h2,
+  .g-go h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+  }
+  .g-quote {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-l);
+    background: var(--g-lamp-pale);
+    color: var(--color-on-lamp);
+    font-weight: 700;
+  }
+  .g-btns,
+  .g-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .g-row {
+    margin-top: 16px;
+  }
+  .g-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 10px 20px;
+    border: 1px solid var(--g-line);
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-on-night);
+    font: inherit;
+    font-weight: 800;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .g-btn-primary {
+    border-color: var(--color-lamp);
+    background: var(--color-lamp);
+    color: var(--color-on-lamp);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-lamp) 18%, transparent);
+  }
+  .g-filters {
+    display: grid;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .g-frow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .g-flabel {
+    width: 3.2em;
+    color: var(--color-on-night-muted);
+    font-size: var(--text-s);
+    font-weight: 700;
+  }
+  .g-chip {
+    min-height: 32px;
+    padding: 5px 11px;
+    border: 1px solid var(--g-line);
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-on-night);
+    font: inherit;
+    font-size: var(--text-s);
+    cursor: pointer;
+  }
+  .g-chip[aria-pressed="true"] {
+    border-color: var(--color-on-night);
+    background: var(--color-on-night);
+    color: var(--color-on-lamp);
+  }
+  /* 当てはまるものがない：静かな文（エラー色にしない） */
+  .g-empty {
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    border-radius: var(--radius-l);
+    background: var(--color-night-wall);
+    color: var(--color-on-night-muted);
+    font-size: var(--text-s);
+  }
+  .g-empty .g-chip {
+    margin-left: 4px;
+  }
+  .g-go {
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--g-line);
+  }
+  .g-go p {
+    margin: 0 0 12px;
+    color: var(--color-on-night-muted);
+    font-size: var(--text-s);
+  }
+  .g-ad {
+    margin-top: 18px;
+  }
+  .g-foot {
+    margin-top: 24px;
+    color: var(--color-on-night-muted);
+    font-size: var(--text-xs);
+  }
+  .g-foot p {
+    margin: 0 0 8px;
+  }
+  .g-foot ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .g-foot a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    color: var(--color-on-night-muted);
+  }
+  .g-toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    max-width: 90vw;
+    padding: 10px 16px;
+    border-radius: var(--radius-full);
+    background: var(--color-on-night);
+    color: var(--color-on-lamp);
+    font-size: var(--text-s);
+    font-weight: 700;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateX(-50%);
+    transition: opacity 0.2s var(--ease-out);
+  }
+  .g-toast.is-show {
+    opacity: 1;
+  }
+  .g-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .g-body :focus-visible {
+    outline: 3px solid var(--color-lamp);
+    outline-offset: 2px;
+  }
+}
+
+@keyframes g-flicker {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes g-flash {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
