@@ -192,6 +192,13 @@ describe("落とす決まり", () => {
     ]);
   });
 
+  it("wish_suggest_call の fallback は none・used だけを出す（T-76）", () => {
+    logEvent("wish_suggest_call", { ...wishCall(), fallback: "used" });
+    expect(parsed().fallback).toBe("used");
+    loose("wish_suggest_call", { ...wishCall(), fallback: "claude-opus-4-8" });
+    expect(lines().map((l) => JSON.parse(l.text))[1]).toMatchObject({ rejectedFields: 1 });
+  });
+
   it("enumCounts の項目は、決まったキーと数を出す", () => {
     logEvent("wish_suggest_call", { ...wishCall(), dropped: { notInResults: 1, invalid: 0, duplicate: 2, overLimit: 0 } });
     expect(parsed().dropped).toEqual({ notInResults: 1, invalid: 0, duplicate: 2, overLimit: 0 });
@@ -404,7 +411,7 @@ function wishCall() {
     reason: null,
     status: null,
     stopReason: null,
-    model: "claude-haiku-5-5",
+    model: "claude-sonnet-5-5",
     inputTokens: 10,
     outputTokens: 20,
     cacheReadTokens: 0,
@@ -412,6 +419,7 @@ function wishCall() {
     searches: 1,
     candidates: 3,
     dropped: null,
+    fallback: "none" as const,
     ms: 1200,
   };
 }

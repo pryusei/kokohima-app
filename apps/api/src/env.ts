@@ -67,7 +67,7 @@ export type Bindings = {
   CONTACT_SLACK_WEBHOOK_URL?: string;
   /** 行きたいのAI提案の Claude API のキー（secret。docs/specs/T-29-wish-suggestion.md「設定値」）。ないと機能を止める */
   ANTHROPIC_API_KEY?: string;
-  /** モデルの ID（既定 claude-haiku-5-5）と回数の上限（既定 5・10・100）。省略できる */
+  /** モデルの ID（既定 claude-sonnet-5-5。T-76）と回数の上限（既定 5・10・100）。省略できる */
   WISH_SUGGEST_MODEL?: string;
   WISH_SUGGEST_USER_DAILY_LIMIT?: string;
   WISH_SUGGEST_USER_DAILY_ATTEMPTS?: string;
