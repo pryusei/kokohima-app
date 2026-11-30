@@ -17,6 +17,14 @@ describe("紹介のページの検査", () => {
     expect(landingProblems(landingHtml)).toEqual([]);
   });
 
+  it("最後の誘いの節に、ログインなしで遊べるガチャへの副のリンクがある（docs/specs/T-84-gacha.md 決めたこと11）", () => {
+    const end = landingHtml.slice(landingHtml.indexOf('<footer class="lp-end">'));
+    expect(end).toContain('<a href="/gacha">ログインなしで遊ぶ：暇つぶしガチャ</a>');
+    // 「灯りをつけにいく」（主のボタン）の下
+    expect(end.indexOf('href="/gacha"')).toBeGreaterThan(end.indexOf("灯りをつけにいく"));
+    expect(landingHtml.match(/href="\/gacha"/g)).toHaveLength(1);
+  });
+
   it("正しい landing.html は通る（mailto: は外のオリジンとみない）", () => {
     expect(landingProblems(OK)).toEqual([]);
   });
