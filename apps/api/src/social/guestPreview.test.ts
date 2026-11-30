@@ -96,6 +96,13 @@ describe("他人の ID では取得できない（未ログインの lookup の�
     const owner = await u.user("あき");
     const member = await u.user("べに");
     const r = await ring(owner);
+    // ここ暇が応答に入らないことを確かめるため、作った人と入っている人の両方に1件ずつ入れる
+    for (const who of [owner, member]) {
+      await u.call("POST", "/api/v1/availabilities", {
+        token: who.token,
+        body: { startsAt: "2026-10-10T10:00:00.000Z", endsAt: "2026-10-10T12:00:00.000Z" },
+      });
+    }
     const found = ringLookupResponseSchema.parse(await (await ringLookup({ token: r.token }, member)).json());
     expect(
       (await u.call("POST", "/api/v1/rings/join", {
@@ -116,7 +123,7 @@ describe("他人の ID では取得できない（未ログインの lookup の�
       ringId: "string",
     });
     const text = JSON.stringify(raw);
-    for (const leak of [owner.id, member.id, "expiresAt", "count", "total", "availab"]) expect(text).not.toContain(leak);
+    for (const leak of [owner.id, member.id, "expiresAt", "count", "total", "availab", "2026-10-10"]) expect(text).not.toContain(leak);
     for (const extra of [{ userId: member.id }, { ringId: r.id }]) {
       expect((await ringLookup({ token: r.token, ...extra })).status, JSON.stringify(extra)).toBe(400);
     }
