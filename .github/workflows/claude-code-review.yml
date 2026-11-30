@@ -1,8 +1,13 @@
 name: Claude Code Review
 
+# 自動のレビューは見送り中（PR を開いたり更新したりしても動かさない）。手で動かすときは Actions の画面から PR の番号を入れて実行する
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: レビューする PR の番号
+        required: true
+        type: number
 
 jobs:
   claude-review:
@@ -25,7 +30,7 @@ jobs:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
             REPO: ${{ github.repository }}
-            PR NUMBER: ${{ github.event.pull_request.number }}
+            PR NUMBER: ${{ inputs.pr_number }}
 
             このプルリクエストを日本語でレビューしてください。
 
