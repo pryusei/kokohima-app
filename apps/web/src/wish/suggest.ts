@@ -7,12 +7,12 @@ import {
 import { apiFetch, apiGet } from "../api/client";
 import { keys } from "../api/keys";
 
-// 行きたいのAI提案の API（docs/specs/T-29-wish-suggestion.md「API」「画面」）。
+// 行きたいのAI提案（「お店をつなぐ」）の API（docs/specs/T-76-wish-connect-place.md「API」「画面」。土台は T-29）。
 // EventSource は Authorization を送れないので、fetch の本文をストリームとして読む。候補はメモリにだけ持つ
 
 export type Stage = "waiting" | "searching" | "choosing";
 
-/** 今日あと何回探せるか。limit が0なら「AIで探す」を出さない */
+/** 今日あと何回探せるか。limit が0なら「お店をつなぐ」を出さない */
 export const suggestionQuotaQuery = () => ({
   queryKey: keys.wishes.suggestionQuota(),
   queryFn: () => apiGet("/api/v1/wish-suggestions/quota", wishSuggestionQuotaSchema),
@@ -40,7 +40,7 @@ export function parseSseChunk(buffer: string): { events: { event: string; data: 
  * ストリームの前のエラー（400・409・429・503）は ApiError のまま投げる。result が来ないまま閉じたら0件と同じに扱う
  */
 export async function streamWishSuggestion(
-  body: { area: string; query: string },
+  body: { message: string; area: string | null },
   options: { signal: AbortSignal; onStage: (stage: Stage) => void },
 ): Promise<WishSuggestionCandidate[]> {
   const res = await apiFetch("/api/v1/wish-suggestions", {

@@ -265,7 +265,7 @@ describe("U-11 お知らせの空の状態", () => {
 });
 
 describe("U-12 行きたいの節", () => {
-  it("「AIでお店を探す」に緑青（成立の色）を使わず、行きたいの空の状態に点線がない", async () => {
+  it("行きたいの空の状態に点線がない（「AIでお店を探す」のカードは T-76 でなくした）", async () => {
     window.history.replaceState(null, "", "/availability");
     mockFetch({
       "/api/v1/auth/refresh": json(tokenBody()),
@@ -280,13 +280,10 @@ describe("U-12 行きたいの節", () => {
       "/api/v1/wish-suggestions/quota": json({ remaining: 4, limit: 5 }),
     });
     renderApp();
-    const suggest = await screen.findByRole("button", { name: "AIでお店を探す" });
-    await waitFor(() => expect(suggest).toBeEnabled());
-    const classes = [suggest, ...suggest.querySelectorAll("*")].map((el) => el.getAttribute("class") ?? "").join(" ");
-    expect(classes).not.toMatch(/\b(?:bg|text)-(?:meet|on-meet|meet-soft|meet-ink)\b/);
     const emptyBox = (await screen.findByText("行きたいはまだありません")).parentElement as HTMLElement;
     expect(emptyBox.className).not.toMatch(/border-dashed/);
     expect(emptyBox.className).toMatch(/\bbg-surface-sunken\b/);
+    expect(screen.queryByRole("button", { name: "AIでお店を探す" })).toBeNull();
   });
 });
 
