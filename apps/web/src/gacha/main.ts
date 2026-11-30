@@ -3,7 +3,7 @@ import { confetti } from "./confetti";
 import type { GachaData } from "./model";
 import { createSound } from "./sound";
 
-// 暇つぶしガチャ（apps/web/gacha.html）の入口。データはビルドが HTML に埋め込んだ JSON（fetch しない。docs/specs/T-84-gacha.md「振る舞い 2.」）
+// 暇つぶしガチャ（apps/web/gacha.html）の入口。データはビルドが HTML に埋め込んだ JSON（ネットワークから取らない。docs/specs/T-84-gacha.md「振る舞い 2.」）
 
 const source = document.getElementById("gacha-data")?.textContent;
 if (source) {

@@ -20,7 +20,7 @@ import { el, reelItem, renderCard, renderRetiredCard } from "./view";
 
 // 暇つぶしガチャの画面（docs/specs/T-84-gacha.md「振る舞い 1.」「2.」「2b.」）。React を使わない素の TypeScript。
 // - 描画は textContent と要素の組み立てだけ。URL・クエリの値は決めた一覧と照らしてだけ使い、DOM に入れない（セキュリティの要件3）
-// - ストレージ・Cookie・fetch を使わない。抽選は端末の中（crypto.getRandomValues）
+// - 端末のストレージ・Cookie・ネットワークの取得を使わない。抽選は端末の中（crypto.getRandomValues）
 // - 開くと1件を出して URL を /gacha/r/<id> に置き換え（replaceState）、引き直しは pushState、戻る・進むで前の結果（popstate）
 
 export type GachaDeps = {

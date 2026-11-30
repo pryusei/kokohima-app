@@ -32,6 +32,15 @@ describe("lint の設定（ガチャの画面）", () => {
     ["sessionStorage.setItem('a', '1');", "no-restricted-globals"],
     ["window.localStorage.setItem('a', '1');", "no-restricted-properties"],
     ["void fetch('/api/v1/me');", "no-restricted-globals"],
+    // 別名でも止まる
+    ["const doc = document;\ndoc.write('<b>x</b>');", "no-restricted-properties"],
+    ["export const c = (d: Document) => d.cookie;", "no-restricted-properties"],
+    ["const win = window;\nwin.localStorage.setItem('a', '1');", "no-restricted-properties"],
+    ["const win = window;\nvoid win.fetch('/api/v1/me');", "no-restricted-properties"],
+    ["void globalThis.fetch('/api/v1/me');", "no-restricted-properties"],
+    ["export const s = globalThis.localStorage;", "no-restricted-properties"],
+    ["const win = window;\nwin.eval('1');", "no-restricted-properties"],
+    ["export const s = self.sessionStorage;", "no-restricted-properties"],
   ])("%s はエラーになる", async (code, rule) => {
     expect(await errorsOf(code)).toContain(rule);
   });
@@ -46,7 +55,7 @@ describe("lint の設定（ガチャの画面）", () => {
     const results = await eslint.lintFiles(files.map((f) => join(import.meta.dirname, f)));
     expect(results.flatMap((r) => r.messages.filter((m) => m.severity === 2).map((m) => `${r.filePath}: ${m.ruleId}`))).toEqual([]);
     for (const f of files) {
-      expect(readFileSync(join(import.meta.dirname, f), "utf8"), f).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(/);
+      expect(readFileSync(join(import.meta.dirname, f), "utf8"), f).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|\.write(?:ln)?\(|\.cookie\b|\beval\b|localStorage|sessionStorage|indexedDB|\bfetch\b|XMLHttpRequest/);
     }
   }, 60_000);
 });

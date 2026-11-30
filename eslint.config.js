@@ -59,15 +59,14 @@ export default tseslint.config(
           property,
           message: "ガチャの画面は textContent と要素の組み立てだけで描く（docs/specs/T-84-gacha.md セキュリティの要件3）",
         })),
+        // 別名（`const d = document; d.write()`・`win.localStorage`・`globalThis.fetch`）でも止まるよう、object を付けずに名前だけで止める
         ...["write", "writeln", "cookie"].map((property) => ({
-          object: "document",
           property,
           message: "ガチャの画面は document.write・Cookie を使わない（docs/specs/T-84-gacha.md）",
         })),
-        ...["localStorage", "sessionStorage", "indexedDB", "fetch"].map((property) => ({
-          object: "window",
+        ...["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "eval"].map((property) => ({
           property,
-          message: "ガチャの画面はストレージと fetch を使わない（docs/specs/T-84-gacha.md「認可と秘匿」）",
+          message: "ガチャの画面は eval・ストレージ・fetch を使わない（docs/specs/T-84-gacha.md「認可と秘匿」）",
         })),
       ],
       "no-restricted-globals": [
