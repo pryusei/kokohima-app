@@ -33,7 +33,9 @@ afterEach(async () => {
 });
 
 const CHANGES = "この改定で変わるところ";
+const SUMMARY = "要点";
 const PRIVACY_SECTIONS = [
+  SUMMARY,
   "1. 運営者と連絡先",
   "2. 預かる情報",
   "3. 使う目的",
@@ -768,5 +770,100 @@ describe("LINE ログインの本文（T-32）", () => {
     renderApp();
     await screen.findByRole("heading", { name: "利用規約", level: 1 });
     expect(clause("第3条（アカウント）").textContent).toContain("Google と LINE でログインすると別のアカウントになり、あとから1つにまとめられません。");
+  });
+});
+
+// 利用規約の第11条・第13条、ポリシーの要点・14.の改定（docs/specs/T-77-legal-revision.md「テスト計画」）
+describe("変更の知らせ方・管轄裁判所・要点の本文（T-77）", () => {
+  const DATE_MARKERS = ["制定日：", "改定日（効力が生じる日）：", "公表日："];
+  const items = (section: HTMLElement) => within(section).getAllByRole("listitem").map((li) => li.textContent);
+
+  it("利用規約の第11条：4つの項目。2は7日前までにこのページで、3は一般に公開するまでの扱い、4は使うと同意", async () => {
+    window.history.replaceState(null, "", "/terms");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "利用規約", level: 1 });
+    const eleven = items(clause("第11条（この規約の変更）"));
+    expect(eleven).toHaveLength(4);
+    expect(eleven[0]).toBe("運営は、法令やサービスの変更に合わせて、この規約を変えることがあります。");
+    expect(eleven[1]).toBe(
+      "変えるときは、変えた内容と効力が生じる日を、効力が生じる日の7日前までに、このページで知らせます。大事な変更（あなたに不利になる変更や、預かる情報・使う目的が増える変更）は、アプリの画面でも（メールアドレスを登録している人には、メールでも）お知らせします。",
+    );
+    expect(eleven[2]).toBe(
+      "このサービスを一般に公開するまでは、2にかかわらず、このページで知らせた日から効力が生じます。このときは、使っている人全員に、アプリの画面か、メールや LINE などで直接知らせます。ただし、あなたに不利になる変更は、2のとおり前もって知らせます。",
+    );
+    expect(eleven[3]).toBe("効力が生じた日のあとにこのサービスを使うと、変えた規約に同意したことになります。");
+  });
+
+  it("利用規約の第13条2：訴えを起こすときの運営者の住所地を管轄する裁判所を、専属の合意の管轄裁判所にする。地名は書かない", async () => {
+    window.history.replaceState(null, "", "/terms");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "利用規約", level: 1 });
+    const thirteen = items(clause("第13条（準拠法と裁判所）"));
+    expect(thirteen).toEqual([
+      "この規約は、日本の法律に従います。",
+      "この規約やこのサービスについてのもめごとは、日本の裁判所で解決します。第一審は、訴えの額に応じて、訴えを起こすときの運営者の住所地を管轄する地方裁判所か簡易裁判所を、専属の合意の管轄裁判所とします。",
+    ]);
+    expect(thirteen[1]).not.toMatch(/[都道府県市]/);
+  });
+
+  it("プライバシー ポリシーの要点：前書きと「1.」の間に番号のない見出しが1つ、5つの項目。誘い・募集の日数は RETENTION から", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    expect(screen.getAllByRole("heading", { name: SUMMARY })).toHaveLength(1);
+    const summary = clause(SUMMARY);
+    const preface = screen.getByText(/^ここ暇 運営（以下「運営」）は、Web アプリ「ここ暇」/);
+    expect(preface.nextElementSibling).toBe(summary);
+    expect(summary.nextElementSibling).toBe(clause("1. 運営者と連絡先"));
+    expect(items(summary)).toEqual([
+      "カレンダーからは、空き／埋まりの時刻だけを受け取ります。予定のタイトル・場所・参加者は、取得も保存もしません（「2.」）。",
+      "「見せない」にした友達には、暇がないときと同じに見えます。ブロック・通報は、相手に知らせません（「4.」）。",
+      "広告を出さず、預かった情報を売らず、アクセス解析のツールも使いません（「3.」）。",
+      `誘い・募集は、予定が終わってから${RETENTION.invitationsDays}日で消えます。退会すると、名前・友達・ここ暇などをすぐに消します（相手のために残るものは「8.」）。`,
+      "くわしくは下の本文のとおりで、本文が優先します。",
+    ]);
+    // 「8.」の誘い・募集の日数と同じ数
+    const days = (text: string, pattern: RegExp) => Number(pattern.exec(text)?.[1]);
+    expect(days(items(summary)[3] ?? "", /終わってから(\d+)日で消えます/)).toBe(RETENTION.invitationsDays);
+    expect(days(clause("8. 保存する期間").textContent ?? "", /終わってから\s*(\d+)日で消します/)).toBe(RETENTION.invitationsDays);
+  });
+
+  it("プライバシー ポリシーの14.：4つの項目。2つめは7日前までにこのページで、3つめは利用規約の第11条3のとおり", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    expect(items(clause("14. このポリシーの変更"))).toEqual([
+      "法令やサービスの変更に合わせて、このポリシーを変えることがあります。",
+      "変えるときは、効力が生じる日の7日前までに、このページで知らせます。大事な変更（預かる情報・使う目的・任せる事業者が増える変更など）は、アプリの画面でも（メールアドレスを登録している人には、メールでも）お知らせします。",
+      "このサービスを一般に公開するまでは、利用規約の第11条3のとおりです。",
+      "変えたときは、このページの制定日の下に改定日を書きます（2回めからは、改定日を書き換えます）。",
+    ]);
+  });
+
+  it("要点と「この改定で変わるところ」の文に、制定日・改定日・公表日の目印を入れない（ビルドの検査の数がずれないように）", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const texts = [clause(SUMMARY).textContent ?? "", ...(PRIVACY_REVISION_CHANGES ?? []), ...(TERMS_REVISION_CHANGES ?? [])];
+    for (const text of texts) {
+      for (const marker of DATE_MARKERS) expect(text).not.toContain(marker);
+    }
+  });
+
+  it("改定日は前の改定日（2026年11月30日）より後の、暦にある日付。予告なしなので予告の行と箇条書きは null（決めたこと5）", () => {
+    const m = /^改定日（効力が生じる日）：(\d{4})年(\d{1,2})月(\d{1,2})日$/.exec(REVISION_DATE_LINE ?? "");
+    expect(m).not.toBeNull();
+    const [year, month, day] = (m ?? []).slice(1).map(Number) as [number, number, number];
+    const date = new Date(Date.UTC(year, month - 1, day));
+    expect([date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()]).toEqual([year, month, day]);
+    expect(date.getTime()).toBeGreaterThan(Date.UTC(2026, 10, 30));
+    expect(REVISION_NOTICE_LINE).toBeNull();
+    expect(PRIVACY_REVISION_CHANGES).toBeNull();
+    expect(TERMS_REVISION_CHANGES).toBeNull();
   });
 });

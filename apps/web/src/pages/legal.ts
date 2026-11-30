@@ -19,9 +19,10 @@ export const EFFECTIVE_DATE_LINE = "制定日：2026年11月23日";
 
 /**
  * 改定日の行。「改定日（効力が生じる日）：YYYY年M月D日」の1つの文字列（行は1つだけ。2回めからは日付を書き換える）。
- * 改定していなければ null。入れたら、制定日と同じく deploy:prod で本物の日付かを検査する
+ * 改定していなければ null。入れたら、制定日と同じく deploy:prod で本物の日付かを検査する。
+ * 今の値は T-77（利用規約の第11条・第13条、ポリシーの要点・14.）の改定日。予告なし（docs/specs/T-77-legal-revision.md 決めたこと5）
  */
-export const REVISION_DATE_LINE: string | null = "改定日（効力が生じる日）：2026年11月30日";
+export const REVISION_DATE_LINE: string | null = "改定日（効力が生じる日）：2026年12月1日";
 
 /**
  * 予告の行。予告の間（公表日から改定日まで）だけ入れ、ほかのときは null（決めたこと14）。
