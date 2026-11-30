@@ -68,8 +68,8 @@
   - `ASSETS` のバインディングがない（ローカル・E2E・単体テスト）：今までどおり Hono のアプリ（404 などは今と同じ）。
   - E2E のエントリ（`src/e2e/entry.ts`）の `/__e2e__/*` は、今までどおり E2E のアプリで受ける（`ASSETS` は E2E の環境にないので、振り分けは変わらない）。
 - 画面の経路（`/invites/xxx` など）は、`not_found_handling: single-page-application` で `index.html` が返る。
-- `GET`・`HEAD` の `/` だけは、更新用トークンの Cookie（`__Host-kh_rt`）の有無で分ける：あれば `index.html`（SPA）、なければ紹介のページ（`/landing` ＝ `landing.html`。JavaScript なし）。どちらも `Vary` に `Cookie` を追加する（docs/specs/T-44-landing.md「1.」）。
-- `GET`・`HEAD` の `/gacha/r`（末尾のスラッシュなし）と `/gacha/r/` で始まる要求（暇つぶしガチャの結果のページ。docs/specs/T-84-gacha.md「振る舞い 5.」）は、`/gacha/r/` のあとがデコードせずに `^[1-9][0-9]{0,4}$` に合い、`packages/shared/src/gacha/items.json` にある番号のときだけ `ASSETS` に渡す（`gacha/r/<id>.html`）。ほかは `gacha/404.html` の中身を 404 で返す（SPA の `index.html` に落とさない）。404 のページは条件付きでない `GET`・`HEAD` で取り（クエリを渡さない）、304 にしない。`/gacha` そのもの（`gacha.html`）と OGP の画像（`/gacha/og/*`）は、ほかの画面のファイルと同じく `ASSETS`。
+- `GET`・`HEAD` の `/` だけは、更新用トークンの Cookie（`__Host-kh_rt`）の有無で分ける：あれば `index.html`（SPA）、なければ紹介のページ（`/landing` ＝ `landing.html`。JavaScript なし）。どちらも `Vary` に `Cookie` を追加する（docs/specs/T-44-landing.md「1.」）。紹介のページを `GET` で 200 で返したときだけ、来た元ごと・日ごとの数を返事のあとで1つ足す（docs/specs/T-83-landing-source-count.md「振る舞い 1.」）。
+- `GET`・`HEAD` の `/gacha/r`（末尾のスラッシュなし）と `/gacha/r/` で始まる要求（暇つぶしガチャの結果のページ。docs/specs/T-84-gacha.md「振る舞い 5.」）は、`/gacha/r/` のあとがデコードせずに `^[1-9][0-9]{0,4}$` に合い、`packages/shared/src/gacha/items.json` にある番号のときだけ `ASSETS` に渡す（`gacha/r/<id>.html`）。ほかは `gacha/404.html` の中身を 404 で返す（SPA の `index.html` に落とさない）。404 のページは条件付きでない `GET`・`HEAD` で取り（クエリを渡さない）、304 にしない。`/gacha` そのもの（`gacha.html`）と OGP の画像（`/gacha/og/*`）は、ほかの画面のファイルと同じく `ASSETS`。`/gacha`（完全一致）と番号の正しい `/gacha/r/<番号>` を `GET` で 200 で返したときだけ、ログインの Cookie によらず `page='gacha'` で数える（404・HEAD は数えない。docs/specs/T-83-landing-source-count.md 決めたこと9）。
 - `run_worker_first: true` なので、画面のファイルの要求も Worker の呼び出しに数える（料金は確かめていないが、友達だけの規模では小さいとみて受け入れる。ヘッダーをコードで付けて、テストで確かめられることを優先する）。
 
 ### セキュリティのヘッダー
@@ -254,3 +254,4 @@
 | 2026-11-28 | 同意画面のスコープに、T-59 でカレンダーは `calendar.freebusy` だけにしたことを注記した | T-59 実装PRのレビュー |
 | 2026-11-30 | Zod の `jitless` を、入口で先に読む形から、`zod` の読み込みを `zodConfig.ts` に向ける形（`resolve.alias`）にした。遅延読み込みで共通の chunk ができると、入口の設定より先にスキーマが作られ、`eval` の違反が出たため | T-79 実装PR（本番と同じ形の E2E） |
 | 2026-11-30 | 「振り分け」に暇つぶしガチャの結果のページ（`/gacha/r/<id>`。データにない番号は `gacha/404.html` を 404、304 にしない）、ビルドの検査にガチャの検査を足した | T-84 実装PR（docs/specs/T-84-gacha.md） |
+| 2026-11-30 | 「振り分け」の `/` とガチャの行に、T-83 で開いた数を数えることを足した | T-83 実装PR（#317） |
