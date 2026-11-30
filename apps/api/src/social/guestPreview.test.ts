@@ -155,6 +155,7 @@ describe("区別させない（招待リンク）", () => {
     // 期限切れにする（ブロックを確かめる閲覧者のアクセストークンは取り直す）
     await u.advance(DAY_MS, viewer);
     const bodies: string[] = [];
+    const headers: string[] = [];
     const cleared: string[] = [];
     const cases: [string, Response][] = [
       ["存在しない", await inviteLookup({ token: "unknown-token" })],
@@ -166,10 +167,15 @@ describe("区別させない（招待リンク）", () => {
     ];
     for (const [name, res] of cases) {
       expect(res.status, name).toBe(404);
-      bodies.push(JSON.stringify({ ...problemSchema.parse(await res.json()), requestId: undefined }));
+      // 生の本文から requestId だけを除いて比べる（problemSchema は知らない項目を捨てるので、余分な項目の差を見逃す）
+      const raw = (await res.json()) as Record<string, unknown>;
+      expect(problemSchema.safeParse(raw).success, name).toBe(true);
+      bodies.push(JSON.stringify({ ...raw, requestId: null }));
+      headers.push(`${res.headers.get("content-type")}|${res.headers.get("cache-control")}`);
       cleared.push(cookieHeader(res, INVITE_COOKIE)?.replace(/=.*?;/, "=;") ?? "");
     }
     expect(new Set(bodies).size).toBe(1);
+    expect(new Set(headers).size).toBe(1);
     expect(new Set(cleared).size).toBe(1);
     expect(cleared[0]).toContain("Max-Age=0");
   });
