@@ -398,26 +398,26 @@ describe("プライバシー ポリシーの本文", () => {
     ]);
   });
 
-  it("行きたいのAI提案（T-29）：「2.」の入力と記録、「3.」の目的、「5.」の Anthropic、「8.」の期間と退会", async () => {
+  it("行きたいのAI提案（T-29・T-76）：「2.」の入力と記録、「3.」の目的、「5.」の Anthropic、「8.」の期間と退会", async () => {
     window.history.replaceState(null, "", "/privacy");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
     await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
     expect(clause("2. 預かる情報").textContent).toContain(
-      "行きたいをAIで探すときに入力したエリアと「何をしたい？」の言葉（AIに渡して候補を作るためだけに使い、このサービスには残しません）",
+      "行きたいのお店をAIで探すときの、ひとことと入れたエリア（AIに渡してお店を探すためだけに使います。探すときに送った内容と候補は、このサービスには残しません）",
     );
     // 1人の上限を数える値（T-48「1.」）
     expect(clause("2. 預かる情報").textContent).toContain(
       "この記録には、ログインに使った Google・LINE の識別子から元に戻せない形で作った値も入れます（退会して同じアカウントで登録し直しても、1日に探せる回数を数え直さないため）",
     );
     const purposes = Array.from(clause("3. 使う目的").querySelectorAll("ol > li")).map((li) => li.textContent);
-    expect(purposes.at(-1)).toBe("行きたいを置くときに、入力したエリアとしたいことから、AIで店や場所の候補を探すため");
+    expect(purposes.at(-1)).toBe("行きたいのひとことから、AIでお店を探してリンクとエリアを入れるため");
     const anthropic = within(clause("5. 外部の事業者に任せること（委託）"))
       .getByRole("heading", { name: "Anthropic, PBC（米国）", level: 3 })
       .closest("section") as HTMLElement;
     expect(within(anthropic).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "任せること：AI（Claude）で、Web を検索して、店や場所の候補を作ること",
-      "渡すもの：「行きたいを探す」に入力したエリアと言葉だけ。利用者を区別する番号・名前・メールアドレス・友達・ここ暇・カレンダーの情報は渡しません。",
+      "任せること：AI（Claude）で、Web を検索して、行きたいのひとことに合うお店を探すこと",
+      "渡すもの：「お店をつなぐ」で探すときの、行きたいのひとことと、入れたエリアだけ。見せる相手も渡しません。利用者を区別する番号・名前・メールアドレス・友達・ここ暇・カレンダーの情報は渡しません。",
     ]);
     const eight = clause("8. 保存する期間").textContent ?? "";
     expect(eight).toContain(

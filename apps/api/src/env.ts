@@ -69,7 +69,7 @@ export type Bindings = {
    * ログインの身元を HMAC にして数える。ないと機能を止める
    */
   LIMIT_KEY?: string;
-  /** モデルの ID（既定 claude-haiku-5-5）と回数の上限（既定 5・10・100）。省略できる */
+  /** モデルの ID（既定 claude-sonnet-5-5。T-76）と回数の上限（既定 5・10・100）。省略できる */
   WISH_SUGGEST_MODEL?: string;
   WISH_SUGGEST_USER_DAILY_LIMIT?: string;
   WISH_SUGGEST_USER_DAILY_ATTEMPTS?: string;

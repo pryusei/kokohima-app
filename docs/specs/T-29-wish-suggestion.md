@@ -1,6 +1,6 @@
 # T-29 仕様書：行きたいのAI提案
 
-- 状態：実装済み（実装PR。仕様書PRは pryusei/kokohima-app#169）。実装PRで決めたこと10・11を足した
+- 状態：実装済み（実装PR。仕様書PRは pryusei/kokohima-app#169）。実装PRで決めたこと10・11を足した。**T-76（docs/specs/T-76-wish-connect-place.md）で作り直した**：入口・画面（決めたこと1・11、「画面」）、入力と候補の形（「入力」「候補」）、Claude への指示とモデル（決めたこと6、「Claude の呼び方」「設定値」の既定のモデル）、ログの `fallback`、E2E用の偽の Claude の答えの形、テスト計画の入力（`area`・`query`）は T-76 が正。回数の上限・数え方・データ・保持・退会・URL の検査は、この仕様書のまま
 - タスク票：docs/tasks/T-29-wish-suggestion.md
 - 関係する要件：F-18、F-15、NF-05、要求定義書「拡張のメモ（AI）」、セキュリティ設計（ログに個人情報を出さない、外部APIの上限、利用料の急増）
 - モック：https://claude.ai/artifact/LLWh3FBoMNMHf5WLB4q6eD
@@ -256,3 +256,4 @@ flowchart LR
 | 2026-11-24 | 入口を「AIでお店を探す」のカード（行きたいの欄の頭）に改めた | T-55（docs/specs/T-55-availability-week-grid.md） |
 | 2026-11-29 | モデルの ID の上限を100文字から64文字にした（65文字以上だと `wish_suggest_call` から `model` が落ちるため） | T-64（docs/specs/T-64-log-allowlist.md） |
 | 2026-11-29 | 1人の上限と `quota` を `user_id` ではなく `subject_key`（ログインの身元の HMAC。`LIMIT_KEY`）で数えることにし、列・索引・設定値を足した。`quota` にも `requireActiveSession` | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
+| 2026-11-29 | 入口・画面・入力と候補の形・Claude への指示とモデルを T-76 に置き換えた（状態の行に書いた） | T-76（docs/specs/T-76-wish-connect-place.md） |

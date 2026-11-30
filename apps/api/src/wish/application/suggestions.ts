@@ -1,4 +1,4 @@
-import { RETENTION, RETENTION_UNIT_MS, type CreateWishSuggestionRequest, type WishSuggestionCandidate } from "@kokohima/shared";
+import { RETENTION, RETENTION_UNIT_MS, type WishSuggestionCandidate } from "@kokohima/shared";
 import type { AppDeps, Bindings } from "../../env";
 import { getLoginSubject, getUserTimezone } from "../../identity/application/auth";
 import { hmacTag } from "../../shared/crypto";
@@ -15,7 +15,7 @@ import { searchCandidates } from "../infra/claude";
 import * as repo from "../infra/suggestionRepository";
 import { logEvent } from "../../shared/log/log";
 
-// 行きたいのAI提案（docs/specs/T-29-wish-suggestion.md）。本人がその場で待つ読み取りなので、API から Claude を直接呼ぶ（決めたこと5）
+// 行きたいのAI提案（回数は docs/specs/T-29-wish-suggestion.md、中身は docs/specs/T-76-wish-connect-place.md）。本人がその場で待つ読み取りなので、API から Claude を直接呼ぶ（決めたこと5）
 
 type Ctx = { env: Bindings; deps: AppDeps };
 
@@ -44,7 +44,7 @@ async function subjectOf(ctx: Ctx, viewerId: string): Promise<Subject> {
   }
 }
 
-/** 今日あと何回探せるか。設定（AI の鍵・LIMIT_KEY）がなければ limit 0（画面は「AIで探す」を出さない） */
+/** 今日あと何回探せるか。設定（AI の鍵・LIMIT_KEY）がなければ limit 0（画面は「お店をつなぐ」を出さない） */
 export async function quota(ctx: Ctx, viewerId: string) {
   const config = readSuggestConfig(ctx.env);
   if (!config) return { remaining: 0, limit: 0 };
@@ -69,7 +69,7 @@ export type Started =
   /** run：clientSignal は画面が閉じた・通信が切れたとき。全体の時間の上限はこの中でかける */
   | { kind: "ok"; run: (emit: Emit, clientSignal: AbortSignal) => Promise<void> };
 
-type Input = { [K in keyof CreateWishSuggestionRequest]-?: string };
+type Input = { message: string; area: string | null };
 
 /** 回数を数える行を足す。足せたら、Claude を呼んで結果を送る関数を返す（ストリームを開いてから呼ぶ） */
 export async function startSuggestion(ctx: Ctx, viewerId: string, input: Input): Promise<Started> {
@@ -109,8 +109,8 @@ export async function startSuggestion(ctx: Ctx, viewerId: string, input: Input):
         model: config.model,
         fetch: ctx.deps.fetch,
         signal,
+        message: input.message,
         area: input.area,
-        query: input.query,
         onProgress: (stage) => void emit.progress(stage).catch(() => undefined),
       });
       const review = result.kind === "ok" ? reviewCandidates(result.output, result.searchUrls) : null;
@@ -132,6 +132,7 @@ export async function startSuggestion(ctx: Ctx, viewerId: string, input: Input):
         candidates: candidates.length,
         // 捨てた候補の数（理由ごと。URL・文は出さない）
         dropped: review?.dropped ?? null,
+        fallback: result.usage?.fallbackUsed ? "used" : "none",
         ms: ctx.deps.now() - startedAt,
       });
       // 時間切れは0件の result で閉じる。画面が閉じたときは送らない

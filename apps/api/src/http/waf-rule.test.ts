@@ -79,6 +79,8 @@ describe("WAF のカスタムルール：脆弱性スキャンの遮断（T-26�
     "/envelope",
     "/wp",
     "/wpad",
+    // iOS のアプリの Universal Links（docs/specs/T-72-ios-app.md「API」）
+    "/.well-known/apple-app-site-association",
   ])("アプリのパスは遮断しない：%s", (p) => {
     expect(blocked(p)).toBe(false);
   });

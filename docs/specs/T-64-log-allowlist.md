@@ -115,7 +115,7 @@
 | `link_preview_skipped` | log | `reason`（enum） | 同上 |
 | `link_preview_cleanup_failed` | log | `name`（errorName） | link-preview/application/previews.ts |
 | `wish_suggest_config_invalid`・`wish_suggest_global_limit` | log | なし | wish/application/suggestions.ts |
-| `wish_suggest_call` | log | `outcome`（enum）、`reason`・`stopReason`（enum、null）、`status`（httpStatus、null）、`model`（label）、`inputTokens`・`outputTokens`・`cacheReadTokens`・`cacheWriteTokens`・`searches`（count、null）、`candidates`（count）、`dropped`（enumCounts、null）、`ms`（count） | 同上 |
+| `wish_suggest_call` | log | `outcome`（enum）、`reason`・`stopReason`（enum、null）、`status`（httpStatus、null）、`model`（label）、`inputTokens`・`outputTokens`・`cacheReadTokens`・`cacheWriteTokens`・`searches`（count、null）、`candidates`（count）、`dropped`（enumCounts、null）、`fallback`（enum。`none`・`used`。T-76）、`ms`（count） | 同上 |
 | `report_delivered_after_withdrawal`・`contact_delivered_after_withdrawal` | warn | `id`（uuid） | contact/application/report.ts・deliver.ts |
 | `unhandled_error` | error | `requestId`（uuid）、`name`（errorName） | app.ts |
 | `calendar_connect_failed` | `reason` が `unexpected` なら error、ほかは log | `reason`（enum）、`name?`（errorName） | calendar/routes.ts、calendar/application/connections.ts |
@@ -128,7 +128,7 @@
 | `calendar_sync_held` | log | `count`（count） | 同上 |
 | `log_event_unknown`・`log_failed` | warn | なし | shared/log/log.ts（上の「1.」「2.」） |
 
-- `stopReason` は Anthropic の応答の値。今の SDK の型にある値（`end_turn`・`max_tokens`・`stop_sequence`・`tool_use`・`pause_turn`・`refusal` など）を並べ、知らない値は「2.」のとおり落とす。
+- `stopReason` は Anthropic の応答の値。今の SDK のベータの型（`BetaStopReason`。T-76 でベータの `messages.stream` にした）にある値（`end_turn`・`max_tokens`・`stop_sequence`・`tool_use`・`pause_turn`・`compaction`・`refusal` など）を並べ、知らない値は「2.」のとおり落とす。
 - enum の値の一覧は実行時の定数（上の「enum の定数」）から作るので、この表には並べない（`reason` の値など、定数がないものは `events.ts` に並べる）。
 
 ### 5. 名前の決まり（これから足すログ）
@@ -213,3 +213,4 @@
 | 2026-11-29 | テスト計画の「置き換え」に、UUID でない仮の `id` を UUID に直すことと、`calendar.test.ts` で `rejectedFields` が出ないことを確かめることを書いた。ソースを読むテストを `logEvent(` の第1引数の中で探す形にした。`INSERT INTO outbox` に直接書いた `type` が `OUTBOX_TYPES` に入っていることを確かめるテストを足した。AI 提案のモデルの ID の上限を `label` と同じ64文字にした（T-29 も直した） | 実装PRのレビュー（#263） |
 | 2026-11-29 | 表に `notification_mail_actor_limit` を足し、`CRON_STEPS` に `cleanup_daily_counts` を足した | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | 手順書の `cleanup_capped_minutely` の step の並びに、T-38 の `cleanup_rings` を足した | T-48 実装PR（main の T-38 を取り込んだとき。docs/specs/T-38-ring-link.md） |
+| 2026-11-29 | `wish_suggest_call` に `fallback` を足し、`stopReason` の値にベータの `compaction` を足した | T-76 実装PR（docs/specs/T-76-wish-connect-place.md「ログ」） |
