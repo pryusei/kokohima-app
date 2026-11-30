@@ -102,6 +102,28 @@ test.describe("JavaScript を切って / を開く", () => {
   });
 });
 
+// 実際の画面とさわれる見本（docs/specs/T-78-landing-real-screens.md「テスト計画」）。JavaScript なしで灯る
+test.describe("JavaScript を切って、紹介のページのさわれる見本と画像", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("マスを押すと灯り（チェックが入り）、もう一度押すと消える。実際の画面の画像が読み込める", async ({ page }) => {
+    await page.goto("/");
+    const grid = page.getByRole("group", { name: "見本の週の帯" });
+    const cell = grid.getByRole("checkbox", { name: "水 夕方" });
+    await expect(cell).not.toBeChecked();
+    await cell.click();
+    await expect(cell).toBeChecked();
+    await cell.click();
+    await expect(cell).not.toBeChecked();
+    await expect(grid.getByRole("checkbox", { name: "金 夜" })).toBeChecked();
+    for (const src of ["/landing/minna.webp", "/landing/week.webp"]) {
+      const res = await page.request.get(src);
+      expect(res.status()).toBe(200);
+      expect(res.headers()["content-type"]).toContain("image/webp");
+    }
+  });
+});
+
 // 幅ごとの並び（docs/specs/T-61-landing-lamps.md「3.」）：どの幅でも横にスクロールせず、縦書きの見出しが建物・吹き出し・説明の文と重ならない。
 // 1024px は PC の並びのいちばん狭い幅（場面の列が狭く、見出しが説明の文に寄る）
 for (const width of [360, 1024, 1440]) {
