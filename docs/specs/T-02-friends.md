@@ -28,7 +28,7 @@
 | POST | `/api/v1/invite-links` | Bearer | JSON：`createInviteLinkRequestSchema` `{ expiresInDays: 1 \| 3 \| 7, maxUses: 1〜10 }` | 201：`createdInviteLinkSchema` `{ id, url, expiresAt, maxUses, uses, createdAt }` | 400 `validation_failed`、409 `invalid_state`（表示名が未設定）、429 `rate_limited` |
 | GET | `/api/v1/invite-links` | Bearer | query：`limit`、`cursor` | 200：`{ items: inviteLinkSchema[], nextCursor }`（`url` は含まない） | 400 |
 | POST | `/api/v1/invite-links/{id}/revoke` | Bearer | なし | 204（自分のリンクなら、無効化済み・期限切れでも204。期限から30日を過ぎて掃除で消えたリンクは404。T-17） | 404 `not_found`（他人のリンク・存在しない・掃除で消えた） |
-| POST | `/api/v1/invite-links/lookup` | なし（Origin） | JSON：`inviteLookupRequestSchema` `{ token? }`（省略時は招待Cookieのトークン） | 200：`inviteLookupResponseSchema` `{ linkId, inviter: { displayName, avatarUrl } }`（招待Cookieを発行） | 404 `not_found`、401（Origin不一致） |
+| POST | `/api/v1/invite-links/lookup` | なし（Origin） | JSON：`inviteLookupRequestSchema` `{ token? }`（省略時は招待Cookieのトークン。`token` 以外の項目は400。T-80） | 200：`inviteLookupResponseSchema` `{ linkId, inviter: { displayName, avatarUrl } }`（招待Cookieを発行） | 400（余分な項目）、404 `not_found`、401（Origin不一致） |
 | POST | `/api/v1/invite-links/accept` | Bearer＋Origin | JSON：`acceptInviteRequestSchema` `{ linkId }`（`lookup` で表示したリンク。トークンは招待Cookieのものを使う） | 201（友達になった）／200（すでに友達）：`acceptInviteResponseSchema` `{ friend: publicProfile, alreadyFriends }` | 404 `not_found`、409 `invalid_state`（自分のリンク、閲覧者の表示名が未設定。T-31） |
 | PATCH | `/api/v1/me` | Bearer | JSON：`updateMeRequestSchema` `{ displayName }`（1〜20文字） | 200：`meResponseSchema` | 400 |
 | GET | `/api/v1/friends` | Bearer | query：`limit`、`cursor` | 200：`{ items: friendSchema[], nextCursor }` | 400 |
@@ -80,14 +80,14 @@
   - `accept` はこのCookieのトークンを使い、201・200・404・409（自分のリンク）のときにCookieを消す。ただし、本文の `linkId` が招待Cookieのリンクと違う404（手順2）と、閲覧者の表示名が未設定の409（手順3。T-31）では消さない。401（アクセストークンの失効・Originの不一致）では消さない（APIクライアントが更新して再送するため）。`lookup` が404のときも消す
   - T-01の `logout`・`logout-all` も招待Cookieを消す（共有の端末で、次の人に前の人の招待を引き継がないため）
   - `lookup`・`accept` はCookieを扱うので、T-01と同じく `Origin` が `APP_ORIGIN` と一致しなければ401
-- 未ログインなら「Googleでログイン」「Appleでログイン」を出す（`returnTo=/invite`）。ログイン後に `/invite` に戻ったら（フラグメントはない）、本文なしの `lookup` で招待Cookieから発行者を引き、表示名とアイコンを表示してから「友達になる」を出す。誰と友達になるのかを見せずに確定させない
-- LINEのアプリ内ブラウザ（UA に「 Line/」）で、発行者が出ていて（`lookup` が成功）、未ログインでトークンを読めたときは、ログインのボタンの上に「ブラウザで開き直す」の案内の帯を出す。行き先は `/invite?openExternalBrowser=1#t=<トークン>`（トークンは画面のメモリにだけ持つ。docs/specs/T-28-line-share.md）
+- 未ログインなら、発行者の下に「友達になる」と見本「ここ暇って？」を出す（ゲストページ。docs/specs/T-80-guest-preview.md「2.」「3.」「6.」）。ログインのボタンは「友達になる」を押してから、その下の1行「友達になるには、ログインしてください。」と一緒に出す（`returnTo=/invite`。押しても何も送らず、押したことはどこにも保存しない）。ログイン後に `/invite` に戻ったら（フラグメントはない）、本文なしの `lookup` で招待Cookieから発行者を引き、表示名とアイコンを表示してから「友達になる」を出す。誰と友達になるのかを見せずに確定させない
+- LINEのアプリ内ブラウザ（UA に「 Line/」）で、発行者が出ていて（`lookup` が成功）、未ログインでトークンを読めたときは、「友達になる」を押したあと、ログインのボタンの上に「ブラウザで開き直す」の案内の帯を出す。行き先は `/invite?openExternalBrowser=1#t=<トークン>`（トークンは画面のメモリにだけ持つ。docs/specs/T-28-line-share.md）
 - ログイン済みでも、友達になるのは「友達になる」を1回押したとき（決定事項8）
 - 招待Cookieがない（1時間たった、別のブラウザ）ときは、`accept` が404になり「このリンクは使えません」と同じ表示になる
 - ログイン済みなら「友達になる」ボタンで `accept` を呼ぶ。友達になったら友達タブへ移る
 - ログイン済みで閲覧者の表示名が未設定なら、「友達になる」の代わりに、表示名の欄と「これで友達になる」を出す（名前の保存 → `accept` を1回押すだけで行い、友達になったら直後の1画面 `/welcome` へ移る）。詳しくは docs/specs/T-31-display-name-first-step.md
 - 使えないリンク（404）は、静かな文言1種類で表示する（赤を使わない）
-- `lookup` が終わったら（読み込み中は出さない）、画面の下に利用規約とプライバシー ポリシーへのリンクを出す。未ログインなら同意の1行（ログイン画面と同じ）、ログイン済みならリンクだけ。開いて「戻る」で `/invite` に戻ると、招待Cookieで `lookup` し直して続けられる（T-19「4.」）
+- `lookup` が終わったら（読み込み中は出さない）、画面の下に利用規約とプライバシー ポリシーへのリンクを出す。未ログインで「友達になる」を押したあと（ログインのボタンを出しているとき）は同意の1行（ログイン画面と同じ）、押す前とログイン済みならリンクだけ。開いて「戻る」で `/invite` に戻ると、招待Cookieで `lookup` し直して続けられる（T-19「4.」）
 - 自分のリンク（`accept` が409）は「これはあなたが作ったリンクです。友達に送ってください」と静かに表示する
 - `accept` が404（使えないリンク、または別のタブで開いたリンクと違う）は「友達になれませんでした。招待リンクをもう一度開いてください」と表示する。どちらの場合にも当てはまる文言にする。開き直せば、使えないリンクは `lookup` の段階で「このリンクは使えません」になる
 
@@ -178,14 +178,14 @@
 - [x] 招待Cookie：`lookup` が有効なら発行し（HttpOnly、Secure、SameSite=Lax、`__Host-`、1時間）、404なら消す。`accept` は201・200・404・409（自分のリンク）で消す（`linkId` が違う404、表示名が未設定の409（T-31）、401では消さない）。Cookieがなければ `accept` は404
 - [x] `lookup`・`accept` は Origin がない・別のOriginなら401
 - [x] フロント：受け口でトークンをURLから消し、localStorage・sessionStorage に置かない
-- [x] フロント：未ログインで `/invite#t=...` を開いても `/login` へ移さずに受け口を描画する。ログインのボタンは `returnTo=/invite` でログインを始める
+- [x] フロント：未ログインで `/invite#t=...` を開いても `/login` へ移さずに受け口を描画する。ログインのボタンは「友達になる」を押してから出し、`returnTo=/invite` でログインを始める（T-80）
 - [x] フロント：ログイン後の `/invite` では、発行者を表示してから「友達になる」を出し、`lookup` で受け取った `linkId` を送る。409では自分のリンクの文言、通信エラーでは友達タブへの導線を出す
 - [x] フロント：表示名が `null` の友達を「名前未設定の友達」と表示する
 - [x] フロント：公開設定のスイッチの楽観的更新（成功時、失敗時に元に戻る）
 
 ### E2Eテスト（対象にする利用者の流れ）
 - [x] ユーザーAがリンクを作り、ログイン済みのユーザーB（別のブラウザコンテキスト）がそのリンクを開いて「友達になる」と、双方の友達一覧に相手が出る
-- [x] 未ログインでリンクを開くとログインを求められる。そのブラウザでテスト用ログインをしてから `/invite` を開くと、招待Cookieが残っていて、発行者の表示名が出て友達になれる（`returnTo` で戻ること自体は単体テストで確かめる。テスト用ログインは `returnTo` を通らないため）
+- [x] 未ログインでリンクを開くと、発行者と見本が出て、「友達になる」を押すとログインを求められる（T-80）。そのブラウザでテスト用ログインをしてから `/invite` を開くと、招待Cookieが残っていて、発行者の表示名が出て友達になれる（`returnTo` で戻ること自体は単体テストで確かめる。テスト用ログインは `returnTo` を通らないため）
 - [x] Aが無効化したリンクをBが開くと「このリンクは使えません」が表示される
 - [x] AがBを解除すると、双方の一覧から消える
 - 公開設定のスイッチは単体テストで確かめる（見え方への影響はT-03のE2Eで確かめる）
@@ -235,3 +235,4 @@
 | 2026-11-28 | 友達一覧を1人1行にし、スイッチの読み上げの名前に表示名を入れた | T-62 実装PR（docs/specs/T-62-ui-polish.md「U-13」） |
 | 2026-11-29 | 「画面」の招待リンクの発行を、開いたときに既定で作る形と「設定を変える」に直した | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「4.」） |
 | 2026-11-29 | 友達になる経路に輪のリンクを足し、作る回数を輪のリンクとあわせて数えるようにした。解除で `ring_connections` を消す、ログアウトで輪の Cookie も消す・`logout-all` で輪のリンクも止める、友達タブの「輪のリンクを作る」と節「輪」を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
+| 2026-11-30 | `lookup` の本文を strict にし（`token` 以外は400）、招待リンクの受け口の未ログインを、ゲストページにした（「友達になる」を押してからログインのボタン・LINE の帯・同意の1行を出し、見本「ここ暇って？」を出す） | T-80 実装PR①a（docs/specs/T-80-guest-preview.md） |
