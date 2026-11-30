@@ -84,7 +84,8 @@ test("リンクを開いて「友達になる」と、双方の友達一覧に�
   await expect(friendList(a.page).getByRole("link", { name: b.displayName, exact: true })).toBeVisible();
 });
 
-test("未ログインでリンクを開くとログインを求められ、ログイン後に /invite を開くと友達になれる", async ({ browser }) => {
+// T-80 ゲストページ（docs/specs/T-80-guest-preview.md「E2Eテスト」）：ログインの前に中身と見本を見せ、「友達になる」を押してからログインを求める
+test("未ログインでリンクを開くと、発行者の名前と見本が出て、「友達になる」を押すとログインを求められる。ログイン後に /invite を開くと友達になれる", async ({ browser }) => {
   const a = await newUser(browser, "A");
   const url = await createInviteUrl(a.page);
 
@@ -92,16 +93,28 @@ test("未ログインでリンクを開くとログインを求められ、ロ�
   const page = await newPage(context);
   await page.goto(url);
   await expect(page.getByText(a.displayName)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "ここ暇の見本" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /でログイン$/ })).toHaveCount(0);
   // URLからトークンが消えている
   expect(new URL(page.url()).hash).toBe("");
+  await page.getByRole("button", { name: "友達になる" }).click();
+  await expect(page.getByText("友達になるには、ログインしてください。")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
 
-  // 同じブラウザでログインする（招待Cookieが残っている）
-  await loginAs(context, "c", uniqueName("C"));
+  // 同じブラウザでログインする（招待Cookieが残っている）。押した反応は持ち越さないので、まだ友達ではない
+  const c = uniqueName("C");
+  await loginAs(context, "c", c);
   await page.goto("/invite");
   await expect(page.getByText(a.displayName)).toBeVisible();
+  await expect(page.getByRole("button", { name: "友達になる" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "ここ暇の見本" })).toHaveCount(0);
+  await a.page.goto("/friends");
+  await expect(a.page.getByText("まだ友達はいません")).toBeVisible();
+
   await page.getByRole("button", { name: "友達になる" }).click();
   await expect(friendList(page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
+  await a.page.reload();
+  await expect(friendList(a.page).getByRole("link", { name: c, exact: true })).toBeVisible();
 });
 
 // T-31 表示名を最初のログインで必須にし、友達になった直後の1画面を出す（docs/specs/T-31-display-name-first-step.md「E2Eテスト」）
@@ -214,6 +227,8 @@ test("LINEのアプリ内ブラウザで招待リンクを開くと、発行者�
   const page = await newPage(context);
   await page.goto(url);
   await expect(page.getByText(a.displayName)).toBeVisible();
+  // 帯とログインのボタンは「友達になる」を押してから出る（T-80「2.」）
+  await page.getByRole("button", { name: "友達になる" }).click();
   await expect(page.getByRole("link", { name: "ブラウザで開き直す" })).toHaveAttribute(
     "href",
     `/invite?openExternalBrowser=1#t=${token}`,

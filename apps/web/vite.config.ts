@@ -30,6 +30,11 @@ export default defineConfig(({ mode }) => {
   // E2E_HTTPS=1 のときだけ、自己署名の証明書の HTTPS で出す。WebKit は http://localhost では
   // __Host- の Secure の Cookie を保存しないので、iphone（WebKit）の E2E はこちらで回す（docs/specs/T-21-webkit-e2e.md）
   plugins: [react(), tailwindcss(), ...(https ? [basicSsl()] : []), ...(apiOrigin ? [appCspMeta(apiOrigin)] : [])],
+  // `zod` の読み込みを、CSP のための設定（jitless）を済ませるファイルに向ける（docs/specs/T-12-release.md「セキュリティのヘッダー」）。
+  // zodConfig.ts 自身は `zod/v4` を読むので、ここには当たらない
+  resolve: {
+    alias: [{ find: /^zod$/, replacement: fileURLToPath(new URL("./src/zodConfig.ts", import.meta.url)) }],
+  },
   // 問い合わせの公開の日（docs/specs/T-24-contact.md「振る舞い 11.」）。E2E の画面だけは開いた扱い。本番のビルドと Vitest では false
   // ブロックと通報を始める日（docs/specs/T-33-block-report.md「振る舞い 8.」）も同じ
   define: {

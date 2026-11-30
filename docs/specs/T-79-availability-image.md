@@ -1,7 +1,7 @@
 # T-79 仕様書：今週のここ暇を画像で書き出して、SNS に貼れるようにする
 
 - 番号は pryusei/kokohima-app#298 で台帳（docs/tasks/REGISTRY.md）に予約（この PR では台帳を変えない）
-- 状態：下書き（仕様書PR）
+- 状態：実装済み（実装PR。仕様書PRは pryusei/kokohima-app#301）
 - タスク票：なし（この仕様書が兼ねる。issue pryusei/kokohima-app#284）
 - 関係する要件：F-03（ここ暇の設定）、F-08（招待。友達を増やす入口）
 - 関係する仕様書：T-55（docs/specs/T-55-availability-week-grid.md。週の帯）、T-11（docs/specs/T-11-design.md。トークンと部品）、T-28（docs/specs/T-28-line-share.md。本人が選んで外に送る前例）、T-19（docs/specs/T-19-privacy-terms.md「9.」。ポリシーを直す条件）、T-72（docs/specs/T-72-ios-app.md「3.」「4.」。アプリの中の違いと外のリンク）、T-56（docs/specs/T-56-motion.md「0-1.」。動きの決まり）、T-12（docs/specs/T-12-release.md「セキュリティのヘッダー」。CSP）
@@ -52,7 +52,7 @@ PR の「判断してほしいこと」1〜7は、すべて A（推奨）に決�
 - 共有・保存のあとも、シートは開いたまま（もう1つの形も送れるように）。成功の一文（結果の帯）は出さない（OS の共有の画面・保存の表示が手応えになるため）。
 
 ### 3. 画像の中身
-- 描く関数は純粋な関数にする（`apps/web/src/availability/shareImage.ts`）。入力は、形・7日の日付・時間帯プリセット・マスごとの灯り（下）・サイトの名前だけ。表示名・アイコン・友達の情報を受け取る引数を持たない（型で入らない）。
+- 描く関数は純粋な関数にする（`apps/web/src/availability/shareImage.ts` の `imageCells`・`drawWeekImage`。canvas に描いて PNG にするのは `imageCanvas.ts`、共有・保存と判定は `imageExport.ts`、シートは `ShareImageSheet.tsx`。週の帯が読むのは `imageExport.ts` だけで、描く処理はシートといっしょに遅れて読む）。入力は、形・7日の日付・時間帯プリセット・マスごとの灯り（下）・サイトの名前だけ。表示名・アイコン・友達の情報を受け取る引数を持たない（型で入らない）。
 - マスの灯り（`imageCells`）：
   - どのマスに入るかは週の帯と同じ（`week.ts` の `itemsByCell`。T-55「4.」）。手動・くり返し・今ひまを区別しない。
   - 終わりが今以前の枠（`hasEnded`）は入れない（過ぎた暇を外に出しても意味がないため）。
@@ -64,7 +64,7 @@ PR の「判断してほしいこと」1〜7は、すべて A（推奨）に決�
   - 「今日」とは書かない（画像は今日を過ぎても見られるため。日付と曜日だけ）。
 - 文字：
   - サービスの名前「ここ暇」（左に灯りの丸）。
-  - 見出し「11/24〜11/30」（`weekRangeText`）と「のここ暇」。
+  - 見出し「11/24〜11/30 のここ暇」（`weekRangeText` のあとに「 のここ暇」。1行）。
   - サイトの名前：公開のオリジンのホスト名（`publicOrigin()` の host。本番は `kokohima.app`）。招待リンク・トークン・利用者の ID は入れない。
 - 色（ライトのトークンの値）：地 `bg`、表の面 `surface`（影なし、線 `line`）、空きのマス `surface` と線 `line`、灯ったマス `lamp-soft` と線 `lamp-line`、過ぎたマス `surface-sunken`、文字 `ink`・`ink-muted`、灯りの丸 `lamp`。赤やエラー色を使わない。
 - 書体：`index.css` の `--font-sans` と同じ並び（端末の標準の書体）。Web フォントは読まない。
@@ -119,22 +119,23 @@ PR の「判断してほしいこと」1〜7は、すべて A（推奨）に決�
 ## テスト計画
 
 ### 単体テスト（実装PRで必須）
-- [ ] 灯り（`apps/web/src/availability/shareImage.test.ts`）：週の帯と同じマスに入る、手動とくり返しを区別しない、終わった枠を入れない、時間帯どおりは「暇」・時刻を指定した枠は開始の時刻・2つ以上は「暇」、灯っていない過ぎたマスは「過ぎた」
-- [ ] 描画（同じファイル。描いた命令を記録する偽の context）：縦長は 1080×1920・横長は 1200×630 の canvas にする、地を画像いっぱいに塗る、灯ったマスの数だけ `lamp-soft` の面と「暇」・時刻の文字、サービスの名前・見出し・サイトの名前を描く、「今日」を描かない、描いた四角が画像の外にはみ出さない
-- [ ] 他人の情報が入らない：描いた文字が、サービスの名前・「11/24〜11/30」・「のここ暇」・日付・曜日・時間帯の名前・時刻・「暇」・サイトの名前だけ（表示名・友達・リンクの文字がない）。描く関数の入力に表示名・アイコンを渡す口がない（型の検査）
-- [ ] 色：`IMAGE_COLORS` の値が `index.css` の `:root`（ライト）の同じトークンの値と同じ、赤の色相がない。書体の並びが `--font-sans` と同じ
-- [ ] ファイル名：`kokohima-<最初の日>.png`
-- [ ] 共有の判定（`canShareImageFiles`）：`share`・`canShare` がない・`canShare` が偽・例外で偽、真のとき真
-- [ ] シート（`apps/web/src/pages/availabilityImage.test.tsx`。canvas の `getContext`・`toBlob` を偽にする）：入口のボタンが凡例の行にあり、読み込む前は押せない、押すとシートと見本（名前に週と数）と一言が出る、形を替えると描き直す、灯りがないと文と形の選択だけ、「次の7日」で8〜14日めを描く
-- [ ] 共有：判定が真なら「共有する」で `navigator.share` に PNG のファイル（名前と型）だけを渡す（`text`・`url` なし）、`AbortError` では何も出さない、ほかの失敗は静かな文（エラー色のクラスがない）
-- [ ] 保存：判定が偽なら「画像を保存」だけ。押すと `download` 付きのリンクを押し、あとで URL を `revokeObjectURL` する
-- [ ] アプリ（`MODE === "app"`）：保存を出さない、判定が偽なら入口のボタンを出さない
-- [ ] ストレージに書かない：シートを開いて共有・保存しても localStorage・sessionStorage に書かない
-- [ ] 色の直書きの検査（`apps/web/src/ui/colors.test.ts`）がそのまま通る（新しいファイルも対象）
+- [x] 灯り（`apps/web/src/availability/shareImage.test.ts`）：週の帯と同じマスに入る、手動とくり返しを区別しない、終わった枠を入れない、時間帯どおりは「暇」・時刻を指定した枠は開始の時刻・2つ以上は「暇」、灯っていない過ぎたマスは「過ぎた」
+- [x] 描画（同じファイル。描いた命令を記録する偽の context）：縦長は 1080×1920・横長は 1200×630 の canvas にする、地を画像いっぱいに塗る、灯ったマスの数だけ `lamp-soft` の面と「暇」・時刻の文字、サービスの名前・見出し・サイトの名前を描く、「今日」を描かない、描いた四角が画像の外にはみ出さない
+- [x] 他人の情報が入らない：描いた文字が、サービスの名前・「11/24〜11/30 のここ暇」・日付・曜日・時間帯の名前・時刻・「暇」・サイトの名前だけ（表示名・友達・リンクの文字がない）。描く関数の入力に表示名・アイコンを渡す口がない（型の検査）
+- [x] 色：`IMAGE_COLORS` の値が `index.css` の `:root`（ライト）の同じトークンの値と同じ、赤の色相がない。書体の並びが `--font-sans` と同じ
+- [x] ファイル名：`kokohima-<最初の日>.png`
+- [x] 共有の判定（`canShareImageFiles`）：`share`・`canShare` がない・`canShare` が偽・例外で偽、真のとき真
+- [x] シート（`apps/web/src/pages/availabilityImage.test.tsx`。canvas の `getContext`・`toBlob` を偽にする）：入口のボタンが凡例の行にあり、読み込む前は押せない、押すとシートと見本（名前に週と数）と一言が出る、形を替えると描き直す、灯りがないと文と形の選択だけ、「次の7日」で8〜14日めを描く
+- [x] 共有：判定が真なら「共有する」で `navigator.share` に PNG のファイル（名前と型）だけを渡す（`text`・`url` なし）、`AbortError` では何も出さない、ほかの失敗は静かな文（エラー色のクラスがない）
+- [x] 保存：判定が偽なら「画像を保存」だけ。押すと `download` 付きのリンクを押し、あとで URL を `revokeObjectURL` する
+- [x] アプリ（`MODE === "app"`）：保存を出さない、判定が偽なら入口のボタンを出さない
+- [x] ストレージに書かない：シートを開いて共有・保存しても localStorage・sessionStorage に書かない
+- [x] 色の直書きの検査（`apps/web/src/ui/colors.test.ts`）がそのまま通る（新しいファイルも対象）
+- [x] Zod の `jitless`（`apps/web/src/zodConfig.test.ts`）：入口を通らずに共有のスキーマだけを読んでも済んでいる。シートを遅延読み込みにして共通の chunk ができても、本番と同じ形の E2E（`e2e/release.spec.ts`）で CSP の違反が出ない（T-12 を直した）
 - 他人のIDでは取得・更新できないテスト：新しい API がないので、今の API のテストのまま
 
 ### E2Eテスト（対象にする利用者の流れ）
-- [ ] ここ暇を入れ、「画像でシェア」→「横長（X）」→「画像を保存」で、`kokohima-<今日>.png` が保存され、PNG の大きさが 1200×630（`e2e/availability.spec.ts`。Chromium の mobile。Playwright の `download` を受け、ファイルの頭（IHDR）で大きさを読む）。Chromium の Playwright は `canShare` が偽なので、保存のボタンになる（判断してほしいこと7。案：A＝この流れを E2E に入れる（推奨。jsdom にない本物の canvas で画像ができることを確かめられる）／B＝E2E に入れず単体テストだけ）
+- [x] ここ暇を入れ、「画像でシェア」→「横長（X）」→「画像を保存」で、`kokohima-<今日>.png` が保存され、PNG の大きさが 1200×630（`e2e/availability.spec.ts`。Chromium の mobile。Playwright の `download` を受け、ファイルの頭（IHDR）で大きさを読む）。Chromium の Playwright は `canShare` が偽なので、保存のボタンになる（判断してほしいこと7。案：A＝この流れを E2E に入れる（推奨。jsdom にない本物の canvas で画像ができることを確かめられる）／B＝E2E に入れず単体テストだけ）
 - Web Share API で OS の共有の画面が開くこと・iOS アプリの中の共有は、E2E では確かめられないので、実機で確かめる（確認事項1・2）。
 
 ## スコープ外
@@ -153,4 +154,6 @@ PR の「判断してほしいこと」1〜7は、すべて A（推奨）に決�
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
 | 2026-11-29 | 初版 | issue pryusei/kokohima-app#284 |
+| 2026-11-29 | 実装した。見出しを1行（「11/24〜11/30 のここ暇」）にし、置き場所（`shareImage.ts`・`imageCanvas.ts`・`imageExport.ts`・`ShareImageSheet.tsx`）を書いた | 実装PR |
 | 2026-11-30 | 判断してほしいこと1〜7を A に決めた | レビュー |
+| 2026-11-30 | シートの遅延読み込みで共通の chunk ができ、Zod の `jitless` が間に合わずに CSP の違反が出たので、`zod` の読み込みを `zodConfig.ts` に向けた（T-12・T-49 を直した） | 実装PR（本番と同じ形の E2E） |

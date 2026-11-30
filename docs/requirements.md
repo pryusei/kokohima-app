@@ -10,7 +10,7 @@
 | --- | --- |
 | 目的 | 誘う気まずさをなくし、会う機会を増やす |
 | 価値の核 | 暇がなくても誘える「ここどう？」、角の立たない返答、匿名の募集 |
-| 形態 | PWA（Web）と iOS のアプリ（App Store）。iOS のアプリは Web の画面を Capacitor で同梱する（docs/specs/T-72-ios-app.md。ログインは T-73、プッシュは T-74、公開は T-75）。アプリ未導入の友達もWebで閲覧・返答できる（まだ友達でない人へは、誘いのリンクで「ここどう？」を送り、受け手は Web で開いてログインして返事する。F-25。docs/specs/T-37-invite-from-invitation.md）。ホーム画面に追加する案内は設定に置く（docs/specs/T-25-installable-pwa.md。iOS のアプリの中では出さない）。Android はストアに出さない |
+| 形態 | PWA（Web）と iOS のアプリ（App Store）。iOS のアプリは Web の画面を Capacitor で同梱する（docs/specs/T-72-ios-app.md。ログインは T-73、プッシュは T-74、公開は T-75）。アプリ未導入の友達もWebで閲覧・返答できる（まだ友達でない人へは、誘いのリンクで「ここどう？」を送り、受け手は Web で開いてログインして返事する。F-25。docs/specs/T-37-invite-from-invitation.md）。招待リンクの受け口は、ログインの前に中身と見本（作り物のデータ）を見せ、反応のボタン（「友達になる」）を押してからログインを求める（docs/specs/T-80-guest-preview.md）。ホーム画面に追加する案内は設定に置く（docs/specs/T-25-installable-pwa.md。iOS のアプリの中では出さない）。Android はストアに出さない |
 | 開発の動機 | 開発者自身が使いたいサービスとして作る |
 | 収益 | 当面は無料。広告は入れない。将来は企業タイアップを想定 |
 

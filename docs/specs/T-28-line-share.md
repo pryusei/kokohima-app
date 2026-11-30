@@ -41,7 +41,7 @@
 ### LINEのアプリ内ブラウザ向けの案内の帯
 - 出す画面：招待の受け口（`/invite`）と、ログインの画面。ほかの画面には出さない。
 - 出す条件：`navigator.userAgent` に ` Line/`（前に空白、大文字小文字を区別する）が入っているとき（`isLineInAppBrowser()`。決めたこと3）。
-  - 招待の受け口では、状態が「ready」（発行者が出ている）で、ログインしていなくて、URL からトークンを読めたときだけ出す。ログイン済みなら、そのまま「友達になる」を押せるので出さない。トークンがない（ログインから戻った）ときは、開き直した先のブラウザに招待 Cookie がなく使えないリンクになるので出さない（実装PRで足した）。
+  - 招待の受け口では、状態が「ready」（発行者が出ている）で、ログインしていなくて、URL からトークンを読めて、「友達になる」を押したあと（T-80「2.」。docs/specs/T-80-guest-preview.md）だけ出す。ログイン済みなら、そのまま「友達になる」を押せるので出さない。トークンがない（ログインから戻った）ときは、開き直した先のブラウザに招待 Cookie がなく使えないリンクになるので出さない（実装PRで足した）。
 - 文言（仮。実機で LINE のメニューの名前を確かめて直す）：「LINEの中で開いています。「LINEでログイン」なら、このまま続けられます。Googleでログインするときは、ブラウザで開き直してください。」（T-32 で LINE ログインを足したので直した）
 - 操作：「ブラウザで開き直す」（副ボタン。`<a href>`。主の操作は、帯の下の「LINEでログイン」。T-32）。
   - 招待の受け口：`/invite?openExternalBrowser=1#t=<トークン>`。トークンは、受け口が URL から読んで消したもの（`readAndClearInviteToken`）を、画面のメモリ（state）にだけ持って使う。localStorage・sessionStorage・Cookie に置かない。
@@ -75,7 +75,7 @@
 - [x] 正常系：`withOpenExternalBrowser` が `https://example.test/invite#t=abc` を `https://example.test/invite?openExternalBrowser=1#t=abc` にする。すでにクエリがあっても壊さない
 - [x] 正常系：「LINEで送る」の `href` が `https://line.me/R/share?text=` で始まり、本文を戻すと「ここ暇で友達になろう」と LINE用の招待リンクの2行になる。`target="_blank"`・`rel="noopener noreferrer"`
 - [x] 正常系：`isLineInAppBrowser` が、LINEの iOS・Android の UA の例で真、Safari・Chrome・ほかのアプリ内ブラウザの例で偽
-- [x] 正常系：招待の受け口で、LINEの UA・ready・未ログインのときだけ帯が出る。「ブラウザで開き直す」の `href` が `/invite?openExternalBrowser=1#t=<読んだトークン>`
+- [x] 正常系：招待の受け口で、LINEの UA・ready・未ログインで「友達になる」を押したあとだけ帯が出る（T-80）。「ブラウザで開き直す」の `href` が `/invite?openExternalBrowser=1#t=<読んだトークン>`
 - [x] 正常系：ログインの画面で、LINEの UA のときだけ帯が出る。`href` に `openExternalBrowser=1` が足されている
 - [x] 境界値：受け口でトークンがない・使えないリンクのときは帯を出さない（「このリンクは使えません」のまま）。ログイン済みなら出さない
 - [x] 秘匿：トークンを localStorage・sessionStorage に書かない（今の受け口のテストに足す）
@@ -112,3 +112,4 @@
 | 2026-11-29 | `lineShareHref` に本文の固定の文を渡す引数を足し（誘いのリンクは「ここどう？」）、共有の部品を招待リンクと誘いのリンクで共通にした | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 「LINEで送る」は、シートを開いたときに作るリンクですぐ押せることを書き足した | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「4.」） |
 | 2026-11-29 | 輪のリンクの共有の本文と、`/ring` の開き直しのリンクを足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
+| 2026-11-30 | 招待の受け口の帯は「友達になる」を押したあとに出すことにした | T-80 実装PR①a（docs/specs/T-80-guest-preview.md「2.」） |

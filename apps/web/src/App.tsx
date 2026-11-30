@@ -187,6 +187,8 @@ function SignedIn({ pathname, search }: { pathname: string; search: string }) {
   if (ring) return <RingDetailPage key={ring} ringId={decodeURIComponent(ring)} />;
   // ブロックした人（T-33）。始める日より前は、知らない経路と同じ扱い
   if (pathname === "/settings/blocks" && isSafetyOpenNow()) return <BlockedUsersPage />;
+  // 設定の下の知らない経路（/settings/help など）は、「みんな」ではなく設定のトップに置き換える（docs/specs/T-81-settings-small-fixes.md「2.」）
+  if (pathname.startsWith("/settings/")) return <Redirect to="/settings" />;
 
   const sheet = sheetOf(pathname, search);
   if (sheet) {
