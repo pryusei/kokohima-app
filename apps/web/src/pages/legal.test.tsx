@@ -706,7 +706,7 @@ describe("輪のリンクの本文（T-38）", () => {
     expect(eight).toContain(`輪と輪のリンク：期限から${RETENTION.ringsDays}日で消します（輪でできた友達は残ります）。`);
     expect(eight).toContain("友達・作った輪と、入っている輪・ブロック");
     expect(clause("9. 安全のための取り組み").textContent).toContain("ログイン・招待リンク・輪のリンクの鍵は元に戻せない形で保存します。");
-    expect(screen.getByText("招待リンクや輪のリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）")).toBeInTheDocument();
+    expect(screen.getByText(/^招待リンクや輪のリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）。/)).toBeInTheDocument();
   });
 });
 
@@ -755,11 +755,15 @@ describe("紹介のページの流入元と登録した数の本文（T-83）", 
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(generated).toContain(
-      "紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンクから来たかどうかで分けた、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません。",
+      "紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンク・輪のリンクから来たかどうかで分けた、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません。",
     );
     const purposes = clause("3. 使う目的").textContent ?? "";
     expect(purposes).toContain("このサービスは、広告を出しません。預かった情報を売りません。外のアクセス解析のツールは使いません。");
     expect(purposes).not.toContain("アクセス解析のツールも使いません");
+    const purposeItems = Array.from(clause("3. 使う目的").querySelectorAll("ol > li")).map((li) => li.textContent?.trim());
+    expect(purposeItems).toContain("どこから来た人が多いかを日ごとの数で知り、紹介のしかたを良くするため");
+    // AI の提案の目的は最後のまま
+    expect(purposeItems.at(-1)).toBe("行きたいのひとことから、AIでお店を探してリンクとエリアを入れるため");
     const items = within(clause("8. 保存する期間"))
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
@@ -767,8 +771,12 @@ describe("紹介のページの流入元と登録した数の本文（T-83）", 
       `紹介のページと暇つぶしガチャを開いた回数と、登録した人の数（日ごとの数だけ）：その日から${RETENTION.landingCountsDays}日を過ぎたら消します。`,
     );
     expect(RETENTION.landingCountsDays).toBe(400);
-    // Cookie は使わないので「10.」は変えない
-    expect(clause("10. Cookie と、端末に置くもの").textContent).toContain("追跡・広告・アクセス解析の Cookie は使いません。");
+    // 「10.」：新しい Cookie は使わず、招待・輪の Cookie があるかだけを見る
+    const ten = clause("10. Cookie と、端末に置くもの").textContent?.replace(/\s+/g, " ") ?? "";
+    expect(ten).toContain(
+      "招待リンクや輪のリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）。登録した人の数を、招待リンク・輪のリンクから来たかどうかで分けて数えるときにも、この Cookie があるかだけを見ます（値は残しません）。",
+    );
+    expect(ten).toContain("追跡・広告・アクセス解析の Cookie は使いません。");
   });
 });
 
