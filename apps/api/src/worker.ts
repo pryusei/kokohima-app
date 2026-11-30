@@ -3,6 +3,7 @@ import { DORMANCY_BATCH, markDormantConnections, wakeDormantConnections } from "
 import { assignSyncs } from "./calendar/application/sync";
 import type { AppDeps, Bindings, JobMessage } from "./env";
 import { APPLE_APP_SITE_ASSOCIATION_PATH, appleAppSiteAssociation } from "./http/appleAppSiteAssociation";
+import { fetchGachaResult, isGachaResultPath } from "./http/gacha";
 import { isApiPath, withApiHeaders, withPageHeaders } from "./http/securityHeaders";
 import { REFRESH_COOKIE_NAME } from "./identity/cookies";
 import { handleBatch } from "./jobs/consumer";
@@ -82,6 +83,8 @@ export async function routeRequest(
     return withPageHeaders(pathname, new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } }));
   }
   if (pathname === "/") return fetchHome(request, env.ASSETS);
+  // 暇つぶしガチャの結果のページ：データにある番号だけ。ほかは 404（docs/specs/T-84-gacha.md「振る舞い 5.」）
+  if (isGachaResultPath(pathname)) return withPageHeaders(pathname, await fetchGachaResult(request, env.ASSETS));
   return withPageHeaders(pathname, await env.ASSETS.fetch(request));
 }
 
