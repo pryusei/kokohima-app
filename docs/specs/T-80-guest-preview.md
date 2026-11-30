@@ -1,7 +1,7 @@
 # T-80 仕様書：招待・グループ・誘いのリンクを、登録なしで中身が見えるゲストページにする
 
 - 状態：下書き
-- 番号：T-80（この PR で台帳 docs/tasks/REGISTRY.md に行を足した。issue では T-70 を想定していたが使用済み）
+- 番号：T-80（仕様書PR #298 で台帳 docs/tasks/REGISTRY.md に行を足す。issue では T-70 を想定していたが使用済み。この PR では台帳を触らない）
 - タスク票：なし（pryusei/kokohima-app#283 を票にする）
 - 関係する要件：要求定義書「形態」（アプリ未導入の友達も Web で閲覧・返答できる）、F-07 公開範囲、F-08 友達追加、F-26 輪（グループ）のリンク、「認可と情報の秘匿」、「受容したリスク」。docs/specs/T-02-friends.md・T-19-privacy-terms.md・T-31-display-name-first-step.md・T-32-line-login.md・T-33-block-report.md・T-37-invite-from-invitation.md・T-38-ring-link.md・T-44-landing.md・T-61-landing-lamps.md・T-68-ring-group.md。pryusei/kokohima-app#283。紹介のページの見本は T-78（docs/specs/T-78-landing-real-screens.md）
 
@@ -255,4 +255,4 @@
 | 日付       | 変更内容 | 理由                                        |
 | ---------- | -------- | ------------------------------------------- |
 | 2026-11-29 | 初版     | T-80 の仕様書PR（pryusei/kokohima-app#283） |
-| 2026-11-30 | 決めたこと1〜8を A に決めた。確認事項を「合意の前」と「実装PRの前」に分けた。台帳に T-80 の行を足した | レビュー |
+| 2026-11-30 | 決めたこと1〜8を A に決めた。確認事項を「合意の前」と「実装PRの前」に分けた | レビュー |
