@@ -70,9 +70,22 @@ const TERMS_SECTIONS = [
 const SAMPLE_NOTICE = "公表日：2026年12月1日（この版は改定日から適用します。それまでは、前の版を適用します）";
 const PRIVACY_CHANGES = ["「2.」：見本の変わるところ。"];
 const TERMS_CHANGES = ["第6条：見本の変わるところ。"];
+// 今の「この改定で変わるところ」（T-77 の予告の間。docs/specs/T-77-legal-revision.md「3.」）
+const T77_PRIVACY_CHANGES = ["冒頭に要点を足しました。", "14.：変えるときの知らせ方を、利用規約の第11条に合わせました。"];
+const T77_TERMS_CHANGES = [
+  "第11条：変えるときは7日前までにこのページで知らせることと、一般に公開するまでの扱いを書きました。",
+  "第13条：第一審の裁判所を、運営者の住所地を管轄する裁判所にしました。",
+];
 const pages = [
-  { path: "/privacy", title: "プライバシー ポリシー", section: "1. 運営者と連絡先", sections: PRIVACY_SECTIONS, changes: PRIVACY_CHANGES },
-  { path: "/terms", title: "利用規約", section: "第1条（同意）", sections: TERMS_SECTIONS, changes: TERMS_CHANGES },
+  {
+    path: "/privacy",
+    title: "プライバシー ポリシー",
+    section: "1. 運営者と連絡先",
+    sections: PRIVACY_SECTIONS,
+    changes: PRIVACY_CHANGES,
+    currentChanges: T77_PRIVACY_CHANGES,
+  },
+  { path: "/terms", title: "利用規約", section: "第1条（同意）", sections: TERMS_SECTIONS, changes: TERMS_CHANGES, currentChanges: T77_TERMS_CHANGES },
 ] as const;
 
 /** 本文の節（h2 の section） */
@@ -93,27 +106,30 @@ const refreshStates: [string, Route][] = [
   ["ログインしている（authenticated）", json(tokenBody())],
 ];
 
-describe.each(pages)("$path", ({ path, title, section, sections }) => {
-  it("見出し：h1 は SubScreen の題の1つだけ、h2 は文案のすべての節（順も同じ）", async () => {
+describe.each(pages)("$path", ({ path, title, section, sections, currentChanges }) => {
+  it("見出し：h1 は SubScreen の題の1つだけ、h2 は「この改定で変わるところ」と文案のすべての節（順も同じ）", async () => {
     window.history.replaceState(null, "", path);
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
     expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeVisible();
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([title]);
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(sections);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([CHANGES, ...sections]);
   });
 
-  it("制定日の下に、改定日の行だけが出る（予告の行と「この改定で変わるところ」はない）", async () => {
+  // T-77 の予告の間（docs/specs/T-77-legal-revision.md 決めたこと5・「3.」）
+  it("制定日の下に、改定日・予告の行の順に出し、日付の行と本文の間に、このページの「この改定で変わるところ」を出す", async () => {
     window.history.replaceState(null, "", path);
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
     await screen.findByRole("heading", { name: title, level: 1 });
     expect(REVISION_DATE_LINE).toMatch(DATE_LINE);
-    expect(REVISION_NOTICE_LINE).toBeNull();
+    expect(REVISION_NOTICE_LINE).toMatch(DATE_LINE);
     const dates = screen.getByText(EFFECTIVE_DATE_LINE).parentElement as HTMLElement;
-    expect(Array.from(dates.children).map((p) => p.textContent)).toEqual([EFFECTIVE_DATE_LINE, REVISION_DATE_LINE]);
-    expect(screen.queryByText(/^公表日：/)).toBeNull();
-    expect(screen.queryByRole("heading", { name: CHANGES })).toBeNull();
+    expect(Array.from(dates.children).map((p) => p.textContent)).toEqual([EFFECTIVE_DATE_LINE, REVISION_DATE_LINE, REVISION_NOTICE_LINE]);
+    expect(screen.getAllByText(/^公表日：/)).toHaveLength(1);
+    const notice = clause(CHANGES);
+    expect(within(notice).getAllByRole("listitem").map((li) => li.textContent)).toEqual(currentChanges);
+    expect(dates.nextElementSibling).toBe(notice);
   });
 
   it("連絡先は mailto: のリンク", async () => {
@@ -173,9 +189,9 @@ describe.each(pages)("$path", ({ path, title, section, sections }) => {
 });
 
 describe("legal.ts の箇条書き", () => {
-  it("予告なしで改定しているので、2つの箇条書きも null（T-19 決めたこと17）", () => {
-    expect(PRIVACY_REVISION_CHANGES).toBeNull();
-    expect(TERMS_REVISION_CHANGES).toBeNull();
+  it("T-77 の予告の間なので、利用規約に2行・プライバシー ポリシーに2行（docs/specs/T-77-legal-revision.md「3.」）", () => {
+    expect(TERMS_REVISION_CHANGES).toEqual(T77_TERMS_CHANGES);
+    expect(PRIVACY_REVISION_CHANGES).toEqual(T77_PRIVACY_CHANGES);
   });
 });
 
@@ -254,7 +270,7 @@ describe("プライバシー ポリシーの本文", () => {
   });
 
   // 画面の「成立」を「決まった」にした改定（docs/specs/T-65-review-small-fixes.md「7.」。予告なし。T-19 決めたこと17）
-  it("「成立」は使わず「決まった予定」「決まったときの演出」と書き、改定日の行は1つだけで予告の行は出ない", async () => {
+  it("「成立」は使わず「決まった予定」「決まったときの演出」と書き、改定日の行と予告の行は1つずつ", async () => {
     window.history.replaceState(null, "", "/privacy");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
@@ -264,7 +280,7 @@ describe("プライバシー ポリシーの本文", () => {
     expect(screen.getByText(/返事、決まった予定$/)).toBeVisible();
     expect(screen.getByText(/^決まったときの演出を同じ予定で何度も出さないために/)).toBeVisible();
     expect(screen.getAllByText(/^改定日（効力が生じる日）：/)).toHaveLength(1);
-    expect(screen.queryByText(/^公表日：/)).toBeNull();
+    expect(screen.getAllByText(/^公表日：/)).toHaveLength(1);
   });
 
   // Google の審査のための英語の段落（docs/specs/T-44-landing.md「7.」、T-19 決めたこと18）
@@ -855,15 +871,21 @@ describe("変更の知らせ方・管轄裁判所・要点の本文（T-77）", 
     }
   });
 
-  it("改定日は前の改定日（2026年11月30日）より後の、暦にある日付。予告なしなので予告の行と箇条書きは null（決めたこと5）", () => {
-    const m = /^改定日（効力が生じる日）：(\d{4})年(\d{1,2})月(\d{1,2})日$/.exec(REVISION_DATE_LINE ?? "");
-    expect(m).not.toBeNull();
-    const [year, month, day] = (m ?? []).slice(1).map(Number) as [number, number, number];
-    const date = new Date(Date.UTC(year, month - 1, day));
-    expect([date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()]).toEqual([year, month, day]);
-    expect(date.getTime()).toBeGreaterThan(Date.UTC(2026, 10, 30));
-    expect(REVISION_NOTICE_LINE).toBeNull();
-    expect(PRIVACY_REVISION_CHANGES).toBeNull();
-    expect(TERMS_REVISION_CHANGES).toBeNull();
+  it("7日前に予告する（決めたこと5）：公表日は前の改定日（2026年11月30日）より後、改定日は公表日の7日後。どちらも暦にある日付", () => {
+    const parse = (line: string | null, pattern: RegExp) => {
+      const m = pattern.exec(line ?? "");
+      expect(m).not.toBeNull();
+      const [year, month, day] = (m ?? []).slice(1).map(Number) as [number, number, number];
+      const date = new Date(Date.UTC(year, month - 1, day));
+      expect([date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()]).toEqual([year, month, day]);
+      return date.getTime();
+    };
+    const revision = parse(REVISION_DATE_LINE, /^改定日（効力が生じる日）：(\d{4})年(\d{1,2})月(\d{1,2})日$/);
+    const notice = parse(
+      REVISION_NOTICE_LINE,
+      /^公表日：(\d{4})年(\d{1,2})月(\d{1,2})日（この版は改定日から適用します。それまでは、前の版を適用します）$/,
+    );
+    expect(notice).toBeGreaterThan(Date.UTC(2026, 10, 30));
+    expect((revision - notice) / 86_400_000).toBe(7);
   });
 });
