@@ -42,8 +42,9 @@ export type CreatedInviteLink = z.infer<typeof createdInviteLinkSchema>;
 
 export const inviteLinkPageSchema = pageSchema(inviteLinkSchema);
 
-// 長さの上限はゆるくし、長すぎるトークンは使えないリンクと同じ404にする（400で区別しない）
-export const inviteLookupRequestSchema = z.object({ token: z.string().min(1).max(2048).optional() });
+// 長さの上限はゆるくし、長すぎるトークンは使えないリンクと同じ404にする（400で区別しない）。
+// token 以外の項目（ユーザー ID・linkId など）は400（輪・誘いのリンクの lookup とそろえる。docs/specs/T-80-guest-preview.md「API」）
+export const inviteLookupRequestSchema = z.strictObject({ token: z.string().min(1).max(2048).optional() });
 
 export const inviteLookupResponseSchema = z.object({
   linkId: z.uuid(),

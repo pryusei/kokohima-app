@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import {
   CONTACT_NOTICE_MARKER,
   CONTACT_POLICY_MARKER,
@@ -13,6 +14,7 @@ import {
   revisionNoticeLine,
 } from "./lib/effective-date.mjs";
 import { APP_SHELL_PATTERNS } from "./lib/app-shell.mjs";
+import { gachaDistProblems, gachaScriptUrls } from "./lib/gacha.mjs";
 import { landingProblems } from "./lib/landing.mjs";
 import { findPublishedStrings, PRODUCTION_ORIGIN } from "./lib/published-notice.mjs";
 
@@ -37,6 +39,27 @@ if (/\sstyle\s*=/i.test(html)) errors.push("index.html に style 属性があり
 // 紹介のページ（JavaScript なし。docs/specs/T-44-landing.md「5.」）
 const landing = join(dist, "landing.html");
 errors.push(...landingProblems(existsSync(landing) ? readFileSync(landing, "utf8") : null));
+
+// 暇つぶしガチャ（docs/specs/T-84-gacha.md「振る舞い 3.」）：結果ごとのページ・404・script の出どころ・JavaScript の重さ
+{
+  const itemsPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "packages", "shared", "src", "gacha", "items.json");
+  const ids = JSON.parse(readFileSync(itemsPath, "utf8")).map((it) => it.id);
+  const files = (dir) =>
+    readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
+  const pages = new Map();
+  if (existsSync(join(dist, "gacha.html"))) pages.set("gacha.html", readFileSync(join(dist, "gacha.html"), "utf8"));
+  if (existsSync(join(dist, "gacha"))) {
+    for (const file of files(join(dist, "gacha")).filter((f) => f.endsWith(".html"))) {
+      pages.set(file.slice(dist.length + 1).split("\\").join("/"), readFileSync(file, "utf8"));
+    }
+  }
+  const draw = pages.get("gacha.html");
+  const urls = draw ? gachaScriptUrls(draw) : [];
+  const jsFiles = urls.map((u) => join(dist, u.slice(1)));
+  const jsGzipBytes = urls.length > 0 && jsFiles.every((f) => existsSync(f)) ? jsFiles.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0) : null;
+  errors.push(...gachaDistProblems({ pages, ids, jsGzipBytes }));
+  if (jsGzipBytes !== null) console.log(`暇つぶしガチャの JavaScript：gzip で ${jsGzipBytes} バイト（${urls.join("・")}）`);
+}
 
 // ヘッダーと振り分けはコードだけで決める
 for (const name of ["_headers", "_redirects"]) {
