@@ -26,6 +26,7 @@ const read = (name: string) =>
 const ci = read("ci.yml");
 const e2e = read("e2e.yml");
 const terraform = read("terraform.yml");
+const ios = read("ios.yml");
 
 const runs = (job: Job | undefined) => (job?.steps ?? []).map((s) => s.run ?? "").join("\n");
 const stepIndex = (job: Job | undefined, id: string) => (job?.steps ?? []).findIndex((s) => s.id === id);
@@ -174,8 +175,58 @@ describe("terraform", () => {
   });
 });
 
+describe("ios（docs/specs/T-72-ios-app.md「振る舞い 6.」）", () => {
+  const { simulator, bundle, testflight } = ios.jobs;
+  /** ジョブの中で secret・Environment の変数を参照している所 */
+  const secretRefs = (job: Job | undefined) => JSON.stringify(job ?? {}).match(/\$\{\{\s*(secrets|vars)\./g) ?? [];
+
+  it("PR では apps/ios/ と ios.yml を変えたときだけ回り、手動で起動できる", () => {
+    expect(ios.on.pull_request?.paths).toEqual(["apps/ios/**", ".github/workflows/ios.yml"]);
+    expect(ios.on).toHaveProperty("workflow_dispatch");
+    expect(Object.keys(ios.on).sort()).toEqual(["pull_request", "workflow_dispatch"]);
+  });
+
+  it("simulator は PR だけ。secret も Environment も使わず、署名しない", () => {
+    expect(simulator?.if).toBe("github.event_name == 'pull_request'");
+    expect(simulator?.environment).toBeUndefined();
+    expect(secretRefs(simulator)).toEqual([]);
+    expect(runs(simulator)).toContain("CODE_SIGNING_ALLOWED=NO");
+  });
+
+  it("bundle は手動のときだけ。secret も Environment も使わない", () => {
+    expect(bundle?.if).toBe("github.event_name == 'workflow_dispatch'");
+    expect(bundle?.environment).toBeUndefined();
+    expect(secretRefs(bundle)).toEqual([]);
+    expect(runs(bundle)).toContain("pnpm --filter ios build");
+  });
+
+  it("testflight だけが Environment ios-release で、main からだけ動く", () => {
+    expect(testflight?.needs).toBe("bundle");
+    expect(testflight?.environment).toBe("ios-release");
+    expect(testflight?.if).toContain("github.ref == 'refs/heads/main'");
+    for (const [name, job] of Object.entries(ios.jobs)) if (name !== "testflight") expect(job.environment, name).toBeUndefined();
+  });
+
+  it("testflight は依存の JavaScript を動かさない（インストールのスクリプトなし・ビルドしない）", () => {
+    const installs = (testflight?.steps ?? []).filter((s) => s.run?.includes("pnpm install"));
+    expect(installs.map((s) => s.run)).toEqual(["pnpm install --frozen-lockfile --ignore-scripts"]);
+    expect(runs(testflight)).not.toMatch(/pnpm (--filter \S+ )?(build|run|exec)|npx |cap sync/);
+  });
+
+  it("鍵はジョブ全体の env に置かず、使うステップだけに渡し、最後に必ず消す", () => {
+    expect(JSON.stringify((testflight as { env?: unknown } | undefined)?.env ?? {})).not.toMatch(/secrets\./);
+    const steps = testflight?.steps ?? [];
+    const withSecrets = steps.filter((s) => JSON.stringify(s.env ?? {}).includes("secrets."));
+    expect(withSecrets.length).toBeGreaterThan(0);
+    for (const s of withSecrets) expect(s.run ?? "", s.run).toMatch(/asc_key\.p8|xcodebuild/);
+    const last = steps.at(-1);
+    expect(last?.if).toBe("always()");
+    expect(last?.run).toContain('rm -f "$RUNNER_TEMP/asc_key.p8"');
+  });
+});
+
 describe("すべてのワークフロー", () => {
-  const all = { "ci.yml": ci, "e2e.yml": e2e, "terraform.yml": terraform };
+  const all = { "ci.yml": ci, "e2e.yml": e2e, "terraform.yml": terraform, "ios.yml": ios };
 
   it.each(Object.entries(all))("%s のアクションはコミットの SHA で固定する", (_name, workflow) => {
     const uses = Object.values(workflow.jobs).flatMap((job) => (job.steps ?? []).flatMap((s) => (s.uses ? [s.uses] : [])));
