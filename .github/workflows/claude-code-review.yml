@@ -11,6 +11,8 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
+      # claude-code-action は OIDC のトークンを Claude の GitHub App のトークンに引き換えてコメントする
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
