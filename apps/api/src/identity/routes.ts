@@ -8,6 +8,7 @@ import {
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "../env";
 import { clearLinkCookies } from "../http/inviteCookie";
+import { revokeAllLinkInvites } from "../invitation/application/linkInvites";
 import { problem, problemFrom } from "../http/problem";
 import { rateLimit } from "../http/rateLimit";
 import { validationFailed } from "../http/validation";
@@ -120,7 +121,7 @@ export function identityRoutes() {
   app.post("/auth/logout", requireSameOrigin, async (c) => {
     await auth.logout(ctx(c), getRefreshCookie(c));
     clearRefreshCookie(c);
-    // 共有の端末で、次の人に前の人の招待と輪を引き継がない（T-02・T-38）
+    // 共有の端末で、次の人に前の人の招待・輪・誘いのリンクを引き継がない（T-02・T-38・T-37）
     clearLinkCookies(c);
     return c.body(null, 204);
   });
@@ -131,6 +132,8 @@ export function identityRoutes() {
     await social.revokeAllInviteLinks(ctx(c), c.var.viewer.userId);
     // 作った輪のリンクも止める（T-38「データ」）
     await rings.revokeAllRings(ctx(c), c.var.viewer.userId);
+    // 返事待ちの誘いのリンクも止める（docs/specs/T-37-invite-from-invitation.md 決めたこと15）
+    await revokeAllLinkInvites(ctx(c), c.var.viewer.userId);
     clearRefreshCookie(c);
     clearLinkCookies(c);
     return c.body(null, 204);
