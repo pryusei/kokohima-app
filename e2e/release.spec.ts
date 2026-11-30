@@ -218,6 +218,20 @@ test.describe("暇つぶしガチャ", () => {
     expect(page.url()).toBe(url);
   });
 
+  test("紹介のページ（/、ログインなし）にガチャへのリンクがあり、押すとガチャが開く（決めたこと11）", async ({ page }) => {
+    const violations = await watchViolations(page);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
+    const link = page.getByRole("link", { name: "ログインなしで遊ぶ：暇つぶしガチャ" });
+    await expect(link).toHaveAttribute("href", "/gacha");
+    await link.click();
+    await expect(page).toHaveURL(/\/gacha\/r\/\d+$/);
+    await expect(page.getByRole("heading", { name: "暇つぶしガチャ", level: 1 })).toBeVisible();
+    await expect(card(page).locator(".g-no")).toHaveText(`No.${resultId(page)}`);
+    await page.waitForLoadState("networkidle");
+    expect(await violations()).toEqual([]);
+  });
+
   test("「暇が合う日を見つける」で /?src=gacha の紹介のページに移る", async ({ page }) => {
     await page.goto("/gacha/r/37");
     await page.getByRole("link", { name: "暇が合う日を見つける" }).click();
