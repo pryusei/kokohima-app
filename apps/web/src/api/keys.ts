@@ -65,6 +65,10 @@ export const keys = {
   inviteLinks: {
     list: () => ["invite-links", "list"] as const,
   },
+  // 誘いのリンク（docs/specs/T-37-invite-from-invitation.md）。返事待ちのものだけ
+  linkInvites: {
+    list: () => ["link-invites", "list"] as const,
+  },
   // グループ（docs/specs/T-38-ring-link.md・T-68-ring-group.md）。入る・外す・抜ける・止める・名前・なくすで一覧と人が変わるので、まとめて無効にできるよう all を持つ
   rings: {
     all: () => ["rings"] as const,

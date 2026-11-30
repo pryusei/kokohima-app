@@ -58,6 +58,7 @@
 | グループ（`rings`。`ring_members`・`ring_connections` も一緒に消える） | 作った人のほかに今も入っている人がいないまま、リンクの期限から30日（止めたものも。グループでできた友達は残る）。作った人がなくすか退会するまでは残る | T-38・T-68 |
 | グループから抜けた人の行（`ring_members` の `left_at` の行と、その人の `ring_connections`） | 抜けてから30日（外された行は、グループが消えるまで残す。友達は残る） | T-68 |
 | グループの作成・新しいリンクの記録（`ring_link_issues`） | 作ってから24時間（作る回数を数えるだけ） | T-68 |
+| 誘いのリンク（`link_invites`） | 返事が来た・無効にしたら中身（エリア・ひとこと・リンク）をすぐ消す。返事が来た・無効にした・期限が過ぎた行は作ってから24時間（返事待ちは最長7日）。返事でできた誘いは「2.」のとおり | T-37 |
 | くり返しの例外（`recurrence_exceptions`） | 日付が UTC の今日の2日前より前（日付から3日目に消える） | この仕様書 |
 | 公開設定の「見せる」の行（`sharing_policies`、`visible = 1`） | 友達でなくなったとき・退会のとき | この仕様書、T-16 |
 | 公開設定の「見せない」の行（`sharing_policies`、`visible = 0`） | 退会のとき（友達を解除しても残す） | T-02 決定事項5、T-16 |
@@ -115,6 +116,7 @@
 - グループ（T-38・T-68）：`rings` の期限が今から30日より前で、作った人のほかに `left_at IS NULL AND removed_at IS NULL` の行がないものを、止めたものも消す（step は `cleanup_rings`。1回に1000行。`ring_members`・`ring_connections` は CASCADE で一緒に消える）。グループでできた友達（`friendships`）は消さない。
 - グループから抜けた行（T-68）：`left_at` が今から30日より前で `removed_at IS NULL` の行を、そのグループのその人の `ring_connections`（両方向）と一緒に消す（step は `cleanup_ring_left_members`。1回に1000行）。
 - グループの作成・新しいリンクの記録（T-68）：`ring_link_issues` の作ってから24時間を過ぎた行を消す（step は `cleanup_ring_link_issues`。1回に1000行）。
+- 誘いのリンク（T-37）：返事が来た・無効にした・期限が過ぎたリンクのうち、作ってから24時間（上限を数える窓）を過ぎたものを消す（step は `cleanup_link_invites`。1回に1000行。INDEX(`created_at`)）。返事待ちで期限前のものは消さない。数は `packages/shared/src/retention.ts` の `linkInvitesHours`・`linkInviteMaxDays`
 
 ### 6. くり返しの例外
 - `local_date` が、UTC の今日の2日前の日付より前の行を消す（日付の当日・翌日・翌々日は残る）。タイムゾーンの差は最大1日なので、どのタイムゾーンでも過去の日付になっている。表示は、終わっていない枠と今日以降の例外しか使わないので変わらない。1回に1000行。
@@ -189,7 +191,7 @@
 - 退会した人の連携は、今のとおり扱わない（T-16）。
 
 ### 9. 掃除の書き方とログ
-- 毎分の掃除：`apps/api/src/jobs/dispatch.ts` の `cleanupExpired` に足す。ほかの掃除と同じく `runStep` で1つずつ独立させる（T-12 データの増加）。step の名前：`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`。監査ログ（T-63）は `cleanup_audit_events`。お知らせは今の `cleanup_notifications` の期間を変え、上限を付ける（「3.」）。
+- 毎分の掃除：`apps/api/src/jobs/dispatch.ts` の `cleanupExpired` に足す。ほかの掃除と同じく `runStep` で1つずつ独立させる（T-12 データの増加）。step の名前：`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`（T-37 で `cleanup_link_invites` を足した）。監査ログ（T-63）は `cleanup_audit_events`。お知らせは今の `cleanup_notifications` の期間を変え、上限を付ける（「3.」）。
 - 15分ごと：`apps/api/src/worker.ts` の `runScheduled` の `CRON_CALENDAR_SYNC`（`*/15 * * * *`）の分岐で、`assign_syncs` の前に、`runStep` で次を足す（休眠にした行を、同じ実行で割り当てないように）。
   - `mark_dormant_connections`：休眠にする（「8.」。100行）
   - `wake_dormant_connections`：取りこぼしを戻す（「8.」。100行）
@@ -199,7 +201,7 @@
 - 上限いっぱいまで処理した（残っている見込み）ときは、どの step も `{ event: "cleanup_capped", step, count }` を出す（`count` は、その実行で消した行、または休眠にした・戻した行の数。件数だけで、ID は出さない。T-13 のログの一覧に足す）。
   - 対象は、この仕様書で足した・変えた step（毎分の5つと `cleanup_notifications`、15分ごとの3つ）。T-12 の `cleanup_outbox`・`cleanup_availabilities` などには付けない（ログの形を変えない）。共通の道具は `apps/api/src/jobs/dispatch.ts` の `runCappedStep`。
   - T-13 の「気づけばよい」の一覧に、モニターを2つに分けて足す（Monitors は絞った行の合計の件数で数えるので、実行の間隔が違う step を1つにまとめると、15分ごとの step は閾値に届かない）。
-    - `cleanup_capped_minutely`：毎分の step（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_rings`（T-38）・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`cleanup_audit_events`（T-63））。1時間に30件以上。毎分の step の合計で数える。1つの step が上限に届き続けると1時間に60件になるので、半分以上の実行で上限に届く（詰まり続けている）と鳴る。
+    - `cleanup_capped_minutely`：毎分の step（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_rings`（T-38）・`cleanup_link_invites`（T-37）・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`cleanup_audit_events`（T-63））。1時間に30件以上。毎分の step の合計で数える。1つの step が上限に届き続けると1時間に60件になるので、半分以上の実行で上限に届く（詰まり続けている）と鳴る。
     - `cleanup_capped_15min`：15分ごとの step（`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`）。1時間に3件以上（1つの step なら、1時間の4回の実行のうち3回で上限に届く）。
     - どちらも本文の `"event":"cleanup_capped"` と、`"step":"<名前>"` のどれかを含むことで絞る（手順書の既存の「かつ」「／」の書き方。「含まない」で除く書き方は手順書で確かめていないので使わず、毎分の step も名前を並べる）。step を足したら、どちらかのモニターの並びに足す。
     - お知らせを30日に変えた直後などは、毎分のほうが一時的に鳴る。
@@ -281,4 +283,5 @@
 | 2026-11-28 | 休眠中も止まらないものを「前に書いた予定の削除」にした（成立した予定の書き込みはやめた） | T-59 実装PR（docs/specs/T-59-choose-calendar-add.md） |
 | 2026-11-29 | 保持期間の一覧に監査ログ（`audit_events`。30日）を足し、毎分の step と `cleanup_capped_minutely` の並びに `cleanup_audit_events` を足した | T-63 実装PR（docs/specs/T-63-audit-log.md「4.」） |
 | 2026-11-29 | 保持期間の一覧と「5.」に輪（期限から30日。step は `cleanup_rings`）を足し、`cleanup_capped_minutely` の並びにも足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
+| 2026-11-29 | 誘いのリンクの保持期間と掃除の step（`cleanup_link_invites`）を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | グループの保持（作った人しかいないまま期限から30日）、抜けた行（30日）、`ring_link_issues`（24時間）を足した | T-68 実装PR（docs/specs/T-68-ring-group.md） |

@@ -17,6 +17,7 @@ import { deleteInvitesEndedBefore } from "../invitation/infra/repository";
 import { deleteBroadcastsEndedBefore } from "../invitation/infra/broadcastRepository";
 import { deleteInviteLinksExpiredBefore } from "../social/infra/repository";
 import { deleteLeftMembersBefore, deleteRingLinkIssuesBefore, deleteRingsExpiredBefore } from "../social/infra/ringRepository";
+import { deleteFinishedLinkInvites } from "../invitation/application/linkInvites";
 import { MAX_LENGTH_MS } from "../availability/domain/validation";
 import { retryIncompleteWithdrawals } from "../identity/application/withdrawal";
 import { deleteOldAttempts as deleteOldWishSuggestionAttempts } from "../wish/application/suggestions";
@@ -176,6 +177,8 @@ export async function cleanupExpired(ctx: Ctx) {
   );
   // グループの作成・新しいリンクの記録（作る回数を数えるだけ。24時間）
   await runCappedStep("cleanup_ring_link_issues", CLEANUP_BATCH, () => deleteRingLinkIssuesBefore(d1, now - DAY_MS, CLEANUP_BATCH));
+  // 誘いのリンク：返事が来た・無効にした・期限が過ぎたものを、作ってから24時間で消す（docs/specs/T-37-invite-from-invitation.md「データ」）
+  await runCappedStep("cleanup_link_invites", CLEANUP_BATCH, () => deleteFinishedLinkInvites(d1, now, CLEANUP_BATCH));
   await runCappedStep("cleanup_recurrence_exceptions", CLEANUP_BATCH, () =>
     deleteExceptionsBefore(d1, exceptionCutoffDate(now), CLEANUP_BATCH),
   );
