@@ -1,3 +1,4 @@
+import type { SignupRoute } from "../../analytics/domain/landingSource";
 import { wakeConnectionsStatement } from "../../calendar/application/dormancy";
 import type { AppDeps, Bindings, Viewer } from "../../env";
 import { randomToken, sha256, timingSafeEqual } from "../../shared/crypto";
@@ -57,12 +58,16 @@ export async function startLogin(ctx: Ctx, provider: OidcProviderName, returnTo:
   return { redirectUrl, binding };
 }
 
-/** 成功すれば完了コードを返す。失敗の理由は呼び出し側に区別させない（ログには種類だけを出す） */
+/**
+ * 成功すれば完了コードを返す。失敗の理由は呼び出し側に区別させない（ログには種類だけを出す）。
+ * signupRoute は、新しい利用者を作ったときの登録した数の経路（招待・輪の Cookie の有無。docs/specs/T-83-landing-source-count.md「振る舞い 4.」）
+ */
 export async function handleCallback(
   ctx: Ctx,
   provider: OidcProviderName,
   params: { code?: string; state?: string; error?: string },
   bindingCookie: string | undefined,
+  signupRoute: SignupRoute,
 ): Promise<string | null> {
   if (!providerEnabled(ctx.env, provider)) return null;
   try {
@@ -89,6 +94,7 @@ export async function handleCallback(
       claims.sub,
       verifiedEmail(provider, claims),
       ctx.deps.now(),
+      signupRoute,
     );
 
     const loginCode = randomToken();

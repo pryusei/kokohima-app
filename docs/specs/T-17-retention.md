@@ -87,6 +87,7 @@
 | カレンダーの連携の行 | 退会のとき（一時的な失敗が続くときは、72時間＝`RETENTION.withdrawalCalendarRetryHours` を過ぎた次の試行。解除しても `disconnected` の行が残る） | T-06、T-16 |
 | 利用者・ログインの方法・友達・時間帯・くり返しのルール・通知の設定 | 退会のとき（利用者の行は ID だけ残す） | T-16 |
 | 監査ログ（`audit_events`） | 起きてから30日（退会しても消さない。`RETENTION.auditEventsDays`） | T-63 |
+| 紹介のページ・暇つぶしガチャを開いた数と登録した数（`landing_daily_counts`・`signup_daily_counts`。日ごとの数だけ） | 日付が日本時間の今日の400日前より前（`RETENTION.landingCountsDays`。利用者に結び付かないので、退会では変えない） | T-83 |
 | 定期処理の記録（`cron_runs`） | 処理ごとに1行を上書き | T-13 |
 | Workers Logs | 7日 | T-13 |
 
@@ -187,7 +188,7 @@
 - 退会した人の連携は、今のとおり扱わない（T-16）。
 
 ### 9. 掃除の書き方とログ
-- 毎分の掃除：`apps/api/src/jobs/dispatch.ts` の `cleanupExpired` に足す。ほかの掃除と同じく `runStep` で1つずつ独立させる（T-12 データの増加）。step の名前：`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`（T-37 で `cleanup_link_invites` を足した）。監査ログ（T-63）は `cleanup_audit_events`。お知らせは今の `cleanup_notifications` の期間を変え、上限を付ける（「3.」）。
+- 毎分の掃除：`apps/api/src/jobs/dispatch.ts` の `cleanupExpired` に足す。ほかの掃除と同じく `runStep` で1つずつ独立させる（T-12 データの増加）。step の名前：`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`（T-37 で `cleanup_link_invites` を足した）。監査ログ（T-63）は `cleanup_audit_events`。開いた数と登録した数（T-83）は `cleanup_landing_counts`（`runStep`。上限なし）。お知らせは今の `cleanup_notifications` の期間を変え、上限を付ける（「3.」）。
 - 15分ごと：`apps/api/src/worker.ts` の `runScheduled` の `CRON_CALENDAR_SYNC`（`*/15 * * * *`）の分岐で、`assign_syncs` の前に、`runStep` で次を足す（休眠にした行を、同じ実行で割り当てないように）。
   - `mark_dormant_connections`：休眠にする（「8.」。100行）
   - `wake_dormant_connections`：取りこぼしを戻す（「8.」。100行）
@@ -281,3 +282,4 @@
 | 2026-11-29 | 保持期間の一覧と「5.」に輪（期限から30日。step は `cleanup_rings`）を足し、`cleanup_capped_minutely` の並びにも足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | 誘いのリンクの保持期間と掃除の step（`cleanup_link_invites`）を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 「カレンダーの連携の行」を、退会のとき（一時的な失敗が続くときは72時間を過ぎた次の試行）にした | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |
+| 2026-11-30 | 保持期間の一覧に、開いた数と登録した数（400日）を足し、毎分の step に `cleanup_landing_counts` を足した | T-83 実装PR（docs/specs/T-83-landing-source-count.md「振る舞い 5.」） |

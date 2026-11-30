@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import type { AppEnv, Bindings } from "./env";
+import type { AppDeps, AppEnv, Bindings } from "./env";
 import { API_CSP, COMMON_HEADERS, IMMUTABLE_ASSET_CACHE, PAGE_CSP } from "./http/securityHeaders";
 import { createWorker, routeRequest } from "./worker";
 
@@ -345,6 +345,150 @@ describe("/ の振り分け（紹介のページ）", () => {
     expect((await call("/")).status).toBe(404);
     expect((await call("/", { headers: { Cookie: "__Host-kh_rt=x" } })).status).toBe(404);
     expect(app.seen).toEqual(["/", "/"]);
+  });
+});
+
+// 紹介のページを開いた数（docs/specs/T-83-landing-source-count.md「振る舞い 1.」「3.」）
+describe("/ の紹介のページを開いた数", () => {
+  const SAFARI =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+  /** 2026-12-01 09:00（日本時間） */
+  const NOW = Date.parse("2026-12-01T00:00:00Z");
+
+  function counting(db: D1Database = env.DB, landingStatus = 200, rateLimit: AppDeps["rateLimit"] = async () => true) {
+    const app = fakeApp();
+    const a = recordingAssets();
+    const assets = {
+      fetch: async (input: RequestInfo) => {
+        const res = await a.assets.fetch(input);
+        return new URL(new Request(input).url).pathname === "/landing" && landingStatus !== 200
+          ? new Response(null, { status: landingStatus })
+          : res;
+      },
+    } as unknown as Fetcher;
+    const bindings = { ...env, DB: db, ASSETS: assets } as Bindings;
+    const pending: Promise<unknown>[] = [];
+    const waitCtx = { ...ctx, waitUntil: (p: Promise<unknown>) => void pending.push(p) } as unknown as ExecutionContext;
+    const call = (path: string, init: RequestInit = {}) =>
+      routeRequest(
+        app,
+        new Request(`https://kokohima.app${path}`, { ...init, headers: { "User-Agent": SAFARI, ...init.headers } }),
+        bindings,
+        waitCtx,
+        { now: () => NOW, rateLimit },
+      );
+    return { call, pending, settle: () => Promise.all(pending) };
+  }
+
+  const rows = async () =>
+    (await env.DB.prepare("SELECT day, page, source, host, views FROM landing_daily_counts ORDER BY source").all()).results;
+
+  beforeEach(async () => {
+    await env.DB.prepare("DELETE FROM landing_daily_counts").run();
+  });
+
+  it("Cookie なしの GET / で page='landing' の行が1つ増える（waitUntil に渡る）。同じ日・同じ来た元は1行で数が増える", async () => {
+    const c = counting();
+    const res = await c.call("/?src=tiktok");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("<h1>ここ暇</h1>");
+    expect(c.pending).toHaveLength(1);
+    await c.call("/", { headers: { Referer: "https://vm.tiktok.com/abc" } });
+    await c.call("/", { headers: { Referer: "https://www.google.co.jp/" } });
+    await c.settle();
+    expect(await rows()).toEqual([
+      { day: "2026-12-01", page: "landing", source: "search", host: "", views: 1 },
+      { day: "2026-12-01", page: "landing", source: "tiktok", host: "", views: 2 },
+    ]);
+  });
+
+  it("Cookie ありの /・HEAD /・/login・/landing・POST /・紹介のページが 200 でないときは増えない", async () => {
+    const c = counting();
+    await c.call("/", { headers: { Cookie: "__Host-kh_rt=x" } });
+    await c.call("/", { method: "HEAD" });
+    await c.call("/login");
+    await c.call("/landing");
+    await c.call("/", { method: "POST" });
+    const notModified = await c.call("/", { headers: { "If-None-Match": '"a"' } });
+    expect(notModified.status).toBe(304);
+    const missing = counting(env.DB, 404);
+    expect((await missing.call("/")).status).toBe(404);
+    await Promise.all([c.settle(), missing.settle()]);
+    expect(c.pending).toHaveLength(0);
+    expect(missing.pending).toHaveLength(0);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("ガチャ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie があっても page='gacha' で数える。404 の番号は数えない（T-83 決めたこと9）", async () => {
+    const c = counting();
+    expect((await c.call("/gacha?src=friend")).status).toBe(200);
+    expect((await c.call("/gacha/r/37", { headers: { Cookie: "__Host-kh_rt=x", Referer: "https://x.com/home" } })).status).toBe(200);
+    expect((await c.call("/gacha/r/999")).status).toBe(404);
+    expect((await c.call("/gacha/r/abc")).status).toBe(404);
+    await c.call("/gacha/r/37", { method: "HEAD" });
+    await c.settle();
+    expect(await rows()).toEqual([
+      { day: "2026-12-01", page: "gacha", source: "friend", host: "", views: 1 },
+      { day: "2026-12-01", page: "gacha", source: "x", host: "", views: 1 },
+    ]);
+  });
+
+  it("SPA に落ちる /gacha/xyz・/gacha/・/gachax と、/gacha・/gacha/r/<番号> の HEAD は数えない", async () => {
+    const c = counting();
+    for (const path of ["/gacha/xyz", "/gacha/", "/gachax"]) expect((await c.call(path)).status, path).toBe(200);
+    expect((await c.call("/gacha", { method: "HEAD" })).status).toBe(200);
+    expect((await c.call("/gacha/r/37", { method: "HEAD" })).status).toBe(200);
+    await c.settle();
+    expect(c.pending).toHaveLength(0);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("数える前に、RL_PUBLIC の page_views:<IP> で同じ IP の数え過ぎを抑える。超えても返事は同じ", async () => {
+    const calls: [string, string][] = [];
+    let remaining = 1;
+    const c = counting(env.DB, 200, async (_env, limiter, key) => {
+      calls.push([limiter, key]);
+      return remaining-- > 0;
+    });
+    const first = await c.call("/gacha", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
+    const second = await c.call("/gacha", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
+    await c.settle();
+    expect(second.status).toBe(first.status);
+    expect(await second.text()).toBe(await first.text());
+    expect(calls).toEqual([
+      ["RL_PUBLIC", "page_views:ip4:198.51.100.4"],
+      ["RL_PUBLIC", "page_views:ip4:198.51.100.4"],
+    ]);
+    expect((await rows()).map((r) => r.views)).toEqual([1]);
+  });
+
+  it("ボットは数えない", async () => {
+    const c = counting();
+    await c.call("/", { headers: { "User-Agent": "Slackbot-LinkExpanding 1.0" } });
+    await c.settle();
+    expect(await rows()).toEqual([]);
+  });
+
+  it("D1 が失敗しても紹介のページは 200 で同じ本文とヘッダーで返り、landing_count_failed が出る", async () => {
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => void lines.push(String(line)));
+    try {
+      const broken = {
+        prepare: () => {
+          throw new TypeError("D1 down");
+        },
+      } as unknown as D1Database;
+      const ok = await counting().call("/");
+      const c = counting(broken);
+      const res = await c.call("/");
+      await c.settle();
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(await ok.text());
+      expect([...res.headers.entries()]).toEqual([...ok.headers.entries()]);
+      expect(lines.map((l) => JSON.parse(l))).toEqual([{ event: "landing_count_failed", name: "TypeError" }]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
