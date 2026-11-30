@@ -4,6 +4,7 @@ import { DORMANCY_BATCH, markDormantConnections, wakeDormantConnections } from "
 import { assignSyncs } from "./calendar/application/sync";
 import type { AppDeps, Bindings, JobMessage } from "./env";
 import { APPLE_APP_SITE_ASSOCIATION_PATH, appleAppSiteAssociation } from "./http/appleAppSiteAssociation";
+import { fetchGachaResult, isGachaResultPath } from "./http/gacha";
 import { isApiPath, withApiHeaders, withPageHeaders } from "./http/securityHeaders";
 import { REFRESH_COOKIE_NAME } from "./identity/cookies";
 import { handleBatch } from "./jobs/consumer";
@@ -74,6 +75,15 @@ async function fetchHome(
   return res;
 }
 
+/** 暇つぶしガチャの入口（docs/specs/T-84-gacha.md） */
+const GACHA_TOP_PATH = "/gacha";
+
+/** ガチャのページを 200 で返したときだけ、page='gacha' で数える（404 は数えない。T-83 決めたこと9） */
+function countGacha(res: Response, request: Request, count: { db: D1Database; now: () => number }, ctx: ExecutionContext): Response {
+  if (res.status === 200) countPageView("gacha", request, count, ctx);
+  return res;
+}
+
 /**
  * 要求の振り分け（docs/specs/T-12-release.md「振り分け」）。`/api/` は API、それ以外は画面の静的アセット（ASSETS があるとき）。
  * ASSETS がない環境（ローカル・E2E・単体テスト）は、今までどおりすべて API のアプリが受ける。どの応答にもセキュリティのヘッダーを付ける。
@@ -93,7 +103,12 @@ export async function routeRequest(
   if (request.method !== "GET" && request.method !== "HEAD") {
     return withPageHeaders(pathname, new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } }));
   }
-  if (pathname === "/") return fetchHome(request, env.ASSETS, { db: env.DB, now }, ctx);
+  const count = { db: env.DB, now };
+  if (pathname === "/") return fetchHome(request, env.ASSETS, count, ctx);
+  // 暇つぶしガチャの結果のページ：データにある番号だけ。ほかは 404（docs/specs/T-84-gacha.md「振る舞い 5.」）
+  // 返したページ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie によらず数える（docs/specs/T-83-landing-source-count.md 決めたこと9）
+  if (isGachaResultPath(pathname)) return countGacha(withPageHeaders(pathname, await fetchGachaResult(request, env.ASSETS)), request, count, ctx);
+  if (pathname === GACHA_TOP_PATH) return countGacha(withPageHeaders(pathname, await env.ASSETS.fetch(request)), request, count, ctx);
   return withPageHeaders(pathname, await env.ASSETS.fetch(request));
 }
 

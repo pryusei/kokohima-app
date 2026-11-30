@@ -44,6 +44,41 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
+    // 暇つぶしガチャの画面（docs/specs/T-84-gacha.md「セキュリティの要件3」）。描画は textContent と要素の組み立てだけ。
+    // HTML を文字列から作る API・eval を止める。端末のストレージ・Cookie・fetch も使わない（「認可と秘匿」）
+    files: ["apps/web/src/gacha/**/*.ts"],
+    // テストは Cookie・ストレージを読んで「使っていない」ことを確かめるので除く
+    ignores: ["**/*.test.ts"],
+    rules: {
+      "no-eval": "error",
+      "no-implied-eval": "error",
+      "no-new-func": "error",
+      "no-restricted-properties": [
+        "error",
+        ...["innerHTML", "outerHTML", "insertAdjacentHTML", "createContextualFragment", "srcdoc"].map((property) => ({
+          property,
+          message: "ガチャの画面は textContent と要素の組み立てだけで描く（docs/specs/T-84-gacha.md セキュリティの要件3）",
+        })),
+        // 別名（`const d = document; d.write()`・`win.localStorage`・`globalThis.fetch`）でも止まるよう、object を付けずに名前だけで止める
+        ...["write", "writeln", "cookie"].map((property) => ({
+          property,
+          message: "ガチャの画面は document.write・Cookie を使わない（docs/specs/T-84-gacha.md）",
+        })),
+        ...["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "eval"].map((property) => ({
+          property,
+          message: "ガチャの画面は eval・ストレージ・fetch を使わない（docs/specs/T-84-gacha.md「認可と秘匿」）",
+        })),
+      ],
+      "no-restricted-globals": [
+        "error",
+        ...["eval", "localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest"].map((name) => ({
+          name,
+          message: "ガチャの画面は eval・ストレージ・fetch を使わない（docs/specs/T-84-gacha.md）",
+        })),
+      ],
+    },
+  },
+  {
     // Service Worker（docs/specs/T-07-notification.md）
     files: ["apps/web/public/sw.js"],
     languageOptions: { globals: globals.serviceworker },

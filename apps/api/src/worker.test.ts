@@ -419,6 +419,20 @@ describe("/ の紹介のページを開いた数", () => {
     expect(await rows()).toEqual([]);
   });
 
+  it("ガチャ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie があっても page='gacha' で数える。404 の番号は数えない（T-83 決めたこと9）", async () => {
+    const c = counting();
+    expect((await c.call("/gacha?src=friend")).status).toBe(200);
+    expect((await c.call("/gacha/r/37", { headers: { Cookie: "__Host-kh_rt=x", Referer: "https://x.com/home" } })).status).toBe(200);
+    expect((await c.call("/gacha/r/999")).status).toBe(404);
+    expect((await c.call("/gacha/r/abc")).status).toBe(404);
+    await c.call("/gacha/r/37", { method: "HEAD" });
+    await c.settle();
+    expect(await rows()).toEqual([
+      { day: "2026-12-01", page: "gacha", source: "friend", host: "", views: 1 },
+      { day: "2026-12-01", page: "gacha", source: "x", host: "", views: 1 },
+    ]);
+  });
+
   it("ボットは数えない", async () => {
     const c = counting();
     await c.call("/", { headers: { "User-Agent": "Slackbot-LinkExpanding 1.0" } });
@@ -475,6 +489,8 @@ describe("apple-app-site-association（docs/specs/T-72-ios-app.md「API」）", 
               { "/": "/api/*", exclude: true },
               { "/": "/auth/*", exclude: true },
               { "/": "/landing*", exclude: true },
+              { "/": "/gacha", exclude: true },
+              { "/": "/gacha/*", exclude: true },
               { "/": "/privacy", exclude: true },
               { "/": "/terms", exclude: true },
               { "/": "/.well-known/*", exclude: true },

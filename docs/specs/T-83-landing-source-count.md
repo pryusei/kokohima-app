@@ -18,7 +18,7 @@ TikTok・Instagram などからの流入が、紹介のページ（`/`）にど�
 6. **残す期間は400日。** 1年前の同じ時期と比べられるようにする。毎日の掃除で、400日より古い日の行を消す。
 7. **ボットは数えない。** User-Agent に `bot`・`crawler`・`spider`・`facebookexternalhit`・`WhatsApp`・`HeadlessChrome` を含む要求は数えない（大文字小文字を区別しない。`Slackbot`・`Discordbot`・`TelegramBot`・`Twitterbot` は `bot` で当たる）。User-Agent が空の要求も数えない。LINE のアプリ内ブラウザ（UA に「 Line/」）は本物の人なので数える。User-Agent は判定にだけ使い、残さない。
 8. **数えたことで、ページの返事を遅らせない。** 足す処理は `ctx.waitUntil` で返事のあとに行う。失敗しても紹介のページはそのまま返す。
-9. **ページは「紹介のページ」と「暇つぶしガチャ」。** 列 `page` は `landing`（`/` で紹介のページを返したとき）か `gacha`（T-84。`/gacha` と `/gacha/r/<番号>` を返したとき）。ガチャのページを数える呼び出しは、T-84 の実装と T-83 の実装のうち、あとから main に入る方で足す（数える関数 `countPageView(page, request, …)` を T-83 で用意する）。ガチャはログインと関係がないので、ログイン済みかどうかは見ない。
+9. **ページは「紹介のページ」と「暇つぶしガチャ」。** 列 `page` は `landing`（`/` で紹介のページを返したとき）か `gacha`（T-84。`/gacha` と `/gacha/r/<番号>` を返したとき）。ガチャのページを数える呼び出しは、T-84 の実装（#316）が先に main に入ったので、T-83 の実装PRで `apps/api/src/worker.ts` の振り分けに足した（数える関数は `countPageView(page, request, …)`）。ガチャはログインと関係がないので、ログイン済みかどうかは見ない。
 
 ## API
 変えない（新しい経路はない）。数を読む画面も作らない。読み方は「振る舞い 5.」。
@@ -132,3 +132,4 @@ pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SEL
 | 2026-11-30 | 決めたこと2を直し、`other` のときだけ来たサイトのドメインを残す形にした。種類に `producthunt` を、`src` に `gacha`・`friend` を、表に `page`（紹介のページ／ガチャ）と `host` を足した（決めたこと9） | 掲載サイト8件の公開と Product Hunt のローンチ（司令塔の優先の指示）、T-84 |
 | 2026-11-30 | 決めたこと1〜8を A に決めた。登録した数を、経路（手渡し／それ以外）ごとの日ごとの数で数える形にした（表 `signup_daily_counts`）。確認事項1を閉じた | 司令塔の回答（戦略の KPI の経路別と合わせる） |
 | 2026-11-30 | 置き場所（コンテキスト `analytics`）、http(s) でない Referer は `none`、掃除は毎分の `cleanupExpired` で行うこと、プライバシー ポリシーの「8.」の1行を書いた | T-83 実装PR |
+| 2026-11-30 | ガチャ（T-84）が先に main に入ったので、`/gacha` と番号の正しい `/gacha/r/<番号>` を返したときに `page='gacha'` で数える呼び出しを、この実装PRで足した | T-84 の実装PR（#316）のマージ |
