@@ -1,6 +1,7 @@
 # 診断用（マージしない）。Claude のレビューが1ターン・費用0で失敗する原因を、API の応答の本文で確かめる
 # 1回目（8f5bc59）：max_tokens 8 の直接の呼び出しは200、claude-code-action は "Credit balance is too low"（billing_error）
-# 2回目：max_tokens だけを変えて、請求の検査が要求の大きさで変わるかを確かめる
+# 2回目（362ac7e）：max_tokens を 8〜128000 に変えても直接の呼び出しは200
+# 3回目：Claude Code の要求を中継で記録し、ヘッダー・項目を1つずつ外して送り直す
 name: Claude Review Diagnose
 
 on:
@@ -8,23 +9,29 @@ on:
     types: [opened, synchronize]
 
 jobs:
-  api-direct:
+  bisect:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - name: max_tokens を変えて Messages API を直接呼ぶ
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Claude Code（アクションと同じ 2.1.332）を入れる
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash -s 2.1.332
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: 中継を通して Claude Code を1回だけ動かし、要求を記録する
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           set +e
-          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "ANTHROPIC_API_KEY が空"; exit 0; fi
-          for case in "claude-opus-5-5 8" "claude-opus-5-5 1024" "claude-opus-5-5 32000" "claude-opus-5-5 128000" "claude-haiku-5-5 32000"; do
-            set -- $case
-            echo "== model=$1 max_tokens=$2"
-            curl -sS -o body.json -D headers.txt -w 'HTTP %{http_code}\n' https://api.anthropic.com/v1/messages \
-              -H "x-api-key: $ANTHROPIC_API_KEY" -H "anthropic-version: 2023-06-01" -H "content-type: application/json" \
-              -d "{\"model\":\"$1\",\"max_tokens\":$2,\"messages\":[{\"role\":\"user\",\"content\":\"「OK」とだけ返してください。\"}]}"
-            grep -i '^request-id:' headers.txt
-            python3 -c 'import json;d=json.load(open("body.json"));print(json.dumps(d.get("error") or {"stop_reason":d.get("stop_reason"),"usage_out":d.get("usage",{}).get("output_tokens")},ensure_ascii=False))'
-          done
+          python3 .github/diag/proxy.py > proxy.log 2>&1 &
+          sleep 1
+          cd "$RUNNER_TEMP"
+          ANTHROPIC_BASE_URL=http://127.0.0.1:8765 timeout 120 claude -p "「OK」とだけ返してください。ツールは使わないでください。" --max-turns 1 --model claude-opus-5-5 --output-format json | python3 -c 'import sys,json;d=json.loads(sys.stdin.read() or "{}");print({k:d.get(k) for k in ("is_error","result","api_error_status","num_turns","total_cost_usd")})'
+          cat "$GITHUB_WORKSPACE/proxy.log"
+      - name: 記録した要求を1つずつ変えて送り直す
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python3 .github/diag/bisect.py
