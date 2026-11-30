@@ -2,7 +2,9 @@
 import glob, json, os, urllib.request, urllib.error
 files = sorted(glob.glob("/tmp/req*.json"), key=lambda p: int(p[8:-5]))
 if not files: print("記録した要求がない"); raise SystemExit
-rec = json.load(open(files[0]))
+recs = [json.load(open(f)) for f in files]
+for f, r in zip(files, recs): print(f, r["body"].get("model"), "max_tokens", r["body"].get("max_tokens"), "bytes", len(json.dumps(r["body"])))
+rec = max(recs, key=lambda r: len(json.dumps(r["body"])))
 body, headers = rec["body"], rec["headers"]
 print("path:", rec["path"])
 print("headers:", json.dumps(headers, ensure_ascii=False))
