@@ -58,8 +58,8 @@ describe("来た元の関数", () => {
     expect(from("http://my-site.jp:8080/a")).toEqual({ source: "other", host: "my-site.jp" });
     // 似ているが違うホスト
     expect(from("https://nottiktok.com/")).toEqual({ source: "other", host: "nottiktok.com" });
-    expect(from("https://tiktok.com.evil.example/")).toEqual({ source: "other", host: "tiktok.com.evil.example" });
-    expect(from("https://kokohima.app.example/")).toEqual({ source: "other", host: "kokohima.app.example" });
+    expect(from("https://tiktok.com.evil.jp/")).toEqual({ source: "other", host: "tiktok.com.evil.jp" });
+    expect(from("https://kokohima.app.evil.jp/")).toEqual({ source: "other", host: "kokohima.app.evil.jp" });
     expect(from("https://staging.kokohima.app/")).toEqual({ source: "other", host: "staging.kokohima.app" });
   });
 
@@ -69,7 +69,60 @@ describe("来た元の関数", () => {
     expect(from(`https://${long}/`)).toEqual({ source: "other", host: long });
     expect(from(`https://a${long}/`)).toEqual({ source: "other", host: "" });
     expect(from("https://[::1]/")).toEqual({ source: "other", host: "" });
-    expect(from("https://a_b.example/")).toEqual({ source: "other", host: "" });
+    expect(from("https://a_b.example.jp/")).toEqual({ source: "other", host: "" });
+  });
+
+  it("末尾の . を除き、末尾が . のホストも種類に当てる", () => {
+    expect(from("https://Example.COM./")).toEqual({ source: "other", host: "example.com" });
+    expect(from("https://www.tiktok.com./")).toEqual({ source: "tiktok", host: "" });
+    expect(from("https://kokohima.app./")).toEqual({ source: "internal", host: "" });
+  });
+
+  it.each([
+    "http://192.168.1.2/",
+    // 10進の IPv4（URL として 192.168.1.2 に直る）
+    "http://3232235778/",
+    "http://0x7f.1/",
+    "http://localhost:3000/",
+    "http://intranet/",
+    "http://taros-iphone.local/",
+    "http://printer.lan/",
+    "http://nas.home.arpa/",
+    "http://dev.localhost/",
+    "http://svc.internal/",
+    "https://kokohima.test/",
+    "https://foo.invalid/",
+    "https://site.example/",
+  ])("%s は other で host を空にする（IP・1語・数字だけのラベル・端末や家の中の名前）", (referer) => {
+    expect(from(referer)).toEqual({ source: "other", host: "" });
+  });
+
+  it.each([
+    ["https://taro.github.io/x", "github.io"],
+    ["https://foo-git-main-taro.vercel.app/", "vercel.app"],
+    ["https://taro.hatenablog.com/entry/1", "hatenablog.com"],
+    ["https://taro.hatenablog.jp/", "hatenablog.jp"],
+    ["https://taro.hateblo.jp/", "hateblo.jp"],
+    ["https://taro.hatenadiary.com/", "hatenadiary.com"],
+    ["https://my-site.netlify.app/", "netlify.app"],
+    ["https://abc.pages.dev/", "pages.dev"],
+    ["https://x.taro.workers.dev/", "workers.dev"],
+    ["https://taro.notion.site/page", "notion.site"],
+    ["https://taro.blogspot.com/", "blogspot.com"],
+    ["https://taro.substack.com/p/1", "substack.com"],
+    ["https://taro.wordpress.com/", "wordpress.com"],
+    ["https://taro.blog.fc2.com/", "fc2.com"],
+    ["https://taro.livedoor.blog/", "livedoor.blog"],
+    ["https://taro.note.jp/", "note.jp"],
+    // 接尾辞そのもの
+    ["https://github.io/", "github.io"],
+  ])("共有サービスの下の %s は接尾辞の %s にまとめる", (referer, host) => {
+    expect(from(referer)).toEqual({ source: "other", host });
+  });
+
+  it("共有サービスに似た別のドメインはまとめない", () => {
+    expect(from("https://notgithub.io/")).toEqual({ source: "other", host: "notgithub.io" });
+    expect(from("https://github.io.evil.jp/")).toEqual({ source: "other", host: "github.io.evil.jp" });
   });
 
   it("国際化ドメインは punycode の形で残す", () => {
@@ -128,6 +181,12 @@ describe("来た元の関数", () => {
     expect(normalizeHost("")).toBe("");
     expect(normalizeHost("a b.com")).toBe("");
     expect(normalizeHost("sub.www.example.com")).toBe("sub.www.example.com");
+    expect(normalizeHost("example.com..")).toBe("example.com");
+    expect(normalizeHost("a..b.com")).toBe("");
+    expect(normalizeHost("localhost")).toBe("");
+    expect(normalizeHost("10.0.0.1")).toBe("");
+    // 最後のラベルが数字だけ（URL としては読めないことが多いが、関数としても空にする）
+    expect(normalizeHost("host.123")).toBe("");
   });
 });
 

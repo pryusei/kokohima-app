@@ -44,18 +44,49 @@ export function isBot(userAgent: string | null | undefined): boolean {
 
 const HOST_MAX_LENGTH = 100;
 const HOST_PATTERN = /^[a-z0-9.-]+$/;
+const IPV4_PATTERN = /^\d+(\.\d+){3}$/;
 
-/** 小文字にし、先頭の `www.` を除く */
-const bareHost = (hostname: string) => hostname.toLowerCase().replace(/^www\./, "");
+/** 端末の中・家の中・試験用の名前の末尾。個人の端末の名前が入りやすいので残さない（決めたこと2） */
+const PRIVATE_SUFFIXES = [".local", ".localhost", ".internal", ".lan", ".home.arpa", ".test", ".invalid", ".example"] as const;
 
 /**
- * `other` のときに残すホストの形（決めたこと2）：小文字、先頭の `www.` を除く、100文字まで、英数字・`.`・`-` だけ。
- * 合わなければ空（残さない）
+ * 個人の名前が入りやすい共有サービス。この下のホスト（`taro.github.io` など）は、接尾辞（`github.io`）にまとめる（決めたこと2）
+ */
+export const SHARED_HOST_SUFFIXES = [
+  "github.io",
+  "hatenablog.com",
+  "hatenablog.jp",
+  "hateblo.jp",
+  "hatenadiary.com",
+  "vercel.app",
+  "netlify.app",
+  "pages.dev",
+  "workers.dev",
+  "notion.site",
+  "blogspot.com",
+  "substack.com",
+  "wordpress.com",
+  "fc2.com",
+  "livedoor.blog",
+  "note.jp",
+] as const;
+
+/** 小文字にし、末尾の `.` と先頭の `www.` を除く */
+const bareHost = (hostname: string) => hostname.toLowerCase().replace(/\.+$/, "").replace(/^www\./, "");
+
+/**
+ * `other` のときに残すホストの形（決めたこと2）：小文字、末尾の `.` と先頭の `www.` を除く、100文字まで、英数字・`.`・`-` だけ。
+ * IPv4 の形・ドットのない1語・最後のラベルが数字だけ・端末や家の中の名前（`.local` など）は空（残さない）。
+ * 共有サービスの下のホストは接尾辞にまとめる
  */
 export function normalizeHost(hostname: string): string {
   const h = bareHost(hostname);
   if (h.length === 0 || h.length > HOST_MAX_LENGTH || !HOST_PATTERN.test(h)) return "";
-  return h;
+  if (IPV4_PATTERN.test(h) || !h.includes(".")) return "";
+  const labels = h.split(".");
+  if (labels.some((l) => l === "") || /^\d+$/.test(labels[labels.length - 1] ?? "")) return "";
+  if (PRIVATE_SUFFIXES.some((s) => h.endsWith(s))) return "";
+  return SHARED_HOST_SUFFIXES.find((s) => h.endsWith(`.${s}`)) ?? h;
 }
 
 const isOrUnder = (h: string, domain: string) => h === domain || h.endsWith(`.${domain}`);
