@@ -272,7 +272,7 @@ export async function getHistoryNames(ctx: Ctx, viewerId: string, userIds: strin
 }
 
 /**
- * 招待の受け口向け（T-02）：招待リンクを確かめたあとの発行者の公開プロフィール。
+ * 招待の受け口向け（T-02）：招待リンクを確かめたあとの発行者の公開プロフィール。誘いのリンクの送り手（T-37 決めたこと6）にも使う。
  * 有効なリンクを示した人には、友達でなくても発行者のアイコンを見せる（T-27 決めたこと2）。リンクを確かめる前に呼ばない
  */
 export async function getInviterProfile(ctx: Ctx, ownerId: string) {

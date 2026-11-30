@@ -49,10 +49,10 @@
 | `POST /api/v1/contact-messages`（本文の上限（8KiB）を `idempotent` より前に置く。大きな本文を読んでハッシュを作り、行を作らないため） | T-24 |
 
 - 受け付けない経路と理由：
-  - 応答に秘密値が入る：`POST /invite-links`（招待トークン）、`POST /rings`（輪のリンクのトークン。T-38）、`POST /meetups/{id}/ics-links`（.ics のトークン）。保存すると D1 に平文が残るため。二重に作っても、無効化と期限で害がない。
-  - 何度送っても結果が同じ：`POST /invite-links/{id}/revoke`（T-02）、`POST /rings/{id}/revoke`・`POST /rings/{id}/members/{ref}/remove`・`POST /rings/{id}/leave`（T-38）、`POST /broadcasts/{id}/responses`（T-05）、`POST /recurrence-rules/{id}/exceptions`（T-03）、`POST /notifications/read`・`POST /push/subscriptions`（T-07）、`POST /calendar/google/authorizations`（T-06）。
-  - Cookie で結果が決まる：`POST /invite-links/accept`（招待 Cookie を消費する。再送は404 で害がない。T-02）、`POST /rings/join`（輪の Cookie。2回目は「もう入っている」の200で、友達は増えない。T-38）。
-  - 認証（T-01）と読み取り（`POST /invite-links/lookup`・`POST /rings/lookup`）。
+  - 応答に秘密値が入る：`POST /invite-links`（招待トークン）、`POST /rings`（輪のリンクのトークン。T-38）、`POST /link-invites`（誘いのリンクのトークン。T-37）、`POST /meetups/{id}/ics-links`（.ics のトークン）。保存すると D1 に平文が残るため。二重に作っても、無効化と期限で害がない。
+  - 何度送っても結果が同じ：`POST /invite-links/{id}/revoke`（T-02）、`POST /rings/{id}/revoke`・`POST /rings/{id}/members/{ref}/remove`・`POST /rings/{id}/leave`（T-38）、`POST /link-invites/{id}/revoke`（T-37）、`POST /broadcasts/{id}/responses`（T-05）、`POST /recurrence-rules/{id}/exceptions`（T-03）、`POST /notifications/read`・`POST /push/subscriptions`（T-07）、`POST /calendar/google/authorizations`（T-06）。
+  - Cookie で結果が決まる：`POST /invite-links/accept`（招待 Cookie を消費する。再送は404 で害がない。T-02）、`POST /rings/join`（輪の Cookie。2回目は「もう入っている」の200で、友達は増えない。T-38）、`POST /link-invites/responses`（誘いのリンクの Cookie で決まり、2回目はリンクを使い切っているので404。T-37）。
+  - 認証（T-01）と読み取り（`POST /invite-links/lookup`・`POST /rings/lookup`・`POST /link-invites/lookup`）。
   - 退会 `POST /me/withdrawal`（T-16）。2回目はセッションがないので401になり、何も変わらない。
 - ヘッダーは任意。付いていなければ今までどおり処理する（古いクライアントと E2E を壊さない）。
 - 値は UUID（`z.uuid()`）。違えば400 `validation_failed`。
@@ -63,6 +63,7 @@
 | `GET /api/v1/auth/{google,apple}/start` | `auth_start` | IP | 60秒に30回（拠点ごと、おおよそ） | `RL_PUBLIC` | 303：`/login?error=login_failed`（T-01 の失敗と同じ） |
 | `POST /api/v1/invite-links/lookup` | `invite_lookup` | IP | 同上 | `RL_PUBLIC` | 429 `rate_limited` |
 | `POST /api/v1/rings/lookup` | `ring_lookup` | IP | 同上 | `RL_PUBLIC` | 429 `rate_limited`（T-38。wrangler の設定は変えない） |
+| `POST /api/v1/link-invites/lookup` | `link_invite_lookup` | IP | 同上 | `RL_PUBLIC` | 429 `rate_limited`（T-37） |
 | `GET /api/v1/ics/{token}` | `ics` | IP | 同上 | `RL_PUBLIC` | 429（本文なし。OS のカレンダーが開く経路のため） |
 | `GET /api/v1/calendar/free-slots` | `free_slots` | 利用者 ID | 60秒に20回（拠点ごと、おおよそ） | `RL_USER` | 429 `rate_limited` |
 | `GET /api/v1/friend-availabilities` | `friend_availabilities` | 利用者 ID | 60秒に20回（拠点ごと、おおよそ） | `RL_USER` | 429 `rate_limited`（T-14） |
@@ -267,3 +268,4 @@
 | 2026-11-23 | 冪等キーの表と回数の上限の表に `POST /contact-messages` を足した | T-24 実装PR（docs/specs/T-24-contact.md） |
 | 2026-11-23 | 回数の上限の表に `avatar_upload` を足した | T-27 実装PR（docs/specs/T-27-avatar-upload.md） |
 | 2026-11-29 | 回数の上限の表に `ring_lookup` を、`Idempotency-Key` の対象外に輪のリンクの経路を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
+| 2026-11-29 | 誘いのリンクの経路を対象外の経路に足し、`link_invite_lookup` の行を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |

@@ -69,6 +69,7 @@
   - E2E のエントリ（`src/e2e/entry.ts`）の `/__e2e__/*` は、今までどおり E2E のアプリで受ける（`ASSETS` は E2E の環境にないので、振り分けは変わらない）。
 - 画面の経路（`/invites/xxx` など）は、`not_found_handling: single-page-application` で `index.html` が返る。
 - `GET`・`HEAD` の `/` だけは、更新用トークンの Cookie（`__Host-kh_rt`）の有無で分ける：あれば `index.html`（SPA）、なければ紹介のページ（`/landing` ＝ `landing.html`。JavaScript なし）。どちらも `Vary` に `Cookie` を追加する（docs/specs/T-44-landing.md「1.」）。
+- `GET`・`HEAD` の `/gacha/r`（末尾のスラッシュなし）と `/gacha/r/` で始まる要求（暇つぶしガチャの結果のページ。docs/specs/T-84-gacha.md「振る舞い 5.」）は、`/gacha/r/` のあとがデコードせずに `^[1-9][0-9]{0,4}$` に合い、`packages/shared/src/gacha/items.json` にある番号のときだけ `ASSETS` に渡す（`gacha/r/<id>.html`）。ほかは `gacha/404.html` の中身を 404 で返す（SPA の `index.html` に落とさない）。404 のページは条件付きでない `GET`・`HEAD` で取り（クエリを渡さない）、304 にしない。`/gacha` そのもの（`gacha.html`）と OGP の画像（`/gacha/og/*`）は、ほかの画面のファイルと同じく `ASSETS`。
 - `run_worker_first: true` なので、画面のファイルの要求も Worker の呼び出しに数える（料金は確かめていないが、友達だけの規模では小さいとみて受け入れる。ヘッダーをコードで付けて、テストで確かめられることを優先する）。
 
 ### セキュリティのヘッダー
@@ -128,6 +129,7 @@
   - `apps/web/dist` に `_headers`・`_redirects` がないこと（ヘッダーと振り分けはコードだけで決める）。
   - `apps/web/dist/index.html` にインラインの script・style（`style=` の属性を含む）がないこと。
   - `apps/web/dist/landing.html` があり、script・インラインの style・外のオリジンのものがなく、題と見出しが「ここ暇」で、`/privacy`・`/terms`・`/login` へのリンクがあること（`apps/api/scripts/lib/landing.mjs`。docs/specs/T-44-landing.md「5.」）。
+  - 暇つぶしガチャ（`apps/api/scripts/lib/gacha.mjs`。docs/specs/T-84-gacha.md「振る舞い 3.」）：`gacha.html`・`gacha/404.html` と、`items.json` のすべての番号の `gacha/r/<id>.html` があり、データにない番号のページがないこと。どのページも script は同じオリジンの `src` かデータの JSON（`type="application/json"`）だけで（404 は script なし）、style 要素・style 属性・HTML のコメント・外のオリジンを指す `src`・`href` がないこと。`gacha.html` が読む JavaScript が gzip で 20KB 以内であること。
   - wrangler の設定：prod の `assets.run_worker_first` が `true`・`not_found_handling` が `single-page-application`・`binding` が `ASSETS`、トップレベルと prod の `workers_dev`・`preview_urls` が `false`、prod の `routes` が `kokohima.app`（`custom_domain`）だけ、prod の `APPLE_LOGIN_ENABLED` が `"0"` で `E2E_MODE` がない、トップレベルと prod の `main` が `src/index.ts`、どの環境も `workers_dev`・`preview_urls` を `true` にしない、prod 以外の環境とトップレベルに `routes` がない（設定が変わってヘッダーが付かなくなるのを CI で気づくため）。
 - `pnpm --filter api deploy:prod`（新しく足す）：`apps/web` をビルドし、CI と同じ検査（画面のビルド・wrangler の設定・`--dry-run` で作った API のビルドに E2E 用の経路がないこと。`apps/api/scripts/check-*.mjs`）を通してから `wrangler deploy --env prod`。手元の `.env.local` などが本番のビルドに入り込んでも、ここで止まる。人だけが実行する（Claude は実行しない）。
   - `deploy:prod` だけ、転記を忘れた値も検査する（`check-wrangler-config.mjs --deploy`）：prod の `vars.GOOGLE_CLIENT_ID`・`vars.VAPID_PUBLIC_KEY` が空、または prod の D1 の `database_id`・KV の `id` がすべて0の仮の値なら止まる。CI の `build:prod` は TODO のままの設定でビルドするので、この検査を付けない。
@@ -252,3 +254,4 @@
 | 2026-11-28 | 同意画面のスコープに、T-59 でカレンダーは `calendar.freebusy` だけにしたことを注記した | T-59 実装PRのレビュー |
 | 2026-11-29 | 本番の秘密の一覧に `LIMIT_KEY` を足した | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-30 | Zod の `jitless` を、入口で先に読む形から、`zod` の読み込みを `zodConfig.ts` に向ける形（`resolve.alias`）にした。遅延読み込みで共通の chunk ができると、入口の設定より先にスキーマが作られ、`eval` の違反が出たため | T-79 実装PR（本番と同じ形の E2E） |
+| 2026-11-30 | 「振り分け」に暇つぶしガチャの結果のページ（`/gacha/r/<id>`。データにない番号は `gacha/404.html` を 404、304 にしない）、ビルドの検査にガチャの検査を足した | T-84 実装PR（docs/specs/T-84-gacha.md） |

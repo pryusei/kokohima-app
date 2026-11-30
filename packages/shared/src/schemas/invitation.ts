@@ -237,3 +237,61 @@ export const broadcastSchema = z.object({
 });
 export type Broadcast = z.infer<typeof broadcastSchema>;
 export const broadcastPageSchema = pageSchema(broadcastSchema);
+
+// 誘いのリンク（docs/specs/T-37-invite-from-invitation.md「API」）。まだ友達でない1人への「ここどう？」
+
+/** 作成：誘いの作成（T-04）から宛先を除いたもの。規則は T-04 と同じ */
+export const createLinkInviteRequestSchema = z
+  .object({
+    ...rangeShape,
+    area: areaSchema,
+    message: messageSchema,
+    url: linkUrlSchema,
+    expiresIn: expiresInSchema.default("until_start"),
+  })
+  .strict()
+  .refine(validRange, rangeIssue);
+export type CreateLinkInviteRequest = z.infer<typeof createLinkInviteRequestSchema>;
+
+/** 送り手の一覧の1件（返事待ちだけを返すので状態の項目は持たない。URL は含まない） */
+export const linkInviteSchema = z.object({
+  id: z.uuid(),
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime(),
+  area: z.string().nullable(),
+  message: z.string().nullable(),
+  url: z.string().nullable(),
+  expiresAt: z.iso.datetime(),
+  createdAt: z.iso.datetime(),
+});
+export type LinkInvite = z.infer<typeof linkInviteSchema>;
+export const linkInvitePageSchema = pageSchema(linkInviteSchema);
+
+/** 作成の応答。shareUrl（トークンを含む）は、作ったときの応答でだけ返す */
+export const createdLinkInviteSchema = linkInviteSchema.extend({ shareUrl: z.string() });
+export type CreatedLinkInvite = z.infer<typeof createdLinkInviteSchema>;
+
+/** 開く。token を省くと Cookie のトークン */
+export const linkInviteLookupRequestSchema = z.object({ token: z.string().min(1).max(2048).optional() }).strict();
+
+/** 開いたときに見せるもの。送り手の ID・期限・作成日時・ここ暇は返さない。details はログインしているときだけ中身 */
+export const linkInviteLookupResponseSchema = z.object({
+  linkInviteId: z.uuid(),
+  inviter: z.object({ displayName: z.string().nullable(), avatarUrl: z.string().nullable() }),
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime(),
+  details: z.object({ area: z.string().nullable(), message: z.string().nullable(), url: z.string().nullable() }).nullable(),
+});
+export type LinkInviteLookupResponse = z.infer<typeof linkInviteLookupResponseSchema>;
+
+/** 返事。linkInviteId と、T-04 の返事と同じ response（断りの理由の欄はない） */
+const linkInviteId = { linkInviteId: z.uuid() };
+export const respondLinkInviteRequestSchema = z.discriminatedUnion("response", [
+  z.object({ ...linkInviteId, response: z.literal("accept") }).strict(),
+  z.object({ ...linkInviteId, response: z.literal("decline") }).strict(),
+  z
+    .object({ ...linkInviteId, response: z.literal("counter"), ...rangeShape })
+    .strict()
+    .refine(validRange, rangeIssue),
+]);
+export type RespondLinkInviteRequest = z.infer<typeof respondLinkInviteRequestSchema>;

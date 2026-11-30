@@ -443,6 +443,22 @@
     font-size: 30px;
     line-height: 1.35;
   }
+  /* ログインなしで遊べる入口（暇つぶしガチャ。docs/specs/T-84-gacha.md 決めたこと11）。主のボタンの下の控えめなリンク */
+  .lp-sub {
+    margin: 10px 0 0;
+  }
+  .lp-sub a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: var(--text-s);
+    color: var(--color-on-night-muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .lp-sub a:hover {
+    color: var(--color-on-night);
+  }
   .lp-age {
     margin: 16px 0 0;
     font-size: 12px;

@@ -283,6 +283,7 @@ describe("enum の定数（Monitors と手順書が本文で絞る値）", () =>
         "cleanup_broadcasts",
         "cleanup_invite_links",
         "cleanup_rings",
+        "cleanup_link_invites",
         "cleanup_recurrence_exceptions",
         "cleanup_stale_notification_outbox",
         "mark_dormant_connections",
@@ -297,8 +298,10 @@ describe("enum の定数（Monitors と手順書が本文で絞る値）", () =>
     expect(OUTBOX_TYPES).toContain("ContactMessageSubmitted");
   });
 
-  it("RATE_LIMIT_GROUPS に contact_messages・reports が入っている", () => {
-    expect(RATE_LIMIT_GROUPS).toEqual(expect.arrayContaining(["contact_messages", "reports"]));
+  it("RATE_LIMIT_GROUPS に contact_messages・reports・ring_lookup（T-38）・link_invite_lookup（T-37）が入っている", () => {
+    expect(RATE_LIMIT_GROUPS).toEqual(
+      expect.arrayContaining(["contact_messages", "reports", "ring_lookup", "link_invite_lookup"]),
+    );
   });
 
   it("定数に重なりがない", () => {

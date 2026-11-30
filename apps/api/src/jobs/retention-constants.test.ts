@@ -11,6 +11,7 @@ import { countsCutoffDay, NOTIFICATION_RETENTION_MS } from "../notification/appl
 import { AUDIT_EVENTS_RETENTION_MS } from "../shared/audit";
 import { IDEMPOTENCY_TTL_MS } from "../shared/idempotency";
 import { WISH_POSTS_RETENTION_MS } from "../wish/application/wishes";
+import { LINK_INVITE_KEEP_MS, LINK_INVITE_MAX_LIFETIME_MS } from "../invitation/domain/linkInvite";
 import { AVAILABILITY_RETENTION_MS, exceptionCutoffDate, OUTBOX_RETENTION_MS, RETENTION_MS } from "./dispatch";
 
 // API の掃除の定数が、packages/shared の RETENTION（プライバシー ポリシーの「8.」と同じ数）から作られ、
@@ -59,6 +60,13 @@ describe("保存期間の定数（T-19「9.」）", () => {
   it("行きたいを置いた記録は2日（T-22）", () => {
     expect(WISH_POSTS_RETENTION_MS).toBe(RETENTION.wishPostsDays * DAY);
     expect(WISH_POSTS_RETENTION_MS).toBe(2 * DAY);
+  });
+
+  it("誘いのリンクは作ってから24時間で消し、返事を待つのは最長7日（T-37）", () => {
+    expect(LINK_INVITE_KEEP_MS).toBe(RETENTION.linkInvitesHours * 60 * 60 * 1000);
+    expect(LINK_INVITE_KEEP_MS).toBe(DAY);
+    expect(LINK_INVITE_MAX_LIFETIME_MS).toBe(RETENTION.linkInviteMaxDays * DAY);
+    expect(LINK_INVITE_MAX_LIFETIME_MS).toBe(7 * DAY);
   });
 
   it("監査ログは30日で、早すぎる削除を止めるトリガーは auditEventsDays - 1 日（T-63）", () => {

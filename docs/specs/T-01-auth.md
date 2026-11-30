@@ -142,8 +142,8 @@ API側でOpenID Connectの認可コードフロー（state・nonce・PKCE）を�
 - `requireActiveSession`：`requireAuth` に加えて、D1で `sessions.revoked_at IS NULL` かつ期限内であることを毎回確認する。認証の要る経路すべて（読み取りも書き込みも。どのメソッドでも。docs/specs/T-48-prelaunch-holes.md「振る舞い 4.」）で、`requireAuth` のあとに使う。E2E 専用の経路（`/__e2e__/*`）は対象にしない。退会した人のセッションは有効でない
 
 ### ログアウト
-- `logout`：Originを検査し、Cookieのトークンが属するセッションを失効させ、そのセッションのプッシュの購読を消し（T-07）、Cookieを消して204。Cookieがない・無効でも204（何度押しても同じ結果）
-- `logout-all`：`requireActiveSession` とOriginを検査し、そのユーザーの全セッションを失効させ、その人のプッシュの購読をすべて消し（T-07）、Cookieを消して204
+- `logout`：Originを検査し、Cookieのトークンが属するセッションを失効させ、そのセッションのプッシュの購読を消し（T-07）、Cookieを消して204（招待リンクと誘いのリンクの Cookie も消す。T-02・T-37）。Cookieがない・無効でも204（何度押しても同じ結果）
+- `logout-all`：`requireActiveSession` とOriginを検査し、そのユーザーの全セッションを失効させ、その人のプッシュの購読をすべて消し（T-07）、未使用の招待リンク（T-02）と返事待ちの誘いのリンク（T-37 決めたこと15）を無効にし、Cookie（招待リンクと誘いのリンクの Cookie を含む）を消して204
 - 失効後もアクセストークンは最長10分有効だが、認証の要る経路はすべて `requireActiveSession` を通すので、読み取りも書き込みも即座に401になる（T-48）
 
 ### フロントエンド（apps/web）
@@ -280,3 +280,4 @@ API側でOpenID Connectの認可コードフロー（state・nonce・PKCE）を�
 | 2026-11-23 | ログイン画面に、利用規約とプライバシー ポリシーへの同意の1行を足した | T-19 実装PR（docs/specs/T-19-privacy-terms.md） |
 | 2026-11-24 | LINE ログインの経路・`provider` の値・設定値を足した（詳しくは T-32） | T-32 実装PR（docs/specs/T-32-line-login.md） |
 | 2026-11-29 | `requireActiveSession` を認証の要る経路すべて（読み取りも）に通すことにし、`requireActiveSessionForWrites` を消した | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
+| 2026-11-29 | `logout`・`logout-all` で誘いのリンクの Cookie も消し、`logout-all` で返事待ちの誘いのリンクを止めることを足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |

@@ -66,6 +66,23 @@ describe("色", () => {
     expect(landingCss.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g) ?? []).toEqual([]);
   });
 
+  it("暇つぶしガチャ（gacha.html・gacha.css。docs/specs/T-84-gacha.md）も、既定の色を使わずトークンで書き、暗い表示で変わるトークンを使わない", () => {
+    const gacha = readFileSync(join(import.meta.dirname, "../../gacha.html"), "utf8");
+    const gachaCss = readFileSync(join(import.meta.dirname, "../gacha.css"), "utf8");
+    expect(gacha.match(DEFAULT_COLOR_CLASS) ?? []).toEqual([]);
+    expect(gachaCss).toContain('@import "./index.css"');
+    // CSS に色の値を直書きしない（トークンの var() だけ）
+    expect(gachaCss.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g) ?? []).toEqual([]);
+    // ページはいつも夜：暗い表示の設定で値が変わるトークン（lamp-soft・surface・ink など）は使わない
+    const dark = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"), css.indexOf("@theme"));
+    const switching = [...dark.matchAll(/--kh-([\w-]+):/g)].map((m) => m[1]);
+    const used = [...gachaCss.matchAll(/var\(--color-([\w-]+)\)/g)].map((m) => m[1]);
+    expect(used.length).toBeGreaterThan(10);
+    expect(used.filter((name) => switching.includes(name))).toEqual([]);
+    // 「当てはまるものがない」はエラー色にしない（赤系のトークンはそもそもない）
+    expect(gachaCss).not.toMatch(/error|danger/i);
+  });
+
   it("夜のトークン（T-61「2.」）：文字は夜の地の上で 4.5:1 以上。画面の設定で変わらない", () => {
     const value = (name: string) => new RegExp(`--kh-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css)?.[1] ?? "";
     const night = value("night");
