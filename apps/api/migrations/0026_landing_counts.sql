@@ -13,7 +13,7 @@ CREATE TABLE landing_daily_counts (
 
 CREATE TABLE signup_daily_counts (
   day TEXT NOT NULL,        -- 日本時間の日付 'YYYY-MM-DD'
-  route TEXT NOT NULL,      -- 'handoff'（招待リンク・輪のリンクから）か 'other'
+  route TEXT NOT NULL,      -- 'handoff'（招待リンク・輪のリンク・誘いのリンクから）か 'other'
   signups INTEGER NOT NULL, -- 新しく作った利用者の数
   PRIMARY KEY (day, route)
 );

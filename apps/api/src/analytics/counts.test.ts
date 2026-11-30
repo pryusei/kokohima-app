@@ -221,23 +221,27 @@ describe("登録した数", () => {
     return completeCodeFrom(res) !== null;
   }
 
-  it("新しい利用者を作ると、招待の Cookie か輪の Cookie があれば handoff、なければ other が1つ増える（日本時間の日付）", async () => {
+  it("新しい利用者を作ると、招待・輪・誘いのリンクの Cookie があれば handoff、なければ other が1つ増える（日本時間の日付）", async () => {
     const h = await createHarness();
     h.clock.now = NOW;
     expect(await signIn(h, `sub-${crypto.randomUUID()}`)).toBe(true);
     expect(await signIn(h, `sub-${crypto.randomUUID()}`, "; __Host-kh_invite=invite-token")).toBe(true);
     expect(await signIn(h, `sub-${crypto.randomUUID()}`, "; __Host-kh_ring=ring-token")).toBe(true);
+    // 誘いのリンク（T-37）も友達からの手渡し
+    expect(await signIn(h, `sub-${crypto.randomUUID()}`, "; __Host-kh_link_invite=link-token")).toBe(true);
     // 値が空の Cookie・接頭辞のない Cookie は、ないのと同じ
     expect(await signIn(h, `sub-${crypto.randomUUID()}`, "; __Host-kh_invite=")).toBe(true);
     expect(await signIn(h, `sub-${crypto.randomUUID()}`, "; kh_ring=x")).toBe(true);
+    expect(await signIn(h, `sub-${crypto.randomUUID()}`, "; __Host-kh_link_invite=; kh_link_invite=x")).toBe(true);
     expect(await signupRows()).toEqual([
-      { day: "2026-12-01", route: "handoff", signups: 2 },
-      { day: "2026-12-01", route: "other", signups: 3 },
+      { day: "2026-12-01", route: "handoff", signups: 3 },
+      { day: "2026-12-01", route: "other", signups: 4 },
     ]);
     // Cookie の値は残さない
     const dump = JSON.stringify(await env.DB.prepare("SELECT * FROM signup_daily_counts").all());
     expect(dump).not.toContain("invite-token");
     expect(dump).not.toContain("ring-token");
+    expect(dump).not.toContain("link-token");
   });
 
   it("既存の利用者のログインでは増えない", async () => {

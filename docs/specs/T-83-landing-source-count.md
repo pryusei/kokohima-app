@@ -6,14 +6,14 @@
 - 関係する仕様書：T-44（docs/specs/T-44-landing.md。決めたこと9「解析・追跡はしない。Worker も `/` の要求を数えたり記録したりしない」をこの仕様書で変える）、T-12（docs/specs/T-12-release.md「振り分け」）、T-19（プライバシー ポリシー）、T-17（保存期間）、T-64（docs/specs/T-64-log-allowlist.md）、T-82（docs/specs/T-82-landing-3sec.md）
 
 ## 概要
-TikTok・Instagram などからの流入が、紹介のページ（`/`）にどれだけ来ているかを、来た元の種類ごと・日ごとの数だけで数える。あわせて、登録した人の数を、招待リンク・輪のリンクから来たか（手渡し）どうかで分けて、日ごとの数だけで数える。2週目の判定（どの SNS からの流入を続けるか、手渡しと SNS のどちらが伸びているか）の前提にする。
+TikTok・Instagram などからの流入が、紹介のページ（`/`）にどれだけ来ているかを、来た元の種類ごと・日ごとの数だけで数える。あわせて、登録した人の数を、招待リンク・輪のリンク・誘いのリンクから来たか（手渡し）どうかで分けて、日ごとの数だけで数える。2週目の判定（どの SNS からの流入を続けるか、手渡しと SNS のどちらが伸びているか）の前提にする。
 誰が開いたかは記録しない（IP アドレス・Cookie・端末の情報・来た元の URL の全体は残さない）。外のアクセス解析のツールは使わない。
 
 ## 決めたこと（2026-11-30、司令塔の回答で、すべて推奨の A に決めた）
 1. **T-44 決めたこと9を変える。** 「Worker は `/` の要求を数えたり記録したりしない」を、「紹介のページを返したときだけ、来た元の種類ごと・日ごとの数を1つ増やす。誰が開いたかは記録しない」にする。解析のスクリプト・ピクセル・外のツールを入れないことは変えない。
 2. **来た元は、決めた種類にまとめて数える。`other` のときだけ、来たサイトのドメインも残す。** 来た元のホストを、`tiktok`・`instagram`・`x`・`line`・`facebook`・`threads`・`youtube`・`producthunt`・`search`（Google・Yahoo!・Bing）・`internal`（kokohima.app 自身）・`other`・`none`（Referer がない）のどれかにまとめる。`other` のときは、ホスト（小文字、末尾の `.` と先頭の `www.` を除く、100文字まで、英数字・`.`・`-` だけ）を列 `host` に残す。個人や端末の名前が入りやすいものは残さない：IPv4 の形（`^\d+(\.\d+){3}$`）、ドットを含まない1語、最後のラベルが数字だけ、末尾が `.local`・`.localhost`・`.internal`・`.lan`・`.home.arpa`・`.test`・`.invalid`・`.example` のものは `host` を空にする。個人の名前が入りやすい共有サービスの下のホストは、接尾辞だけにまとめる（`github.io`・`hatenablog.com`・`hatenablog.jp`・`hateblo.jp`・`hatenadiary.com`・`vercel.app`・`netlify.app`・`pages.dev`・`workers.dev`・`notion.site`・`blogspot.com`・`substack.com`・`wordpress.com`・`fc2.com`・`livedoor.blog`・`note.jp`。`taro.github.io` → `github.io`）。ほかの種類では `host` は空。URL のパス・クエリ・全体は残さない。（2026-11-30 に直した：掲載サイト8件の公開と Product Hunt のローンチ（12/1）で、どの掲載サイトから何人来たかを見る必要が出たため。種類にまとめるだけでは、掲載サイトがすべて `other` になり見分けられない。サイトのドメインは個人を特定しない）
 3. **`?src=` を Referer より先に見る。** アプリ内ブラウザは Referer を送らないことが多い（TikTok のプロフィールのリンクなど）。紹介のページの URL に `?src=tiktok` のように付けて貼り、その値が決めた種類（決めたこと2の `tiktok`〜`producthunt`、と `gacha`・`friend`）のどれかなら、それを来た元にする。種類にない値は無視して Referer を見る。オーナーが SNS に貼る URL は `https://kokohima.app/?src=<種類>` にする。
-4. **登録した数は、SNS の来た元に結び付けない。経路は「手渡し」と「それ以外」の2つにだけ分ける。** 登録した数を日ごとに、経路 `handoff`（招待リンクか輪のリンクを開いてから登録した）と `other`（それ以外。紹介のページ・SNS から来た人を含む）に分けて数える。経路は、新しい利用者を作るときに、要求に招待の Cookie（`__Host-kh_invite`）か輪の Cookie（`__Host-kh_ring`）があるかだけで決める（T-02・T-38 の今の Cookie。1時間）。来た元の種類（tiktok など）はログインの途中に運ばない。戦略の KPI の経路別（手渡し経由／SNS 経由）と並べて見るため（司令塔の回答）。（A＝来た元に結び付けない／B＝来た元をログインまで運ぶ、のうち A に決め、経路の2分けを足した）Apple のログイン（form_post。クロスサイトの POST）では、SameSite=Lax の招待・輪の Cookie が届かず `other` になる。Apple のログインを有効にするとき見直す。
+4. **登録した数は、SNS の来た元に結び付けない。経路は「手渡し」と「それ以外」の2つにだけ分ける。** 登録した数を日ごとに、経路 `handoff`（招待リンク・輪のリンク・誘いのリンクのどれかを開いてから登録した）と `other`（それ以外。紹介のページ・SNS から来た人を含む）に分けて数える。経路は、新しい利用者を作るときに、要求に招待の Cookie（`__Host-kh_invite`）・輪の Cookie（`__Host-kh_ring`）・誘いのリンクの Cookie（`__Host-kh_link_invite`）のどれかがあるかだけで決める（T-02・T-38・T-37 の今の Cookie。1時間）。来た元の種類（tiktok など）はログインの途中に運ばない。戦略の KPI の経路別（手渡し経由／SNS 経由）と並べて見るため（司令塔の回答）。（A＝来た元に結び付けない／B＝来た元をログインまで運ぶ、のうち A に決め、経路の2分けを足した）Apple のログイン（form_post。クロスサイトの POST）では、SameSite=Lax の招待・輪の Cookie が届かず `other` になる。Apple のログインを有効にするとき見直す。
 5. **数は D1 に、日ごとに1行で置く。** 表 `landing_daily_counts` に `(日, ページ, 来た元, ホスト)` ごとの開いた数を、表 `signup_daily_counts` に `(日, 経路)` ごとの登録した数を足していく。（A＝D1 の表／B＝ログ（`logEvent`）で数える、のうち A に決めた。ログは数日で消え、2週目の判定に足りないため）
 6. **残す期間は400日。** 1年前の同じ時期と比べられるようにする。毎日の掃除で、400日より古い日の行を消す。
 7. **ボットは数えない。** User-Agent に `bot`・`crawler`・`spider`・`facebookexternalhit`・`WhatsApp`・`HeadlessChrome` を含む要求は数えない（大文字小文字を区別しない。`Slackbot`・`Discordbot`・`TelegramBot`・`Twitterbot` は `bot` で当たる）。User-Agent が空の要求も数えない。LINE のアプリ内ブラウザ（UA に「 Line/」）は本物の人なので数える。User-Agent は判定にだけ使い、残さない。
@@ -38,7 +38,7 @@ CREATE TABLE landing_daily_counts (
 
 CREATE TABLE signup_daily_counts (
   day TEXT NOT NULL,        -- 日本時間の日付 'YYYY-MM-DD'
-  route TEXT NOT NULL,      -- 'handoff'（招待リンク・輪のリンクから）か 'other'
+  route TEXT NOT NULL,      -- 'handoff'（招待リンク・輪のリンク・誘いのリンクから）か 'other'
   signups INTEGER NOT NULL, -- 新しく作った利用者の数
   PRIMARY KEY (day, route)
 );
@@ -71,7 +71,7 @@ CREATE TABLE signup_daily_counts (
 
 ### 4. 登録した数
 - identity の新しい利用者を作るところ（`apps/api/src/identity/infra/repository.ts` の `users` への INSERT と同じ処理の中）で、`signup_daily_counts` の `(日, 経路)` を1つ足す（`INSERT ... ON CONFLICT (day, route) DO UPDATE SET signups = signups + 1`）。
-- 経路：要求に `__Host-kh_invite` か `__Host-kh_ring` の Cookie（値が空でない）があれば `handoff`、なければ `other`。Cookie の値は読まない・残さない。
+- 経路：要求に `__Host-kh_invite`・`__Host-kh_ring`・`__Host-kh_link_invite` のどれかの Cookie（値が空でない）があれば `handoff`、なければ `other`。Cookie の値は読まない・残さない。
 - 数えるのに失敗しても、ログインは止めない（`logEvent("signup_count_failed", { name })`。許可リストに足す）。
 - 既存の利用者のログインは数えない。退会しても数は減らさない。
 
@@ -95,10 +95,10 @@ pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SEL
 - 区別させない応答：紹介のページの返事は、数えたかどうか・失敗したかどうかで変わらない。
 - 残さないもの：IP アドレス、Cookie、User-Agent、Referer の URL（パス・クエリ）、`other` 以外のときのホスト、`src` の種類にない値。`other` のときのホスト（サイトのドメイン）だけは残す（決めたこと2）。
 - プライバシー ポリシーを直す（T-19 決めたこと17。予告なし、改定日はマージしてデプロイする日）：
-  - 「集める情報」に「紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンク・輪のリンクから来たかどうかで分けた、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません」を足す。
+  - 「集める情報」に「紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません」を足す。
   - 「3. 使う目的」に「どこから来た人が多いかを日ごとの数で知り、紹介のしかたを良くするため」を1項目足す。
   - 冒頭の「アクセス解析のツールも使いません。」は「外のアクセス解析のツールは使いません。」にする。
-  - 「10. Cookie と、端末に置くもの」：新しい Cookie は使わない。招待リンク・輪のリンクの Cookie の行に「登録した人の数を、招待リンク・輪のリンクから来たかどうかで分けて数えるときにも、この Cookie があるかだけを見ます（値は残しません）」を足す（決めたこと4で、この Cookie の有無を経路に使うため）。
+  - 「10. Cookie と、端末に置くもの」：新しい Cookie は使わない。招待リンク・輪のリンク・誘いのリンクの Cookie の行に「登録した人の数を、招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けて数えるときにも、この Cookie があるかだけを見ます（値は残しません）」を足す（決めたこと4で、この Cookie の有無を経路に使うため）。
   - 「8. 保存する期間」に「紹介のページと暇つぶしガチャを開いた回数と、登録した人の数（日ごとの数だけ）：その日から400日を過ぎたら消します。」を足す（日数は `RETENTION.landingCountsDays` から出す）。
   - `packages/shared/src/retention.ts` に400日（`landingCountsDays`）を足す。T-17「1.」の表にも足す。
 
@@ -141,3 +141,4 @@ pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SEL
 | 2026-11-30 | 置き場所（コンテキスト `analytics`）、http(s) でない Referer は `none`、掃除は毎分の `cleanupExpired` で行うこと、プライバシー ポリシーの「8.」の1行を書いた | T-83 実装PR |
 | 2026-11-30 | ガチャ（T-84）が先に main に入ったので、`/gacha` と番号の正しい `/gacha/r/<番号>` を返したときに `page='gacha'` で数える呼び出しを、この実装PRで足した | T-84 の実装PR（#316）のマージ |
 | 2026-11-30 | セキュリティのレビューで、`other` のドメインの上限（日・ページごとに100）、同じ IP の数え過ぎの上限（`RL_PUBLIC`）、残すホストの形（IP・端末の名前・共有サービス）を足した。プライバシー ポリシーの「3.」「10.」の文を足した。Apple のログインの注記、マイグレーションの番号、用語（輪のリンク）、状態とテスト計画を実装に合わせた | 実装PR（#317）のレビュー |
+| 2026-11-30 | main（T-37。#272）を取り込み、誘いのリンクの Cookie（`__Host-kh_link_invite`）も経路 `handoff` に含めた。ポリシーの文を「招待リンク・輪のリンク・誘いのリンク」にした | T-37 のマージ |
