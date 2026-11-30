@@ -364,4 +364,21 @@ describe("お店をつなぐ", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "置く" }));
     await waitFor(() => expect(signal?.aborted).toBe(true));
   });
+
+  it("「置く」で止めたあと置くのに失敗しても、「探している」を残さず、はじめの枠に戻る", async () => {
+    availabilityTab({
+      "/api/v1/wishes": ({ init }) =>
+        init.method === "POST"
+          ? json({ type: "about:blank", title: "x", status: 409, code: "invalid_state", requestId: "r" }, 409)()
+          : json({ items: [], nextCursor: null })(),
+      "/api/v1/wish-suggestions": () => new Promise<Response>(() => {}),
+    });
+    const dialog = await openSheet();
+    await searchFor(dialog);
+    expect(await within(dialog).findByText("お店を探しています")).toBeVisible();
+    await userEvent.click(within(dialog).getByRole("button", { name: "置く" }));
+    expect(await within(dialog).findByText("お店をつなぐ")).toBeVisible();
+    expect(within(dialog).queryByText("お店を探しています")).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "URLを貼る" })).toBeVisible();
+  });
 });

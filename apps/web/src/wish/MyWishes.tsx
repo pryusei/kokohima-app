@@ -138,7 +138,7 @@ function AddWishSheet({ onClose }: { onClose: () => void }) {
         <Field label="エリア（任意）">
           <input className={inputClass} value={area} placeholder="渋谷、下北沢など" onChange={(e) => setArea(e.target.value)} />
         </Field>
-        <ConnectPlace message={message} area={area} url={url} onUrl={setUrl} onArea={setArea} stop={create.isPending} />
+        <ConnectPlace message={message} area={area} url={url} onUrl={setUrl} onArea={setArea} stopAt={create.submittedAt} />
         <div className="flex flex-col gap-2">
           <span className="text-xs font-bold text-ink-muted">見せる相手</span>
           {choosing ? (

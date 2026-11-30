@@ -98,7 +98,12 @@ export async function searchCandidates(call: ClaudeCall): Promise<ClaudeResult> 
     if (message.stop_reason !== "end_turn") {
       return { kind: "failed", reason: "incomplete", status: null, stopReason: message.stop_reason, usage };
     }
-    const text = content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    // 別のモデルが続けたときは、区切り（fallback）より前の途中の文を答えに混ぜない
+    const lastFallback = content.findLastIndex((b) => b.type === "fallback");
+    const text = content
+      .slice(lastFallback + 1)
+      .flatMap((b) => (b.type === "text" ? [b.text] : []))
+      .join("");
     let output: unknown;
     try {
       output = JSON.parse(lastJsonObject(text));

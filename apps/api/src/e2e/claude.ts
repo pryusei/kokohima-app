@@ -12,6 +12,8 @@ export type FakeClaudeReply = {
   stopReason?: "end_turn" | "refusal" | "max_tokens" | "pause_turn";
   /** 断られて、サーバーの側で別のモデルが続けた（応答の頭に fallback の区切りを入れる。T-76） */
   fallback?: boolean;
+  /** fallback の区切りの前に、断られたモデルが途中まで書いた文（単体テスト用） */
+  textBeforeFallback?: string;
 };
 
 const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -35,6 +37,14 @@ export function claudeStreamBody(model: string, reply: FakeClaudeReply): string 
     }),
   );
   let index = 0;
+  if (reply.fallback && reply.textBeforeFallback !== undefined) {
+    events.push(
+      sse("content_block_start", { type: "content_block_start", index, content_block: { type: "text", text: "" } }),
+      sse("content_block_delta", { type: "content_block_delta", index, delta: { type: "text_delta", text: reply.textBeforeFallback } }),
+      sse("content_block_stop", { type: "content_block_stop", index }),
+    );
+    index++;
+  }
   if (reply.fallback) {
     events.push(
       sse("content_block_start", {

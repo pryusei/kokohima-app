@@ -339,6 +339,12 @@ describe("探す（POST /wish-suggestions）", () => {
     expect(JSON.parse(call ?? "{}")).toMatchObject({ outcome: "found", fallback: "used" });
   });
 
+  it("別のモデルが続けたとき、区切りの前の途中の文を答えに混ぜない", async () => {
+    const a = await u.user();
+    h.claude.state.next.push({ ...DEFAULT_REPLY, fallback: true, textBeforeFallback: '{"candidates":[{"placeName":"途中' });
+    expect((await resultOf(await suggest(a))).result.candidates).toHaveLength(3);
+  });
+
   it("入力が不正なら400（ストリームにならない）。数えない", async () => {
     const a = await u.user();
     for (const body of [

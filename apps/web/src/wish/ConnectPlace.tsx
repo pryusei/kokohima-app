@@ -70,7 +70,7 @@ function CandidateList({ candidates, onPick, onNone }: { candidates: Candidate[]
                 href={c.url}
                 target="_blank"
                 rel="noopener noreferrer nofollow"
-                className="shrink-0 text-s text-ink underline"
+                className="flex min-h-11 shrink-0 items-center text-s text-ink underline"
                 aria-label={`${c.placeName}のページを開く`}
               >
                 開く
@@ -95,15 +95,15 @@ export function ConnectPlace({
   url,
   onUrl,
   onArea,
-  stop,
+  stopAt,
 }: {
   message: string;
   area: string;
   url: string;
   onUrl: (url: string) => void;
   onArea: (area: string) => void;
-  /** true になったら探すのを止める（「置く」を押した） */
-  stop: boolean;
+  /** 「置く」を押した時刻（押すたびに変わる。0 は押していない）。変わったら探すのを止める */
+  stopAt: number;
 }) {
   const queryClient = useQueryClient();
   const quota = useQuery(suggestionQuotaQuery());
@@ -115,9 +115,13 @@ export function ConnectPlace({
 
   // シートが消えたら・「置く」を押したら、ストリームを止める（サーバーも Claude の呼び出しを止める）
   useEffect(() => () => controller.current?.abort(), []);
+  // 押している間（isPending）で見ると、すぐに失敗したときに一度も描かれず止められないので、押した時刻で見る
   useEffect(() => {
-    if (stop) controller.current?.abort();
-  }, [stop]);
+    if (stopAt === 0) return;
+    controller.current?.abort();
+    // 置くのに失敗してシートが残ったとき、探している表示を残さない（「やめる」と同じく、はじめの枠に戻す）
+    setPhase((p) => (p.kind === "searching" ? { kind: "idle" } : p));
+  }, [stopAt]);
 
   const search = useMutation({
     mutationFn: (body: { message: string; area: string | null }) => {
@@ -136,7 +140,8 @@ export function ConnectPlace({
       setPhase(candidates.length > 0 ? { kind: "choosing", candidates } : { kind: "notFound" });
     },
     onError: (error) => {
-      if (controller.current?.signal.aborted) return;
+      // 止めた回（前の回を含む）の失敗は捨てる。今の回の表示を上書きしない
+      if (controller.current?.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
       setPhase(error instanceof ApiError && error.status === 429 ? { kind: "limited" } : { kind: "notFound" });
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: keys.wishes.suggestionQuota() }),
@@ -271,7 +276,7 @@ export function ConnectPlace({
         (pasting || limited || url !== "" ? (
           <UrlField url={url} onUrl={onUrl} />
         ) : (
-          <button type="button" className="self-start text-s text-ink underline" onClick={() => setPasting(true)}>
+          <button type="button" className="min-h-11 self-start text-s text-ink underline" onClick={() => setPasting(true)}>
             URLを貼る
           </button>
         ))}
