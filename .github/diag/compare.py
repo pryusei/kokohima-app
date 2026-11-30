@@ -20,15 +20,24 @@ def send(label, b, h):
     except urllib.error.HTTPError as e:
         print(f"{label}: {e.code} {e.read()[:220].decode(errors='replace')}")
 send("アクションの要求をそのまま", body, headers)
-bk = next(k for k in headers if k.lower() == "anthropic-beta")
-uk = next(k for k in headers if k.lower() == "user-agent")
-betas = [b for b in headers[bk].split(",") if b]
-nodisp = json.loads(json.dumps(body)); nodisp["thinking"]["display"] = "omitted"
-h_beta = dict(headers); h_beta[bk] = ",".join(b for b in betas if b != "thinking-display-updates-2026-08-18")
-h_ua = dict(headers); h_ua[uk] = CLI_HEADERS["User-Agent"]
-h_both = dict(h_beta); h_both[uk] = CLI_HEADERS["User-Agent"]
-send("A：User-Agent だけ単独の値", body, h_ua)
-send("B：thinking の表示の機能だけ外す", nodisp, h_beta)
-send("C：A と B の両方", nodisp, h_both)
-h_ua2 = dict(headers); h_ua2[uk] = "claude-cli/2.1.332 (external, agent-sdk/0.3.332)"
-send("D：User-Agent から claude-code-github-action だけ外す", body, h_ua2)
+found = []
+def walk(x, path=""):
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if k == "cache_control": found.append((path, json.dumps(v)))
+            walk(v, f"{path}.{k}")
+    elif isinstance(x, list):
+        for i, v in enumerate(x): walk(v, f"{path}[{i}]")
+walk(body)
+print("cache_control の場所と値:", found)
+def strip(x):
+    if isinstance(x, dict): return {k: strip(v) for k, v in x.items() if k != "cache_control"}
+    if isinstance(x, list): return [strip(v) for v in x]
+    return x
+def ttl5m(x):
+    if isinstance(x, dict):
+        return {k: ({kk: vv for kk, vv in v.items() if kk != "ttl"} if k == "cache_control" and isinstance(v, dict) else ttl5m(v)) for k, v in x.items()}
+    if isinstance(x, list): return [ttl5m(v) for v in x]
+    return x
+send("E：cache_control をすべて外す", strip(body), headers)
+send("F：cache_control の ttl を外す（5分にする）", ttl5m(body), headers)

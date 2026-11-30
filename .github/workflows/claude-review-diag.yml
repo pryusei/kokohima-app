@@ -6,7 +6,8 @@
 # 5回目（948f460）：アクションの要求は、同じキーで送り直しても billing_error。User-Agent を変えても同じ
 # 6回目（b4fef44）：thinking・system・tools・messages・model を1つずつ変えても billing_error
 # 7回目（bd3afa2）：直接の要求は入力 約1.8万トークンの Opus でも200
-# 8回目：User-Agent と thinking の表示の機能を組み合わせて変える
+# 8回目（5284e49）：User-Agent と thinking の表示の機能を組み合わせて変えても billing_error
+# 9回目：プロンプトのキャッシュ（cache_control）を外す・5分にする
 name: Claude Review Diagnose
 
 on:
