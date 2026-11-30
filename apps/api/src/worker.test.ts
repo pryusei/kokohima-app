@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import type { AppEnv, Bindings } from "./env";
+import type { AppDeps, AppEnv, Bindings } from "./env";
 import { API_CSP, COMMON_HEADERS, IMMUTABLE_ASSET_CACHE, PAGE_CSP } from "./http/securityHeaders";
 import { createWorker, routeRequest } from "./worker";
 
@@ -355,7 +355,7 @@ describe("/ の紹介のページを開いた数", () => {
   /** 2026-12-01 09:00（日本時間） */
   const NOW = Date.parse("2026-12-01T00:00:00Z");
 
-  function counting(db: D1Database = env.DB, landingStatus = 200) {
+  function counting(db: D1Database = env.DB, landingStatus = 200, rateLimit: AppDeps["rateLimit"] = async () => true) {
     const app = fakeApp();
     const a = recordingAssets();
     const assets = {
@@ -375,7 +375,7 @@ describe("/ の紹介のページを開いた数", () => {
         new Request(`https://kokohima.app${path}`, { ...init, headers: { "User-Agent": SAFARI, ...init.headers } }),
         bindings,
         waitCtx,
-        () => NOW,
+        { now: () => NOW, rateLimit },
       );
     return { call, pending, settle: () => Promise.all(pending) };
   }
@@ -431,6 +431,35 @@ describe("/ の紹介のページを開いた数", () => {
       { day: "2026-12-01", page: "gacha", source: "friend", host: "", views: 1 },
       { day: "2026-12-01", page: "gacha", source: "x", host: "", views: 1 },
     ]);
+  });
+
+  it("SPA に落ちる /gacha/xyz・/gacha/・/gachax と、/gacha・/gacha/r/<番号> の HEAD は数えない", async () => {
+    const c = counting();
+    for (const path of ["/gacha/xyz", "/gacha/", "/gachax"]) expect((await c.call(path)).status, path).toBe(200);
+    expect((await c.call("/gacha", { method: "HEAD" })).status).toBe(200);
+    expect((await c.call("/gacha/r/37", { method: "HEAD" })).status).toBe(200);
+    await c.settle();
+    expect(c.pending).toHaveLength(0);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("数える前に、RL_PUBLIC の page_views:<IP> で同じ IP の数え過ぎを抑える。超えても返事は同じ", async () => {
+    const calls: [string, string][] = [];
+    let remaining = 1;
+    const c = counting(env.DB, 200, async (_env, limiter, key) => {
+      calls.push([limiter, key]);
+      return remaining-- > 0;
+    });
+    const first = await c.call("/gacha", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
+    const second = await c.call("/gacha", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
+    await c.settle();
+    expect(second.status).toBe(first.status);
+    expect(await second.text()).toBe(await first.text());
+    expect(calls).toEqual([
+      ["RL_PUBLIC", "page_views:ip4:198.51.100.4"],
+      ["RL_PUBLIC", "page_views:ip4:198.51.100.4"],
+    ]);
+    expect((await rows()).map((r) => r.views)).toEqual([1]);
   });
 
   it("ボットは数えない", async () => {

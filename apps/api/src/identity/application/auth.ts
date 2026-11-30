@@ -67,7 +67,7 @@ export async function handleCallback(
   provider: OidcProviderName,
   params: { code?: string; state?: string; error?: string },
   bindingCookie: string | undefined,
-  signupRoute: SignupRoute = "other",
+  signupRoute: SignupRoute,
 ): Promise<string | null> {
   if (!providerEnabled(ctx.env, provider)) return null;
   try {

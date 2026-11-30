@@ -13,6 +13,8 @@ const SAFARI =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 /** 2026-12-01 09:00（日本時間） */
 const NOW = Date.parse("2026-12-01T00:00:00Z");
+/** 回数の上限の中（既定） */
+const allow = async () => true;
 
 let logs: string[];
 
@@ -88,9 +90,9 @@ function failingDb(needle: string): D1Database {
 describe("countPageView", () => {
   it("page='gacha' でも数え、ログインの Cookie があっても数える", async () => {
     const ctx = waitCtx();
-    countPageView("gacha", req("/gacha", { Cookie: "__Host-kh_rt=x", Referer: "https://vm.tiktok.com/a" }), { db: env.DB, now: () => NOW }, ctx);
-    countPageView("gacha", req("/gacha/r/3?src=friend"), { db: env.DB, now: () => NOW }, ctx);
-    countPageView("landing", req("/", { Referer: "https://vm.tiktok.com/a" }), { db: env.DB, now: () => NOW }, ctx);
+    countPageView("gacha", req("/gacha", { Cookie: "__Host-kh_rt=x", Referer: "https://vm.tiktok.com/a" }), { db: env.DB, now: () => NOW, rateLimit: allow }, ctx);
+    countPageView("gacha", req("/gacha/r/3?src=friend"), { db: env.DB, now: () => NOW, rateLimit: allow }, ctx);
+    countPageView("landing", req("/", { Referer: "https://vm.tiktok.com/a" }), { db: env.DB, now: () => NOW, rateLimit: allow }, ctx);
     await ctx.settle();
     expect(await landingRows()).toEqual([
       { day: "2026-12-01", page: "gacha", source: "friend", host: "", views: 1 },
@@ -101,25 +103,82 @@ describe("countPageView", () => {
 
   it("同じ日・同じページ・同じ来た元は1行で数が増える。other はドメインごとに分かれる", async () => {
     const ctx = waitCtx();
-    const deps = { db: env.DB, now: () => NOW };
+    const deps = { db: env.DB, now: () => NOW, rateLimit: allow };
     for (let i = 0; i < 3; i++) countPageView("landing", req("/?src=producthunt"), deps, ctx);
     countPageView("landing", req("/", { Referer: "https://www.example.com/a?b=c" }), deps, ctx);
     countPageView("landing", req("/", { Referer: "https://example.com/other" }), deps, ctx);
-    countPageView("landing", req("/", { Referer: "https://another.example/" }), deps, ctx);
+    countPageView("landing", req("/", { Referer: "https://another.jp/" }), deps, ctx);
     countPageView("landing", req("/"), deps, ctx);
     await ctx.settle();
     expect(await landingRows()).toEqual([
       { day: "2026-12-01", page: "landing", source: "none", host: "", views: 1 },
-      { day: "2026-12-01", page: "landing", source: "other", host: "another.example", views: 1 },
+      { day: "2026-12-01", page: "landing", source: "other", host: "another.jp", views: 1 },
       { day: "2026-12-01", page: "landing", source: "other", host: "example.com", views: 2 },
       { day: "2026-12-01", page: "landing", source: "producthunt", host: "", views: 3 },
     ]);
   });
 
+  it("other のドメインの行は日・ページごとに100まで。101個めの新しいドメインは host='' に寄せ、ある行はそのまま増える", async () => {
+    const ctx = waitCtx();
+    const deps = { db: env.DB, now: () => NOW, rateLimit: allow };
+    for (let i = 0; i < 100; i++) countPageView("landing", req("/", { Referer: `https://site${i}.jp/` }), deps, ctx);
+    await ctx.settle();
+    countPageView("landing", req("/", { Referer: "https://site100.jp/" }), deps, ctx);
+    countPageView("landing", req("/", { Referer: "https://site101.jp/" }), deps, ctx);
+    countPageView("landing", req("/", { Referer: "https://site5.jp/" }), deps, ctx);
+    // 別のページ・別の日は別に数える
+    countPageView("gacha", req("/gacha", { Referer: "https://site100.jp/" }), deps, ctx);
+    countPageView("landing", req("/", { Referer: "https://site100.jp/" }), { ...deps, now: () => NOW + 24 * 60 * 60 * 1000 }, ctx);
+    await ctx.settle();
+    const rows = await landingRows();
+    const today = rows.filter((r) => r.day === "2026-12-01" && r.page === "landing");
+    expect(today.filter((r) => r.host !== "")).toHaveLength(100);
+    expect(today.find((r) => r.host === "")).toEqual({ day: "2026-12-01", page: "landing", source: "other", host: "", views: 2 });
+    expect(today.find((r) => r.host === "site5.jp")?.views).toBe(2);
+    expect(today.some((r) => r.host === "site100.jp" || r.host === "site101.jp")).toBe(false);
+    expect(rows.filter((r) => r.host === "site100.jp").map((r) => [r.day, r.page])).toEqual([
+      ["2026-12-01", "gacha"],
+      ["2026-12-02", "landing"],
+    ]);
+  });
+
+  it("足す前に、同じ IP の数え過ぎを page_views:<IP> の上限で抑える。超えたら足さず、返事もログも変えない。IP は残さない", async () => {
+    const keys: string[] = [];
+    let remaining = 2;
+    const limited = async (key: string) => {
+      keys.push(key);
+      return remaining-- > 0;
+    };
+    const ctx = waitCtx();
+    const deps = { db: env.DB, now: () => NOW, rateLimit: limited };
+    for (let i = 0; i < 4; i++) countPageView("landing", req("/?src=x", { "CF-Connecting-IP": "203.0.113.9" }), deps, ctx);
+    countPageView("landing", req("/?src=x", { "CF-Connecting-IP": "2001:db8:1:2:3:4:5:6" }), deps, ctx);
+    // IP が読めないときは上限をかけない（http/rateLimit.ts と同じ）
+    countPageView("landing", req("/?src=x"), deps, ctx);
+    countPageView("landing", req("/?src=x", { "CF-Connecting-IP": "not-an-ip" }), deps, ctx);
+    await ctx.settle();
+    expect(keys).toEqual([...Array<string>(4).fill("page_views:ip4:203.0.113.9"), "page_views:ip6:2001:db8:1:2"]);
+    expect(await landingRows()).toEqual([{ day: "2026-12-01", page: "landing", source: "x", host: "", views: 4 }]);
+    expect(logs).toEqual([]);
+    const dump = JSON.stringify((await env.DB.prepare("SELECT * FROM landing_daily_counts").all()).results);
+    expect(dump).not.toContain("203.0.113");
+  });
+
+  it("上限の判定が失敗したら、足さずに landing_count_failed", async () => {
+    const ctx = waitCtx();
+    const broken = async () => {
+      throw new TypeError("limiter down");
+    };
+    countPageView("landing", req("/", { "CF-Connecting-IP": "203.0.113.9" }), { db: env.DB, now: () => NOW, rateLimit: broken }, ctx);
+    await ctx.settle();
+    expect(events("landing_count_failed")).toEqual([{ event: "landing_count_failed", name: "TypeError" }]);
+    expect(await landingRows()).toEqual([]);
+  });
+
   it("日本時間の0時の前後で、別の日の行になる", async () => {
     const ctx = waitCtx();
-    countPageView("landing", req("/"), { db: env.DB, now: () => Date.parse("2026-11-30T14:59:59Z") }, ctx);
-    countPageView("landing", req("/"), { db: env.DB, now: () => Date.parse("2026-11-30T15:00:00Z") }, ctx);
+    countPageView("landing", req("/"), { db: env.DB, now: () => Date.parse("2026-11-30T14:59:59Z"), rateLimit: allow }, ctx);
+    countPageView("landing", req("/"), { db: env.DB, now: () => Date.parse("2026-11-30T15:00:00Z"), rateLimit: allow }, ctx);
     await ctx.settle();
     expect((await landingRows()).map((r) => [r.day, r.views])).toEqual([
       ["2026-11-30", 1],
@@ -129,7 +188,7 @@ describe("countPageView", () => {
 
   it("HEAD・ボット・User-Agent のない要求は数えず、waitUntil も呼ばない", async () => {
     const ctx = waitCtx();
-    const deps = { db: env.DB, now: () => NOW };
+    const deps = { db: env.DB, now: () => NOW, rateLimit: allow };
     countPageView("landing", req("/", {}, "HEAD"), deps, ctx);
     countPageView("landing", req("/", { "User-Agent": "Twitterbot/1.0" }), deps, ctx);
     countPageView("landing", req("/", { "User-Agent": "facebookexternalhit/1.1" }), deps, ctx);
@@ -140,7 +199,7 @@ describe("countPageView", () => {
 
   it("D1 が失敗しても投げず、landing_count_failed（name だけ）を出す", async () => {
     const ctx = waitCtx();
-    expect(() => countPageView("landing", req("/"), { db: failingDb("landing_daily_counts"), now: () => NOW }, ctx)).not.toThrow();
+    expect(() => countPageView("landing", req("/"), { db: failingDb("landing_daily_counts"), now: () => NOW, rateLimit: allow }, ctx)).not.toThrow();
     await ctx.settle();
     expect(events("landing_count_failed")).toEqual([{ event: "landing_count_failed", name: "TypeError" }]);
     expect(logs.join("\n")).not.toContain("203.0.113.7");

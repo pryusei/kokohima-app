@@ -1,4 +1,4 @@
-import { countPageView } from "./analytics/application/counts";
+import { countPageView, type CountDeps } from "./analytics/application/counts";
 import { createApp, defaultDeps } from "./app";
 import { DORMANCY_BATCH, markDormantConnections, wakeDormantConnections } from "./calendar/application/dormancy";
 import { assignSyncs } from "./calendar/application/sync";
@@ -59,7 +59,7 @@ export function hasRefreshCookie(request: Request): boolean {
 async function fetchHome(
   request: Request,
   assets: Fetcher,
-  count: { db: D1Database; now: () => number },
+  count: CountDeps,
   ctx: ExecutionContext,
 ): Promise<Response> {
   const landing = !hasRefreshCookie(request);
@@ -79,7 +79,7 @@ async function fetchHome(
 const GACHA_TOP_PATH = "/gacha";
 
 /** ガチャのページを 200 で返したときだけ、page='gacha' で数える（404 は数えない。T-83 決めたこと9） */
-function countGacha(res: Response, request: Request, count: { db: D1Database; now: () => number }, ctx: ExecutionContext): Response {
+function countGacha(res: Response, request: Request, count: CountDeps, ctx: ExecutionContext): Response {
   if (res.status === 200) countPageView("gacha", request, count, ctx);
   return res;
 }
@@ -87,14 +87,14 @@ function countGacha(res: Response, request: Request, count: { db: D1Database; no
 /**
  * 要求の振り分け（docs/specs/T-12-release.md「振り分け」）。`/api/` は API、それ以外は画面の静的アセット（ASSETS があるとき）。
  * ASSETS がない環境（ローカル・E2E・単体テスト）は、今までどおりすべて API のアプリが受ける。どの応答にもセキュリティのヘッダーを付ける。
- * `/` だけは、ログインの Cookie の有無で紹介のページと SPA に分ける（docs/specs/T-44-landing.md「1.」）。now は数える日の時計（T-83）
+ * `/` だけは、ログインの Cookie の有無で紹介のページと SPA に分ける（docs/specs/T-44-landing.md「1.」）。deps は数えるときの時計と回数の上限（T-83）
  */
 export async function routeRequest(
   app: { fetch: (req: Request, env: Bindings, ctx: ExecutionContext) => Response | Promise<Response> },
   request: Request,
   env: Bindings,
   ctx: ExecutionContext,
-  now: () => number = Date.now,
+  deps: Pick<AppDeps, "now" | "rateLimit"> = defaultDeps(),
 ): Promise<Response> {
   const { pathname } = new URL(request.url);
   // iOS のアプリの Universal Links（docs/specs/T-72-ios-app.md「API」）。ASSETS の有無によらず、静的アセットより先に返す
@@ -103,7 +103,7 @@ export async function routeRequest(
   if (request.method !== "GET" && request.method !== "HEAD") {
     return withPageHeaders(pathname, new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } }));
   }
-  const count = { db: env.DB, now };
+  const count: CountDeps = { db: env.DB, now: deps.now, rateLimit: (key) => deps.rateLimit(env, "RL_PUBLIC", key) };
   if (pathname === "/") return fetchHome(request, env.ASSETS, count, ctx);
   // 暇つぶしガチャの結果のページ：データにある番号だけ。ほかは 404（docs/specs/T-84-gacha.md「振る舞い 5.」）
   // 返したページ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie によらず数える（docs/specs/T-83-landing-source-count.md 決めたこと9）
@@ -119,7 +119,7 @@ export function createWorker(overrides: Partial<AppDeps> = {}) {
     app,
     deps,
     handler: {
-      fetch: (request, env, ctx) => routeRequest(app, request, env, ctx, deps.now),
+      fetch: (request, env, ctx) => routeRequest(app, request, env, ctx, deps),
       scheduled: async (event, env, ctx) => {
         ctx.waitUntil(runScheduled(event.cron, env, deps));
       },

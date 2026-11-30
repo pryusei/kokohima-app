@@ -3,14 +3,27 @@ import type { Page, SignupRoute, SourceAndHost } from "../domain/landingSource";
 // 日ごとの数の D1 アクセス（docs/specs/T-83-landing-source-count.md「データ」「振る舞い 3.」「4.」「5.」）。
 // 足すのは ON CONFLICT で1つ増やすだけ。利用者に結び付く値は書かない
 
-/** (日, ページ, 来た元, ホスト) の開いた数を1つ増やす */
+/** 日・ページごとに、ドメインを残す other の行の数の上限。超えた新しいドメインは host='' の行に寄せて数える（「振る舞い 3.」） */
+export const OTHER_HOSTS_PER_DAY_PAGE = 100;
+
+/**
+ * (日, ページ, 来た元, ホスト) の開いた数を1つ増やす。ホストの行がまだなく、その日・そのページのドメインの行が上限に達していれば、
+ * host='' の行に足す（1つの文で決める）
+ */
 export async function addLandingView(d1: D1Database, row: { day: string; page: Page } & SourceAndHost) {
   await d1
     .prepare(
-      `INSERT INTO landing_daily_counts (day, page, source, host, views) VALUES (?1, ?2, ?3, ?4, 1)
+      `INSERT INTO landing_daily_counts (day, page, source, host, views)
+       SELECT ?1, ?2, ?3,
+         CASE WHEN ?4 = ''
+           OR EXISTS (SELECT 1 FROM landing_daily_counts WHERE day = ?1 AND page = ?2 AND source = ?3 AND host = ?4)
+           OR (SELECT COUNT(*) FROM landing_daily_counts WHERE day = ?1 AND page = ?2 AND source = 'other' AND host <> '') < ?5
+         THEN ?4 ELSE '' END,
+         1
+       WHERE true
        ON CONFLICT (day, page, source, host) DO UPDATE SET views = views + 1`,
     )
-    .bind(row.day, row.page, row.source, row.host)
+    .bind(row.day, row.page, row.source, row.host, OTHER_HOSTS_PER_DAY_PAGE)
     .run();
 }
 
