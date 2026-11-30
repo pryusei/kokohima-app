@@ -85,7 +85,7 @@
   - `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests`
   - インラインの script・style は許さない。ビルドした `index.html` にインラインの script・style があれば、実装PRで外に出す（CSP を緩めない）。
   - 画面のエラーの報告（T-18）は同じオリジンの `/api/v1/client-errors` に送るので、`connect-src 'self'` は変えない。
-  - `eval`・`new Function` も許さない。Zod は最初の検証で `new Function` を試し、捕まえても CSP の違反が報告されるので、画面の入口（`apps/web/src/main.tsx` が最初に読む `zodConfig.ts`）で `config({ jitless: true })` にする（検証の結果は変わらない。本番と同じ形の E2E で見つけた）。
+  - `eval`・`new Function` も許さない。Zod はオブジェクトのスキーマを作るときに `new Function` を試し、捕まえても CSP の違反が報告されるので、`apps/web/src/zodConfig.ts` で `config({ jitless: true })` にする（検証の結果は変わらない。本番と同じ形の E2E で見つけた）。画面のビルド（Vite・Vitest）では `zod` の読み込みをすべて `zodConfig.ts` に向ける（`vite.config.ts` の `resolve.alias`。`zodConfig.ts` は `zod/v4` を読み、設定してからそのまま書き出す）。どの chunk でスキーマを作っても、作る前に設定が済む（入口の `main.tsx` で先に読むだけでは、遅延読み込みで共通の chunk ができたときに、そちらのスキーマが先に作られる。`main.tsx` の最初の読み込みは残す）。
   - 画像は自分のオリジンだけ（OGP の画像は T-08 で自分のオリジンから出している。アバターの URL は今は外から読まない）。
 - API の応答（`/api/`）で、経路が CSP を付けていなければ `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` を付ける（JSON をブラウザで開いても何も読み込ませない）。
 - `ASSETS` のバインディングがない環境（ローカル・E2E・単体テスト）では、Hono が返すすべての応答（`/__e2e__/*` も含む）を API の応答として扱い、API のヘッダーを付ける。
@@ -252,3 +252,4 @@
 | 2026-11-24 | 「振り分け」に `/` の紹介のページ、ビルドの検査に `landing.html` を足した。決定事項7・人が行う作業3・「本番にしたときの扱い」・スコープ外・確認事項を、スコープがすべて機微でなくブランドの確認だけを受ける事実に合わせた（確認されていないアプリの警告と連携の累計100人の上限は当たらない） | T-44 実装PR（docs/specs/T-44-landing.md）。持ち主が Google Cloud Console で確かめた |
 | 2026-11-28 | 同意画面のスコープに、T-59 でカレンダーは `calendar.freebusy` だけにしたことを注記した | T-59 実装PRのレビュー |
 | 2026-11-29 | CSP に、画面のエラーの報告は同じオリジンに送るので `connect-src 'self'` を変えないことを書いた | T-18 実装PR（docs/specs/T-18-client-errors.md） |
+| 2026-11-30 | Zod の `jitless` を、入口で先に読む形から、`zod` の読み込みを `zodConfig.ts` に向ける形（`resolve.alias`）にした。遅延読み込みで共通の chunk ができると、入口の設定より先にスキーマが作られ、`eval` の違反が出たため | T-79 実装PR（本番と同じ形の E2E） |

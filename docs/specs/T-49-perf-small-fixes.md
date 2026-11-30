@@ -25,7 +25,7 @@
 ### 1. zod の取り込み
 - `packages/shared`・`apps/api`・`apps/web` の TypeScript で、zod は `import * as z from "zod"`（型だけなら `import type * as z from "zod"`）で読む。`import { z } from "zod"` は使わない。
   - `import { z }` は zod の名前空間をまとめた値を読むので、木の剪定（tree shaking）が効かず、使わない言語のファイル（`zod/v4/locales` の64本）まで Worker に入る。
-  - 名前付きの関数（`apps/web/src/zodConfig.ts` の `config`）・型（`ZodType`）の取り込みは今のまま。
+  - 型（`ZodType`）の名前付きの取り込みは今のまま。`apps/web/src/zodConfig.ts` は `zod/v4` の `z` を読み、`z.config` を呼んでから、`zod` 本体と同じ形で書き出す（T-12「セキュリティのヘッダー」）。
 - ESLint の `no-restricted-syntax` で、`zod` からの `z` の名前付きの取り込み（`import { z }`・`import type { z }`）を止める（`eslint.config.js`。`no-restricted-imports` の `importNames` は `import * as z` も止めてしまうので使わない）。
 - 検証の結果は変わらない（同じスキーマを同じ関数で使う）。
 
@@ -104,3 +104,4 @@
 | 2026-11-23 | 作成し、実装した（仕様書と実装を同じ PR）。T-12-release.md のキャッシュ、T-19 の遅延読み込み、T-12-data-growth のスコープ外、`data-fetching` スキルを直した | pryusei/kokohima-app#197（レビュー 観点5） |
 | 2026-11-23 | 実装PRのレビューを反映：`Content-Type` のない304に immutable を付けない、`retry` を持つクエリに `freeSlotsQuery` を足す、`ChunkLoadError` の「もう一度」を大きさ m に | 実装PRのレビュー（仕様・コード） |
 | 2026-11-29 | 「4.」に、チャンクを読めなかったときに `chunk_load` を送ることを足した | T-18 実装PR（docs/specs/T-18-client-errors.md「決めたこと」5） |
+| 2026-11-30 | `zodConfig.ts` の取り込みの書き方を、T-12 の `resolve.alias` に合わせた | T-79 実装PR |
