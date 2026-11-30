@@ -791,6 +791,41 @@ describe("監査の記録の本文（T-63）", () => {
   });
 });
 
+describe("紹介のページの流入元と登録した数の本文（T-83）", () => {
+  it("プライバシー ポリシー：「2.」に日ごとの数だけを集めることを足し、「3.」は外のアクセス解析のツールを使わない。「8.」の期間は retention.ts から", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const generated = within(clause("2. 預かる情報"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    expect(generated).toContain(
+      "紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンク・グループのリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません。",
+    );
+    const purposes = clause("3. 使う目的").textContent ?? "";
+    expect(purposes).toContain("このサービスは、広告を出しません。預かった情報を売りません。外のアクセス解析のツールは使いません。");
+    expect(purposes).not.toContain("アクセス解析のツールも使いません");
+    const purposeItems = Array.from(clause("3. 使う目的").querySelectorAll("ol > li")).map((li) => li.textContent?.trim());
+    expect(purposeItems).toContain("どこから来た人が多いかを日ごとの数で知り、紹介のしかたを良くするため");
+    // AI の提案の目的は最後のまま
+    expect(purposeItems.at(-1)).toBe("行きたいのひとことから、AIでお店を探してリンクとエリアを入れるため");
+    const items = within(clause("8. 保存する期間"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    expect(items).toContain(
+      `紹介のページと暇つぶしガチャを開いた回数と、登録した人の数（日ごとの数だけ）：その日から${RETENTION.landingCountsDays}日を過ぎたら消します。`,
+    );
+    expect(RETENTION.landingCountsDays).toBe(400);
+    // 「10.」：新しい Cookie は使わず、招待・輪の Cookie があるかだけを見る
+    const ten = clause("10. Cookie と、端末に置くもの").textContent?.replace(/\s+/g, " ") ?? "";
+    expect(ten).toContain(
+      "招待リンク・グループのリンク・誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）。登録した人の数を、招待リンク・グループのリンク・誘いのリンクから来たかどうかで分けて数えるときにも、この Cookie があるかだけを見ます（値は残しません）。",
+    );
+    expect(ten).toContain("追跡・広告・アクセス解析の Cookie は使いません。");
+  });
+});
+
 describe("LINE ログインの本文（T-32）", () => {
   it("プライバシー ポリシー：LINE から受け取るのは識別子だけ。LINEヤフーへの委託（日本）と、メールのない人の扱いを書く", async () => {
     window.history.replaceState(null, "", "/privacy");
