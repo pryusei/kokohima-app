@@ -1,6 +1,8 @@
 import { RETENTION, RETENTION_UNIT_MS } from "@kokohima/shared";
 import { and, eq, exists, gt, inArray, isNull, lte, ne, or } from "drizzle-orm";
 import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
+import { countSignup } from "../../analytics/application/counts";
+import type { SignupRoute } from "../../analytics/domain/landingSource";
 import { auditStatement } from "../../shared/audit";
 import { outboxRow } from "../../shared/outbox/schema";
 import type { OutboxType } from "../../shared/outbox/types";
@@ -93,13 +95,17 @@ export async function takeLoginCode(db: Db, codeHash: string, now: number) {
   return rows[0] ?? null;
 }
 
-/** (provider, sub) でユーザーを探し、なければ作る。確認済みのメールアドレスは、保存している値と違えばログインのたびに更新する */
+/**
+ * (provider, sub) でユーザーを探し、なければ作る。確認済みのメールアドレスは、保存している値と違えばログインのたびに更新する。
+ * 作ったときだけ、登録した数を経路（signupRoute）ごとに1つ増やす（失敗してもログインは止めない。docs/specs/T-83-landing-source-count.md「振る舞い 4.」）
+ */
 export async function findOrCreateUser(
   db: Db,
   provider: Provider,
   subject: string,
   email: string | null,
   now: number,
+  signupRoute: SignupRoute,
 ): Promise<string> {
   const existing = await db
     .select({ userId: userIdentities.userId })
@@ -131,7 +137,6 @@ export async function findOrCreateUser(
         createdAt: now,
       }),
     ]);
-    return userId;
   } catch (err) {
     // 同時に初回ログインした場合は、先に作られたほうを使う
     const raced = await db
@@ -142,6 +147,8 @@ export async function findOrCreateUser(
     if (raced) return raced.userId;
     throw err;
   }
+  await countSignup(db.$client, signupRoute, now);
+  return userId;
 }
 
 /**

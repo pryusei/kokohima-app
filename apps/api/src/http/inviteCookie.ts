@@ -31,6 +31,12 @@ export const getRingCookie = (c: Context<AppEnv>) => get(c, RING);
 export const setRingCookie = (c: Context<AppEnv>, token: string) => set(c, RING, token);
 export const clearRingCookie = (c: Context<AppEnv>) => clear(c, RING);
 
+/**
+ * 招待の Cookie か輪の Cookie（値が空でない）があるか。新しい利用者の登録した数の経路を決めるだけに使う
+ * （docs/specs/T-83-landing-source-count.md「振る舞い 4.」）。値は返さず、残さない
+ */
+export const hasLinkCookie = (c: Context<AppEnv>) => !!get(c, INVITE) || !!get(c, RING);
+
 /** ログアウト・退会：共有の端末で、次の人に前の人の招待と輪を引き継がない */
 export function clearLinkCookies(c: Context<AppEnv>) {
   clearInviteCookie(c);

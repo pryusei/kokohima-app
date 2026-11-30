@@ -7,7 +7,8 @@ import {
 } from "@kokohima/shared";
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "../env";
-import { clearLinkCookies } from "../http/inviteCookie";
+import { signupRoute } from "../analytics/domain/landingSource";
+import { clearLinkCookies, hasLinkCookie } from "../http/inviteCookie";
 import { problem, problemFrom } from "../http/problem";
 import { rateLimit } from "../http/rateLimit";
 import { validationFailed } from "../http/validation";
@@ -78,6 +79,7 @@ export function identityRoutes() {
       provider,
       { code: str(params.code), state: str(params.state), error: str(params.error) },
       getBindingCookie(c),
+      signupRoute(hasLinkCookie(c)),
     );
     if (!loginCode) return loginFailed(c);
     c.header("Cache-Control", "no-store");
