@@ -9,10 +9,14 @@ export type Tone = { freq: number; at: number; dur: number; type: OscillatorType
 /** 全体の音量（小さめ。仕様書の「最大で 0.2 程度」） */
 export const MASTER_GAIN = 0.18;
 
-/** 鳴らす音の並び（純粋な関数）。回すはリールの長さに合わせて、だんだん間が空くクリック */
-export function toneSequence(kind: SoundKind, spinMs = 700): Tone[] {
+/**
+ * 鳴らす音の並び（純粋な関数）。ms は段の長さ：回すはリールの長さに合わせて、だんだん間が空くクリック。溜めは溜めの長さだけ上がる。
+ * 1音の音量（vol）は、同時に鳴る音を足しても1以下（全体で MASTER_GAIN 以下）になるようにする
+ */
+export function toneSequence(kind: SoundKind, ms?: number): Tone[] {
   switch (kind) {
     case "spin": {
+      const spinMs = ms ?? 700;
       const out: Tone[] = [];
       let t = 0;
       let gap = 0.035;
@@ -24,14 +28,14 @@ export function toneSequence(kind: SoundKind, spinMs = 700): Tone[] {
       return out;
     }
     case "hold":
-      return [{ freq: 170, at: 0, dur: 0.3, type: "sawtooth", vol: 0.18, to: 330 }];
+      return [{ freq: 170, at: 0, dur: (ms ?? 300) / 1000, type: "sawtooth", vol: 0.18, to: 330 }];
     case "don":
-      return [523, 659, 784].map((freq) => ({ freq, at: 0, dur: 0.32, type: "triangle", vol: 0.45 }));
+      return [523, 659, 784].map((freq) => ({ freq, at: 0, dur: 0.32, type: "triangle", vol: 0.25 }));
     case "rare":
       // 4音の上がる短いファンファーレと、最後の和音（合わせて1秒まで）
       return [
-        ...[784, 988, 1175, 1568].map((freq, i) => ({ freq, at: 0.02 + i * 0.09, dur: 0.14, type: "square" as const, vol: 0.22 })),
-        ...[1047, 1319, 1568].map((freq) => ({ freq, at: 0.4, dur: 0.6, type: "triangle" as const, vol: 0.4 })),
+        ...[784, 988, 1175, 1568].map((freq, i) => ({ freq, at: 0.02 + i * 0.09, dur: 0.14, type: "square" as const, vol: 0.12 })),
+        ...[1047, 1319, 1568].map((freq) => ({ freq, at: 0.4, dur: 0.6, type: "triangle" as const, vol: 0.28 })),
       ];
   }
 }
@@ -45,7 +49,7 @@ export type Sound = {
   readonly on: boolean;
   /** 入・切を切り替え、新しい状態を返す。入にしたときに初めて AudioContext を作る */
   toggle(): boolean;
-  play(kind: SoundKind, spinMs?: number): void;
+  play(kind: SoundKind, ms?: number): void;
 };
 
 /** @param ctor AudioContext のコンストラクタ（ない端末では undefined。そのときは何も鳴らさない） */
@@ -89,9 +93,9 @@ export function createSound(ctor: () => AudioContextCtor | undefined): Sound {
       }
       return on;
     },
-    play(kind, spinMs) {
+    play(kind, ms) {
       if (!on || !ctx) return;
-      for (const t of toneSequence(kind, spinMs)) tone(t);
+      for (const t of toneSequence(kind, ms)) tone(t);
     },
   };
 }

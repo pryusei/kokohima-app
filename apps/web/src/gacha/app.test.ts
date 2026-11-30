@@ -27,10 +27,11 @@ type Options = {
   reducedMotion?: boolean;
   random?: (n: number) => number;
   sound?: Sound;
+  confetti?: (canvas: HTMLCanvasElement) => () => void;
 };
 
 /** ページを読み込んで、画面の JavaScript を動かす（innerHTML を使わず、DOMParser で作った文書と入れ替える） */
-function open({ path = "/gacha", items = ITEMS, reducedMotion = false, random = () => 0, sound }: Options = {}) {
+function open({ path = "/gacha", items = ITEMS, reducedMotion = false, random = () => 0, sound, confetti }: Options = {}) {
   const parsed = new DOMParser().parseFromString(renderGachaPage(template, { kind: "draw" }, items), "text/html");
   document.replaceChild(document.importNode(parsed.documentElement, true), document.documentElement);
   history.replaceState(null, "", path);
@@ -40,7 +41,7 @@ function open({ path = "/gacha", items = ITEMS, reducedMotion = false, random = 
     sound: sound ?? createSound(() => undefined),
     reducedMotion: () => reducedMotion,
     random,
-    confetti: () => () => undefined,
+    confetti: confetti ?? (() => () => undefined),
   });
   return data;
 }
@@ -208,6 +209,43 @@ describe("スキップ", () => {
     expect($("gacha-strip").children).toHaveLength(0);
   });
 
+  it("ドンの段でスキップすると、始まった紙吹雪も止める", () => {
+    const stop = vi.fn();
+    const confetti = vi.fn(() => stop);
+    const index = ITEMS.filter((it) => it.id !== 1).findIndex((it) => it.id === RARE.id);
+    open({ path: "/gacha/r/1", random: () => index, confetti });
+    vi.runAllTimers();
+    lever().click();
+    vi.advanceTimersByTime(1250);
+    expect(confetti).toHaveBeenCalledTimes(1);
+    expect(stop).not.toHaveBeenCalled();
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect($("gacha-card").classList.contains("is-flash")).toBe(false);
+    expect(cardNo()).toBe(`No.${RARE.id}`);
+  });
+
+  it("演出の途中は、前の結果の「今暇な友達に送る」とシェアを薄くして操作できなくし、結果が出たら新しい結果で出す", () => {
+    open({ path: `/gacha/r/${TOGETHER.id}`, random: () => 0 });
+    vi.runAllTimers();
+    lever().click();
+    vi.advanceTimersByTime(100);
+    for (const id of ["gacha-send", "gacha-shares"]) {
+      expect($(id).hasAttribute("inert"), id).toBe(true);
+      expect($(id).getAttribute("aria-hidden"), id).toBe("true");
+      expect($(id).classList.contains("is-waiting"), id).toBe(true);
+    }
+    vi.advanceTimersByTime(1300);
+    const next = byId(Number(location.pathname.split("/").pop()));
+    expect($("gacha-shares").hasAttribute("inert")).toBe(false);
+    expect($("gacha-shares").hasAttribute("aria-hidden")).toBe(false);
+    expect($("gacha-send").hidden).toBe(next.invite === null);
+    if (next.invite !== null) {
+      expect($("gacha-send").hasAttribute("inert")).toBe(false);
+      expect($("gacha-quote").textContent).toBe(next.invite);
+    }
+  });
+
   it("音の切り替えを押しても、演出は止まらない", () => {
     open({ path: "/gacha/r/37", random: () => 0 });
     vi.runAllTimers();
@@ -241,6 +279,20 @@ describe("絞り込み", () => {
     vi.runAllTimers();
     expect(location.search).toBe("?place=indoor");
     expect(pressed()).toEqual(["指定なし", "指定なし", "屋内"]);
+  });
+
+  it("当てはまるのが今の結果だけなら、演出も履歴も増やさず、クエリだけ直す", () => {
+    const items = ITEMS.map((it) => ({ ...it, place: it.id === 37 ? ("indoor" as const) : ("outdoor" as const) }));
+    open({ path: "/gacha/r/37", items, random: () => 0 });
+    vi.runAllTimers();
+    const before = history.length;
+    chip("屋内", 2).click();
+    expect(history.length).toBe(before);
+    expect(location.pathname + location.search).toBe("/gacha/r/37?place=indoor");
+    expect($("gacha-strip").children).toHaveLength(0);
+    expect($("gacha-card").hasAttribute("aria-hidden")).toBe(false);
+    expect($("gacha-empty").hidden).toBe(true);
+    expect(cardNo()).toBe("No.37");
   });
 
   it("当てはまるものがないときは静かな文と、条件を外すボタン（エラー色のクラスがない）", () => {
@@ -355,6 +407,22 @@ describe("端末に置かない・外に出さない", () => {
     open();
     expect($("gacha-sound").getAttribute("aria-pressed")).toBe("false");
     expect($("gacha-sound").textContent).toBe("音：切");
+  });
+
+  it("音のボタンの名前は「音」のまま。状態は aria-pressed で伝え、見た目の「入／切」は読ませない", () => {
+    open();
+    const button = $("gacha-sound");
+    const state = $("gacha-sound-state");
+    const name = () => [...button.childNodes].filter((n) => !(n instanceof Element && n.getAttribute("aria-hidden") === "true")).map((n) => n.textContent).join("");
+    expect(name()).toBe("音");
+    expect(state.getAttribute("aria-hidden")).toBe("true");
+    button.click();
+    expect(name()).toBe("音");
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(state.textContent).toBe("：入");
+    button.click();
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(state.textContent).toBe("：切");
   });
 
   it("音：入にするまで AudioContext を作らない", () => {

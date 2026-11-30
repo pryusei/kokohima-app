@@ -65,6 +65,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   const sendShare = $<HTMLButtonElement>("gacha-send-share");
   const sendLine = $<HTMLAnchorElement>("gacha-send-line");
   const soundButton = $<HTMLButtonElement>("gacha-sound");
+  const soundState = $("gacha-sound-state");
   const filtersBox = $("gacha-filters");
   const empty = $("gacha-empty");
   const shares = $("gacha-shares");
@@ -142,8 +143,19 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     }
   }
 
+  /** 演出の途中は、前の結果の「今暇な友達に送る」とシェアを薄くして操作できなくする（読み上げからも外す） */
+  function setWaiting(waiting: boolean) {
+    for (const box of [send, shares]) {
+      box.classList.toggle("is-waiting", waiting);
+      box.toggleAttribute("inert", waiting);
+      if (waiting) box.setAttribute("aria-hidden", "true");
+      else box.removeAttribute("aria-hidden");
+    }
+  }
+
   /** 結果の下の操作（友達に送る・シェア）を、出ている結果に合わせる */
   function updateActions(it: GachaItem | null) {
+    setWaiting(false);
     const text = it ? sendText(it) : null;
     send.hidden = text === null;
     lever.textContent = it ? "引き直す" : "もう一度引く";
@@ -203,6 +215,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     // 演出の途中の見出しは読ませない（リールは aria-hidden、カードも隠す）
     card.setAttribute("aria-hidden", "true");
     machine.classList.add("is-flicker");
+    setWaiting(true);
     sound.play("spin", ms);
     const ids = data.items.map((x) => x.id);
     rollTimer = setInterval(() => {
@@ -214,7 +227,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   function beginHold(it: GachaItem, ms: number) {
     machine.classList.remove("is-flicker");
     machine.classList.add(it.rare ? "is-rare-hold" : "is-hold");
-    sound.play("hold");
+    sound.play("hold", ms);
     if (it.rare) keep(animate(huh, HUH, { duration: ms }));
     keep(animate(strip, reelHold(reelLength), { duration: ms, easing: "ease-in-out", fill: "forwards" }));
   }
@@ -273,12 +286,13 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     live.textContent = `No.${id} この結果は終わりました`;
   }
 
-  /** スキップ：すぐに結果（ドンの段の最後の形）。音と紙吹雪は出さない */
+  /** スキップ：すぐに結果（ドンの段の最後の形）。音と紙吹雪は出さない（ドンの段で始まった紙吹雪も止める） */
   function finish() {
     if (!motion.playing || !pending) return;
     const p = pending;
     motion = skip(motion);
-    cancelStage();
+    cancelAll();
+    card.classList.remove("is-flash");
     reveal(p.item, { pop: false, full: false });
     settle();
   }
@@ -294,6 +308,12 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     if (!next) {
       empty.hidden = false;
       win.history.replaceState(null, "", `${currentPath()}${filterQuery(filters)}`);
+      return;
+    }
+    if (shown !== null && next.id === shown.id) {
+      // 当てはまるのが今の結果だけ：演出も履歴も増やさず、クエリだけ直す
+      empty.hidden = true;
+      win.history.replaceState(null, "", resultPath(next.id, filters));
       return;
     }
     win.history.pushState(null, "", resultPath(next.id, filters));
@@ -335,8 +355,9 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   });
   on(soundButton, "click", () => {
     const isOn = sound.toggle();
+    // 名前は「音」のまま。状態は aria-pressed で伝え、見た目の「入／切」は読ませない
     soundButton.setAttribute("aria-pressed", String(isOn));
-    soundButton.textContent = isOn ? "音：入" : "音：切";
+    soundState.textContent = isOn ? "：入" : "：切";
   });
   on(sendShare, "click", () => {
     const text = shown ? sendText(shown) : null;

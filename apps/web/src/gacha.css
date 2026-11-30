@@ -3,6 +3,7 @@
  * 色は index.css のトークンだけを使う（値を直書きしない。colors.test.ts で確かめる）。ページはいつも夜（night 系のトークン）で、
  * 画面の設定（暗い表示）では変わらないトークンだけを使う。断り・当てはまるものがないときも、赤やエラー色を使わない。
  * 動かすのは transform と opacity だけ（アニメーションも transition も。weight.test.ts で確かめる）。
+ * transition の長さは動きのトークン（--duration-*。T-56）。窓の点滅（g-flicker）とレアの縁の光（g-flash）の長さは演出の例外（T-84「2b.」）。
  * 動きを減らす設定では、index.css の決まりで CSS の動きが止まり、画面の JavaScript も演出をしない。
  */
 @import "./index.css";
@@ -109,7 +110,7 @@
     background: var(--color-lamp);
     box-shadow: 0 0 12px color-mix(in srgb, var(--color-lamp) 55%, transparent);
     opacity: 0;
-    transition: opacity 0.2s var(--ease-out);
+    transition: opacity var(--duration-fast) var(--ease-out);
   }
   .g-windows > span.is-on::after {
     opacity: 1;
@@ -130,7 +131,7 @@
     inset: 0;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.25s var(--ease-out);
+    transition: opacity var(--duration-base) var(--ease-out);
   }
   .g-glow {
     background: color-mix(in srgb, var(--color-lamp) 32%, var(--color-night-wall));
@@ -331,6 +332,15 @@
   }
 
   /* ---------- 結果の下 ---------- */
+  /* 演出の途中は、前の結果の送る欄とシェアを薄くする（操作は inert で止める） */
+  .g-send,
+  .g-row {
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+  .g-send.is-waiting,
+  .g-row.is-waiting {
+    opacity: 0.35;
+  }
   .g-send {
     margin-top: 16px;
     padding: 14px 16px;
@@ -476,7 +486,7 @@
     pointer-events: none;
     opacity: 0;
     transform: translateX(-50%);
-    transition: opacity 0.2s var(--ease-out);
+    transition: opacity var(--duration-fast) var(--ease-out);
   }
   .g-toast.is-show {
     opacity: 1;

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { createSound, donSounds, MASTER_GAIN, toneSequence } from "./sound";
+import { createSound, donSounds, MASTER_GAIN, toneSequence, type Tone } from "./sound";
 
 // 効果音（docs/specs/T-84-gacha.md「振る舞い 2b.」「テスト計画」）
 
@@ -86,6 +86,22 @@ describe("効果音", () => {
     expect(Math.max(...rare.map((t) => t.at + t.dur))).toBeLessThanOrEqual(1);
     expect(toneSequence("hold")[0]?.to).toBeGreaterThan(toneSequence("hold")[0]?.freq ?? 0);
     expect(MASTER_GAIN).toBeLessThanOrEqual(0.2);
+  });
+
+  it("同時に鳴る音を足しても、全体の音量は 0.2 以下（ドンとレアのファンファーレを重ねても）", () => {
+    const peak = (tones: Tone[]) => {
+      const edges = tones.flatMap((t) => [t.at, t.at + t.dur - 1e-6]);
+      return Math.max(...edges.map((x) => tones.filter((t) => t.at <= x && x < t.at + t.dur).reduce((s, t) => s + t.vol, 0)));
+    };
+    for (const kinds of [donSounds(false), donSounds(true), ["spin"], ["hold"]] as const) {
+      const tones = kinds.flatMap((k) => toneSequence(k));
+      expect(peak(tones) * MASTER_GAIN, kinds.join("+")).toBeLessThanOrEqual(0.2);
+    }
+  });
+
+  it("溜めの音は溜めの長さ（レアは 500ms）に合わせる", () => {
+    expect(toneSequence("hold", 500)[0]?.dur).toBe(0.5);
+    expect(toneSequence("hold", 300)[0]?.dur).toBe(0.3);
   });
 
   it("音のファイルを置かない・読まない（fetch・Audio・audio の要素を使わない）", () => {

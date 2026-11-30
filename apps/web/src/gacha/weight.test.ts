@@ -44,6 +44,11 @@ describe("重さ", () => {
     const transitions = [...css.matchAll(/transition(?:-property)?\s*:\s*([^;]+);/g)].map((m) => (m[1] ?? "").trim().split(/\s+/)[0]);
     expect(transitions.length).toBeGreaterThan(0);
     for (const t of transitions) expect(["opacity", "transform"]).toContain(t);
+    // transition の長さは動きのトークン（T-56 決めたこと5）。窓の点滅と縁の光の animation だけが例外（T-84「2b.」）
+    const values = [...css.matchAll(/transition\s*:\s*([^;]+);/g)].map((m) => m[1] ?? "");
+    for (const v of values) expect(v).toMatch(/^\w+ var\(--duration-[a-z]+\) var\(--ease-[a-z]+\)$/);
+    const animations = [...css.matchAll(/animation\s*:\s*([\w-]+)/g)].map((m) => m[1]);
+    expect(new Set(animations)).toEqual(new Set(["g-flicker", "g-flash"]));
   });
 
   it("Web Animations の動きも transform・opacity だけ", () => {
