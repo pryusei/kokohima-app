@@ -99,7 +99,10 @@ export async function searchCandidates(call: ClaudeCall): Promise<ClaudeResult> 
       return { kind: "failed", reason: "incomplete", status: null, stopReason: message.stop_reason, usage };
     }
     // 別のモデルが続けたときは、区切り（fallback）より前の途中の文を答えに混ぜない
-    const lastFallback = content.findLastIndex((b) => b.type === "fallback");
+    let lastFallback = -1;
+    content.forEach((b, i) => {
+      if (b.type === "fallback") lastFallback = i;
+    });
     const text = content
       .slice(lastFallback + 1)
       .flatMap((b) => (b.type === "text" ? [b.text] : []))

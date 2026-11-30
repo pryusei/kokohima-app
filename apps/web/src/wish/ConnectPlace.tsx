@@ -28,7 +28,8 @@ const STAGE_TEXT: Record<Stage, string> = {
 type Candidate = WishSuggestionCandidate;
 type Phase =
   | { kind: "idle" }
-  | { kind: "searching"; stage: Stage }
+  /** startedAt：探し始めた時刻（「置く」を押した時刻と比べる） */
+  | { kind: "searching"; stage: Stage; startedAt: number }
   | { kind: "choosing"; candidates: Candidate[] }
   | { kind: "connected"; candidates: Candidate[]; picked: Candidate }
   | { kind: "notFound" }
@@ -107,7 +108,9 @@ export function ConnectPlace({
 }) {
   const queryClient = useQueryClient();
   const quota = useQuery(suggestionQuotaQuery());
-  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const [current, setPhase] = useState<Phase>({ kind: "idle" });
+  // 「置く」で止めた回は、置くのに失敗してシートが残っても、探している表示を残さない（「やめる」と同じくはじめの枠）
+  const phase: Phase = current.kind === "searching" && stopAt >= current.startedAt ? { kind: "idle" } : current;
   const [pasting, setPasting] = useState(false);
   const controller = useRef<AbortController | null>(null);
   /** 候補から入れたエリア。本人が書き換えていなければ、選び直したときに入れ直す */
@@ -117,10 +120,7 @@ export function ConnectPlace({
   useEffect(() => () => controller.current?.abort(), []);
   // 押している間（isPending）で見ると、すぐに失敗したときに一度も描かれず止められないので、押した時刻で見る
   useEffect(() => {
-    if (stopAt === 0) return;
-    controller.current?.abort();
-    // 置くのに失敗してシートが残ったとき、探している表示を残さない（「やめる」と同じく、はじめの枠に戻す）
-    setPhase((p) => (p.kind === "searching" ? { kind: "idle" } : p));
+    if (stopAt !== 0) controller.current?.abort();
   }, [stopAt]);
 
   const search = useMutation({
@@ -130,10 +130,10 @@ export function ConnectPlace({
       controller.current = c;
       return streamWishSuggestion(body, {
         signal: c.signal,
-        onStage: (stage) => setPhase((p) => (p.kind === "searching" && controller.current === c ? { kind: "searching", stage } : p)),
+        onStage: (stage) => setPhase((p) => (p.kind === "searching" && controller.current === c ? { ...p, stage } : p)),
       }).then((candidates) => ({ candidates, run: c }));
     },
-    onMutate: () => setPhase({ kind: "searching", stage: "waiting" }),
+    onMutate: () => setPhase({ kind: "searching", stage: "waiting", startedAt: Date.now() }),
     onSuccess: ({ candidates, run }) => {
       // 「やめる」で止めた回の結果は捨てる
       if (run.signal.aborted) return;
