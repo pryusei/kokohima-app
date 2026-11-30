@@ -11,13 +11,14 @@ TikTok・Instagram などからの流入が、紹介のページ（`/`）にど�
 
 ## 決めたこと（2026-11-30、司令塔の回答で、すべて推奨の A に決めた）
 1. **T-44 決めたこと9を変える。** 「Worker は `/` の要求を数えたり記録したりしない」を、「紹介のページを返したときだけ、来た元の種類ごと・日ごとの数を1つ増やす。誰が開いたかは記録しない」にする。解析のスクリプト・ピクセル・外のツールを入れないことは変えない。
-2. **来た元は、決めた種類にまとめて数える。** 来た元のホストを、`tiktok`・`instagram`・`x`・`line`・`facebook`・`threads`・`youtube`・`search`（Google・Yahoo!・Bing）・`internal`（kokohima.app 自身）・`other`・`none`（Referer がない）のどれかにまとめ、ホストそのものは残さない（数える値が増えず、思わぬサイト名が残らない）。（A＝種類にまとめる／B＝ホストをそのまま残す、のうち A に決めた）
-3. **`?src=` を Referer より先に見る。** アプリ内ブラウザは Referer を送らないことが多い（TikTok のプロフィールのリンクなど）。紹介のページの URL に `?src=tiktok` のように付けて貼り、その値が決めた種類（決めたこと2の `tiktok`〜`youtube`）のどれかなら、それを来た元にする。種類にない値は無視して Referer を見る。オーナーが SNS に貼る URL は `https://kokohima.app/?src=<種類>` にする。
+2. **来た元は、決めた種類にまとめて数える。`other` のときだけ、来たサイトのドメインも残す。** 来た元のホストを、`tiktok`・`instagram`・`x`・`line`・`facebook`・`threads`・`youtube`・`producthunt`・`search`（Google・Yahoo!・Bing）・`internal`（kokohima.app 自身）・`other`・`none`（Referer がない）のどれかにまとめる。`other` のときは、ホスト（小文字、先頭の `www.` を除く、100文字まで、英数字・`.`・`-` だけ）を列 `host` に残す。ほかの種類では `host` は空。URL のパス・クエリ・全体は残さない。（2026-11-30 に直した：掲載サイト8件の公開と Product Hunt のローンチ（12/1）で、どの掲載サイトから何人来たかを見る必要が出たため。種類にまとめるだけでは、掲載サイトがすべて `other` になり見分けられない。サイトのドメインは個人を特定しない）
+3. **`?src=` を Referer より先に見る。** アプリ内ブラウザは Referer を送らないことが多い（TikTok のプロフィールのリンクなど）。紹介のページの URL に `?src=tiktok` のように付けて貼り、その値が決めた種類（決めたこと2の `tiktok`〜`producthunt`、と `gacha`・`friend`）のどれかなら、それを来た元にする。種類にない値は無視して Referer を見る。オーナーが SNS に貼る URL は `https://kokohima.app/?src=<種類>` にする。
 4. **登録した数は、SNS の来た元に結び付けない。経路は「手渡し」と「それ以外」の2つにだけ分ける。** 登録した数を日ごとに、経路 `handoff`（招待リンクかグループのリンクを開いてから登録した）と `other`（それ以外。紹介のページ・SNS から来た人を含む）に分けて数える。経路は、新しい利用者を作るときに、要求に招待の Cookie（`__Host-kh_invite`）か輪の Cookie（`__Host-kh_ring`）があるかだけで決める（T-02・T-38 の今の Cookie。1時間）。来た元の種類（tiktok など）はログインの途中に運ばない。戦略の KPI の経路別（手渡し経由／SNS 経由）と並べて見るため（司令塔の回答）。（A＝来た元に結び付けない／B＝来た元をログインまで運ぶ、のうち A に決め、経路の2分けを足した）
-5. **数は D1 に、日ごとに1行で置く。** 表 `landing_daily_counts` に `(日, 来た元)` ごとの開いた数を、表 `signup_daily_counts` に `(日, 経路)` ごとの登録した数を足していく。（A＝D1 の表／B＝ログ（`logEvent`）で数える、のうち A に決めた。ログは数日で消え、2週目の判定に足りないため）
+5. **数は D1 に、日ごとに1行で置く。** 表 `landing_daily_counts` に `(日, ページ, 来た元, ホスト)` ごとの開いた数を、表 `signup_daily_counts` に `(日, 経路)` ごとの登録した数を足していく。（A＝D1 の表／B＝ログ（`logEvent`）で数える、のうち A に決めた。ログは数日で消え、2週目の判定に足りないため）
 6. **残す期間は400日。** 1年前の同じ時期と比べられるようにする。毎日の掃除で、400日より古い日の行を消す。
 7. **ボットは数えない。** User-Agent に `bot`・`crawler`・`spider`・`facebookexternalhit`・`WhatsApp`・`HeadlessChrome` を含む要求は数えない（大文字小文字を区別しない。`Slackbot`・`Discordbot`・`TelegramBot`・`Twitterbot` は `bot` で当たる）。User-Agent が空の要求も数えない。LINE のアプリ内ブラウザ（UA に「 Line/」）は本物の人なので数える。User-Agent は判定にだけ使い、残さない。
 8. **数えたことで、ページの返事を遅らせない。** 足す処理は `ctx.waitUntil` で返事のあとに行う。失敗しても紹介のページはそのまま返す。
+9. **ページは「紹介のページ」と「暇つぶしガチャ」。** 列 `page` は `landing`（`/` で紹介のページを返したとき）か `gacha`（T-84。`/gacha` と `/gacha/r/<番号>` を返したとき）。ガチャのページを数える呼び出しは、T-84 の実装と T-83 の実装のうち、あとから main に入る方で足す（数える関数 `countPageView(page, request, …)` を T-83 で用意する）。ガチャはログインと関係がないので、ログイン済みかどうかは見ない。
 
 ## API
 変えない（新しい経路はない）。数を読む画面も作らない。読み方は「振る舞い 5.」。
@@ -27,10 +28,12 @@ TikTok・Instagram などからの流入が、紹介のページ（`/`）にど�
 
 ```sql
 CREATE TABLE landing_daily_counts (
-  day TEXT NOT NULL,        -- 日本時間の日付 'YYYY-MM-DD'
-  source TEXT NOT NULL,     -- 決めたこと2の種類のどれか
-  views INTEGER NOT NULL,   -- 紹介のページを返した数
-  PRIMARY KEY (day, source)
+  day TEXT NOT NULL,              -- 日本時間の日付 'YYYY-MM-DD'
+  page TEXT NOT NULL,             -- 'landing' か 'gacha'（決めたこと9）
+  source TEXT NOT NULL,           -- 決めたこと2・3の種類のどれか
+  host TEXT NOT NULL DEFAULT '',  -- source が 'other' のときだけ、来たサイトのドメイン。ほかは ''
+  views INTEGER NOT NULL,         -- ページを返した数
+  PRIMARY KEY (day, page, source, host)
 );
 
 CREATE TABLE signup_daily_counts (
@@ -46,18 +49,19 @@ CREATE TABLE signup_daily_counts (
 ## 振る舞い
 
 ### 1. 数える要求
-- `apps/api/src/worker.ts` の `fetchHome` で、ログインの Cookie がなく、紹介のページを返すときだけ数える（ログイン済みの人の `/` は数えない）。
+- 紹介のページ：`apps/api/src/worker.ts` の `fetchHome` で、ログインの Cookie がなく、紹介のページを返すときだけ `page='landing'` で数える（ログイン済みの人の `/` は数えない）。
+- ガチャ：`/gacha` と、番号が正しい `/gacha/r/<番号>` を返すとき、ログインの Cookie によらず `page='gacha'` で数える（決めたこと9。404 は数えない）。
 - `GET` だけ（`HEAD` は数えない）。返事の状態が 200 のときだけ。
 - `ASSETS` がない環境（ローカル・E2E・単体テスト）では、今と同じく紹介のページを返さないので数えない。
 
 ### 2. 来た元の決め方（純粋な関数。`domain` に置く）
 1. URL の `src` の値（1つめ）が決めたこと3の種類なら、それ。
-2. なければ Referer のホストを小文字にし、次の順で当てる。`tiktok.com` とその下（`www.`・`vm.`・`vt.` など）→ `tiktok`、`instagram.com`・`l.instagram.com` → `instagram`、`t.co`・`x.com`・`twitter.com` → `x`、`line.me` とその下 → `line`、`facebook.com`・`l.facebook.com`・`m.facebook.com` → `facebook`、`threads.net`・`threads.com` → `threads`、`youtube.com`・`youtu.be`・`m.youtube.com` → `youtube`、`google.` で始まるか `.google.` を含む・`search.yahoo.co.jp`・`bing.com` → `search`、`kokohima.app` → `internal`、それ以外 → `other`。
+2. なければ Referer のホストを小文字にし、次の順で当てる。`tiktok.com` とその下（`www.`・`vm.`・`vt.` など）→ `tiktok`、`instagram.com`・`l.instagram.com` → `instagram`、`t.co`・`x.com`・`twitter.com` → `x`、`line.me` とその下 → `line`、`facebook.com`・`l.facebook.com`・`m.facebook.com` → `facebook`、`threads.net`・`threads.com` → `threads`、`youtube.com`・`youtu.be`・`m.youtube.com` → `youtube`、`producthunt.com` とその下 → `producthunt`、`google.` で始まるか `.google.` を含む・`search.yahoo.co.jp`・`bing.com` → `search`、`kokohima.app` → `internal`、それ以外 → `other`（このときだけ、決めたこと2の形に直したホストを `host` に入れる。形に合わなければ `host` は空）。
 3. Referer がない・読めない → `none`。
 4. ボット（決めたこと7）は、来た元を決める前に外す。
 
 ### 3. 足し方
-- `INSERT INTO landing_daily_counts (day, source, views) VALUES (?, ?, 1) ON CONFLICT (day, source) DO UPDATE SET views = views + 1`
+- `INSERT INTO landing_daily_counts (day, page, source, host, views) VALUES (?, ?, ?, ?, 1) ON CONFLICT (day, page, source, host) DO UPDATE SET views = views + 1`
 - `day` は要求を受けた時刻の日本時間の日付。
 - 失敗したら `logEvent("landing_count_failed", { name })`（`name` はエラーの名前だけ。許可リスト docs/specs/T-64-log-allowlist.md に足す）。返事は変えない。
 
@@ -73,7 +77,7 @@ CREATE TABLE signup_daily_counts (
 ### 6. 読み方（人が行う）
 オーナーが手元で、次のように読む（画面は作らない）。
 ```bash
-pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SELECT day, source, views FROM landing_daily_counts WHERE day >= date('now', '+9 hours', '-14 days') ORDER BY day, views DESC"
+pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SELECT day, page, source, host, views FROM landing_daily_counts WHERE day >= date('now', '+9 hours', '-14 days') ORDER BY day, page, views DESC"
 ```
 登録した数（日ごと・経路ごと）：
 ```bash
@@ -85,9 +89,9 @@ pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SEL
 - 閲覧者IDの使い方：使わない（ログインの前の要求だけを数える）。
 - 他人のデータに届かないことの保証：2つの表は利用者に結び付く列を持たない。読む API もない。
 - 区別させない応答：紹介のページの返事は、数えたかどうか・失敗したかどうかで変わらない。
-- 残さないもの：IP アドレス、Cookie、User-Agent、Referer の URL とホスト、`src` の種類にない値。
+- 残さないもの：IP アドレス、Cookie、User-Agent、Referer の URL（パス・クエリ）、`other` 以外のときのホスト、`src` の種類にない値。`other` のときのホスト（サイトのドメイン）だけは残す（決めたこと2）。
 - プライバシー ポリシーを直す（T-19 決めたこと17。予告なし、改定日はマージしてデプロイする日）：
-  - 「集める情報」に「紹介のページを開いた回数（来た元の種類ごと・日ごとの数だけ）と、登録した人の数（招待リンクから来たかどうかで分けた、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません」を足す。
+  - 「集める情報」に「紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンクから来たかどうかで分けた、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません」を足す。
   - 冒頭の「アクセス解析のツールも使いません。」は「外のアクセス解析のツールは使いません。」にする。
   - 「10. Cookie と、端末に置くもの」は変えない（Cookie を使わないため）。
   - `packages/shared/src/retention.ts` に400日を足す。
@@ -95,9 +99,10 @@ pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SEL
 ## テスト計画
 
 ### 単体テスト（実装PRで必須）
-- [ ] 来た元の関数：`src` の種類が Referer より先、種類にない `src` は無視、決めたこと2の各ホストの例（`vm.tiktok.com`・`l.instagram.com`・`t.co`・`www.google.co.jp` など）、`kokohima.app` は `internal`、知らないホストは `other`、Referer なしは `none`、壊れた Referer は `none`
+- [ ] 来た元の関数：`producthunt.com` は `producthunt`、`src=gacha`・`src=friend` はそのまま。`other` のときだけ `host` に形を直したドメイン（`www.` を除く・小文字・100文字まで・英数字と `.`・`-` だけ。合わなければ空）、ほかの種類では空。`src` の種類が Referer より先、種類にない `src` は無視、決めたこと2の各ホストの例（`vm.tiktok.com`・`l.instagram.com`・`t.co`・`www.google.co.jp` など）、`kokohima.app` は `internal`、知らないホストは `other`、Referer なしは `none`、壊れた Referer は `none`
 - [ ] ボットの判定：決めたこと7の例は数えない、LINE のアプリ内ブラウザ・Safari・Chrome は数える
-- [ ] `fetchHome`：Cookie なしの `GET /` で1つ増える（`waitUntil` に渡る）。Cookie ありの `/`・`HEAD`・`/login` では増えない。同じ日・同じ来た元は1行で数が増える。D1 が失敗しても紹介のページが 200 で返り、`landing_count_failed` が出る
+- [ ] `countPageView`：`page='gacha'` でも数え、ログインの Cookie があっても数える
+- [ ] `fetchHome`：Cookie なしの `GET /` で `page='landing'` の行が1つ増える（`waitUntil` に渡る）。Cookie ありの `/`・`HEAD`・`/login` では増えない。同じ日・同じ来た元は1行で数が増える。D1 が失敗しても紹介のページが 200 で返り、`landing_count_failed` が出る
 - [ ] 日付：日本時間の0時の前後で日が分かれる
 - [ ] 登録した数：新しい利用者を作ると、招待の Cookie か輪の Cookie があれば `handoff`、なければ `other` が1つ増える。既存の利用者のログインでは増えない。D1 の失敗でもログインは通り、`signup_count_failed` が出る
 - [ ] 掃除：2つの表の、400日より前の行だけを消す
@@ -122,4 +127,5 @@ pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SEL
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
 | 2026-11-30 | 作成。決めたこと1〜8（推奨つき）。T-44 決めたこと9を変える | 司令塔の割り振り（2週目の判定の前提） |
+| 2026-11-30 | 決めたこと2を直し、`other` のときだけ来たサイトのドメインを残す形にした。種類に `producthunt` を、`src` に `gacha`・`friend` を、表に `page`（紹介のページ／ガチャ）と `host` を足した（決めたこと9） | 掲載サイト8件の公開と Product Hunt のローンチ（司令塔の優先の指示）、T-84 |
 | 2026-11-30 | 決めたこと1〜8を A に決めた。登録した数を、経路（手渡し／それ以外）ごとの日ごとの数で数える形にした（表 `signup_daily_counts`）。確認事項1を閉じた | 司令塔の回答（戦略の KPI の経路別と合わせる） |
