@@ -159,7 +159,7 @@ describe("空の状態（友達の有無で分ける）", () => {
     expect(screen.queryByText("まだ友達はいません")).toBeNull();
   });
 
-  it("友達が0人：「まだ友達はいません」と招待の1つのボタンだけ。押すと招待リンクの発行のシートが開く", async () => {
+  it("友達が0人：「まだ友達はいません」と「友達を招待する」、その下の「ここどう？とリンクで誘う」だけ（T-37）。招待を押すと発行のシートが開く", async () => {
     everyoneTab({
       "/api/v1/friends": empty,
       "/api/v1/invite-links": inviteLinks,
@@ -173,7 +173,10 @@ describe("空の状態（友達の有無で分ける）", () => {
     expect(screen.queryByText("まだ友達のここ暇はありません")).toBeNull();
     const main = screen.getByRole("main");
     expect(within(main).getAllByRole("button")).toHaveLength(1);
-    expect(within(main).queryAllByRole("link")).toHaveLength(0);
+    const links = within(main).getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName("ここどう？とリンクで誘う");
+    expect(links[0]).toHaveAttribute("href", "/invites/new?link=1");
 
     await userEvent.click(screen.getByRole("button", { name: "友達を招待する" }));
     const sheet = await screen.findByRole("dialog", { name: "招待リンクを作る" });

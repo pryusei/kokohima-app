@@ -1,6 +1,6 @@
 # T-37 仕様書：誘いから始まる招待（使っていない友達に「ここどう？」）
 
-- 状態：下書き
+- 状態：実装済み
 - タスク票：docs/tasks/T-37-invite-from-invitation.md
 - 関係する要件：要求定義書「形態」（アプリ未導入の友達も Web で閲覧・返答できる）、F-08 友達追加、F-10 個別の誘い、F-24 ブロック、「受容したリスク」、「悪用対策と運用」。docs/specs/T-02-friends.md・T-04-direct-invite.md・T-28-line-share.md・T-31-display-name-first-step.md・T-32-line-login.md・T-33-block-report.md・T-34-kokodou-entry.md・T-19-privacy-terms.md。pryusei/kokohima-app#185（親 #178）
 
@@ -11,7 +11,7 @@
 - 最初に返事した1人でリンクを使い切る。どの返事でも友達になる（断ったときだけ友達にならないと、断りが透けるため）。開いたことは送り手に知らせない。
 
 ## 決めたこと
-issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と、仕様書PR #253 のレビューで推奨の A のとおりに決まったもの（6〜13）。15 は推奨で、PR の「判断してほしいこと」に選択肢と一緒に書いた。返事がなければ推奨のとおり。
+issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と、仕様書PR #253 のレビューで推奨の A のとおりに決まったもの（6〜13）。15 は推奨で、PR の「判断してほしいこと」に選択肢と一緒に書き、返事がなかったので推奨の A のとおりに決めた。
 
 1. **リンクは1人だけが使える。** 最初に返事した1人で使い切る。そのあとは、期限切れ・無効化・送り手の退会・ブロックと同じ「このリンクは使えません」の1種類の表示（T-02 決定事項3 と同じ）。
 2. **ログインの前に見えるのは、送り手の表示名とアイコン・「ここどう？」・日時・3つの返事だけ。** エリア・ひとこと・リンクは、ログインしたあとにだけ見える。友達になるまで、送り手のここ暇・行きたい・友達は見せない（今のとおり友達の条件で守られる）。
@@ -27,16 +27,16 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 12. **返事のあとは誘いの詳細を開く。** 「行く」なら成立の演出（T-43）がそこで出る。名前を決めた新しい人にも、友達になった直後の画面（`/welcome`。T-31）は出さない（返事の結果がいちばん大事）。
 13. **LINE の共有の本文は「ここどう？」とリンクだけ。** 名前・日時・ひとことは入れない（送る本人がトークで書ける。T-28 と同じ）。今の `lineShareHref`（`apps/web/src/line/line.ts`）は本文が「ここ暇で友達になろう」で固定なので、本文を渡す引数を足す（招待リンクの文は変えない）。
 14. **新しい友達への初期の公開は「見せる」のまま**（#178 の持ち主の決定）。リンクを転送されて知らない人が先に返事をすると、その人に送り手のここ暇が見える。リンクの1人だけ・期限・無効化と、友達追加のお知らせからの「見せない」（T-07）で担保し、要求定義書の受容したリスクに足す。
-15. **（推奨）全端末ログアウト（`logout-all`）で、その人の返事待ちの誘いのリンクもすべて止める。** T-02 の招待リンクと同じ（T-02「認可と秘匿」）。`logout` と `logout-all` は誘いのリンクの Cookie も消す。案：A＝止める（推奨。T-02 とそろい、端末をなくしたときに送ったリンクも止められる）／B＝止めない（Cookie を消すだけ）。
+15. **全端末ログアウト（`logout-all`）で、その人の返事待ちの誘いのリンクもすべて止める。** T-02 の招待リンクと同じ（T-02「認可と秘匿」）。`logout` と `logout-all` は誘いのリンクの Cookie も消す（A。T-02 とそろい、端末をなくしたときに送ったリンクも止められる）。
 
 ## 前提
 - コンテキスト：誘いのリンクは `invitation`（`apps/api/src/invitation/{domain,application,infra}`）。
-  - 友達になる文は `social` の application 層が作って渡す（`friendshipEstablishStatements(viewerId, otherId, now, guard)`。`invitation` は `friendships` に直接書かない。T-17 の `unfriendPurgeSharingStatements` と同じ渡し方）。今の main にはない。T-37 か T-38（#258）のうち先に入る実装PRが、今の招待リンクの `accept`（`social/infra/repository.ts` の `acceptInBatch`）の両方向の `friendships` と `FriendshipEstablished` の文から切り出して作る。
-    - 今の `acceptInBatch` の文は `WHERE changes() = 1` で直前の文につながっている。切り出す関数は `changes()` を使わず、後続の条件 `guard`（`EXISTS` の SQL の部品とその値）を引数に取る。誘いのリンクでは `claim_id` の `EXISTS` を渡す（「振る舞い 3.」）。
-    - `FriendshipEstablished` の2件は、閲覧者から相手への `friendships` の行がまだないときだけ書き、その文を `friendships` の追加より前に置く（すでに友達なら書かない）。
-    - 招待リンクの `accept` は、`invite_links` の UPDATE（使った回数を足すだけ）に遷移ごとの値がなく同じ形の `EXISTS` で判定できないので、今の `changes()` のつなぎのまま残す。
-  - ブロックの確かめは `social` の SQL の部品 `noBlockBetween(a, b)`（どちらかの向きの `blocks` の行がないという条件の文字列とその値）を使う（T-33）。今の main にはなく、ブロックの確かめは `social/infra/repository.ts` の招待リンクの `accept` の UPDATE と `isBlockedEitherWay` の中に SQL の文字列で直接書かれている。T-37 か T-38 のうち先に入る実装PRが、そこから切り出して作り、両方の経路をそれに置き換える。
-  - T-38（#258。輪のリンク）と共通にする部品は、先に入ったタスクが作り、あとのタスクが使う：上の2つ、トークンの生成とハッシュ、リンクの Cookie の発行と消去（名前だけ違う）、使えないリンクの404の本文、`lookup` の Origin の確かめと回数の上限、受け口のフラグメントの読み取り、共有のシート（`lineShareHref` に足す本文の引数を含む）。
+  - 友達になる文は、T-38（輪のリンク。#269 で先に入った）が作った `social` の部品 `friendshipEstablishStatements(d1, { viewerId, otherId, now, guard })`（`social/infra/repository.ts`。閲覧者側の行 → `FriendshipEstablished` 2件 → 相手側の行。`guard` は各文の WHERE に入れる条件とその値 `{ sql, values }`）を使う。`invitation` は `friendships` に直接書かず、`social/application/friendships.ts` から受け取る（T-17 の `unfriendPurgeSharingStatements` と同じ渡し方）。
+    - 誘いのリンクの `guard` は `changes()` を使わず、「この返事で使い切った（`claim_id` の `EXISTS`）かつ、送り手から閲覧者への `friendships` の行がまだない」にする（`invitation/infra/linkInviteRepository.ts` の `befriendGuard`。「振る舞い 3.」）。部品は相手側の行を最後に書くので、それまでの文ではこの条件は変わらず、すでに友達なら `FriendshipEstablished` も行も書かない。
+    - 招待リンクの `accept` は、同じ部品に `changes() = 1` を渡す（T-38 が置き換えた）。
+  - ブロックの確かめは、T-38 が作った `social` の SQL の部品 `noBlockBetween(a, b)`（どちらかの向きの `blocks` の行がないという条件の文字列。`a`・`b` は呼び出し側の文の中の式で、値は呼び出し側が bind する）と `isBlockedEitherWay` を使う（T-33）。返事の UPDATE は値に番号を振り、`noBlockBetween("?6", "?5")`（閲覧者・送り手）を入れる。
+  - T-38 と共通の部品（T-38 が作り、T-37 が使う）：上の2つ、トークンの生成とハッシュ（`apps/api/src/shared/crypto.ts`）、リンクの Cookie の発行と消去（`apps/api/src/http/inviteCookie.ts`。名前だけ違い、`clearLinkCookies` が招待・輪・誘いのリンクの3つを消す）、使えないリンクの404の本文、`lookup` の Origin の確かめと回数の上限（`RATE_LIMIT_GROUPS` に種類を足す）、受け口のフラグメントの読み取り（`apps/web/src/pages/InvitePage.tsx` の `readAndClearInviteToken`）、「LINEで送る」の本文の文を渡す `lineShareHref(url, lead)`（`apps/web/src/line/line.ts`）。
+    - 誘いのリンクの受け口は、ログインの確かめを待ってからアクセストークンを付けて `lookup` を送る処理を `apps/web/src/account/linkLookup.ts` の `useLinkLookup` にまとめて使う（招待リンク・輪のリンクの受け口と同じ手順）。送ったあとの「共有する」「LINEで送る」は `apps/web/src/line/ShareLinkActions.tsx`（招待リンクのシートと共通。本文の文は `lead`）。
   - 送り手の表示名とアイコンは `identity` の `getInviterProfile`（T-02・T-27）。渡すのは、トークンのハッシュで SQL から引いたリンクの送り手の ID だけ。アイコンの URL を返す相手（api-conventions・T-02・T-27 の「閲覧者自身と友達（と招待リンクの発行者）」）に、誘いのリンクの送り手（`lookup`）を足す。
 - 状態は集約 `LinkInvite`（`invitation/domain/linkInvite.ts`）のメソッドで決め、D1 の更新は条件付きの UPDATE にする。返事でできる誘いは今の集約 `DirectInvite` の遷移で作る（domain は Cloudflare・D1 を import しない）。
 - 用語（実装PRで `invitation-domain` スキルの用語表に足す）：
@@ -65,7 +65,7 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 - `linkInviteSchema`：`{ id, startsAt, endsAt, area, message, url, expiresAt, createdAt }`（送り手の一覧用。返事待ちだけを返すので状態の項目は持たない）。
 - `linkInviteLookupResponseSchema`：
   - `linkInviteId`、`inviter`：`{ displayName, avatarUrl }`（ID は返さない）、`startsAt`、`endsAt`
-  - `details`：ログインしていて（Bearer が正しく）、送り手との間にブロックがないときだけ `{ area, message, url }`。ほかは `null`（項目は省かない）
+  - `details`：ログインしていて（Bearer が正しく、セッションが失効していない）、送り手との間にブロックがないときだけ `{ area, message, url }`。ほかは `null`（項目は省かない）
   - 送り手のここ暇・期限（`expiresAt`）・作成日時は返さない。
 - 送り手のリンクの URL：`${APP_ORIGIN}/kokodou#t=<トークン>`。トークンはフラグメントに入れ、サーバーのログや Referer に残さない。作ったときの応答でだけ返す（T-02 と同じ）。
 
@@ -78,11 +78,11 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 - 上限（決めたこと9）は、どちらも時間がたつと解けるので429。`Retry-After` は、24時間の20件ならいちばん古い送信が24時間を過ぎるまで、同時5本なら返事待ちのリンクのいちばん早い期限まで。
 
 ## データ
-マイグレーションを1つ足す（次の番号。`apps/api/migrations/00xx_link_invites.sql`）。日時は Unix ミリ秒。
+マイグレーションを1つ足す（`apps/api/migrations/0024_link_invites.sql`。0022 は T-63（#265）、0023 は T-48（#271）が使うので、その次）。日時は Unix ミリ秒。
 
 | テーブル | 列 | 備考 |
 | --- | --- | --- |
-| `link_invites`（新規） | `id`（UUID、PK）、`sender_id`（FK users、`ON DELETE CASCADE`）、`token_hash`（SHA-256、base64url、UNIQUE）、`starts_at`、`ends_at`、`area`・`message`・`url`（null可）、`expires_at`、`revoked_at`（null可）、`claimed_at`（null可）、`claim_id`（null可。使い切った遷移の値）、`direct_invite_id`（null可。返事でできた誘い。FK direct_invites、`ON DELETE SET NULL`）、`created_at` | INDEX(`sender_id`, `created_at`, `id`)（一覧・上限）、INDEX(`expires_at`)（掃除） |
+| `link_invites`（新規） | `id`（UUID、PK）、`sender_id`（FK users、`ON DELETE CASCADE`）、`token_hash`（SHA-256、base64url、UNIQUE）、`starts_at`、`ends_at`、`area`・`message`・`url`（null可）、`expires_at`、`revoked_at`（null可）、`claimed_at`（null可）、`claim_id`（null可。使い切った遷移の値）、`direct_invite_id`（null可。返事でできた誘い。FK direct_invites、`ON DELETE SET NULL`）、`created_at` | INDEX(`sender_id`, `created_at`, `id`)（一覧・上限）、INDEX(`created_at`)（掃除。作ってから24時間で読む）、INDEX(`direct_invite_id`)（誘いを掃除で消すときの `SET NULL` の子の検索） |
 | `direct_invites`（列を足す） | `from_link`（0／1、既定0） | 誘いのリンクの返事でできた誘いの印。送信の上限で二重に数えないため（下の「上限」） |
 
 - トークンは32バイトのランダム値の base64url。D1 にはハッシュだけを保存する（api-conventions。T-01 の `apps/api/src/shared/crypto.ts`）。
@@ -106,7 +106,7 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 
 ### 2. 開く（`lookup`。受け手）
 1. 本文のトークン（なければ Cookie のトークン）のハッシュでリンクを引く。次のどれかなら404（Cookie も消す）：ない、返事が来た、無効化、期限切れ、送り手が退会、Bearer があって閲覧者と送り手の間にどちらかの向きのブロックがある。長すぎるトークンも400でなく404。
-2. 有効なら Cookie を発行し、`linkInviteId`・送り手の名前とアイコン・日時を返す。`details` は Bearer が正しいときだけ中身を入れる（決めたこと7）。
+2. 有効なら Cookie を発行し、`linkInviteId`・送り手の名前とアイコン・日時を返す。`details` は Bearer が正しく、セッションが失効していないときだけ中身を入れる（`logout-all` のあとに残った古いアクセストークンでは中身を返さない）（決めたこと7）。
 3. 何も書かない（開いた記録・回数を残さない。決めたこと4）。
 4. 回数の上限：IP ごとに `RL_PUBLIC`（60秒に30回、拠点ごと、おおよそ）。まとまりの名前は `link_invite_lookup`（T-10 の表に足す。wrangler の設定は変えない）。
 - 送り手本人が開いても、ほかの人と同じ応答にする（自分のリンクかは `responses` の409で分かる）。
@@ -120,7 +120,7 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
    1. `UPDATE link_invites SET claimed_at = :now, claim_id = :cid WHERE id = ? AND token_hash = ? AND claimed_at IS NULL AND revoked_at IS NULL AND expires_at > :now AND sender_id <> :viewer AND (送り手も閲覧者も退会していない) AND (どちらの向きの blocks の行もない)`。中身はまだ消さない。退会の条件は T-02 の `accept` と T-16（友達になるのは両方が退会していないときだけ）と同じ。
    2. `direct_invites` に1行：送り手＝`sender_id`、受け手＝閲覧者、`kind = 'kokodou'`、時間・エリア・ひとこと・リンク・`expires_at` はリンクのもの（`INSERT ... SELECT ... FROM link_invites WHERE id = ? AND claim_id = :cid` で中身を写す）、`from_link = 1`。状態は返事を `DirectInvite` の遷移に当てたもの：`accept` → `confirmed`、`decline` → `declined`、`counter` → `counter_proposed`（代わりの時間つき）。`responded_at`・`transition_id` も書く
    3. `accept` なら成立した予定と参加者2人（T-04 と同じ）
-   4. 友達になる文（`friendshipEstablishStatements`。「前提」）：先に `FriendshipEstablished` を2件（送り手あて・閲覧者あて。T-02 決定事項7）を、閲覧者から送り手への `friendships` の行がまだないときだけ書く。そのあとで両方向の `friendships` を `INSERT OR IGNORE`
+   4. 友達になる文（`friendshipEstablishStatements`。「前提」）：閲覧者から送り手への `friendships` → `FriendshipEstablished` を2件（送り手あて・閲覧者あて。T-02 決定事項7）→ 送り手から閲覧者への `friendships`（`INSERT OR IGNORE`）。どれも、使い切った `claim_id` の `EXISTS` かつ送り手から閲覧者への行がまだないときだけ書く
    5. outbox：`accept` は `MeetupConfirmed`（成立させた人でない方＝送り手に通知。T-07）、`decline` は `DirectInviteDeclined`（送り手あて。鳴らさない。T-35）、`counter` は `DirectInviteCounterProposed`（送り手あて）。`DirectInviteSent` は書かない（受け手は今その画面にいる）。リンクがあれば `LinkAttached`（T-08。payload は ID だけ）
    6. 最後に `UPDATE link_invites SET direct_invite_id = :inviteId, area = NULL, message = NULL, url = NULL WHERE id = ? AND claim_id = :cid`（`direct_invites` の行ができたあとなので外部キーで失敗しない）
 6. 1が効けば201とできた誘い。効かなければ404（同時に別の人が返事した、無効化された、期限が過ぎた、どちらかが退会した）。どちらでも Cookie を消す。
@@ -136,7 +136,7 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 - 誘いの作成（`/invites/new`。T-04）の「相手」に、友達の並びの最後に「まだ使っていない人（リンクで送る）」を足す（`/invites/new?link=1` でもこの状態で開く）。
   - 選ぶと「あそぼ」／「ここどう？」の表示はいつも「ここどう？」（相手のここ暇はない）。期限の「開始まで」に「（最長7日）」を添える。
   - 説明の1行：「最初に返事した1人と友達になります。」
-  - 送ると、URL を持たないシートで「共有する」「LINEで送る」（T-28 の `lineShareHref` に足す本文の引数で、本文は「ここどう？」と `withOpenExternalBrowser` を付けたリンク。招待リンクの本文は変えない。決めたこと13）と、「このURLはこの画面でしか表示できません」（T-02 と同じ）。
+  - 送ると、同じシートの中身が共有の画面に変わり（共有の画面は URL を持たない）、1行「「ここどう？」のリンクを作りました」と日時、「共有する」「LINEで送る」（T-28 の `lineShareHref` に足す本文の引数で、本文は「ここどう？」と `withOpenExternalBrowser` を付けたリンク。招待リンクの本文は変えない。決めたこと13）と、「このURLはこの画面でしか表示できません」（T-02 と同じ）。
   - 送れなかったときの文言（静かな灰色）：429は「たくさん誘ったので、少し時間をおくか、返事のないリンクを無効にしてください」。400 は T-04 と同じ。
 - 友達が0人の「みんな」（T-34 決めたこと3）：「友達を招待する」の下に副ボタン「ここどう？とリンクで誘う」（`/invites/new?link=1` を開く。決めたこと11）。
 - 誘いタブの「送信」：一番上に「リンクで送った誘い」の節（返事待ちのリンクがあるときだけ）。1件ずつ日時・「返事待ち」・「リンクを無効にする」（確認なし。押したら静かに消える）。開いたかどうかは出さない。返事が来たら、この節から消え、ふつうの送った誘いとして並ぶ。
@@ -149,7 +149,7 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 - ログインの前（決めたこと2・6）：
   - 送り手のアイコンと名前（未設定はない。作るときに名前が要るため）、「ここどう？」、日時（「11/30（土） 19:00〜23:00」）。
   - 返事のボタン3つ：「行く」「今回は難しい」「この時間なら」。押すと、ボタンの下にログインのボタン（`LoginButtons`。LINE が最初。T-32）と1行「返事をするにはログインしてください」。`returnTo` は `/kokodou?reply=<accept|decline|counter>`（返事の種類だけ。秘密ではない）。
-  - LINE の中のブラウザの帯は T-28・T-32 と同じ条件で出す（「ブラウザで開き直す」は `/kokodou?openExternalBrowser=1#t=<トークン>`）。
+  - LINE の中のブラウザの帯は T-28・T-32 と同じ条件で、返事を押して出るログインのボタンの上に出す（「ブラウザで開き直す」は `/kokodou?openExternalBrowser=1#t=<トークン>`）。
   - 画面の下に利用規約とプライバシー ポリシーへのリンクと同意の1行（T-19「4.」。ログイン画面と同じ）。
 - ログインのあと（`reply` があってもなくても）：返事を確かめる画面。
   - 送り手のアイコンと名前、日時、エリア・ひとこと・リンクのドメイン（`details`。決めたこと7）。
@@ -157,13 +157,13 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
   - 説明の1行：「返事をすると、〇〇さんと友達になります。」（T-02 決定事項8 の「誰と友達になるかを見せてから1回押す」）
   - 表示名がなければ、欄「あなたの表示名」を出す（T-31 の受け口と同じ。`PATCH /me` → `responses` を1回押すだけで行い、名前の保存に失敗したら `responses` を呼ばない）。
   - ボタン「返事する」。成功したら誘いの詳細（`/invites/{id}`）へ移る（履歴は置き換える。決めたこと12）。
-  - 失敗：404 は「返事できませんでした。リンクをもう一度開いてください。」、409（自分のリンク）は「これはあなたが送った誘いです。」、通信エラーは再送せず「誘いタブで確かめてください」と誘いタブへの導線（T-02 の `accept` と同じ考え方）。
+  - 失敗：400（代わりの時間）は「返事できませんでした。これからの時間で、15分単位、30分以上24時間以内にしてください。」（その画面のままやり直せる）、404 は「返事できませんでした。リンクをもう一度開いてください。」、409（自分のリンク）は「これはあなたが送った誘いです。」、通信エラーは再送せず「誘いタブで確かめてください」と誘いタブへの導線（T-02 の `accept` と同じ考え方）。
 - `/kokodou` を名前の画面（T-31）の対象から外すパスに足す。
 
 ## 認可と秘匿
 - 閲覧者IDの使い方：
   - 作成・一覧・無効化は `requireAuth` の閲覧者だけ。`logout-all` は閲覧者の返事待ちのリンクだけを無効にする（`WHERE sender_id = :viewer AND claimed_at IS NULL`。決めたこと15）。一覧は `WHERE sender_id = :viewer`、無効化は `WHERE id = ? AND sender_id = :viewer`。
-  - `lookup` はトークンのハッシュだけでリンクを引く（ID では引かない）。Bearer は `optionalViewerId` で読み、ブロックの確かめと `details` にだけ使う。正しくなければ未ログインと同じ（401 にしない）。
+  - `lookup` はトークンのハッシュだけでリンクを引く（ID では引かない）。Bearer は `optionalActiveViewerId`（署名と期限に加えて、セッションが失効していないことを D1 で確かめる）で読み、ブロックの確かめと `details` にだけ使う。正しくなければ未ログインと同じ（401 にしない）。
   - `responses` は Cookie のトークンのハッシュと閲覧者 ID を UPDATE の条件に入れる。できる誘いの受け手は、いつも閲覧者（本文で受け手を指定できない）。
 - 他人のデータに届かないことの保証：条件を SQL に入れ、取得後にアプリ側で絞り込まない。他人のリンクの無効化と、存在しないリンクは同じ404。返事でできた誘いは、今の誘いの条件（`sender_id`・`recipient_id`）で守られる。
 - 区別させない応答：
@@ -207,45 +207,45 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 ## テスト計画
 
 ### 単体テスト（実装PRで必須）
-- [ ] domain：`LinkInvite` の期限（`expiresIn`・開始・7日のいちばん早いもの）、使えるかの判定（返事・無効化・期限）、返事から `DirectInvite` の状態を作る関数（`accept`・`decline`・`counter`）
-- [ ] 作成：201 で `shareUrl` は作ったときだけ。トークンは32バイトの base64url で、D1 にはハッシュだけ。一覧に `shareUrl` がない。outbox に何も書かれない
-- [ ] 作成の入力検証：T-04 と同じ規則（過去・60日先・15分単位・長さ・文字数・URL）。`recipientId` などの余分な項目は400
-- [ ] 作成：表示名が未設定なら409
-- [ ] 上限：誘い・募集・誘いのリンクをあわせて20件目まで作れて21件目が429と `Retry-After`。返事待ちのリンクが5本で6本目が429（無効にすると作れる）。同時に送っても超えない。返事でできた誘い（`from_link = 1`）は二重に数えない
-- [ ] 一覧：自分の返事待ちのリンクだけを新しい順で返す（返事が来た・無効化・期限切れは出ない）。カーソル
-- [ ] 無効化：自分の返事待ちは204、2回目・期限切れも204、返事が来たあとは409、他人の・存在しないは同じ404。無効化で中身が `NULL` になる
-- [ ] lookup：有効なら名前・アイコン・日時を返し、`details` は未ログインで `null`、ログインで中身。ID・期限・送り手のここ暇を返さない。Cookie を発行する（HttpOnly、Secure、`SameSite=Lax`、`__Host-`、1時間）
-- [ ] lookup：存在しない・期限切れ・返事が来た・無効化・送り手の退会・（ログインして）ブロックが、どれも同じ404（本文・Cookie の消し方も同じ）。長すぎるトークンも404。何も書かない（D1 の行数が変わらない）
-- [ ] responses：`accept` で誘いが `confirmed`、予定と参加者2人、両方向の友達の行、`FriendshipEstablished` 2件、`MeetupConfirmed` が1つの batch で書かれる。誘いにはリンクのエリア・ひとこと・リンクが写り（`NULL` でない）、そのあとでリンクの中身が消え、`direct_invite_id` が誘いを指す
-- [ ] responses：1の UPDATE が効かないとき（`claim_id` の `EXISTS` が偽）、2以降の文は何も書かない。batch の文に `changes()` がない
-- [ ] responses：`decline` でも友達になり、誘いは `declined`、`DirectInviteDeclined`。`counter` でも友達になり、`counter_proposed` と代わりの時間、`DirectInviteCounterProposed`。どれも `DirectInviteSent` を書かない。`reason` などの余分な項目は400
-- [ ] responses：すでに友達なら誘いだけができ、`FriendshipEstablished` を書かない
-- [ ] responses：2人が同時に返事すると1人だけ201で、誘いは1つ、もう1人は404。同じ人の二重送信も誘いは1つ
-- [ ] responses：本文の `linkInviteId` が Cookie のリンクと違えば404で何もできない（Cookie は消さない）。自分のリンクは409。表示名が未設定は409で Cookie を消さず、名前を決めると同じ Cookie で返事できる。Cookie がなければ404
-- [ ] responses：どちらかの向きのブロック・送り手の退会・閲覧者の退会・期限切れ・無効化のあとは、使えないリンクと同じ404で、友達にならない（閲覧者の退会は、Cookie を読んだあとに退会の印が付いた場合を UPDATE の条件で止める）
-- [ ] responses：batch の途中で失敗すると何も残らず、同じリンクでやり直せる
-- [ ] responses：Origin がない・違うと401。アクセストークンの失効（401）では Cookie を消さない
-- [ ] 返事でできた誘い：その後の「決める」「見送る」「やっぱり難しい」・期限切れが今の誘いと同じに動く
-- [ ] 他人のIDでは取得・更新できない：A のトークンで B のリンクの一覧・無効化に届かない（404）。C が A のリンクで返事したあと、B が同じリンクで開いても返事しても404。返事でできた A–C の誘いを B が読めない（404）。`responses` の本文で受け手や送り手を指定できない（strict で400）
-- [ ] 退会：送り手が退会すると、返事待ちのリンクが消え、開くと404
-- [ ] logout・logout-all：誘いのリンクの Cookie も消す。`logout-all` で自分の返事待ちのリンクが無効になり（中身が `NULL`）、他人のリンクは変わらない
-- [ ] 定数：`RATE_LIMIT_GROUPS` に `link_invite_lookup`、`CRON_STEPS` に `cleanup_link_invites` がある（T-64 が入っているとき）
-- [ ] lookup：送り手のアイコンの URL が入る（`getInviterProfile`）
-- [ ] 掃除：返事・無効化・期限切れのリンクを、作ってから24時間を過ぎたら消す。返事待ちで期限前のものは消さない
-- [ ] ログ：トークン・ひとこと・エリア・URL を出さない
-- [ ] フロント：受け口でトークンを URL から消し、ストレージに置かない。未ログインでも `/login` に移さず、名前の画面も出さない
-- [ ] フロント：ログインの前は名前・アイコン・「ここどう？」・日時・3つのボタンだけで、エリア・ひとことを出さない。返事を押すとログインのボタン（LINE が最初）が出て、`returnTo` が `/kokodou?reply=<種類>`
-- [ ] フロント：ログインのあと、`reply` の返事を選んだ状態で、エリア・ひとこと・ドメインと「〇〇さんと友達になります」の1行。名前がなければ欄が出て、`PATCH /me` → `responses` の順に呼ぶ（保存に失敗したら `responses` を呼ばない）。成功で誘いの詳細へ
-- [ ] フロント：使えないリンク・自分のリンク・通信エラーの静かな文言（赤を使わない）
-- [ ] フロント：作成画面の「まだ使っていない人（リンクで送る）」、送ったあとのシートの「共有する」「LINEで送る」（本文が「ここどう？」と `openExternalBrowser=1` 付きのリンク。招待リンクの `lineShareHref` の本文は「ここ暇で友達になろう」のまま）、429 の文言
-- [ ] フロント：送信の「リンクで送った誘い」の節と「リンクを無効にする」。友達が0人の「みんな」の「ここどう？とリンクで誘う」
-- [ ] プライバシー ポリシーの本文（2.、4. の1つめの文・アイコンの括弧・ブロックの項目・足す2文、8.・9.・10.。`legal.test.tsx`）
+- [x] domain：`LinkInvite` の期限（`expiresIn`・開始・7日のいちばん早いもの）、使えるかの判定（返事・無効化・期限）、返事から `DirectInvite` の状態を作る関数（`accept`・`decline`・`counter`）
+- [x] 作成：201 で `shareUrl` は作ったときだけ。トークンは32バイトの base64url で、D1 にはハッシュだけ。一覧に `shareUrl` がない。outbox に何も書かれない
+- [x] 作成の入力検証：T-04 と同じ規則（過去・60日先・15分単位・長さ・文字数・URL）。`recipientId` などの余分な項目は400
+- [x] 作成：表示名が未設定なら409
+- [x] 上限：誘い・募集・誘いのリンクをあわせて20件目まで作れて21件目が429と `Retry-After`。返事待ちのリンクが5本で6本目が429（無効にすると作れる）。同時に送っても超えない。返事でできた誘い（`from_link = 1`）は二重に数えない
+- [x] 一覧：自分の返事待ちのリンクだけを新しい順で返す（返事が来た・無効化・期限切れは出ない）。カーソル
+- [x] 無効化：自分の返事待ちは204、2回目・期限切れも204、返事が来たあとは409、他人の・存在しないは同じ404。無効化で中身が `NULL` になる
+- [x] lookup：有効なら名前・アイコン・日時を返し、`details` は未ログインで `null`、ログインで中身。ID・期限・送り手のここ暇を返さない。Cookie を発行する（HttpOnly、Secure、`SameSite=Lax`、`__Host-`、1時間）
+- [x] lookup：存在しない・期限切れ・返事が来た・無効化・送り手の退会・（ログインして）ブロックが、どれも同じ404（本文・Cookie の消し方も同じ）。長すぎるトークンも404。何も書かない（D1 の行数が変わらない）
+- [x] responses：`accept` で誘いが `confirmed`、予定と参加者2人、両方向の友達の行、`FriendshipEstablished` 2件、`MeetupConfirmed` が1つの batch で書かれる。誘いにはリンクのエリア・ひとこと・リンクが写り（`NULL` でない）、そのあとでリンクの中身が消え、`direct_invite_id` が誘いを指す
+- [x] responses：1の UPDATE が効かないとき（`claim_id` の `EXISTS` が偽）、2以降の文は何も書かない。batch の文に `changes()` がない
+- [x] responses：`decline` でも友達になり、誘いは `declined`、`DirectInviteDeclined`。`counter` でも友達になり、`counter_proposed` と代わりの時間、`DirectInviteCounterProposed`。どれも `DirectInviteSent` を書かない。`reason` などの余分な項目は400
+- [x] responses：すでに友達なら誘いだけができ、`FriendshipEstablished` を書かない
+- [x] responses：2人が同時に返事すると1人だけ201で、誘いは1つ、もう1人は404。同じ人の二重送信も誘いは1つ
+- [x] responses：本文の `linkInviteId` が Cookie のリンクと違えば404で何もできない（Cookie は消さない）。自分のリンクは409。表示名が未設定は409で Cookie を消さず、名前を決めると同じ Cookie で返事できる。Cookie がなければ404
+- [x] responses：どちらかの向きのブロック・送り手の退会・閲覧者の退会・期限切れ・無効化のあとは、使えないリンクと同じ404で、友達にならない（閲覧者の退会は、Cookie を読んだあとに退会の印が付いた場合を UPDATE の条件で止める）
+- [x] responses：batch の途中で失敗すると何も残らず、同じリンクでやり直せる
+- [x] responses：Origin がない・違うと401。アクセストークンの失効（401）では Cookie を消さない
+- [x] 返事でできた誘い：その後の「決める」「見送る」「やっぱり難しい」・期限切れが今の誘いと同じに動く
+- [x] 他人のIDでは取得・更新できない：A のトークンで B のリンクの一覧・無効化に届かない（404）。C が A のリンクで返事したあと、B が同じリンクで開いても返事しても404。返事でできた A–C の誘いを B が読めない（404）。`responses` の本文で受け手や送り手を指定できない（strict で400）
+- [x] 退会：送り手が退会すると、返事待ちのリンクが消え、開くと404
+- [x] logout・logout-all：誘いのリンクの Cookie も消す。`logout-all` で自分の返事待ちのリンクが無効になり（中身が `NULL`）、他人のリンクは変わらない
+- [x] 定数：`RATE_LIMIT_GROUPS` に `link_invite_lookup`、`CRON_STEPS` に `cleanup_link_invites` がある（T-64 が入っているとき）
+- [x] lookup：送り手のアイコンの URL が入る（`getInviterProfile`）
+- [x] 掃除：返事・無効化・期限切れのリンクを、作ってから24時間を過ぎたら消す。返事待ちで期限前のものは消さない
+- [x] ログ：トークン・ひとこと・エリア・URL を出さない
+- [x] フロント：受け口でトークンを URL から消し、ストレージに置かない。未ログインでも `/login` に移さず、名前の画面も出さない
+- [x] フロント：ログインの前は名前・アイコン・「ここどう？」・日時・3つのボタンだけで、エリア・ひとことを出さない。返事を押すとログインのボタン（LINE が最初）が出て、`returnTo` が `/kokodou?reply=<種類>`
+- [x] フロント：ログインのあと、`reply` の返事を選んだ状態で、エリア・ひとこと・ドメインと「〇〇さんと友達になります」の1行。名前がなければ欄が出て、`PATCH /me` → `responses` の順に呼ぶ（保存に失敗したら `responses` を呼ばない）。成功で誘いの詳細へ
+- [x] フロント：使えないリンク・自分のリンク・通信エラーの静かな文言（赤を使わない）
+- [x] フロント：作成画面の「まだ使っていない人（リンクで送る）」、送ったあとのシートの「共有する」「LINEで送る」（本文が「ここどう？」と `openExternalBrowser=1` 付きのリンク。招待リンクの `lineShareHref` の本文は「ここ暇で友達になろう」のまま）、429 の文言
+- [x] フロント：送信の「リンクで送った誘い」の節と「リンクを無効にする」。友達が0人の「みんな」の「ここどう？とリンクで誘う」
+- [x] プライバシー ポリシーの本文（2.、4. の1つめの文・アイコンの括弧・ブロックの項目・足す2文、8.・9.・10.。`legal.test.tsx`）
 
 ### E2Eテスト（対象にする利用者の流れ）
-- [ ] A が誘いのリンクを作る → ログインしていない B（別のブラウザコンテキスト）が開く → A の名前と日時が出て、エリア・ひとことは出ない → 「行く」を押すとログインのボタンが出る → 名前のないユーザーでテスト用ログインをして `/kokodou?reply=accept` を開く → ひとことが見え、名前を入れて「返事する」 → 誘いの詳細が成立 → A と B の「成立」に予定、双方の友達一覧に相手（`e2e/link-invites.spec.ts`）
-- [ ] B が返事したあとに、C が同じリンクを開くと「このリンクは使えません」
-- [ ] A が返事の前にリンクを無効にすると、B が開いて「このリンクは使えません」。A の送信の「リンクで送った誘い」から消える
-- [ ] 名前のある D が「今回は難しい」で返事すると友達になり、A の送信に「今回は難しいみたい」と静かに出る
+- [x] A が誘いのリンクを作る → ログインしていない B（別のブラウザコンテキスト）が開く → A の名前と日時が出て、エリア・ひとことは出ない → 「行く」を押すとログインのボタンが出る → 名前のないユーザーでテスト用ログインをして `/kokodou?reply=accept` を開く → ひとことが見え、名前を入れて「返事する」 → 誘いの詳細が「決まった」 → A と B の「決まった」に予定、双方の友達一覧に相手（`e2e/link-invites.spec.ts`）
+- [x] B が返事したあとに、C が同じリンクを開くと「このリンクは使えません」
+- [x] A が返事の前にリンクを無効にすると、B が開いて「このリンクは使えません」。A の送信の「リンクで送った誘い」から消える
+- [x] 名前のある D が「今回は難しい」で返事すると友達になり、A の送信に「今回は難しいみたい」と静かに出る
 - テスト用ログインは `returnTo` を通らないので、ログインのあとは `/kokodou?reply=...` を直接開く（Cookie が残っていることを確かめる。T-02 の E2E と同じ）。`returnTo` は単体テストで確かめる。
 - LINE の中のブラウザの帯は T-28 の E2E の書き方で、UA を LINE にして1つ足す。WebKit（`@iphone`）では新しいテストを回さない。
 
@@ -259,10 +259,13 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 - 誘いのリンクの `openExternalBrowser=1` をやめること（T-32 確認事項1 と同じ判断で、招待リンクとあわせて別に決める）
 
 ## 確認事項（合意前に解消する）
-- 決めたこと15（`logout-all` で返事待ちの誘いのリンクも止めるか。PR の「判断してほしいこと」。返事がなければ推奨の A）
+- なし（決めたこと15 は、返事がなかったので推奨の A に決めた）
 
 ## 変更履歴
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
 | 2026-11-28 | 初版 | T-37 の仕様書PR（pryusei/kokohima-app#185） |
 | 2026-11-29 | 返事の batch を、`claim_id` の `EXISTS` でつなぎ `changes()` を使わず、中身を消して `direct_invite_id` を書くのを最後にする順に直した。閲覧者の退会を条件に足し、`FriendshipEstablished` を友達の行の追加より前に、まだ友達でないときだけ書くことにした。`friendshipEstablishStatements`・`noBlockBetween` は今の main にないので先に入る実装PRが切り出すと書き、T-38 と共通にする部品を書いた。プライバシー ポリシー4.の1つめの文などと8.の保存期間の文を直した。アイコンの URL を返す相手、T-64 の定数、掃除の step、ログアウトで Cookie を消すこと、`logout-all` で止めること（決めたこと15）、`lineShareHref` の本文の引数を足した。決めたこと6〜13を確定にした | 仕様書PR #253 のレビュー |
+| 2026-11-29 | 実装に合わせた：状態を実装済みに、決めたこと15 を A に確定、共通の部品の置き場所、マイグレーションの番号（0024。0022 は T-63、0023 は T-48）と掃除のインデックス（`created_at`。`direct_invite_id` も）、送ったあとの共有は同じシートの中身を変える | T-37 実装PR |
+| 2026-11-29 | 返事（`responses`）は、閲覧者と送り手の間にブロックがあれば、表示名・代わりの時間を確かめる前に404にする（409・400 で区別させない）。`lookup` の `details` は、セッションが失効していないときだけ返す | T-37 実装PR のセキュリティの見直し |
+| 2026-11-29 | 先に main に入った T-38（#269）の共通の部品に合わせた：`friendshipEstablishStatements`・`noBlockBetween` は `social/infra/repository.ts` の形（`guard` は `{ sql, values }`、`noBlockBetween` は式を取る文字列）を使い、友達の文は閲覧者側の行から書く順にした（`FriendshipEstablished` を書かない条件は `guard` に入れる）。フラグメントの読み取りは `readAndClearInviteToken`、`lineShareHref` の引数は `lead`。Cookie・回数の上限・掃除の段・プライバシー ポリシーの文は輪のリンクと両方を扱う | T-37 実装PR（main の取り込み） |

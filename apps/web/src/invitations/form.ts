@@ -22,6 +22,15 @@ export function sendErrorText(error: unknown) {
   return "送れませんでした。通信状態を確認して、もう一度お試しください";
 }
 
+/** 誘いのリンク（T-37）を作れなかったときの文言。400 は誘いと同じ */
+export function linkInviteErrorText(error: unknown) {
+  if (error instanceof ApiError && error.status === 429) {
+    return "たくさん誘ったので、少し時間をおくか、返事のないリンクを無効にしてください";
+  }
+  // 400 は誘いと同じ文言。ほか（宛先がないので 404・同じ誘いの 409 はない）は通信の失敗と同じ
+  return sendErrorText(error instanceof ApiError && error.status === 400 ? error : null);
+}
+
 /** 日付と開始・終了（HH:MM）から瞬間を作る。終了が開始以前なら翌日 */
 export function rangeOf(date: string, start: string, end: string) {
   const startsAt = localInstant(date, start);

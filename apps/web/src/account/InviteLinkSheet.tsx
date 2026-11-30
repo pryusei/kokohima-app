@@ -3,10 +3,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { apiSend } from "../api/client";
 import { keys } from "../api/keys";
-import { lineShareHref } from "../line/line";
+import { ShareLinkActions } from "../line/ShareLinkActions";
 import { BottomSheet } from "../ui/BottomSheet";
-import { Button, buttonClass, SendButton } from "../ui/Button";
-import { Note } from "../ui/feedback";
+import { Button, SendButton } from "../ui/Button";
 import { useFocusAfterAction } from "../ui/focus";
 import { Chip, ChipRow, Field, inputClass } from "../ui/form";
 
@@ -81,11 +80,6 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
     createFirst();
   }, [createFirst]);
 
-  const share = async (url: string) => {
-    if (navigator.share) await navigator.share({ url }).catch(() => undefined);
-    else await navigator.clipboard?.writeText(url).catch(() => undefined);
-  };
-
   const toggleSettings = () => {
     // 開くときは、今のリンクを作るときに送った値から始める
     if (!editing && current) setDraft(current.settings);
@@ -100,14 +94,7 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
             {current.settings.expiresInDays}日間・{current.settings.maxUses}人まで使えます
           </p>
           <input aria-label="招待リンクのURL" readOnly className={`${inputClass} text-s`} value={current.link.url} />
-          <Button ref={shareButton} variant="primary" onClick={() => void share(current.link.url)}>
-            共有する
-          </Button>
-          {/* LINEのAPIは呼ばず、共有のURLを開くだけ。外のブラウザで開くよう openExternalBrowser=1 を付ける（T-28） */}
-          <a className={buttonClass("secondary")} href={lineShareHref(current.link.url)} target="_blank" rel="noopener noreferrer">
-            LINEで送る
-          </a>
-          <Note>このURLはこの画面でしか表示できません。今のうちに友達に送ってください。</Note>
+          <ShareLinkActions url={current.link.url} shareRef={shareButton} />
           {revoke.isError && (
             <p role="status" className="text-s text-ink-muted">
               前のリンクは「有効な招待リンク」に残っています。

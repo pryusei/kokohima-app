@@ -1,4 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import type { LinkInvite } from "@kokohima/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
+import { apiSend } from "../api/client";
+import { keys } from "../api/keys";
 import {
   broadcastStatusText,
   broadcastStatusTone,
@@ -8,12 +12,15 @@ import {
   statusText,
   statusTone,
 } from "../invitations/format";
-import { broadcastsQuery, invitesQuery, meetupsQuery } from "../invitations/queries";
-import { ButtonLink } from "../ui/Button";
+import { broadcastsQuery, invitesQuery, linkInvitesQuery, meetupsQuery } from "../invitations/queries";
+import { Badge } from "../ui/Badge";
+import { ButtonLink, SendButton } from "../ui/Button";
 import { EmptyState, FadeIn, LoadError, Loading } from "../ui/feedback";
+import { screenHeading, useFocusAfterAction } from "../ui/focus";
 import { BroadcastCard, InviteCard } from "../ui/InviteCard";
 import { Link } from "../ui/Link";
 import { Section, TabScreen } from "../ui/Navigation";
+import { MotionRow, useRowExits } from "../ui/RowMotion";
 import { honorificOf, nameOfProfile } from "../account/me";
 
 // 誘いタブ（docs/specs/T-04-direct-invite.md・T-05-broadcast.md「画面」、キャンバス「6 誘い」）：受信・送信・募集・成立
@@ -25,6 +32,62 @@ const TABS = [
   { id: "meetups", label: "決まった" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
+
+const NO_LINK_INVITES: LinkInvite[] = [];
+const linkInviteKey = (l: LinkInvite) => l.id;
+
+/**
+ * 送信の一番上の「リンクで送った誘い」（docs/specs/T-37-invite-from-invitation.md「5.」）。返事待ちのリンクがあるときだけ。
+ * 開いたかどうかは出さない。「リンクを無効にする」は確認なしで、押したら静かに消える（失敗したら元の場所に戻る。M-10）
+ */
+function LinkInviteList() {
+  const queryClient = useQueryClient();
+  const links = useQuery(linkInvitesQuery());
+  const exits = useRowExits(links.data?.items ?? NO_LINK_INVITES, linkInviteKey);
+  const { leave, restore } = exits;
+  const revoke = useMutation({
+    mutationFn: (id: string) => apiSend("POST", `/api/v1/link-invites/${encodeURIComponent(id)}/revoke`, undefined),
+    onMutate: (id) => leave(id),
+    onError: (_error, id) => restore(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.linkInvites.list() }),
+  });
+  // 「リンクを無効にする」を押した行が閉じてフォーカスが外れたら、節の見出しへ移す。残る行がなければ画面の見出し「誘い」へ（docs/specs/T-47-a11y.md「5.」）。
+  // 押したときに1回だけ予約する（そのあとの読み直しではフォーカスを動かさない）
+  const heading = useRef<HTMLHeadingElement>(null);
+  const remaining = exits.rows.filter((r) => !r.leaving).length;
+  const focusAfterRevoke = useFocusAfterAction(() => (remaining > 0 ? heading.current : screenHeading()));
+  if (!links.data || exits.rows.length === 0) return null;
+  return (
+    <Section title="リンクで送った誘い" headingRef={heading}>
+      <ul aria-label="リンクで送った誘い" className="rounded-l bg-surface px-4 shadow-card">
+        {exits.rows.map((row) => (
+          <MotionRow
+            key={row.key}
+            row={row}
+            onHidden={exits.hidden}
+            onAppeared={exits.appeared}
+            className="flex items-center justify-between gap-2 border-b border-line py-3 group-last:border-b-0"
+          >
+            <span className="flex min-w-0 flex-col items-start gap-1">
+              <span className="tabular-nums">{formatRange(row.item)}</span>
+              <Badge tone="pending">返事待ち</Badge>
+            </span>
+            <SendButton
+              variant="ghost"
+              size="s"
+              onClick={(e) => {
+                focusAfterRevoke(e.currentTarget);
+                revoke.mutate(row.item.id);
+              }}
+            >
+              リンクを無効にする
+            </SendButton>
+          </MotionRow>
+        ))}
+      </ul>
+    </Section>
+  );
+}
 
 function InviteList({ box }: { box: "received" | "sent" }) {
   const invites = useQuery(invitesQuery(box));
@@ -162,6 +225,7 @@ export function InvitesPage({ search }: { search: string }) {
         ))}
       </nav>
       {/* 中身は切り替えるたびに作り直し、フェードで入る（FadeIn） */}
+      {tab === "sent" && <LinkInviteList key="link-invites" />}
       {tab === "meetups" ? <MeetupList key={tab} /> : tab === "broadcasts" ? <Broadcasts key={tab} /> : <InviteList key={tab} box={tab} />}
     </TabScreen>
   );
