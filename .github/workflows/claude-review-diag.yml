@@ -1,7 +1,7 @@
 # 診断用（マージしない）。Claude のレビューが1ターン・費用0で失敗する原因を、API の応答の本文で確かめる
 # 1回目（8f5bc59）：max_tokens 8 の直接の呼び出しは200、claude-code-action は "Credit balance is too low"（billing_error）
 # 2回目（362ac7e）：max_tokens を 8〜128000 に変えても直接の呼び出しは200
-# 3回目：Claude Code の要求を中継で記録し、ヘッダー・項目を1つずつ外して送り直す
+# 3回目（0098c14）は診断のスクリプトの名前の誤りで動かなかった。4回目：Claude Code の要求を中継で記録し、ヘッダー・項目を1つずつ外して送り直す
 name: Claude Review Diagnose
 
 on:
@@ -26,7 +26,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           set +e
-          python3 .github/diag/proxy.py > proxy.log 2>&1 &
+          python3 -I .github/diag/proxy.py > proxy.log 2>&1 &
           sleep 1
           cd "$RUNNER_TEMP"
           ANTHROPIC_BASE_URL=http://127.0.0.1:8765 timeout 120 claude -p "「OK」とだけ返してください。ツールは使わないでください。" --max-turns 1 --model claude-opus-5-5 --output-format json | python3 -c 'import sys,json;d=json.loads(sys.stdin.read() or "{}");print({k:d.get(k) for k in ("is_error","result","api_error_status","num_turns","total_cost_usd")})'
@@ -34,4 +34,4 @@ jobs:
       - name: 記録した要求を1つずつ変えて送り直す
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python3 .github/diag/bisect.py
+        run: python3 -I .github/diag/replay.py
