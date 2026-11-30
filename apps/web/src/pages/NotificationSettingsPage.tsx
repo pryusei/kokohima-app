@@ -8,6 +8,7 @@ import { Section, SubScreen } from "../ui/Navigation";
 import { Switch } from "../ui/Switch";
 import { LockScreenPicker } from "../notifications/LockScreenPicker";
 import { useUpdatePreferences } from "../notifications/preferences";
+import { APP_PUSH_PENDING, isAppShell } from "../native/shell";
 import { disablePush, enablePush, pushEnabled, pushSupported } from "../notifications/push";
 import { preferencesQuery } from "../notifications/queries";
 
@@ -23,6 +24,19 @@ const CATEGORIES: { key: Exclude<keyof NotificationPreferences, "lockScreen">; l
 ];
 
 function PushSection() {
+  if (isAppShell()) {
+    return (
+      <Section title="この端末のプッシュ通知">
+        <div className="flex flex-col gap-3 rounded-l bg-surface p-4 shadow-card">
+          <Note>{APP_PUSH_PENDING}</Note>
+        </div>
+      </Section>
+    );
+  }
+  return <WebPushSection />;
+}
+
+function WebPushSection() {
   const supported = pushSupported();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [message, setMessage] = useState<string | null>(null);
