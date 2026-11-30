@@ -89,7 +89,7 @@
 | T-73 | iOS アプリのログイン（Sign in with Apple を戻す・Universal Links を有効にする） | 予約 | | #291 で予約 |
 | T-74 | iOS アプリのプッシュ（APNs） | 予約 | | #291 で予約 |
 | T-75 | App Store への公開 | 予約 | | #291 で予約 |
-| T-76 | 行きたいの「お店をつなぐ」（AI提案の作り直し） | 作業中 | docs/specs/T-76-wish-connect-place.md | T-29 の作り直し。仕様書 #282（T-69 が #268 と重なったので取り直した） |
+| T-76 | 行きたいの「お店をつなぐ」（AI提案の作り直し） | 作業中 | docs/specs/T-76-wish-connect-place.md | T-29 の作り直し。仕様書 #282（T-69 が #268 と重なったので取り直した）・実装 #293 |
 | T-77 | 利用規約・プライバシー ポリシーの改定（変更の知らせ方・管轄裁判所・要点） | 作業中 | docs/specs/T-77-legal-revision.md | 規約レビューの高-1・中-1・中-8 |
 | T-78 | 紹介のページに実画面の見本と、さわれる見本を置く | 作業中 | docs/specs/T-78-landing-real-screens.md | #285。仕様書 #299（issue では T-72 を想定していたが使用済み） |
 | T-79 | 今週の暇の帯を画像で書き出す | 作業中 | docs/specs/T-79-availability-image.md | #284。仕様書 #301（issue では T-71 を想定していたが使用済み） |
