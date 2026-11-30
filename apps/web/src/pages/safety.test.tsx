@@ -305,15 +305,16 @@ describe("設定の「ブロックした人」", () => {
     expect(await screen.findByText("ブロックした人はいません")).toBeVisible();
   });
 
-  it("始める日より前は、設定に行を出さず、経路は知らない経路と同じ扱い", async () => {
+  it("始める日より前は、設定に行を出さず、経路は設定の下の知らない経路と同じく設定のトップに置き換わる（T-81）", async () => {
     safety.open = false;
     blocked({
-      "/api/v1/availabilities": empty,
-      "/api/v1/friends": empty,
+      "/api/v1/calendar/connections": json({ google: { status: "none", connectedAt: null } }),
     });
     window.history.replaceState(null, "", "/settings/blocks");
     renderApp();
-    expect(await screen.findByRole("heading", { name: "みんな", level: 1 })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "設定", level: 1 })).toBeVisible();
+    expect(window.location.pathname).toBe("/settings");
+    expect(screen.queryByRole("link", { name: /ブロックした人/ })).toBeNull();
   });
 
   it("E2E の画面だけは開く（vite の define。本番のビルドと Vitest では false）", () => {
