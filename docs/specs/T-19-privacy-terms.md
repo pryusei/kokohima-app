@@ -158,7 +158,7 @@ Google の OAuth は、審査を受けずに本番の公開ステータスにす
   - `--deploy` のときだけ（改定の実装PRで足す）：日付の大小を確かめる。今日（T）は、`check-web-dist.mjs` がデプロイする時刻の日本時間の日付として作り、`effectiveDateProblems(texts, { deploy, today, noticeAlreadyPublished })` に渡す（関数は純粋なまま。`today` は `{ year, month, day }`）。改定日を R、公表日を P、制定日を E とする。日数の差は `Date.UTC` で作った日付の差で数える。
     - 予告の間（公表日の行がある）：P ≦ T ≦ R、かつ R − P が7日以上30日以下。P がデプロイの日より後（未来の公表日）、予告が7日より短い・30日より長い、改定日を過ぎても予告の行が残っている、のどれかなら止める。
       - 初めて予告を出すデプロイ（本番にまだこの予告の行が出ていない）では、P ＝ T を求める。公表日より後に初めてデプロイすると、予告が短くなり、ページの公表日も実際と違うため。本番にもう出ていれば（予告の間のほかのデプロイ）、P ≦ T のまま。
-      - 本番に出ているかは、`check-web-dist.mjs` が本番の画面（`https://kokohima.app/`。`apps/api/scripts/lib/published-notice.mjs` の `PRODUCTION_ORIGIN`）の `index.html` を読み、そこから読み込む同じオリジンの JS（`script` の `src`・`modulepreload`、その JS が読み込む chunk）に、ビルドした予告の行の文字列（`REVISION_NOTICE_LINE` の全体）がそのまま入っているかで決め、`noticeAlreadyPublished` として渡す。日付をずらした予告は別の文字列なので、初めて出すデプロイとして扱う。
+      - 本番に出ているかは、`check-web-dist.mjs` が本番の画面（`https://kokohima.app/privacy`。`apps/api/scripts/lib/published-notice.mjs` の `PRODUCTION_ORIGIN` と `PRODUCTION_ENTRY_PATH`。ログインなしで SPA の `index.html` を返す。`/` は、Cookie がなければ script のない紹介のページなので読まない。docs/specs/T-44-landing.md）の `index.html` を読み、そこから読み込む同じオリジンの JS（`script` の `src`・`modulepreload`、その JS が読み込む chunk）に、ビルドした予告の行の文字列（`REVISION_NOTICE_LINE` の全体）がそのまま入っているかで決め、`noticeAlreadyPublished` として渡す。日付をずらした予告は別の文字列なので、初めて出すデプロイとして扱う。
       - 本番を読めない（通信の失敗、200 でない、`index.html` が HTML でない、JS の `Content-Type` が JavaScript でない（SPA の振り分けで、ない JS に `index.html` が返る形）、script がない、JS が50を超える）ときは止める。確かめを飛ばす方法（フラグ・環境変数）は作らない。`noticeAlreadyPublished` が渡されないときも止める。
       - E ≦ P（制定した日に最初の改定を予告できるようにする。決めたこと16）。
     - 予告のあと（公表日の行がない）：E ＜ R ≦ T。改定日がデプロイの日より後なのに予告の行がなければ止める（前もって知らせずに未来の日付だけを書いた形）。
@@ -737,3 +737,4 @@ The Japanese text above is the authoritative version. This section summarizes ho
 | 2026-11-29 | 輪のリンクを本文に足した（予告なし。決めたこと17。改定日はマージしてデプロイする日）：本文の2.・4.・8.・退会・9.・10.、出典の表 | T-38 実装PR（docs/specs/T-38-ring-link.md「プライバシー ポリシーと利用規約」） |
 | 2026-11-29 | 本文の文案の行きたいのAI提案（「2.」「3.」「5.」の Anthropic）を「お店をつなぐ」に合わせた（予告なし。決めたこと17。改定日はマージしてデプロイする日） | T-76（docs/specs/T-76-wish-connect-place.md「認可と秘匿」） |
 | 2026-11-30 | 6節に要点の節を足し、14.を直した。7節の第11条（7日前までにこのページで知らせること・一般に公開するまでの扱い。今の3を4にした）と第13条2（専属の合意の管轄裁判所）を直した。8節と決めたこと17に、一般公開の前の最後の改定で第11条3と14.の3つめを外すことを足した。決めたこと17に T-77 の例外（7日前に予告する）を書き足した | T-77 実装PR（docs/specs/T-77-legal-revision.md「1.」「2.」「4.」） |
+| 2026-11-30 | 5節の、予告の行が本番に出ているかを確かめるために読む本番の画面を `https://kokohima.app/` から `https://kokohima.app/privacy` にした | T-44 で `/` が、Cookie がなければ script のない紹介のページになり、JS をたどれないため（`--deploy` が予告の行のあるデプロイで必ず止まる）。T-77 の実装で見つけた |

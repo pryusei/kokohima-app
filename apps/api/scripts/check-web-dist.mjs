@@ -14,7 +14,7 @@ import {
 } from "./lib/effective-date.mjs";
 import { APP_SHELL_PATTERNS } from "./lib/app-shell.mjs";
 import { landingProblems } from "./lib/landing.mjs";
-import { findPublishedStrings, PRODUCTION_ORIGIN } from "./lib/published-notice.mjs";
+import { findPublishedStrings, PRODUCTION_ENTRY_PATH, PRODUCTION_ORIGIN } from "./lib/published-notice.mjs";
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "web", "dist");
 const errors = [];
@@ -83,7 +83,7 @@ if (notice) {
     noticeAlreadyPublished = found.get(notice) === true;
     production = { notice: found.get(CONTACT_NOTICE_MARKER) === true, policy: found.get(CONTACT_POLICY_MARKER) === true };
   } catch (e) {
-    errors.push(`本番（${PRODUCTION_ORIGIN}）の画面を読めなかったので、予告の行がもう出ているかを確かめられません（${e instanceof Error ? e.message : e}）`);
+    errors.push(`本番（${PRODUCTION_ORIGIN}${PRODUCTION_ENTRY_PATH}）の画面を読めなかったので、予告の行がもう出ているかを確かめられません（${e instanceof Error ? e.message : e}）`);
   }
 }
 errors.push(...effectiveDateProblems(texts, { deploy, today, noticeAlreadyPublished }));
