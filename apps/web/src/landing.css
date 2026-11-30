@@ -477,6 +477,113 @@
     min-height: 44px;
   }
 
+  /* ---------- 実際の画面・さわってみる（docs/specs/T-78-landing-real-screens.md「1.」） ---------- */
+  .lp-more {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 56px;
+    padding-top: 72px;
+  }
+  .lp-more h2 {
+    margin: 0 0 12px;
+    font-weight: 700;
+    font-size: 26px;
+    line-height: 1.35;
+    letter-spacing: 0.02em;
+  }
+  .lp-more p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.8;
+    color: var(--color-ink-muted);
+  }
+  .lp-more .lp-aside {
+    margin-top: 10px;
+    font-size: 12px;
+  }
+  .lp-shots {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    margin-top: 8px;
+  }
+  .lp-shots figure {
+    margin: 0;
+    max-width: 360px;
+  }
+  .lp-shots img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sheet);
+    box-shadow: var(--shadow-card);
+  }
+  .lp-shots figcaption {
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--color-ink-muted);
+  }
+  .lp-try-grid {
+    display: grid;
+    grid-template-columns: 34px repeat(7, minmax(0, 1fr));
+    gap: 5px;
+    max-width: 420px;
+    margin: 16px 0 0;
+    padding: 12px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+  .lp-try-grid legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .lp-try-day,
+  .lp-try-row {
+    font-size: 11px;
+    color: var(--color-ink-muted);
+    text-align: center;
+    align-self: center;
+  }
+  .lp-try-cell {
+    position: relative;
+    display: block;
+    cursor: pointer;
+  }
+  .lp-try-cell input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .lp-try-cell span {
+    display: block;
+    height: 44px;
+    border: 1px solid var(--color-line);
+    border-radius: 5px;
+    background: var(--color-bg);
+    transition: background-color var(--duration-fast), box-shadow var(--duration-fast);
+  }
+  .lp-try-cell input:checked + span {
+    border-color: var(--color-lamp-line);
+    background: var(--color-lamp);
+    box-shadow: var(--shadow-lamp);
+  }
+  .lp-try-cell input:focus-visible + span {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
   /* ---------- タブレット ---------- */
   @media (min-width: 640px) {
     .lp-wrap { padding: 0 40px; }
@@ -488,6 +595,7 @@
     .lp-tag-2 { top: 252px; }
     .lp-text { max-width: 520px; }
     .lp-week { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 64px 48px; }
+    .lp-shots { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   }
 
   /* ---------- PC ---------- */
@@ -554,6 +662,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .lp-try-cell span { transition: none; }
     .lp-cta { transition: none; }
     .lp-cta:hover { transform: none; }
   }
