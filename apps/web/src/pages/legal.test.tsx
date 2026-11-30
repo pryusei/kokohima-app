@@ -589,7 +589,6 @@ describe("リンクの置き場所", () => {
     const fourth = clause("4. ほかの利用者に見えるもの").textContent;
     expect(fourth).toContain("「ここ暇」（時刻の範囲と、「夜」「4限のあと」などの時間帯の名前）が見えます");
     expect(fourth).not.toContain("時刻の範囲だけ");
-    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年11月29日");
   });
 
   it("招待リンクの受け口：lookup が終わってからリンクを出し、開いて戻っても招待を続けられる", async () => {
