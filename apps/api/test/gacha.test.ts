@@ -115,6 +115,19 @@ describe("経路の干渉（セキュリティの要件5）", () => {
     expect(assetsSeen.map((s) => s.path)).toEqual(["/gacha", "/gachax/r/999"]);
   });
 
+  it.each(["//gacha/r/x", "/gacha//r/x", "/gacha/r/%2e%2e/", "/gacha/r/%2e%2e/api/v1/health", "//api/v1/health"])(
+    "%s はガチャの 404 か SPA で、/api には届かない",
+    async (path) => {
+      const { call, apiSeen } = setup();
+      const res = await call(path);
+      expect([200, 404]).toContain(res.status);
+      const body = await res.text();
+      expect(body.includes("この結果はありません") || body.includes("<div id=root>"), body).toBe(true);
+      expect(res.headers.get("Content-Security-Policy")).toBe(PAGE_CSP);
+      expect(apiSeen).toEqual([]);
+    },
+  );
+
   it("/api/...・/login・/auth/...・/invite・/settings・/ の振り分けは変わらない", async () => {
     const { call, apiSeen, assetsSeen } = setup();
     const health = await call("/api/v1/health");
