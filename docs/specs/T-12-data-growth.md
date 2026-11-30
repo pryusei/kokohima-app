@@ -79,7 +79,7 @@
   - 各処理を個別に `try` で囲み、1つが例外を投げても、後の処理は走る。
   - `cleanupExpired` の中の掃除（連携の state、.ics のトークン、ログインの記録、セッションと更新用トークン、冪等キー、お知らせ、リンクのプレビュー、この仕様書で足す outbox とここ暇、T-17 で足す誘い・募集・招待リンク・くり返しの例外・流れないままの通知の記録）も、1つずつ独立させる。15分ごとの処理（T-17 で足す休眠にする・戻す・購読の掃除と、割り当て）も同じ。
 - 失敗したら、構造化したログを1行出す：`{ event: "cron_step_failed", step, name }`。warn で出す（Monitors で数えて通知する。T-13「3.」）。
-  - `step` は処理の名前。`dispatch_outbox`・`assign_syncs`・`cleanup_oauth_states`・`cleanup_ics_tokens`・`cleanup_login_records`・`cleanup_sessions`・`cleanup_idempotency_keys`・`cleanup_notifications`・`cleanup_link_previews`・`cleanup_outbox`・`cleanup_availabilities`・`heartbeat`（定期処理が動いた記録。docs/specs/T-13-monitoring.md「1.」）。T-17 で `cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`（毎分）と `mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`（15分ごと）を足した（docs/specs/T-17-retention.md「9.」）。T-63 で `cleanup_audit_events`（毎分）を足した（docs/specs/T-63-audit-log.md「4.」）。
+  - `step` は処理の名前。`dispatch_outbox`・`assign_syncs`・`cleanup_oauth_states`・`cleanup_ics_tokens`・`cleanup_login_records`・`cleanup_sessions`・`cleanup_idempotency_keys`・`cleanup_notifications`・`cleanup_link_previews`・`cleanup_outbox`・`cleanup_availabilities`・`heartbeat`（定期処理が動いた記録。docs/specs/T-13-monitoring.md「1.」）。T-17 で `cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`（毎分）と `mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`（15分ごと）を足した（docs/specs/T-17-retention.md「9.」）。T-63 で `cleanup_audit_events`（毎分）を足した（docs/specs/T-63-audit-log.md「4.」）。T-83 で `cleanup_landing_counts`（毎分）を足した（docs/specs/T-83-landing-source-count.md「振る舞い 5.」）。
   - `name` は例外の名前（`Error.name`）だけ。`Error` でない値が投げられたときは `"unknown"`。メッセージ・スタック・SQL の値・payload は出さない（個人情報やトークンを含みうるため）。
 - 例外を握りつぶしたあとも、Cron の実行自体は成功として終える。失敗はログで気づく（ログのアラートは docs/specs/T-13-monitoring.md）。
 
@@ -158,3 +158,4 @@
 | 2026-11-21 | アラートと退避キューの調べ方の参照を T-13 に直し、`cron_step_failed` を warn で出すことを書いた | T-13 の実装PR（docs/specs/T-13-monitoring.md） |
 | 2026-11-23 | 掃除の一覧と step の名前に T-17 の掃除を足し、スコープ外のくり返しの例外と #38 の残りを T-17 への参照に直した | T-17 実装PR（docs/specs/T-17-retention.md） |
 | 2026-11-28 | 「ログの一覧」に、許可リスト（T-64「4.」）と `CRON_STEPS` への参照を足した | T-64 実装PR（docs/specs/T-64-log-allowlist.md） |
+| 2026-11-30 | step の名前に `cleanup_landing_counts` を足した | T-83 実装PR（docs/specs/T-83-landing-source-count.md「振る舞い 5.」） |

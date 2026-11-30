@@ -1,6 +1,6 @@
 # T-83 仕様書：紹介のページの流入元を日ごとに数える
 
-- 状態：下書き（仕様書PR）
+- 状態：実装中（実装PR。ブランチ `feat/T-83-landing-source-count`）
 - タスク票：なし（この仕様書が兼ねる。司令塔の割り振り「流入元計測（Referer ホスト日次集計）。2週目の判定の前提」。番号は T-82 の仕様書PRで台帳 docs/tasks/REGISTRY.md に足した）
 - 関係する要件：NF-08（個人が特定されない集計）、要求定義書「収益の方針」
 - 関係する仕様書：T-44（docs/specs/T-44-landing.md。決めたこと9「解析・追跡はしない。Worker も `/` の要求を数えたり記録したりしない」をこの仕様書で変える）、T-12（docs/specs/T-12-release.md「振り分け」）、T-19（プライバシー ポリシー）、T-17（保存期間）、T-64（docs/specs/T-64-log-allowlist.md）、T-82（docs/specs/T-82-landing-3sec.md）
@@ -55,9 +55,10 @@ CREATE TABLE signup_daily_counts (
 - `ASSETS` がない環境（ローカル・E2E・単体テスト）では、今と同じく紹介のページを返さないので数えない。
 
 ### 2. 来た元の決め方（純粋な関数。`domain` に置く）
+- 置き場所：新しいコンテキスト `analytics`（`apps/api/src/analytics/`）。来た元・ボット・ホストの形・日本時間の日付・経路は `domain/landingSource.ts`、数える・掃除の処理は `application/counts.ts`（`countPageView`・`countSignup`・`cleanupLandingCounts`）、SQL は `infra/repository.ts`。
 1. URL の `src` の値（1つめ）が決めたこと3の種類なら、それ。
 2. なければ Referer のホストを小文字にし、次の順で当てる。`tiktok.com` とその下（`www.`・`vm.`・`vt.` など）→ `tiktok`、`instagram.com`・`l.instagram.com` → `instagram`、`t.co`・`x.com`・`twitter.com` → `x`、`line.me` とその下 → `line`、`facebook.com`・`l.facebook.com`・`m.facebook.com` → `facebook`、`threads.net`・`threads.com` → `threads`、`youtube.com`・`youtu.be`・`m.youtube.com` → `youtube`、`producthunt.com` とその下 → `producthunt`、`google.` で始まるか `.google.` を含む・`search.yahoo.co.jp`・`bing.com` → `search`、`kokohima.app` → `internal`、それ以外 → `other`（このときだけ、決めたこと2の形に直したホストを `host` に入れる。形に合わなければ `host` は空）。
-3. Referer がない・読めない → `none`。
+3. Referer がない・読めない（URL として読めない、`http:`・`https:` でない）→ `none`。
 4. ボット（決めたこと7）は、来た元を決める前に外す。
 
 ### 3. 足し方
@@ -72,7 +73,7 @@ CREATE TABLE signup_daily_counts (
 - 既存の利用者のログインは数えない。退会しても数は減らさない。
 
 ### 5. 掃除
-- 毎日の掃除に `cleanup_landing_counts` を足す（`CRON_STEPS`）。日本時間で400日より前の `day` の行を、2つの表から消す。
+- 毎分の掃除（`apps/api/src/jobs/dispatch.ts` の `cleanupExpired`。お知らせの日ごとの数と同じ）に `cleanup_landing_counts` を足す（`CRON_STEPS`。`runStep`）。日本時間で400日より前の `day` の行を、2つの表から消す。日ごとの行なので、日が変わった最初の実行で消え、ほかの実行では何も消さない（主キーの範囲で読むだけ）。
 
 ### 6. 読み方（人が行う）
 オーナーが手元で、次のように読む（画面は作らない）。
@@ -94,7 +95,8 @@ pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SEL
   - 「集める情報」に「紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンクから来たかどうかで分けた、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません」を足す。
   - 冒頭の「アクセス解析のツールも使いません。」は「外のアクセス解析のツールは使いません。」にする。
   - 「10. Cookie と、端末に置くもの」は変えない（Cookie を使わないため）。
-  - `packages/shared/src/retention.ts` に400日を足す。
+  - 「8. 保存する期間」に「紹介のページと暇つぶしガチャを開いた回数と、登録した人の数（日ごとの数だけ）：その日から400日を過ぎたら消します。」を足す（日数は `RETENTION.landingCountsDays` から出す）。
+  - `packages/shared/src/retention.ts` に400日（`landingCountsDays`）を足す。T-17「1.」の表にも足す。
 
 ## テスト計画
 
@@ -129,3 +131,4 @@ pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SEL
 | 2026-11-30 | 作成。決めたこと1〜8（推奨つき）。T-44 決めたこと9を変える | 司令塔の割り振り（2週目の判定の前提） |
 | 2026-11-30 | 決めたこと2を直し、`other` のときだけ来たサイトのドメインを残す形にした。種類に `producthunt` を、`src` に `gacha`・`friend` を、表に `page`（紹介のページ／ガチャ）と `host` を足した（決めたこと9） | 掲載サイト8件の公開と Product Hunt のローンチ（司令塔の優先の指示）、T-84 |
 | 2026-11-30 | 決めたこと1〜8を A に決めた。登録した数を、経路（手渡し／それ以外）ごとの日ごとの数で数える形にした（表 `signup_daily_counts`）。確認事項1を閉じた | 司令塔の回答（戦略の KPI の経路別と合わせる） |
+| 2026-11-30 | 置き場所（コンテキスト `analytics`）、http(s) でない Referer は `none`、掃除は毎分の `cleanupExpired` で行うこと、プライバシー ポリシーの「8.」の1行を書いた | T-83 実装PR |
