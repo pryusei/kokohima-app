@@ -33,6 +33,12 @@ describe("withOpenExternalBrowser", () => {
 });
 
 describe("lineShareHref", () => {
+  it("誘いのリンク（T-37）：本文は「ここどう？」と openExternalBrowser 付きのリンクだけ", () => {
+    const href = lineShareHref("https://example.test/kokodou#t=abc", "ここどう？");
+    const text = decodeURIComponent(href.slice("https://line.me/R/share?text=".length));
+    expect(text.split("\n")).toEqual(["ここどう？", "https://example.test/kokodou?openExternalBrowser=1#t=abc"]);
+  });
+
   it("line.me の共有のURLで、本文は固定の文と openExternalBrowser 付きの招待リンクの2行", () => {
     const href = lineShareHref("https://example.test/invite#t=abc");
     expect(href.startsWith("https://line.me/R/share?text=")).toBe(true);

@@ -3,6 +3,7 @@ import {
   broadcastSchema,
   directInvitePageSchema,
   directInviteSchema,
+  linkInvitePageSchema,
   meetupPageSchema,
   meetupSchema,
 } from "@kokohima/shared";
@@ -39,4 +40,10 @@ export const broadcastsQuery = (box: "received" | "sent") => ({
 export const broadcastQuery = (id: string) => ({
   queryKey: keys.broadcasts.detail(id),
   queryFn: () => apiGet(`/api/v1/broadcasts/${encodeURIComponent(id)}`, broadcastSchema),
+});
+
+/** 送り手の返事待ちの誘いのリンク（T-37）。URL は含まない */
+export const linkInvitesQuery = () => ({
+  queryKey: keys.linkInvites.list(),
+  queryFn: () => apiGet("/api/v1/link-invites?limit=50", linkInvitePageSchema),
 });

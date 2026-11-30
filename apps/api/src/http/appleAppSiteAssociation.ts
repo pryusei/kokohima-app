@@ -19,6 +19,9 @@ export const APP_LINK_COMPONENTS = [
   { "/": "/api/*", exclude: true },
   { "/": "/auth/*", exclude: true },
   { "/": "/landing*", exclude: true },
+  // 暇つぶしガチャはアプリに入れない（ブラウザで開く。docs/specs/T-84-gacha.md「振る舞い 5.」）
+  { "/": "/gacha", exclude: true },
+  { "/": "/gacha/*", exclude: true },
   { "/": "/privacy", exclude: true },
   { "/": "/terms", exclude: true },
   { "/": "/.well-known/*", exclude: true },

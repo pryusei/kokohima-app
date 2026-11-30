@@ -23,7 +23,7 @@
 8. **（推奨）アプリ用の画面は `vite build --mode app` で、Web とは別に出す（`apps/web/dist-app`）。** アプリだけのコードは `import.meta.env.MODE === "app"` の分岐の中に置き、Web の本番のビルドに Capacitor が入らないことを検査する（「振る舞い 7.」）。案：A＝ビルドを分ける（推奨。Web の本番に何も足さない）／B＝1つのビルドで実行時に `Capacitor.isNativePlatform()` で分ける。
 9. **（推奨）T-73 が入るまで、アプリの中ではログインできず、API にも要求を送らない。** ログインの画面には「アプリでのログインは、次の更新で使えるようになります」を出す。このあいだのビルドは内部テスト（開発者本人）だけに配る。案：A＝ログインを出さない（推奨）／B＝ログインのボタンで Safari の kokohima.app を開く。
 10. **（推奨）外のリンクは WebView の中で開かない。** LINE の共有（`line.me`）は Safari 経由で LINE のアプリに渡し、そのほか（OGP のカードのリンク、Google カレンダーの追加の画面、.ics、プライバシー ポリシーの外のリンク）はアプリの中の Safari の画面（SFSafariViewController）で開く。
-11. **（推奨）Universal Links でアプリが開くのは、`/api/`・`/auth/`・`/landing`・`/privacy`・`/terms`・`/.well-known/` 以外のすべての経路。ただし、アプリの Associated Domains の entitlement は T-73 で入れ、T-72 のビルドはリンクを横取りしない。** 通知のメールのリンク（誘い・予定の画面）も、T-73 からは入っていればアプリで開く。`/auth/` を外すのは、OAuth のコールバックを今までどおりブラウザで受けるため。T-73 まではアプリでログインできないので、T-72 のうちにリンクがアプリで開くと、TestFlight を入れた端末では招待・メールのリンクからここ暇を使えなくなる。サーバーの apple-app-site-association とアプリの受け取りのコードは T-72 で作り、単体テストで確かめる。実機でリンクからアプリが開くことは T-73 で確かめる。案：A＝entitlement を T-73 で入れる（推奨。T-72 の間も端末のリンクは Safari で開き、範囲は最終の形のまま）／B＝T-72 は招待と輪の経路だけをアプリで開き、T-73 で広げる（招待と輪のリンクは T-73 まで使えない）／C＝T-72 から全部の経路（自分の端末だけの問題として受け入れる）。
+11. **（推奨）Universal Links でアプリが開くのは、`/api/`・`/auth/`・`/landing`・`/gacha`（暇つぶしガチャ。T-84）・`/privacy`・`/terms`・`/.well-known/` 以外のすべての経路。ただし、アプリの Associated Domains の entitlement は T-73 で入れ、T-72 のビルドはリンクを横取りしない。** 通知のメールのリンク（誘い・予定の画面）も、T-73 からは入っていればアプリで開く。`/auth/` を外すのは、OAuth のコールバックを今までどおりブラウザで受けるため。T-73 まではアプリでログインできないので、T-72 のうちにリンクがアプリで開くと、TestFlight を入れた端末では招待・メールのリンクからここ暇を使えなくなる。サーバーの apple-app-site-association とアプリの受け取りのコードは T-72 で作り、単体テストで確かめる。実機でリンクからアプリが開くことは T-73 で確かめる。案：A＝entitlement を T-73 で入れる（推奨。T-72 の間も端末のリンクは Safari で開き、範囲は最終の形のまま）／B＝T-72 は招待と輪の経路だけをアプリで開き、T-73 で広げる（招待と輪のリンクは T-73 まで使えない）／C＝T-72 から全部の経路（自分の端末だけの問題として受け入れる）。
 12. **（推奨）App Store Connect の API キーは、GitHub の Environment `ios-release` の secret に置く。** Environment は、承認者を持ち主にし、デプロイできるブランチを `main` だけにする。キーの役割は Admin（自動の署名で配布用の証明書とプロファイルを作るため。App Manager では作れない）。CLAUDE.md の「秘密情報は `wrangler secret` だけ」は Worker の秘密の決まりで、CI から Apple に送る鍵は Worker に置けない。実装PRで、CLAUDE.md のその行に「CI から Apple に送る鍵は GitHub の Environment `ios-release` だけ（T-72）」の例外を足す。`terraform.yml` の Environment `terraform-plan` と同じ扱い。案：A＝Environment の secret（推奨）／B＝送信は手元で人が行い、CI ではシミュレーター向けのビルドだけ。
 13. **（推奨）CI での TestFlight への送信は手動で起動する（`workflow_dispatch`）。PR では `apps/ios/` を変えたときだけ、署名なしのシミュレーター向けビルドを回し、必須のチェックにしない。** macOS のランナーは時間の消費が大きいため。案：A＝手動の送信と、`apps/ios/` を変えた PR だけのビルド（推奨）／B＝main への push ごとに送信。
 14. **（推奨）技術検証のコードは main に入れない。** 結果と判断だけを `docs/decisions/0002-ios-app.md` に残す。検証で Worker を Cloudflare に置くときは、人がデプロイし、終わったら消す（CLAUDE.md の「deploy は実行しない」のまま）。アプリのビルドが要る検証（ASWebAuthenticationSession でのログイン）は、TestFlight に送れるのが `main` だけ（決めたこと12）なので T-72 ではせず、T-73 の実装PRで実機で確かめる。
@@ -51,6 +51,8 @@
           { "/": "/api/*", "exclude": true },
           { "/": "/auth/*", "exclude": true },
           { "/": "/landing*", "exclude": true },
+          { "/": "/gacha", "exclude": true },
+          { "/": "/gacha/*", "exclude": true },
           { "/": "/privacy", "exclude": true },
           { "/": "/terms", "exclude": true },
           { "/": "/.well-known/*", "exclude": true },
@@ -194,3 +196,4 @@
 | 2026-11-29 | 起動の画面の画像・輸出の確認・共有のスキーム・CSP の作り方・`isAppShell` を実装に合わせて書いた。実装PRを①（Apple の登録なしで作れるもの）と②に分けた | 実装PR① |
 | 2026-11-29 | TestFlight への送信を `bundle` と `testflight` の2つのジョブに分け、鍵を持つジョブで依存の JavaScript を動かさない | 実装PR①のセキュリティレビュー |
 | 2026-11-29 | Universal Links で開いた画面を外から開いた扱いに、`/welcome` の通知の欄、`ios.yml` の起動の条件と `main` の二重の守り、`build:app`、開発の地域と要る機能を書いた | 実装PR①の仕様レビュー |
+| 2026-11-30 | Universal Links の対象から暇つぶしガチャ（`/gacha`・`/gacha/*`）を外した（アプリにガチャの画面を入れないため） | T-84 の実装PR |
