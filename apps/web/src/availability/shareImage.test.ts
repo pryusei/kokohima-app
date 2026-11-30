@@ -137,6 +137,13 @@ describe("マスの灯り", () => {
     expect(litCount(cells)).toBe(4);
   });
 
+  it("名前を変えた行（4限のあと）でも、枠の名前がその行の今の名前と同じなら「暇」（T-41）", () => {
+    const student: Presets = { ...presets, evening: { start: "16:15", end: "19:00", label: "after_4th_period" } };
+    // 10/11 16:15〜19:00 の「4限のあと」
+    const after4th = slot({ date: null, startsAt: "2026-10-11T07:15:00.000Z", endsAt: "2026-10-11T10:00:00.000Z", label: null, presetLabel: "after_4th_period" });
+    const lit = imageCells(dates, [after4th], student, TODAY, NOW);
+    expect(lit.find((c) => c.date === "2026-10-11" && c.preset === "evening")).toMatchObject({ look: "lit", text: "暇" });
+  });
 
   it("終わった枠は入れない", () => {
     // 06:00〜08:00 の枠は一番近い昼のマスに入るが、もう終わったので灯らない

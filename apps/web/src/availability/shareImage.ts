@@ -39,7 +39,7 @@ export type ImageCell = { date: string; preset: PresetName; look: "lit" | "empty
 
 /**
  * 7日×昼・夕方・夜のマスの灯り。どのマスに入るかは週の帯と同じ（itemsByCell）。
- * 手動・くり返し・今ひまを区別しない。終わった枠は入れない。灯ったマスの文字は、時間帯どおりなら「暇」、
+ * 手動・くり返し・今ひまを区別しない。終わった枠は入れない。灯ったマスの文字は、時間帯どおり（枠の名前がその行の今の名前と同じ。T-41）なら「暇」、
  * 時刻を指定した枠は開始の時刻、2つ以上は「暇」
  */
 export function imageCells(dates: string[], items: MyAvailability[], presets: Presets, today: string, now: number): ImageCell[] {
@@ -49,7 +49,7 @@ export function imageCells(dates: string[], items: MyAvailability[], presets: Pr
     PRESET_NAMES.map((preset): ImageCell => {
       const cell = { date, preset };
       const state = cellState(byCell.get(cellKey(date, preset)), false, isPast(presets, cell, now));
-      if (state.kind === "one") return { date, preset, look: "lit", text: cellText(cell, state) };
+      if (state.kind === "one") return { date, preset, look: "lit", text: cellText(cell, state, presets) };
       if (state.kind === "many") return { date, preset, look: "lit", text: "暇" };
       return { date, preset, look: state.kind === "past" ? "past" : "empty", text: "" };
     }),
