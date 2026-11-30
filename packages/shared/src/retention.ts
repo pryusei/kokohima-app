@@ -42,6 +42,8 @@ export const RETENTION = {
   wishSuggestionAttemptsDaysBefore: 3,
   /** 監査ログ（ログイン・ログアウト・カレンダーの連携と解除・公開設定の変更・退会）：起きてから。退会しても消さない（T-63） */
   auditEventsDays: 30,
+  /** 紹介のページ・暇つぶしガチャを開いた数と、登録した人の数（日ごとの数だけ）：日付が日本時間の今日のこの日数前より前なら消す（T-83） */
+  landingCountsDays: 400,
   /** 冪等キー */
   idempotencyKeysHours: 24,
   /** カレンダーの埋まりのキャッシュ（KV） */
