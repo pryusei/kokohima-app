@@ -3,7 +3,8 @@
 # 2回目（362ac7e）：max_tokens を 8〜128000 に変えても直接の呼び出しは200
 # 3回目（0098c14）は診断のスクリプトの名前の誤りで動かなかった
 # 4回目（c401e73）：単独の Claude Code 2.1.332 は同じキーで成功。送り直しでも billing_error は出ない
-# 5回目：claude-code-action の要求を中継で記録し、単独の Claude Code の要求と比べる
+# 5回目（948f460）：アクションの要求は、同じキーで送り直しても billing_error。User-Agent を変えても同じ
+# 6回目：アクションの要求の本文を1か所ずつ変えて送り直す
 name: Claude Review Diagnose
 
 on:

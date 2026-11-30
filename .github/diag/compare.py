@@ -20,19 +20,16 @@ def send(label, b, h):
     except urllib.error.HTTPError as e:
         print(f"{label}: {e.code} {e.read()[:220].decode(errors='replace')}")
 send("アクションの要求をそのまま", body, headers)
-lower = {k.lower(): k for k in headers}
-for ck, cv in CLI_HEADERS.items():
-    ak = lower.get(ck.lower())
-    if ak is None or headers[ak] != cv:
-        print(f"違う：{ck} アクション={headers.get(ak) if ak else '(なし)'}")
-        h = dict(headers)
-        if ak: del h[ak]
-        h[ck] = cv
-        send(f"{ck} を単独の値にする", body, h)
-extra = [k for k in headers if k.lower() not in {"accept", "content-type", "user-agent", "x-claude-code-session-id", "anthropic-beta", "anthropic-dangerous-direct-browser-access", "anthropic-version", "x-app"} and not k.lower().startswith("x-stainless")]
-for k in extra:
-    print(f"アクションだけのヘッダー：{k}={headers[k]}")
-    h = dict(headers); del h[k]; send(f"{k} を外す", body, h)
-for k in ("metadata", "service_tier", "speed"):
-    if k in body:
-        b = dict(body); del b[k]; send(f"本文から {k} を外す", b, headers)
+bk = next(k for k in headers if k.lower() == "anthropic-beta")
+betas = [b for b in headers[bk].split(",") if b]
+print("tools:", [t.get("name") for t in body.get("tools", [])])
+print("system の大きさ:", [len(json.dumps(x)) for x in body.get("system", [])] if isinstance(body.get("system"), list) else len(body.get("system", "")))
+print("messages の大きさ:", [len(json.dumps(m)) for m in body.get("messages", [])])
+h = dict(headers); h[bk] = ",".join(b for b in betas if b != "thinking-display-updates-2026-08-18")
+b = json.loads(json.dumps(body)); b["thinking"]["display"] = "omitted"
+send("thinking.display を omitted にし、beta thinking-display-updates を外す", b, h)
+b = dict(body); del b["thinking"]; send("thinking を外す", b, headers)
+b = dict(body); b["system"] = "You are Claude Code."; send("system を短い1文にする", b, headers)
+b = dict(body); b["tools"] = []; send("tools を空にする", b, headers)
+b = dict(body); b["messages"] = [{"role": "user", "content": "OK"}]; send("messages を OK の1つにする", b, headers)
+b = dict(body); b["model"] = "claude-haiku-5-5"; send("model を claude-haiku-5-5 にする", b, headers)
