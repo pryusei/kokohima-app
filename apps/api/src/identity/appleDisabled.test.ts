@@ -78,7 +78,7 @@ describe("Apple を止める", () => {
     const ctx = { env: { ...h.bindings, APPLE_LOGIN_ENABLED: "0" }, deps: h.deps };
     const before = await countTransactions();
     expect(await startLogin(ctx, "apple", "/")).toBeNull();
-    expect(await handleCallback(ctx, "apple", { code: "c", state: "s" }, "b")).toBeNull();
+    expect(await handleCallback(ctx, "apple", { code: "c", state: "s" }, "b", "other")).toBeNull();
     expect(await countTransactions()).toBe(before);
     // Google は止めない
     expect(await startLogin(ctx, "google", "/")).not.toBeNull();

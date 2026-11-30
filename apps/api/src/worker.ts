@@ -1,8 +1,10 @@
+import { countPageView, type CountDeps } from "./analytics/application/counts";
 import { createApp, defaultDeps } from "./app";
 import { DORMANCY_BATCH, markDormantConnections, wakeDormantConnections } from "./calendar/application/dormancy";
 import { assignSyncs } from "./calendar/application/sync";
 import type { AppDeps, Bindings, JobMessage } from "./env";
 import { APPLE_APP_SITE_ASSOCIATION_PATH, appleAppSiteAssociation } from "./http/appleAppSiteAssociation";
+import { fetchGachaResult, isGachaResultPath } from "./http/gacha";
 import { isApiPath, withApiHeaders, withPageHeaders } from "./http/securityHeaders";
 import { REFRESH_COOKIE_NAME } from "./identity/cookies";
 import { handleBatch } from "./jobs/consumer";
@@ -50,29 +52,49 @@ export function hasRefreshCookie(request: Request): boolean {
   });
 }
 
-/** `/` の応答：ログインの Cookie があれば SPA（index.html）、なければ紹介のページ。どちらにも Vary: Cookie を足す（もとの Vary は残す） */
-async function fetchHome(request: Request, assets: Fetcher): Promise<Response> {
+/**
+ * `/` の応答：ログインの Cookie があれば SPA（index.html）、なければ紹介のページ。どちらにも Vary: Cookie を足す（もとの Vary は残す）。
+ * 紹介のページを 200 で返したときだけ、来た元ごと・日ごとの数を返事のあとで1つ増やす（docs/specs/T-83-landing-source-count.md「振る舞い 1.」）
+ */
+async function fetchHome(
+  request: Request,
+  assets: Fetcher,
+  count: CountDeps,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const landing = !hasRefreshCookie(request);
   let target = request;
-  if (!hasRefreshCookie(request)) {
+  if (landing) {
     const url = new URL(request.url);
     url.pathname = LANDING_PATH;
     target = new Request(url, request);
   }
   const res = withPageHeaders("/", await assets.fetch(target));
   res.headers.append("Vary", "Cookie");
+  if (landing && res.status === 200) countPageView("landing", request, count, ctx);
+  return res;
+}
+
+/** 暇つぶしガチャの入口（docs/specs/T-84-gacha.md） */
+const GACHA_TOP_PATH = "/gacha";
+
+/** ガチャのページを 200 で返したときだけ、page='gacha' で数える（404 は数えない。T-83 決めたこと9） */
+function countGacha(res: Response, request: Request, count: CountDeps, ctx: ExecutionContext): Response {
+  if (res.status === 200) countPageView("gacha", request, count, ctx);
   return res;
 }
 
 /**
  * 要求の振り分け（docs/specs/T-12-release.md「振り分け」）。`/api/` は API、それ以外は画面の静的アセット（ASSETS があるとき）。
  * ASSETS がない環境（ローカル・E2E・単体テスト）は、今までどおりすべて API のアプリが受ける。どの応答にもセキュリティのヘッダーを付ける。
- * `/` だけは、ログインの Cookie の有無で紹介のページと SPA に分ける（docs/specs/T-44-landing.md「1.」）
+ * `/` だけは、ログインの Cookie の有無で紹介のページと SPA に分ける（docs/specs/T-44-landing.md「1.」）。deps は数えるときの時計と回数の上限（T-83）
  */
 export async function routeRequest(
   app: { fetch: (req: Request, env: Bindings, ctx: ExecutionContext) => Response | Promise<Response> },
   request: Request,
   env: Bindings,
   ctx: ExecutionContext,
+  deps: Pick<AppDeps, "now" | "rateLimit"> = defaultDeps(),
 ): Promise<Response> {
   const { pathname } = new URL(request.url);
   // iOS のアプリの Universal Links（docs/specs/T-72-ios-app.md「API」）。ASSETS の有無によらず、静的アセットより先に返す
@@ -81,7 +103,12 @@ export async function routeRequest(
   if (request.method !== "GET" && request.method !== "HEAD") {
     return withPageHeaders(pathname, new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } }));
   }
-  if (pathname === "/") return fetchHome(request, env.ASSETS);
+  const count: CountDeps = { db: env.DB, now: deps.now, rateLimit: (key) => deps.rateLimit(env, "RL_PUBLIC", key) };
+  if (pathname === "/") return fetchHome(request, env.ASSETS, count, ctx);
+  // 暇つぶしガチャの結果のページ：データにある番号だけ。ほかは 404（docs/specs/T-84-gacha.md「振る舞い 5.」）
+  // 返したページ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie によらず数える（docs/specs/T-83-landing-source-count.md 決めたこと9）
+  if (isGachaResultPath(pathname)) return countGacha(withPageHeaders(pathname, await fetchGachaResult(request, env.ASSETS)), request, count, ctx);
+  if (pathname === GACHA_TOP_PATH) return countGacha(withPageHeaders(pathname, await env.ASSETS.fetch(request)), request, count, ctx);
   return withPageHeaders(pathname, await env.ASSETS.fetch(request));
 }
 
@@ -92,7 +119,7 @@ export function createWorker(overrides: Partial<AppDeps> = {}) {
     app,
     deps,
     handler: {
-      fetch: (request, env, ctx) => routeRequest(app, request, env, ctx),
+      fetch: (request, env, ctx) => routeRequest(app, request, env, ctx, deps),
       scheduled: async (event, env, ctx) => {
         ctx.waitUntil(runScheduled(event.cron, env, deps));
       },
