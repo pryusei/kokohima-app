@@ -38,6 +38,11 @@ export default defineConfig(({ mode }) => {
     ...(apiOrigin ? [appCspMeta(apiOrigin)] : []),
     ...(app ? [gachaExcludePlugin()] : [gachaPagesPlugin()]),
   ],
+  // `zod` の読み込みを、CSP のための設定（jitless）を済ませるファイルに向ける（docs/specs/T-12-release.md「セキュリティのヘッダー」）。
+  // zodConfig.ts 自身は `zod/v4` を読むので、ここには当たらない
+  resolve: {
+    alias: [{ find: /^zod$/, replacement: fileURLToPath(new URL("./src/zodConfig.ts", import.meta.url)) }],
+  },
   // 問い合わせの公開の日（docs/specs/T-24-contact.md「振る舞い 11.」）。E2E の画面だけは開いた扱い。本番のビルドと Vitest では false
   // ブロックと通報を始める日（docs/specs/T-33-block-report.md「振る舞い 8.」）も同じ
   define: {
