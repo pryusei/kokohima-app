@@ -1,4 +1,6 @@
 # 診断用（マージしない）。Claude のレビューが1ターン・費用0で失敗する原因を、API の応答の本文で確かめる
+# 1回目（8f5bc59）：max_tokens 8 の直接の呼び出しは200、claude-code-action は "Credit balance is too low"（billing_error）
+# 2回目：max_tokens だけを変えて、請求の検査が要求の大きさで変わるかを確かめる
 name: Claude Review Diagnose
 
 on:
@@ -11,39 +13,18 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Messages API を直接1回ずつ呼ぶ
+      - name: max_tokens を変えて Messages API を直接呼ぶ
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           set +e
           if [ -z "$ANTHROPIC_API_KEY" ]; then echo "ANTHROPIC_API_KEY が空"; exit 0; fi
-          echo "キーの長さ: ${#ANTHROPIC_API_KEY} / 先頭: ${ANTHROPIC_API_KEY:0:7}"
-          for model in claude-opus-5-5 claude-haiku-5-5; do
-            echo "== $model"
+          for case in "claude-opus-5-5 8" "claude-opus-5-5 1024" "claude-opus-5-5 32000" "claude-opus-5-5 128000" "claude-haiku-5-5 32000"; do
+            set -- $case
+            echo "== model=$1 max_tokens=$2"
             curl -sS -o body.json -D headers.txt -w 'HTTP %{http_code}\n' https://api.anthropic.com/v1/messages \
               -H "x-api-key: $ANTHROPIC_API_KEY" -H "anthropic-version: 2023-06-01" -H "content-type: application/json" \
-              -d "{\"model\":\"$model\",\"max_tokens\":8,\"messages\":[{\"role\":\"user\",\"content\":\"OK\"}]}"
-            grep -iE '^(request-id|retry-after|x-should-retry|anthropic-ratelimit-[a-z-]+):' headers.txt
-            cat body.json; echo
+              -d "{\"model\":\"$1\",\"max_tokens\":$2,\"messages\":[{\"role\":\"user\",\"content\":\"「OK」とだけ返してください。\"}]}"
+            grep -i '^request-id:' headers.txt
+            python3 -c 'import json;d=json.load(open("body.json"));print(json.dumps(d.get("error") or {"stop_reason":d.get("stop_reason"),"usage_out":d.get("usage",{}).get("output_tokens")},ensure_ascii=False))'
           done
-
-  action-full-output:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-      - name: claude-code-action を show_full_output で1ターンだけ動かす
-        uses: anthropics/claude-code-action@v1
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          # ワークフローを変える PR では OIDC の引き換えで検査に落ちて飛ばされるので、GITHUB_TOKEN を渡す
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          show_full_output: true
-          prompt: |
-            「OK」とだけ返してください。ツールは使わないでください。
-          claude_args: |
-            --max-turns 1
