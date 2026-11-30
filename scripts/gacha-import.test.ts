@@ -52,20 +52,36 @@ describe("parseGachaTable", () => {
 });
 
 describe("keepRetired", () => {
-  it("表から消えた番号は retired: true で残し、表にある番号は表のとおり", () => {
-    const prev = [
-      { id: 1, title: "a" },
-      { id: 2, title: "b" },
-      { id: 3, title: "c", retired: true as const },
-    ];
-    const next = [
-      { id: 1, title: "a2" },
-      { id: 3, title: "c2" },
-    ];
+  const prev = [
+    { id: 1, title: "a", description: "x" },
+    { id: 2, title: "b", description: "y" },
+    { id: 3, title: "c", description: "z", retired: true as const },
+  ];
+
+  it("表から消えた番号は retired: true で残し、表にある番号は表のとおり（見出し以外の言い直しは通す）", () => {
+    const next = [{ id: 1, title: "a", description: "x2" }];
     expect(keepRetired(prev, next)).toEqual([
-      { id: 1, title: "a2" },
-      { id: 2, title: "b", retired: true },
-      { id: 3, title: "c2" },
+      { id: 1, title: "a", description: "x2" },
+      { id: 2, title: "b", description: "y", retired: true },
+      { id: 3, title: "c", description: "z", retired: true },
     ]);
+  });
+
+  it("同じ番号で見出しが変わると止まる（--force で通す）", () => {
+    const next = [
+      { id: 1, title: "別の結果", description: "x" },
+      { id: 2, title: "b", description: "y" },
+    ];
+    expect(() => keepRetired(prev, next)).toThrow(/番号 1 の見出しが変わります/);
+    expect(keepRetired(prev, next, { force: true })[0]).toEqual({ id: 1, title: "別の結果", description: "x" });
+  });
+
+  it("外した番号が表に戻ると止まる（--force で通し、retired を外す）", () => {
+    const next = [
+      { id: 1, title: "a", description: "x" },
+      { id: 3, title: "c", description: "z" },
+    ];
+    expect(() => keepRetired(prev, next)).toThrow(/番号 3 は外した結果/);
+    expect(keepRetired(prev, next, { force: true }).find((it) => it.id === 3)).toEqual({ id: 3, title: "c", description: "z" });
   });
 });

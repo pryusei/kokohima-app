@@ -1,8 +1,9 @@
 // 暇つぶしガチャの中身の取り込み（docs/specs/T-84-gacha.md「データ」）。
-//   node scripts/gacha-import.mjs packages/shared/src/gacha/items.source.md
+//   node scripts/gacha-import.mjs packages/shared/src/gacha/items.source.md [--force]
 // 司令塔から渡る表（Markdown）を読み、packages/shared/src/gacha/items.json を書く。
 // 知らない値・列の数の違い・番号の重なりは止める。今の items.json にあって表から消えた番号は、消さずに retired: true にする
-// （一度出した番号は変えない・使い回さない。シェアされた URL が開けなくならないように）
+// （一度出した番号は変えない・使い回さない。シェアされた URL が開けなくならないように）。
+// 同じ番号で見出しが変わったとき・外した番号が表に戻ったときは、別の結果に番号を使い回していないかを人が確かめるため止める（--force で通す）
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -89,11 +90,26 @@ export function parseGachaTable(markdown, labels) {
 }
 
 /**
- * 今の items.json にあって、新しい表にない番号を retired: true で残す。表にある番号は表のとおり（retired を外す）
- * @param {Array<{ id: number }>} previous
- * @param {Array<{ id: number }>} next
+ * 今の items.json にあって、新しい表にない番号を retired: true で残す。表にある番号は表のとおり。
+ * 同じ番号で見出しが変わったとき・retired の番号が表に戻ったときは Error（force のときだけ通し、戻った番号は retired を外す）
+ * @param {Array<{ id: number; title?: string; retired?: true }>} previous
+ * @param {Array<{ id: number; title?: string }>} next
+ * @param {{ force?: boolean }} [options]
  */
-export function keepRetired(previous, next) {
+export function keepRetired(previous, next, { force = false } = {}) {
+  if (!force) {
+    const before = new Map(previous.map((it) => [it.id, it]));
+    const problems = [];
+    for (const it of next) {
+      const old = before.get(it.id);
+      if (!old) continue;
+      if (old.retired) problems.push(`番号 ${it.id} は外した結果です（表に戻すと、シェアされた URL が別の結果になります）`);
+      else if (old.title !== it.title) problems.push(`番号 ${it.id} の見出しが変わります（「${old.title}」→「${it.title}」）`);
+    }
+    if (problems.length > 0) {
+      throw new Error(`${problems.join("。")}。別の結果には新しい番号を使ってください（同じ結果の言い直しなら --force）`);
+    }
+  }
   const ids = new Set(next.map((it) => it.id));
   const retired = previous.filter((it) => !ids.has(it.id)).map((it) => ({ ...it, retired: true }));
   return [...next, ...retired].sort((a, b) => a.id - b.id);
@@ -103,12 +119,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const ITEMS_JSON = join(root, "packages/shared/src/gacha/items.json");
 
 async function main() {
-  const source = resolve(process.argv[2] ?? join(root, "packages/shared/src/gacha/items.source.md"));
+  const arg = process.argv.slice(2).find((a) => !a.startsWith("--"));
+  const source = resolve(arg ?? join(root, "packages/shared/src/gacha/items.source.md"));
   // 表示の名前とスキーマは packages/shared の1か所（Node の型の除去で .ts をそのまま読む）
   const { GACHA_LABELS, gachaItemsSchema } = await import(pathToFileURL(join(root, "packages/shared/src/schemas/gacha.ts")).href);
   const parsed = parseGachaTable(readFileSync(source, "utf8"), GACHA_LABELS);
   const previous = existsSync(ITEMS_JSON) ? JSON.parse(readFileSync(ITEMS_JSON, "utf8")) : [];
-  const items = keepRetired(previous, parsed);
+  const items = keepRetired(previous, parsed, { force: process.argv.includes("--force") });
   const checked = gachaItemsSchema.safeParse(items);
   if (!checked.success) {
     throw new Error(`中身がスキーマに合いません：${JSON.stringify(checked.error.issues.slice(0, 5))}`);
