@@ -4,8 +4,9 @@
 # 3回目（0098c14）は診断のスクリプトの名前の誤りで動かなかった
 # 4回目（c401e73）：単独の Claude Code 2.1.332 は同じキーで成功。送り直しでも billing_error は出ない
 # 5回目（948f460）：アクションの要求は、同じキーで送り直しても billing_error。User-Agent を変えても同じ
-# 6回目（b4fef44）：アクションの要求から thinking・system・tools・messages・model を1つずつ変えても billing_error
-# 7回目：入力の小さい要求と大きい要求を直接送り、要求の大きさで請求の検査が変わるかを確かめる
+# 6回目（b4fef44）：thinking・system・tools・messages・model を1つずつ変えても billing_error
+# 7回目（bd3afa2）：直接の要求は入力 約1.8万トークンの Opus でも200
+# 8回目：User-Agent と thinking の表示の機能を組み合わせて変える
 name: Claude Review Diagnose
 
 on:
@@ -13,29 +14,34 @@ on:
     types: [opened, synchronize]
 
 jobs:
-  size-check:
+  action-via-proxy:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
     steps:
-      - name: 入力の小さい要求と大きい要求を直接送る
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: 中継を起動する
+        run: |
+          nohup python3 -I .github/diag/proxy.py > "$RUNNER_TEMP/proxy.log" 2>&1 &
+          sleep 1
+      - name: 中継を通して claude-code-action を1ターンだけ動かす
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        env:
+          ANTHROPIC_BASE_URL: http://127.0.0.1:8765
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            「OK」とだけ返してください。ツールは使わないでください。
+          claude_args: |
+            --max-turns 1
+      - name: 中継のログと比べた結果
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          python3 -I - <<'PY'
-          import json, os, urllib.request, urllib.error
-          key = os.environ["ANTHROPIC_API_KEY"]
-          def send(label, model, text, max_tokens):
-              b = {"model": model, "max_tokens": max_tokens, "messages": [{"role": "user", "content": text}]}
-              req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(b).encode(), method="POST",
-                  headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
-              try:
-                  r = urllib.request.urlopen(req); d = json.loads(r.read()); print(f"{label}: {r.status} input_tokens={d['usage']['input_tokens']}")
-              except urllib.error.HTTPError as e:
-                  print(f"{label}: {e.code} {e.read()[:200].decode(errors='replace')}")
-          filler = "これは診断のための文です。" * 2000
-          send("haiku・入力 小・max_tokens 8", "claude-haiku-5-5", "OK", 8)
-          send("haiku・入力 約2万トークン・max_tokens 8", "claude-haiku-5-5", filler + "\n「OK」とだけ返してください。", 8)
-          send("opus・入力 小・max_tokens 128000", "claude-opus-5-5", "「OK」とだけ返してください。", 128000)
-          send("opus・入力 約2万トークン・max_tokens 8", "claude-opus-5-5", filler + "\n「OK」とだけ返してください。", 8)
-          PY
+          cat "$RUNNER_TEMP/proxy.log"
+          python3 -I .github/diag/compare.py

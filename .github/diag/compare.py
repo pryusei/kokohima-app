@@ -21,15 +21,14 @@ def send(label, b, h):
         print(f"{label}: {e.code} {e.read()[:220].decode(errors='replace')}")
 send("アクションの要求をそのまま", body, headers)
 bk = next(k for k in headers if k.lower() == "anthropic-beta")
+uk = next(k for k in headers if k.lower() == "user-agent")
 betas = [b for b in headers[bk].split(",") if b]
-print("tools:", [t.get("name") for t in body.get("tools", [])])
-print("system の大きさ:", [len(json.dumps(x)) for x in body.get("system", [])] if isinstance(body.get("system"), list) else len(body.get("system", "")))
-print("messages の大きさ:", [len(json.dumps(m)) for m in body.get("messages", [])])
-h = dict(headers); h[bk] = ",".join(b for b in betas if b != "thinking-display-updates-2026-08-18")
-b = json.loads(json.dumps(body)); b["thinking"]["display"] = "omitted"
-send("thinking.display を omitted にし、beta thinking-display-updates を外す", b, h)
-b = dict(body); del b["thinking"]; send("thinking を外す", b, headers)
-b = dict(body); b["system"] = "You are Claude Code."; send("system を短い1文にする", b, headers)
-b = dict(body); b["tools"] = []; send("tools を空にする", b, headers)
-b = dict(body); b["messages"] = [{"role": "user", "content": "OK"}]; send("messages を OK の1つにする", b, headers)
-b = dict(body); b["model"] = "claude-haiku-5-5"; send("model を claude-haiku-5-5 にする", b, headers)
+nodisp = json.loads(json.dumps(body)); nodisp["thinking"]["display"] = "omitted"
+h_beta = dict(headers); h_beta[bk] = ",".join(b for b in betas if b != "thinking-display-updates-2026-08-18")
+h_ua = dict(headers); h_ua[uk] = CLI_HEADERS["User-Agent"]
+h_both = dict(h_beta); h_both[uk] = CLI_HEADERS["User-Agent"]
+send("A：User-Agent だけ単独の値", body, h_ua)
+send("B：thinking の表示の機能だけ外す", nodisp, h_beta)
+send("C：A と B の両方", nodisp, h_both)
+h_ua2 = dict(headers); h_ua2[uk] = "claude-cli/2.1.332 (external, agent-sdk/0.3.332)"
+send("D：User-Agent から claude-code-github-action だけ外す", body, h_ua2)
