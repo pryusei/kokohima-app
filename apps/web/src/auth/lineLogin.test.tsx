@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { json, mockFetch, renderApp } from "../test/helpers";
 import { tokenStore } from "./tokenStore";
@@ -29,6 +30,8 @@ async function invitePage() {
   window.history.replaceState(null, "", "/invite#t=secret-invite-token");
   mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
   renderApp();
+  // ログインのボタンは「友達になる」を押してから出る（docs/specs/T-80-guest-preview.md 決めたこと3）
+  await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
   await screen.findByRole("link", { name: "LINEでログイン" });
 }
 
