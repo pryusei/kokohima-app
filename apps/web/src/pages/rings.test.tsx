@@ -202,6 +202,20 @@ describe("グループのリンクの受け口", () => {
     const links = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(links).toContain("/group?openExternalBrowser=1#t=abc");
   });
+
+  it("X の中のブラウザでは、未ログインのときに X の帯を出し、開き直しのボタンは出さない（T-82）", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Twitter for iPhone/10.70",
+    );
+    window.history.replaceState(null, "", "/ring#t=abc");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/rings/lookup": json(lookup()) });
+    renderApp();
+    await screen.findByRole("heading", { name: "地元の5人" });
+    const notice = await screen.findByRole("region", { name: "ブラウザで開き直す" });
+    expect(notice).toHaveTextContent("Xの中で開いています。Googleでログインするときは、ブラウザで開き直してください。");
+    expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
+    expect(notice.className).not.toMatch(/red|rose|error|warn/);
+  });
 });
 
 describe("グループのリンクのシート", () => {

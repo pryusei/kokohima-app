@@ -1,6 +1,7 @@
 // LINEで送る・LINEのアプリ内ブラウザの見分け（docs/specs/T-28-line-share.md）
 // LINEのAPIは呼ばない。共有は line.me の共有のURLを開くだけ
 
+import { inAppBrowserOf } from "@kokohima/shared";
 import { publicOrigin } from "../native/shell";
 
 /** LINEのアプリ内ブラウザで開いたURLを、外のブラウザで開き直させるLINEの決まりのクエリ */
@@ -26,8 +27,9 @@ export function lineShareHref(inviteUrl: string, lead = "ここ暇で友達に�
 
 /**
  * LINEのアプリ内ブラウザか。UA に「 Line/」（前に空白、大文字小文字を区別）があるか。
- * T-25 の「UA で判定しない」の例外（T-28 決めたこと3）。外れても帯が出ない・余計に出るだけ
+ * T-25 の「UA で判定しない」の例外（T-28 決めたこと3）。外れても帯が出ない・余計に出るだけ。
+ * 見分けは `inAppBrowserOf`（packages/shared。T-82）に任せる
  */
 export function isLineInAppBrowser(userAgent: string = navigator.userAgent): boolean {
-  return / Line\//.test(userAgent);
+  return inAppBrowserOf(userAgent) === "line";
 }

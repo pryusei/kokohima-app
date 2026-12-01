@@ -37,4 +37,58 @@ describe("ログインの画面", () => {
     );
     expect(screen.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
   });
+
+  // T-82「4.」：X・Instagram・TikTok・Facebook のアプリ内ブラウザにも帯を出す。開き直しのリンクはない
+  describe("LINE 以外のアプリ内ブラウザ（T-82）", () => {
+    const UAS = {
+      TikTok:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_37.5.0 JsSdk/2.0 NetType/WIFI BytedanceWebview/d8a21c6",
+      X: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Twitter for iPhone/10.70",
+      Instagram:
+        "Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.39 Mobile Safari/537.36 Instagram 357.0.0.25.101 Android (34/14; 480dpi; 1080x2340; samsung; SM-S918B; dm3q; qcom; ja_JP; 658426434)",
+      Facebook:
+        "Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.39 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/490.0.0.48.81;]",
+    };
+
+    it.each(Object.entries(UAS))("%s の中では、その名前の帯を出し、開き直しのボタンは出さない。ログインのボタンは LINE が先", async (name, ua) => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+      window.history.replaceState(null, "", "/login");
+      mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+      renderApp();
+      const notice = await screen.findByRole("region", { name: "ブラウザで開き直す" });
+      expect(notice).toHaveTextContent(`${name}の中で開いています。Googleでログインするときは、ブラウザで開き直してください。`);
+      expect(notice).toHaveTextContent("右上（または右下）のメニューから［ブラウザで開く］を選んでください。");
+      expect(notice).not.toHaveTextContent("LINE");
+      expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
+      // 帯と中の文に、赤やエラー色を使わない
+      for (const el of [notice, ...notice.querySelectorAll("*")]) expect(el.className).not.toMatch(/red|rose|danger|error|warn/);
+      expect(notice.className).toContain("bg-surface-sunken");
+      const logins = screen.getAllByRole("link", { name: /でログイン/ });
+      expect(logins[0]).toHaveAccessibleName("LINEでログイン");
+    });
+
+    it("LINE の中では、今の LINE の帯のまま", async () => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/15.2.0",
+      );
+      window.history.replaceState(null, "", "/login");
+      mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+      renderApp();
+      const notice = await screen.findByRole("region", { name: "ブラウザで開き直す" });
+      expect(notice).toHaveTextContent("LINEの中で開いています。「LINEでログイン」なら、このまま続けられます。");
+      expect(screen.getByRole("link", { name: "ブラウザで開き直す" })).toHaveAttribute("href", "/login?openExternalBrowser=1");
+    });
+
+    it("Safari では帯を出さない", async () => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+      );
+      window.history.replaceState(null, "", "/login");
+      mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+      renderApp();
+      expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+      expect(screen.queryByRole("region", { name: "ブラウザで開き直す" })).toBeNull();
+      expect(screen.queryByText(/の中で開いています/)).toBeNull();
+    });
+  });
 });
