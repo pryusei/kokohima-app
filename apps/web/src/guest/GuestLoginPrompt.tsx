@@ -1,10 +1,9 @@
 import { useEffect, useRef } from "react";
 import { LoginButtons } from "../auth/LoginButtons";
-import { isLineInAppBrowser } from "../line/line";
-import { LineBrowserNotice } from "../line/LineBrowserNotice";
+import { InAppBrowserNotice } from "../line/InAppBrowserNotice";
 
 // ゲストページで、反応のボタンを押したあとに出すもの（docs/specs/T-80-guest-preview.md「2.」の4.）。
-// 1行「〇〇するには、ログインしてください。」、LINE の中のブラウザの帯（トークンを読めたときだけ。T-28）、ログインのボタン（LINE が最初。T-32）。
+// 1行「〇〇するには、ログインしてください。」、アプリ内ブラウザの帯（トークンを読めたときだけ。LINE は T-28、ほかは T-82「4.」）、ログインのボタン（LINE が最初。T-32）。
 // 出たら、フォーカスをこの1行に移す。押した反応は呼び出し側の画面のメモリにだけ持つ（ストレージに置かない）
 
 export function GuestLoginPrompt({
@@ -27,7 +26,7 @@ export function GuestLoginPrompt({
       <p ref={leadRef} tabIndex={-1} className="text-ink-muted">
         {lead}
       </p>
-      {lineReopenHref && isLineInAppBrowser() && <LineBrowserNotice reopenHref={lineReopenHref} />}
+      {lineReopenHref && <InAppBrowserNotice reopenHref={lineReopenHref} />}
       <LoginButtons returnTo={returnTo} />
     </>
   );

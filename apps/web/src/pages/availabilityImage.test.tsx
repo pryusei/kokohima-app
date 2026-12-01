@@ -6,7 +6,7 @@ import { ShareImageSheet } from "../availability/ShareImageSheet";
 import { json, mockFetch, renderApp, tokenBody, type Route } from "../test/helpers";
 
 // ここ暇タブの「画像でシェア」（docs/specs/T-79-availability-image.md「テスト計画」）。
-// jsdom には canvas がないので、getContext と toBlob を偽にする。今日は 10/10（土）、東京の 09:00
+// jsdom には canvas がないので、getContext と toDataURL を偽にする。今日は 10/10（土）、東京の 09:00
 
 const presetsBody = {
   day: { start: "11:00", end: "15:00", label: "day" as const },
@@ -43,7 +43,8 @@ function fakeCanvas() {
     { get: (target, key) => (key in target ? target[key as "fillText"] : () => {}), set: () => true },
   );
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => ctx) as unknown as HTMLCanvasElement["getContext"]);
-  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb: BlobCallback) => cb(new Blob(["png"], { type: "image/png" })));
+  // "png" を base64 にしたもの（imageCanvas.ts の canvasToPng が Blob に直す）
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockImplementation(() => "data:image/png;base64,cG5n");
 }
 
 function stubShare(share: (data: ShareData) => Promise<void>) {
@@ -198,8 +199,8 @@ describe("共有", () => {
     expect(data.files?.map((f) => [f.name, f.type])).toEqual([["kokohima-2026-10-10.png", "image/png"]]);
   });
 
-  it("画像ができるまでは押しても送らない", async () => {
-    vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation(() => {});
+  it("画像を作れなかったときは押しても送らず、静かな文を出す", async () => {
+    vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockImplementation(() => "data:,");
     const share = stubShare(async () => {});
     tab();
     renderApp();
@@ -208,6 +209,7 @@ describe("共有", () => {
     expect(button).toHaveAttribute("aria-disabled", "true");
     await user.click(button);
     expect(share).not.toHaveBeenCalled();
+    expect(await within(sheet).findByText("画像を作れませんでした。")).toBeVisible();
   });
 
   it("共有の画面を閉じたときは何も出さず、ほかの失敗は静かな文", async () => {
