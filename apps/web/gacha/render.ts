@@ -59,6 +59,8 @@ export function renderHead(h: Head): string {
     `<meta ${attr}="${key}" content="${escapeHtml(content)}" />`;
   return [
     `<title>${escapeHtml(h.title)}</title>`,
+    // og:url と同じ URL を canonical に（docs/specs/T-87-seo-basics.md 決めたこと5）
+    `<link rel="canonical" href="${escapeHtml(h.url)}" />`,
     meta("name", "description", h.description),
     ...(h.noindex ? [meta("name", "robots", "noindex")] : []),
     meta("property", "og:type", "website"),

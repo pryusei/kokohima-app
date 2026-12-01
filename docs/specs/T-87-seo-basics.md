@@ -1,6 +1,6 @@
 # T-87 仕様書：検索とリンクの見え方の土台（robots.txt・sitemap.xml・404・OGP）
 
-- 状態：合意済み（仕様書PR）
+- 状態：実装済み（実装PR。ブランチ `feat/T-87-seo-basics`）
 - タスク票：なし（この仕様書が兼ねる。司令塔のリレー・オーナーの指示。公開前チェックリストとの照合で、2026-12-01 に本番を curl で確かめた不具合）
 - 関係する要件：NF（公開の準備）
 - 関係する仕様書：T-12（docs/specs/T-12-release.md。振り分け・セキュリティのヘッダー）、T-44（紹介のページ）、T-82（docs/specs/T-82-landing-3sec.md 決めたこと6。紹介のページの OGP。この仕様書で実装する）、T-84・T-86（暇つぶしガチャ）、T-83（開いた回数）
@@ -27,10 +27,19 @@
    SPA の経路は、Worker が `index.html` を返す（パスを `/` に置き換えて静的アセットから取る）。静的アセットの設定は `not_found_handling` を `single-page-application` から `none` にする（ないファイルを `index.html` で埋めない）。
 4. **404 のページ**：ビルドの入口に `notfound.html` を足す（JavaScript なし・`noindex`）。ここ暇の見た目（T-11 のトークン）で、「ページが見つかりません」・短い説明・「ここ暇のトップへ」（`/`）・「暇つぶしガチャ」（`/gacha`）。断り・エラーの色は使わない（静かな表示）。`/notfound` を直接開いても 404。`HEAD` は本文なしの 404。iOS のアプリ用のビルドには入れない。
 5. **OGP と canonical**（静的な HTML に書く。X・LINE などのクローラーは JavaScript を動かさない）：
-   - 紹介のページ（`landing.html`。T-82 決めたこと6）：`og:type`「website」・`og:site_name`「ここ暇」・`og:locale`「ja_JP」・`og:title`「ここ暇」・`og:description`（`meta description` と同じ）・`og:image`「https://kokohima.app/landing/og.jpg」（1200×630 の JPEG。紹介のページの最初の1画面を撮ったもの）・`og:url`「https://kokohima.app/」・`twitter:card`「summary_large_image」・`<link rel="canonical" href="https://kokohima.app/">`。
+   - 紹介のページ（`landing.html`。T-82 決めたこと6）：`og:type`「website」・`og:site_name`「ここ暇」・`og:locale`「ja_JP」・`og:title`「ここ暇」・`og:description`（`meta description` と同じ）・`og:image`「https://kokohima.app/landing/og.jpg」（1200×630 の JPEG。紹介のページの最初の1画面を撮ったもの。大きさを `og:image:width`・`og:image:height` でも書く）・`og:url`「https://kokohima.app/」・`twitter:card`「summary_large_image」・`<link rel="canonical" href="https://kokohima.app/">`。
    - 暇つぶしガチャ（`/gacha`・`/gacha/r/<id>`）：今の OGP はそのまま。`og:url` と同じ URL の `<link rel="canonical">` を足す。
    - SPA（`index.html`）は変えない（パスごとに canonical を静的に書けないため）。
 6. **壊さないもの**：`/gacha/r/<id>` の HTML と OGP・ない番号の `/gacha` へのリダイレクト（T-86）・リンクの受け口・API・`/` のログインの Cookie による振り分け（T-44）・開いた回数の数え方（T-83・T-85。404 は数えない）・WAF（このタスクでは触らない。`/wp-...` などは 404 になる）。
+
+## 実装で決めたこと
+- SPA の経路の表は `packages/shared/src/spaRoutes.ts`（`isSpaPath`）。`apps/web/src/spaRoutes.test.ts` が `App.tsx`・`router.ts` の経路の文字列と正規表現を読んで、表から漏れていないかを確かめる（画面に経路を足したら表にも足す。漏れると本番で 404 になる）。
+- Worker（`apps/api/src/worker.ts`）：`/login` と SPA の経路はパスを `/` に置き換えて静的アセットから取る（クエリはそのまま）。それ以外は静的アセットに渡し、404 なら `/notfound` を取って 404 で返す（条件付きにせず、クエリを渡さない）。`/notfound` を直接開いても 404。
+- robots.txt・sitemap.xml はビルドの Vite のプラグイン（`apps/web/seo/vitePlugin.ts`。中身は `apps/web/seo/files.ts`）で作る。静的アセットの `Content-Type` は、robots.txt が `text/plain; charset=utf-8`、sitemap.xml が `application/xml`（本番と同じ形のローカルで確かめた）。
+- 404 のページの見た目は、紹介のページ・ガチャと同じ夜の見た目（`apps/web/src/notfound.css`）。
+- `og.jpg` は、本番と同じ形で、ログインしていない `/` の最初の1画面を 1200×630・JPEG（品質 85）で撮ったもの（`apps/web/public/landing/README.md`）。
+- ビルドの検査（`check-web-dist.mjs`）：外のオリジンを指す `href` の検査で、本番のオリジン（`https://kokohima.app/`）は外とみない（canonical のため）。`robots.txt`・`sitemap.xml`（外した結果を除くガチャの番号がすべてある）・`notfound.html`（script なし・`noindex`）を確かめる。`check-wrangler-config.mjs` は本番の `not_found_handling` が `none` かを確かめる。
+- `/gacha/`（末尾のスラッシュ）は、静的アセットの `html_handling` で `/gacha` へ 307（今と同じ）。
 
 ## API
 変えない。Worker の振り分け（`apps/api/src/worker.ts`）と静的アセットの設定（`apps/api/wrangler.jsonc` の `assets`）だけ。
@@ -55,16 +64,16 @@
 ## テスト計画
 
 ### 単体テスト（実装PRで必須）
-- [ ] SPA の経路の表：`App.tsx` の振り分けにある経路（文字列と正規表現の形）がすべて表に当てはまる。表にないもの（`/x`・`/invites/a/b`・`/settingsx`・`/wp-login.php`）は当てはまらない
-- [ ] Worker：ないパスは 404 と 404 のページ（セキュリティのヘッダー・`no-cache`・`Set-Cookie` なし・パスを本文に入れない）。`HEAD` は本文なし。`/notfound` も 404。SPA の経路は `/` を取って 200。静的なファイルはそのまま。`/api/`・`/gacha`・`/gacha/r/<id>`・`/` の振り分けは今のまま。404 は数えない
-- [ ] ビルド：`robots.txt` と `sitemap.xml` の中身（ガチャの番号は外した結果を除くすべて、XML の文字を逃がす）。iOS のアプリ用のビルドに入らない。`notfound.html` に `noindex`、script がない
-- [ ] 紹介のページ：OGP・`twitter:card`・canonical があり、URL が `https://kokohima.app/` で始まる。`og:image` のファイルがあり 1200×630
-- [ ] ガチャのページ：canonical が `og:url` と同じ
-- [ ] ビルドの検査（`check-web-dist.mjs`）：`robots.txt`・`sitemap.xml`・`notfound.html` があること
+- [x] SPA の経路の表：`App.tsx` の振り分けにある経路（文字列と正規表現の形）がすべて表に当てはまる。表にないもの（`/x`・`/invites/a/b`・`/settingsx`・`/wp-login.php`）は当てはまらない
+- [x] Worker：ないパスは 404 と 404 のページ（セキュリティのヘッダー・`no-cache`・`Set-Cookie` なし・パスを本文に入れない）。`HEAD` は本文なし。`/notfound` も 404。SPA の経路は `/` を取って 200。静的なファイルはそのまま。`/api/`・`/gacha`・`/gacha/r/<id>`・`/` の振り分けは今のまま。404 は数えない
+- [x] ビルド：`robots.txt` と `sitemap.xml` の中身（ガチャの番号は外した結果を除くすべて、XML の文字を逃がす）。iOS のアプリ用のビルドに入らない。`notfound.html` に `noindex`、script がない
+- [x] 紹介のページ：OGP・`twitter:card`・canonical があり、URL が `https://kokohima.app/` で始まる。`og:image` のファイルがあり 1200×630
+- [x] ガチャのページ：canonical が `og:url` と同じ
+- [x] ビルドの検査（`check-web-dist.mjs`）：`robots.txt`・`sitemap.xml`・`notfound.html` があること
 - 他人のIDでは取得・更新できないテスト：API を足さないので対象外
 
 ### E2Eテスト（対象にする利用者の流れ）
-- [ ] 本番と同じ形（`e2e/release.spec.ts`）：`/robots.txt` が `text/plain`、`/sitemap.xml` が XML で `/gacha/r/1` を含む。`/definitely-not-a-page-xyz` が 404 で案内のページ（トップへのリンク）が出て CSP の違反がない。`/privacy`・`/login`・`/invites/abc` を直接開くと 200。`/` に OGP と canonical
+- [x] 本番と同じ形（`e2e/release.spec.ts`）：`/robots.txt` が `text/plain`、`/sitemap.xml` が XML で `/gacha/r/1` を含む。`/definitely-not-a-page-xyz` が 404 で案内のページ（トップへのリンク）が出て CSP の違反がない。`/privacy`・`/login`・`/invites/abc` を直接開くと 200。`/` に OGP と canonical
 
 ## スコープ外
 - SPA の画面ごとの OGP・canonical（招待リンクなどのプレビューのカード）。
@@ -77,4 +86,6 @@
 ## 変更履歴
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
+| 2026-12-01 | 実装：状態を実装済みに、テスト計画に印を付け、「実装で決めたこと」を足した。T-12 の `not_found_handling` の記述も直した | T-87 実装PR |
+| 2026-12-01 | レビューの指摘を反映：iOS のアプリ用のビルドに入らないことのテスト（`apps/web/seo/appBuild.test.ts`）を足し、T-12・T-19・T-44・T-82・T-83・T-84 の古い記述（振り分け・`not_found_handling`・外のオリジンの検査・`/gacha/xyz`）を直した | 実装PRのレビュー |
 | 2026-12-01 | 作成 | 司令塔のリレー（オーナーの指示・最優先。公開前チェックリストとの照合で見つかった robots.txt・sitemap.xml・ソフト404・OGP） |

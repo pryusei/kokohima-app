@@ -6,6 +6,7 @@ import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { PAGE_CSP } from "../api/src/http/securityHeaders";
 import { gachaExcludePlugin, gachaPagesPlugin } from "./gacha/vitePlugin";
+import { seoFilesPlugin } from "./seo/vitePlugin";
 import { appCsp } from "./src/native/appCsp";
 
 // HTTPS で出すとき（iphone の E2E）は、Origin を https://localhost:5174 にした別の API（:8789）へ中継する（docs/specs/T-21-webkit-e2e.md）
@@ -37,6 +38,8 @@ export default defineConfig(({ mode }) => {
     ...(https ? [basicSsl()] : []),
     ...(apiOrigin ? [appCspMeta(apiOrigin)] : []),
     ...(app ? [gachaExcludePlugin()] : [gachaPagesPlugin()]),
+    // robots.txt・sitemap.xml（docs/specs/T-87-seo-basics.md）。iOS のアプリには入れない
+    ...(app ? [] : [seoFilesPlugin()]),
   ],
   // `zod` の読み込みを、CSP のための設定（jitless）を済ませるファイルに向ける（docs/specs/T-12-release.md「セキュリティのヘッダー」）。
   // zodConfig.ts 自身は `zod/v4` を読むので、ここには当たらない
@@ -60,6 +63,8 @@ export default defineConfig(({ mode }) => {
           : {
               landing: fileURLToPath(new URL("./landing.html", import.meta.url)),
               gacha: fileURLToPath(new URL("./gacha.html", import.meta.url)),
+              // 404 のページ（docs/specs/T-87-seo-basics.md 決めたこと4）。iOS のアプリには入れない
+              notfound: fileURLToPath(new URL("./notfound.html", import.meta.url)),
             }),
       },
     },

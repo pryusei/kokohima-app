@@ -116,7 +116,7 @@ pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SEL
 - [x] プライバシー ポリシー：足した文と直した文がある（`legal.test.tsx`。「2.」「3.」「8.」「10.」）。`retention.ts` の400日
 - [x] ホストの形：末尾の `.`、IPv4（10進の `http://3232235778/` を含む）・`localhost`・`.local` などは空、共有サービスの下は接尾辞（`taro.github.io` → `github.io`）
 - [x] 上限：101個めの新しいドメインは `host=''` に入る。同じ IP の数え過ぎは `page_views:<IP>`（`RL_PUBLIC`）で止まり、返事は変わらない
-- [x] ガチャ：`/gacha` と番号の正しい `/gacha/r/<番号>` を数え、404・HEAD・SPA に落ちる `/gacha/xyz` は数えない（`apps/api/src/worker.test.ts`）
+- [x] ガチャ：`/gacha` と番号の正しい `/gacha/r/<番号>` を数え、404・HEAD・ない `/gacha/xyz`（T-87 から 404）は数えない（`apps/api/src/worker.test.ts`）
 - 他人のIDでは取得・更新できないテスト：読む API がなく、表が利用者に結び付かないので対象外
 
 ### E2Eテスト（対象にする利用者の流れ）

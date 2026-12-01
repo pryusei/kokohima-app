@@ -37,7 +37,10 @@ function setup() {
       if (url.pathname.startsWith("/gacha/r/")) return html(`<!doctype html><h2>結果 ${url.pathname}</h2>`);
       if (url.pathname === "/gacha") return html("<!doctype html><h1>暇つぶしガチャ</h1>");
       if (url.pathname === "/landing") return html("<!doctype html><h1>ここ暇</h1>");
-      return html("<!doctype html><div id=root></div>");
+      if (url.pathname === "/notfound") return html("<!doctype html><h1>ページが見つかりません</h1>");
+      if (url.pathname === "/") return html("<!doctype html><div id=root></div>");
+      // not_found_handling: none（docs/specs/T-87-seo-basics.md 決めたこと3）
+      return new Response(null, { status: 404 });
     },
   } as unknown as Fetcher;
   const bindings = { ...env, ASSETS: assets } as Bindings;
@@ -106,22 +109,24 @@ describe("経路の干渉（セキュリティの要件5）", () => {
     }
   });
 
-  it("/gacha はそのまま静的アセット（gacha.html）。/gachax は今までどおり SPA", async () => {
+  it("/gacha はそのまま静的アセット（gacha.html）。/gachax はガチャでも SPA でもないので 404（T-87）", async () => {
     const { call, assetsSeen } = setup();
     expect(await (await call("/gacha?budget=free")).text()).toContain("暇つぶしガチャ");
-    expect(await (await call("/gachax/r/999")).text()).toContain("<div id=root>");
-    expect(assetsSeen.map((s) => s.path)).toEqual(["/gacha", "/gachax/r/999"]);
+    const other = await call("/gachax/r/999");
+    expect(other.status).toBe(404);
+    expect(await other.text()).toContain("ページが見つかりません");
+    expect(assetsSeen.map((s) => s.path)).toEqual(["/gacha", "/gachax/r/999", "/notfound"]);
   });
 
   it.each(["//gacha/r/x", "/gacha//r/x", "/gacha/r/%2e%2e/", "/gacha/r/%2e%2e/api/v1/health", "//api/v1/health"])(
-    "%s はガチャのリダイレクトか SPA で、/api には届かない",
+    "%s はガチャのリダイレクトか 404 で、/api には届かない",
     async (path) => {
       const { call, apiSeen } = setup();
       const res = await call(path);
-      expect([200, 302]).toContain(res.status);
+      expect([302, 404]).toContain(res.status);
       const body = await res.text();
       if (res.status === 302) expect(res.headers.get("Location")).toBe("/gacha");
-      else expect(body).toContain("<div id=root>");
+      else expect(body).toContain("ページが見つかりません");
       expect(res.headers.get("Content-Security-Policy")).toBe(PAGE_CSP);
       expect(apiSeen).toEqual([]);
     },
@@ -140,7 +145,8 @@ describe("経路の干渉（セキュリティの要件5）", () => {
       expect(await res.text(), path).toContain("<div id=root>");
     }
     expect(await (await call("/")).text()).toContain("<h1>ここ暇</h1>");
-    expect(assetsSeen.map((s) => s.path)).toEqual(["/login", "/auth/complete", "/invite", "/settings", "/invites/abc", "/landing"]);
+    // SPA の経路は / を取る（index.html。docs/specs/T-87-seo-basics.md 決めたこと3）
+    expect(assetsSeen.map((s) => s.path)).toEqual(["/", "/", "/", "/", "/", "/landing"]);
   });
 });
 
