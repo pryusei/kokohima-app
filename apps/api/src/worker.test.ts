@@ -419,12 +419,12 @@ describe("/ の紹介のページを開いた数", () => {
     expect(await rows()).toEqual([]);
   });
 
-  it("ガチャ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie があっても page='gacha' で数える。404 の番号は数えない（T-83 決めたこと9）", async () => {
+  it("ガチャ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie があっても page='gacha' で数える。ない番号（/gacha へのリダイレクト）は数えない（T-83 決めたこと9・T-86 決めたこと8）", async () => {
     const c = counting();
     expect((await c.call("/gacha?src=friend")).status).toBe(200);
     expect((await c.call("/gacha/r/37", { headers: { Cookie: "__Host-kh_rt=x", Referer: "https://x.com/home" } })).status).toBe(200);
-    expect((await c.call("/gacha/r/999")).status).toBe(404);
-    expect((await c.call("/gacha/r/abc")).status).toBe(404);
+    expect((await c.call("/gacha/r/999")).status).toBe(302);
+    expect((await c.call("/gacha/r/abc")).status).toBe(302);
     await c.call("/gacha/r/37", { method: "HEAD" });
     await c.settle();
     expect(await rows()).toEqual([

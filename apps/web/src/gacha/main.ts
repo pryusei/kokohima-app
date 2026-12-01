@@ -14,6 +14,8 @@ if (source) {
     data,
     sound: createSound(() => window.AudioContext ?? (window as AudioWindow).webkitAudioContext),
     reducedMotion: () => reduce.matches,
+    // 直近に出た番号だけを置く（タブを閉じると消える。docs/specs/T-86-gacha-spin.md 決めたこと4）。読めないときは画面が投げを受け止める
+    storage: () => window.sessionStorage,
     confetti,
   });
 }

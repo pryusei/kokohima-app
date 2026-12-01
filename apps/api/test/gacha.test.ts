@@ -4,11 +4,11 @@ import { Hono } from "hono";
 import { GACHA_ITEMS } from "@kokohima/shared/gacha";
 import type { AppEnv, Bindings } from "../src/env";
 import { API_CSP, COMMON_HEADERS, PAGE_CSP } from "../src/http/securityHeaders";
-import { GACHA_NOT_FOUND_PATH, isGachaResultPath } from "../src/http/gacha";
+import { isGachaResultPath } from "../src/http/gacha";
 import { routeRequest } from "../src/worker";
 import { GACHA_JS_GZIP_LIMIT, gachaDistProblems, gachaScriptUrls } from "../scripts/lib/gacha.mjs";
 
-// 暇つぶしガチャの振り分け（docs/specs/T-84-gacha.md「振る舞い 5.」、セキュリティの要件3・5、「テスト計画」の Worker と経路の干渉）
+// 暇つぶしガチャの振り分け（docs/specs/T-84-gacha.md「振る舞い 5.」、docs/specs/T-86-gacha-spin.md 決めたこと8、セキュリティの要件3・5、「テスト計画」の Worker と経路の干渉）
 
 const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined, props: {} } as unknown as ExecutionContext;
 
@@ -34,7 +34,6 @@ function setup() {
         new Response(req.method === "HEAD" ? null : body, {
           headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=600", ETag: '"x"' },
         });
-      if (url.pathname === GACHA_NOT_FOUND_PATH) return html("<!doctype html><h2>この結果はありません</h2>");
       if (url.pathname.startsWith("/gacha/r/")) return html(`<!doctype html><h2>結果 ${url.pathname}</h2>`);
       if (url.pathname === "/gacha") return html("<!doctype html><h1>暇つぶしガチャ</h1>");
       if (url.pathname === "/landing") return html("<!doctype html><h1>ここ暇</h1>");
@@ -67,33 +66,32 @@ describe("/gacha/r/<id> の振り分け", () => {
   });
 
   it.each(["0", "-1", "abc", "101", "99999", "999999", "1.5", "037", "1e1", "37/", "37.html", "%33%37", "%3Cscript%3E", "<script>", "", "37/x"])(
-    "/gacha/r/%s は gacha/404.html を 404 で返す（SPA に落とさない）",
+    "/gacha/r/%s は /gacha へ 302（Location は固定。SPA・静的アセット・API に渡さない）",
     async (seg) => {
       const { call, assetsSeen, apiSeen } = setup();
       const res = await call(`/gacha/r/${seg}`);
-      expect(res.status).toBe(404);
-      expect(await res.text()).toContain("この結果はありません");
-      expectPageHeaders(res);
-      expect(assetsSeen.map((s) => s.path)).toEqual([GACHA_NOT_FOUND_PATH]);
+      expect(res.status).toBe(302);
+      expect(res.headers.get("Location")).toBe("/gacha");
+      expect(await res.text()).toBe("");
+      for (const [k, v] of Object.entries(COMMON_HEADERS)) expect(res.headers.get(k), k).toBe(v);
+      expect(res.headers.get("Set-Cookie")).toBeNull();
+      expect(assetsSeen).toEqual([]);
       expect(apiSeen).toEqual([]);
     },
   );
 
-  it("/gacha/r（末尾のスラッシュなし）も 404。条件付きの要求でも 304 にせず、クエリは 404 のページに渡さない", async () => {
+  it("/gacha/r（末尾のスラッシュなし）・HEAD・クエリ付き・条件付きの要求も /gacha へ 302（クエリを渡さない）。POST は今までどおり 405", async () => {
     const { call, assetsSeen } = setup();
-    expect((await call("/gacha/r")).status).toBe(404);
-    const res = await call("/gacha/r/999?x=1", { headers: { "If-None-Match": '"a"', Cookie: "__Host-kh_rt=x" } });
-    expect(res.status).toBe(404);
-    expect(await res.text()).toContain("この結果はありません");
-    expect(assetsSeen.at(-1)).toEqual({ method: "GET", path: GACHA_NOT_FOUND_PATH, search: "", conditional: false });
-  });
-
-  it("HEAD は本文なしの 404。POST は今までどおり 405", async () => {
-    const { call, assetsSeen } = setup();
-    const head = await call("/gacha/r/999", { method: "HEAD" });
-    expect(head.status).toBe(404);
-    expect(await head.text()).toBe("");
-    expect(assetsSeen.at(-1)?.method).toBe("HEAD");
+    for (const [path, init] of [
+      ["/gacha/r", {}],
+      ["/gacha/r/999", { method: "HEAD" }],
+      ["/gacha/r/999?x=%3Cscript%3E", { headers: { "If-None-Match": '"a"', Cookie: "__Host-kh_rt=x" } }],
+    ] as [string, RequestInit][]) {
+      const res = await call(path, init);
+      expect(res.status, path).toBe(302);
+      expect(res.headers.get("Location"), path).toBe("/gacha");
+    }
+    expect(assetsSeen).toEqual([]);
     const post = await call("/gacha/r/1", { method: "POST" });
     expect(post.status).toBe(405);
   });
@@ -116,13 +114,14 @@ describe("経路の干渉（セキュリティの要件5）", () => {
   });
 
   it.each(["//gacha/r/x", "/gacha//r/x", "/gacha/r/%2e%2e/", "/gacha/r/%2e%2e/api/v1/health", "//api/v1/health"])(
-    "%s はガチャの 404 か SPA で、/api には届かない",
+    "%s はガチャのリダイレクトか SPA で、/api には届かない",
     async (path) => {
       const { call, apiSeen } = setup();
       const res = await call(path);
-      expect([200, 404]).toContain(res.status);
+      expect([200, 302]).toContain(res.status);
       const body = await res.text();
-      expect(body.includes("この結果はありません") || body.includes("<div id=root>"), body).toBe(true);
+      if (res.status === 302) expect(res.headers.get("Location")).toBe("/gacha");
+      else expect(body).toContain("<div id=root>");
       expect(res.headers.get("Content-Security-Policy")).toBe(PAGE_CSP);
       expect(apiSeen).toEqual([]);
     },
@@ -152,7 +151,6 @@ describe("ガチャのビルドの検査（check-web-dist.mjs）", () => {
   const ok = () => {
     const pages = new Map<string, string>([
       ["gacha.html", page()],
-      ["gacha/404.html", "<!doctype html><h2>この結果はありません</h2>"],
       ["gacha/r/1.html", page()],
       ["gacha/r/2.html", page()],
     ]);
@@ -164,7 +162,7 @@ describe("ガチャのビルドの検査（check-web-dist.mjs）", () => {
     expect(gachaScriptUrls(page())).toEqual(["/assets/gacha-a.js", "/assets/p.js"]);
   });
 
-  it("結果のページが足りない・余る・gacha.html や 404 がないと止まる", () => {
+  it("結果のページが足りない・余る・gacha.html がない・404 のページが残っていると止まる", () => {
     const missing = ok();
     missing.pages.delete("gacha/r/2.html");
     expect(gachaDistProblems(missing)).toEqual([expect.stringContaining("gacha/r/2.html がありません")]);
@@ -173,16 +171,17 @@ describe("ガチャのビルドの検査（check-web-dist.mjs）", () => {
     expect(gachaDistProblems(extra)).toEqual([expect.stringContaining("データにない結果のページ")]);
     const none = ok();
     none.pages.delete("gacha.html");
-    none.pages.delete("gacha/404.html");
-    expect(gachaDistProblems(none)).toHaveLength(2);
+    expect(gachaDistProblems(none)).toEqual([expect.stringContaining("gacha.html がありません")]);
+    const stale = ok();
+    stale.pages.set("gacha/404.html", "<!doctype html><h2>この結果はありません</h2>");
+    expect(gachaDistProblems(stale)).toEqual([expect.stringContaining("gacha/404.html があります")]);
   });
 
-  it("インラインの script・外のオリジンの script・404 の script・style・コメント・外を指す href で止まる", () => {
+  it("インラインの script・外のオリジンの script・style・コメント・外を指す href で止まる", () => {
     const cases: [string, string, RegExp][] = [
       ["gacha/r/1.html", page("<script>alert(1)</script>"), /インラインの script/],
       ["gacha/r/1.html", page('<script src="https://ads.example/x.js"></script>'), /外のオリジンの script/],
       ["gacha/r/1.html", page('<script src="//ads.example/x.js"></script>'), /外のオリジンの script/],
-      ["gacha/404.html", '<script type="module" src="/assets/a.js"></script>', /404 のページは JavaScript なし/],
       ["gacha.html", page("<style>a{}</style>"), /style 要素/],
       ["gacha.html", page('<p style="color:red">x</p>'), /style 属性/],
       ["gacha.html", page("<!--gacha:card-->"), /コメント/],
