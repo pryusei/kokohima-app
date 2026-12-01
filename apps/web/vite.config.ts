@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { PAGE_CSP } from "../api/src/http/securityHeaders";
+import { demoLoginPlugin } from "./demo/vitePlugin";
 import { gachaExcludePlugin, gachaPagesPlugin } from "./gacha/vitePlugin";
 import { seoFilesPlugin } from "./seo/vitePlugin";
 import { appCsp } from "./src/native/appCsp";
@@ -23,7 +24,7 @@ function appCspMeta(apiOrigin: string): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   // iOS のアプリ用のビルド（`vite build --mode app`。docs/specs/T-72-ios-app.md「2.」）
   const app = mode === "app";
   const apiOrigin = app ? loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_").VITE_API_ORIGIN : undefined;
@@ -40,6 +41,8 @@ export default defineConfig(({ mode }) => {
     ...(app ? [gachaExcludePlugin()] : [gachaPagesPlugin()]),
     // robots.txt・sitemap.xml（docs/specs/T-87-seo-basics.md）。iOS のアプリには入れない
     ...(app ? [] : [seoFilesPlugin()]),
+    // 撮影用のログインの入口（docs/specs/T-88-demo-env.md 決めたこと4）。pnpm demo:web（開発サーバーで DEMO=1）のときだけ
+    ...(command === "serve" && process.env.DEMO === "1" ? [demoLoginPlugin(api)] : []),
   ],
   // `zod` の読み込みを、CSP のための設定（jitless）を済ませるファイルに向ける（docs/specs/T-12-release.md「セキュリティのヘッダー」）。
   // zodConfig.ts 自身は `zod/v4` を読むので、ここには当たらない
