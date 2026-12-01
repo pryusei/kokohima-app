@@ -39,7 +39,7 @@ export type GachaDeps = {
   now?: () => number;
 };
 
-/** 演出を止めた押下のあと、この時間の中の click は次の操作にしない（スキップに使った押下が「引き直す」にならないように） */
+/** 演出を止めた押下のあと、この時間の中の click は次の操作にしない（スキップに使った押下が「もう一回引く」にならないように） */
 const SWALLOW_MS = 600;
 const TOAST_MS = 1800;
 const ROLL_EVERY_MS = 50;
@@ -121,7 +121,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   let shown: GachaItem | null = null;
   let shownId: number | null = null;
   let motion: Motion = IDLE;
-  /** 演出の途中の結果と、はじめて開いたときの形か */
+  /** 演出の途中の結果と、その演出の種類（1回目・2回目から・直接開いたとき） */
   let pending: { item: GachaItem; kind: SpinKind } | null = null;
   let reelLength = 0;
   let timers: ReturnType<typeof setTimeout>[] = [];
@@ -195,6 +195,8 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     setWaiting(false);
     const text = it ? sendText(it) : null;
     send.hidden = text === null;
+    // 結果の画面では、誘い文句がある結果は「今暇な友達に送る」が主、ない結果（1人で）は「もう一回引く」が主（T-84「振る舞い 1.」の3）
+    if (mode === "result") lever.classList.toggle("is-primary", text === null);
     if (it && text !== null) {
       quote.textContent = it.invite;
       sendShare.hidden = !canShare();
@@ -336,8 +338,11 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     win.history.replaceState(null, "", resultPath(id));
     if (mode === "result") return;
     mode = "result";
+    // 箱を動かすとフォーカスが外れるので、ボタンにあったら戻す（読み上げのためにフォーカスは動かさない。T-84「2b.」）
+    const hadFocus = pullBox.contains(doc.activeElement);
     machine.after(pullBox);
     shares.after(more);
+    if (hadFocus) lever.focus({ preventScroll: true });
     more.classList.remove("is-flat");
     more.open = false;
     lever.textContent = PULL_LABEL.result;
@@ -347,7 +352,6 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   function updateCount() {
     const n = candidates(data.items, filters, data.budgets).length;
     lever.disabled = n === 0;
-    countText.classList.toggle("is-none", n === 0);
     countText.textContent = n === 0 ? "条件に合うネタがありません。条件をゆるめてみてください" : `条件に合うネタ ${n}件から1つ`;
   }
 
@@ -436,7 +440,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   on(doc, "keydown", (e) => {
     if (!motion.playing || isSoundToggle(e.target)) return;
     finish();
-    // Enter・Space はこのあと click になる（ボタンの上なら「引き直す」）。それを次の抽選にしない
+    // Enter・Space はこのあと click になる（ボタンの上なら「もう一回引く」）。それを次の抽選にしない
     const key = (e as KeyboardEvent).key;
     if (key === "Enter" || key === " ") swallowUntil = now() + SWALLOW_MS;
   });

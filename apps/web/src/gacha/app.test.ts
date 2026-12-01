@@ -227,6 +227,29 @@ describe("回す（T-86 決めたこと3〜6）", () => {
     expect(classesIn($("gacha-card")).filter((c) => ERROR_CLASS.test(c))).toEqual([]);
   });
 
+  it("キーボードで押したときもフォーカスはボタンに残る（結果の並びに動かしても）", () => {
+    open({ random: () => 0 });
+    lever().focus();
+    expect(document.activeElement).toBe(lever());
+    spin();
+    expect(cardNo()).toBe("No.1");
+    expect(document.activeElement).toBe(lever());
+  });
+
+  it("結果の画面の主のボタン：誘い文句がある結果は「今暇な友達に送る」、ない結果（1人で）は「もう一回引く」", () => {
+    const active = ITEMS.filter((it) => !it.retired);
+    open({ random: () => active.findIndex((it) => it.id === TOGETHER.id) });
+    expect(lever().classList.contains("is-primary")).toBe(true);
+    spin();
+    expect($("gacha-send").hidden).toBe(false);
+    expect(lever().classList.contains("is-primary")).toBe(false);
+    app?.destroy();
+    open({ random: () => active.findIndex((it) => it.id === SOLO.id) });
+    spin();
+    expect($("gacha-send").hidden).toBe(true);
+    expect(lever().classList.contains("is-primary")).toBe(true);
+  });
+
   it("「条件を変える」で札を変えても自動では引かない（件数だけ変わる）", () => {
     open({ random: () => 0 });
     spin();

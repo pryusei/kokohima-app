@@ -355,11 +355,14 @@
     cursor: pointer;
     transition: transform var(--duration-press) var(--ease-out);
   }
+  .g-pullbox .g-lever,
+  .g-own .g-lever {
+    margin-top: 0;
+  }
   .g-lever.is-primary {
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-top: 0;
     background: var(--color-lamp);
     color: var(--color-on-lamp);
     text-decoration: none;

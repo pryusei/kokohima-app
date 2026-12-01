@@ -255,11 +255,13 @@ test.describe("暇つぶしガチャ", () => {
   test.describe("スマートフォンの幅", () => {
     test.use({ viewport: { width: 375, height: 667 } });
 
-    test("375×667 で「ガチャを回す」が最初の1画面に入る", async ({ page }) => {
+    test("375×667 で「ガチャを回す」と件数が最初の1画面に入る", async ({ page }) => {
       await page.goto("/gacha");
-      const box = await page.getByRole("button", { name: "ガチャを回す" }).boundingBox();
-      expect(box).not.toBeNull();
-      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(667);
+      for (const target of [page.getByRole("button", { name: "ガチャを回す" }), page.getByText(/^条件に合うネタ \d+件から1つ$/)]) {
+        const box = await target.boundingBox();
+        expect(box).not.toBeNull();
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(667);
+      }
     });
   });
 
@@ -273,7 +275,8 @@ test.describe("暇つぶしガチャ", () => {
     await expect(page).toHaveURL(/\/gacha\/r\/\d+$/);
     const id = resultId(page);
     await expect(card(page).locator(".g-no")).toHaveText(`No.${id}`);
-    await page.waitForTimeout(800);
+    // 読み上げも同じ結果（飛ばしても結果は変わらない）
+    await expect(page.locator("#gacha-live")).toHaveText(new RegExp(`^No\\.${id} `));
     expect(resultId(page)).toBe(id);
   });
 

@@ -61,5 +61,5 @@ export const skip = (m: Motion): Motion => (m.playing ? IDLE : m);
 
 export const currentStage = (m: Motion): Stage | null => (m.playing ? (m.stages[m.index] ?? null) : null);
 
-/** 次の抽選を始めてよいか。演出のあいだは始めない（引き直すを押すとスキップになる） */
+/** 次の抽選を始めてよいか。演出のあいだは始めない（もう一回引くを押すとスキップになる） */
 export const canDraw = (m: Motion) => !m.playing;
