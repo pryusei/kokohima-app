@@ -1,13 +1,13 @@
 import { isGachaId } from "@kokohima/shared/gacha";
 
-// 暇つぶしガチャの結果のページの振り分け（docs/specs/T-84-gacha.md「振る舞い 5.」、セキュリティの要件3・5）。
+// 暇つぶしガチャの結果のページの振り分け（docs/specs/T-84-gacha.md「振る舞い 5.」、docs/specs/T-86-gacha-spin.md 決めたこと8、セキュリティの要件3・5）。
 // `/gacha/r/<id>` は、番号が `^[1-9][0-9]{0,4}$` に合い、items.json にある番号のときだけ静的アセットに渡す。
-// ほかは gacha/404.html を 404 で返す（SPA の index.html に落とさない）。Cookie は読まない・作らない
+// ほかは `/gacha` へ 302 で移す（SPA の index.html に落とさない。Location は固定で、要求の値を入れない）。Cookie は読まない・作らない
 
 export const GACHA_RESULT_PREFIX = "/gacha/r/";
 
-/** `html_handling` の既定で `/gacha/404.html` は `/gacha/404` へリダイレクトされるので、`/gacha/404` で取る */
-export const GACHA_NOT_FOUND_PATH = "/gacha/404";
+/** ない番号の移り先（はじめの画面） */
+export const GACHA_TOP_PATH = "/gacha";
 
 /** ガチャの結果のページの経路か（`/gacha/r` と `/gacha/r/` で始まるもの）。パスはデコードせずに見る */
 export const isGachaResultPath = (pathname: string) => pathname === "/gacha/r" || pathname.startsWith(GACHA_RESULT_PREFIX);
@@ -17,12 +17,5 @@ export async function fetchGachaResult(request: Request, assets: Fetcher): Promi
   if (url.pathname.startsWith(GACHA_RESULT_PREFIX) && isGachaId(url.pathname.slice(GACHA_RESULT_PREFIX.length))) {
     return assets.fetch(request);
   }
-  // 条件付きの要求（If-None-Match など）にしない：304 にせず、いつも 404 の本文を返す
-  url.pathname = GACHA_NOT_FOUND_PATH;
-  url.search = "";
-  const page = await assets.fetch(new Request(url, { method: request.method }));
-  return new Response(page.body, {
-    status: 404,
-    headers: { "Content-Type": page.headers.get("Content-Type") ?? "text/html; charset=utf-8" },
-  });
+  return new Response(null, { status: 302, headers: { Location: GACHA_TOP_PATH } });
 }

@@ -5,7 +5,7 @@ import { DORMANCY_BATCH, markDormantConnections, wakeDormantConnections } from "
 import { assignSyncs } from "./calendar/application/sync";
 import type { AppDeps, Bindings, JobMessage } from "./env";
 import { APPLE_APP_SITE_ASSOCIATION_PATH, appleAppSiteAssociation } from "./http/appleAppSiteAssociation";
-import { fetchGachaResult, isGachaResultPath } from "./http/gacha";
+import { fetchGachaResult, GACHA_TOP_PATH, isGachaResultPath } from "./http/gacha";
 import { isApiPath, withApiHeaders, withPageHeaders } from "./http/securityHeaders";
 import { REFRESH_COOKIE_NAME } from "./identity/cookies";
 import { handleBatch } from "./jobs/consumer";
@@ -76,10 +76,7 @@ async function fetchHome(
   return res;
 }
 
-/** 暇つぶしガチャの入口（docs/specs/T-84-gacha.md） */
-const GACHA_TOP_PATH = "/gacha";
-
-/** ガチャのページを 200 で返したときだけ、page='gacha' で数える（404 は数えない。T-83 決めたこと9） */
+/** ガチャのページを 200 で返したときだけ、page='gacha' で数える（ない番号のリダイレクトは数えない。T-83 決めたこと9・T-86 決めたこと8） */
 function countGacha(res: Response, request: Request, count: CountDeps, ctx: ExecutionContext): Response {
   if (res.status === 200) countPageView("gacha", request, count, ctx);
   return res;
@@ -121,7 +118,7 @@ export async function routeRequest(
   }
   const count: CountDeps = { db: env.DB, now: deps.now, rateLimit: (key) => deps.rateLimit(env, "RL_PUBLIC", key) };
   if (pathname === "/") return fetchHome(request, env.ASSETS, count, ctx);
-  // 暇つぶしガチャの結果のページ：データにある番号だけ。ほかは 404（docs/specs/T-84-gacha.md「振る舞い 5.」）
+  // 暇つぶしガチャの結果のページ：データにある番号だけ。ほかは /gacha へリダイレクト（docs/specs/T-84-gacha.md「振る舞い 5.」・T-86 決めたこと8）
   // 返したページ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie によらず数える（docs/specs/T-83-landing-source-count.md 決めたこと9）
   if (isGachaResultPath(pathname)) return countGacha(withPageHeaders(pathname, await fetchGachaResult(request, env.ASSETS)), request, count, ctx);
   if (pathname === GACHA_TOP_PATH) return countGacha(withPageHeaders(pathname, await env.ASSETS.fetch(request)), request, count, ctx);

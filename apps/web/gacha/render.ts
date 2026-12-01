@@ -1,4 +1,4 @@
-// 暇つぶしガチャの静的な HTML を作る（docs/specs/T-84-gacha.md「振る舞い 3.」）。ビルドの Vite のプラグイン（vitePlugin.ts）から呼ぶ。
+// 暇つぶしガチャの静的な HTML を作る（docs/specs/T-84-gacha.md「振る舞い 3.」、docs/specs/T-86-gacha-spin.md 決めたこと1・7）。ビルドの Vite のプラグイン（vitePlugin.ts）から呼ぶ。
 // ファイルを読み書きしない純粋な関数だけを置き、単体テスト（render.test.ts）で確かめる。
 // データの文は固定でも、必ず HTML の文字として逃がしてから入れる（セキュリティの要件3）
 
@@ -16,7 +16,9 @@ export const GACHA_ORIGIN = "https://kokohima.app";
 /** ひな形（gacha.html）の差し込み口。ビルドでどれも置き換えるので、出来上がりの HTML にコメントは残らない */
 export const SLOT = {
   head: "<!--gacha:head-->",
+  lead: "<!--gacha:lead-->",
   card: "<!--gacha:card-->",
+  own: "<!--gacha:own-->",
   data: "<!--gacha:data-->",
 } as const;
 
@@ -96,34 +98,34 @@ export function renderCard(it: GachaItem): string {
   );
 }
 
-/** 外した結果のカード（「この結果は終わりました」と、もう一度引くリンク） */
+/** 外した結果のカード（「この結果は終わりました」。もう一度引くのは、カードの下の「自分もガチャを回す」） */
 export function renderRetiredCard(id: number): string {
   return (
     `<article class="g-card is-retired" id="gacha-card">` +
     `<div class="g-top"><p class="g-no"><span class="g-no-label">No.</span>${id}</p></div>` +
     `<h2 class="g-h">この結果は終わりました</h2>` +
     `<p class="g-d">もう一度引いて、ほかの暇つぶしを見つけてください。</p>` +
-    `<p class="g-card-link"><a class="g-btn g-btn-primary" href="/gacha">もう一度引く</a></p>` +
     `</article>`
   );
 }
 
-const DRAWING_CARD = `<article class="g-card is-drawing" id="gacha-card"><p class="g-drawing">引いています</p></article>`;
-
-const NOT_FOUND_CARD =
-  `<article class="g-card is-retired" id="gacha-card">` +
-  `<h2 class="g-h">この結果はありません</h2>` +
-  `<p class="g-d">URL の番号が違うか、まだない結果です。</p>` +
-  `<p class="g-card-link"><a class="g-btn g-btn-primary" href="/gacha">ガチャを引く</a></p>` +
+/** はじめの画面（/gacha）のカードの場所：結果を出さず、カプセルの絵だけ（T-86 決めたこと1） */
+const IDLE_CARD =
+  `<article class="g-card is-idle" id="gacha-card">` +
+  `<div class="g-capsule" aria-hidden="true"></div>` +
+  `<p class="g-idle">何が出るかな</p>` +
   `</article>`;
 
-export const GACHA_DESCRIPTION = "開いたらすぐ、今日の暇つぶしが1件出るガチャ。引き直しと、予算・人数・屋内／屋外の絞り込みができます。";
+/** はじめの画面の見出しの下の説明 */
+const IDLE_LEAD = `<p class="g-lead">条件を選んで回すと、今日の暇つぶしが1つ出ます。</p>`;
+/** 直接開いた結果のページの、カードの上の小さな文（T-86 決めたこと7） */
+const RESULT_LEAD = `<p class="g-lead">暇つぶしガチャでこれが出ました</p>`;
+/** 直接開いた結果のページの主のボタン（/gacha へ。自動では回さない。JavaScript がなくても使える） */
+const OWN_LINK = `<p class="g-own"><a class="g-lever is-primary" id="gacha-own" href="/gacha">自分もガチャを回す</a></p>`;
 
-export type GachaPage = { kind: "draw" } | { kind: "result"; item: GachaItem } | { kind: "notFound" };
+export const GACHA_DESCRIPTION = "条件を選んで回すと、今日の暇つぶしが1つ出るガチャ。予算・人数・屋内／屋外で絞れます。";
 
-/** 画面の JavaScript と、それを読み込むための modulepreload を外す（404 のページは JavaScript なしの静的なページ） */
-const stripScripts = (html: string) =>
-  html.replace(/<script\b[^>]*>[\s\S]*?<\/script>\s*/gi, "").replace(/<link\b[^>]*rel="modulepreload"[^>]*>\s*/gi, "");
+export type GachaPage = { kind: "draw" } | { kind: "result"; item: GachaItem };
 
 /**
  * ひな形（ビルドした gacha.html）から1ページを作る。差し込み口がなければ Error（ひな形とプラグインの食い違いに気づくため）
@@ -134,9 +136,12 @@ export function renderGachaPage(template: string, page: GachaPage, items: GachaI
     if (template.split(slot).length !== 2) throw new Error(`gacha.html に差し込み口 ${slot} がちょうど1つありません`);
   }
   let head: string;
+  let lead: string;
   let card: string;
+  let own: string;
   if (page.kind === "result") {
     const it = page.item;
+    own = OWN_LINK;
     if (it.retired) {
       head = renderHead({
         title: `No.${it.id}（終わりました） | 暇つぶしガチャ`,
@@ -144,6 +149,7 @@ export function renderGachaPage(template: string, page: GachaPage, items: GachaI
         image: ogImageUrl("default"),
         url: `${GACHA_ORIGIN}${resultPath(it.id)}`,
       });
+      lead = "";
       card = renderRetiredCard(it.id);
     } else {
       head = renderHead({
@@ -152,26 +158,21 @@ export function renderGachaPage(template: string, page: GachaPage, items: GachaI
         image: ogImageUrl(it.id),
         url: `${GACHA_ORIGIN}${resultPath(it.id)}`,
       });
+      lead = RESULT_LEAD;
       card = renderCard(it);
     }
-  } else if (page.kind === "draw") {
-    head = renderHead({ title: "暇つぶしガチャ | ここ暇", description: GACHA_DESCRIPTION, image: ogImageUrl("default"), url: `${GACHA_ORIGIN}/gacha` });
-    card = DRAWING_CARD;
   } else {
-    head = renderHead({
-      title: "この結果はありません | 暇つぶしガチャ",
-      description: GACHA_DESCRIPTION,
-      image: ogImageUrl("default"),
-      url: `${GACHA_ORIGIN}/gacha`,
-      noindex: true,
-    });
-    card = NOT_FOUND_CARD;
+    head = renderHead({ title: "暇つぶしガチャ | ここ暇", description: GACHA_DESCRIPTION, image: ogImageUrl("default"), url: `${GACHA_ORIGIN}/gacha` });
+    lead = IDLE_LEAD;
+    card = IDLE_CARD;
+    own = "";
   }
-  const data = page.kind === "notFound" ? "" : `<script type="application/json" id="gacha-data">${jsonForScript(pageData(items))}</script>`;
+  const data = `<script type="application/json" id="gacha-data">${jsonForScript(pageData(items))}</script>`;
   // 置き換えの文字列の $ を特別に扱わせない（関数で返す）
-  const out = template
+  return template
     .replace(SLOT.head, () => head)
+    .replace(SLOT.lead, () => lead)
     .replace(SLOT.card, () => card)
+    .replace(SLOT.own, () => own)
     .replace(SLOT.data, () => data);
-  return page.kind === "notFound" ? stripScripts(out) : out;
 }

@@ -1,4 +1,5 @@
-// 暇つぶしガチャのビルド（apps/web/dist/gacha.html・gacha/r/<id>.html・gacha/404.html）の検査（docs/specs/T-84-gacha.md「振る舞い 3.」、セキュリティの要件3・4）。
+// 暇つぶしガチャのビルド（apps/web/dist/gacha.html・gacha/r/<id>.html）の検査（docs/specs/T-84-gacha.md「振る舞い 3.」、セキュリティの要件3・4）。
+// ない番号は Worker が /gacha へ移すので、404 のページは作らない（docs/specs/T-86-gacha-spin.md 決めたこと8。残っていたら止める）
 // check-web-dist.mjs はファイルを読んで渡すだけ。ファイルを読まない純粋な関数にして、単体テスト（apps/api/test/gacha.test.ts）から呼ぶ
 
 /** ガチャの JavaScript（データを除く）の gzip の上限（「振る舞い 2b.」の重さ） */
@@ -13,7 +14,7 @@ export function gachaScriptUrls(html) {
 }
 
 /** 1ページの問題（script・style・コメント・外のオリジン） */
-function pageProblems(name, html, { scripts }) {
+function pageProblems(name, html) {
   const problems = [];
   for (const m of html.matchAll(/<script\b([^>]*)>/gi)) {
     const attrs = m[1] ?? "";
@@ -25,7 +26,6 @@ function pageProblems(name, html, { scripts }) {
       problems.push(`${name} に外のオリジンの script があります（${src}）`);
     }
   }
-  if (!scripts && /<script\b/i.test(html)) problems.push(`${name} に script があります（404 のページは JavaScript なし）`);
   if (/<style\b/i.test(html)) problems.push(`${name} にインラインの style 要素があります`);
   if (/\sstyle\s*=/i.test(html)) problems.push(`${name} に style 属性があります`);
   if (/<!--/.test(html)) problems.push(`${name} に HTML のコメント（差し込み口の残り）があります`);
@@ -39,22 +39,21 @@ function pageProblems(name, html, { scripts }) {
 /**
  * ガチャのビルドの問題の一覧。なければ空。
  * @param {{ pages: Map<string, string>; ids: number[]; jsGzipBytes: number | null }} input
- *   pages：dist からの相対のパス（gacha.html・gacha/404.html・gacha/r/<id>.html）→ HTML。ids：items.json の番号。
+ *   pages：dist からの相対のパス（gacha.html・gacha/r/<id>.html）→ HTML。ids：items.json の番号。
  *   jsGzipBytes：gacha.html が読む JavaScript の gzip の合計（読めなければ null）
  * @returns {string[]}
  */
 export function gachaDistProblems({ pages, ids, jsGzipBytes }) {
   const problems = [];
-  for (const name of ["gacha.html", "gacha/404.html"]) {
-    if (!pages.has(name)) problems.push(`dist に ${name} がありません（apps/web/vite.config.ts の入口とガチャのプラグインを確かめてください）`);
-  }
+  if (!pages.has("gacha.html")) problems.push("dist に gacha.html がありません（apps/web/vite.config.ts の入口とガチャのプラグインを確かめてください）");
+  if (pages.has("gacha/404.html")) problems.push("dist に gacha/404.html があります（ない番号は Worker が /gacha へ移す。T-86 決めたこと8）");
   const expected = new Set(ids.map((id) => `gacha/r/${id}.html`));
   for (const name of expected) if (!pages.has(name)) problems.push(`dist に ${name} がありません`);
   for (const name of pages.keys()) {
     if (name.startsWith("gacha/r/") && !expected.has(name)) problems.push(`dist にデータにない結果のページ ${name} があります`);
   }
   for (const [name, html] of pages) {
-    problems.push(...pageProblems(name, html, { scripts: name !== "gacha/404.html" }));
+    problems.push(...pageProblems(name, html));
   }
   const draw = pages.get("gacha.html");
   if (draw !== undefined && !/<script\b[^>]*type="application\/json"[^>]*id="gacha-data"/.test(draw)) {

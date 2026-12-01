@@ -202,71 +202,114 @@ test("紹介のページからホーム画面に追加しても、start_url の 
   expect(manifest).toMatchObject({ start_url: "/", scope: "/", id: "/" });
 });
 
-// 暇つぶしガチャ（docs/specs/T-84-gacha.md「テスト計画」の E2E）。ログインなし・本番と同じ形
+// 暇つぶしガチャ（docs/specs/T-84-gacha.md・docs/specs/T-86-gacha-spin.md「テスト計画」の E2E）。ログインなし・本番と同じ形
 test.describe("暇つぶしガチャ", () => {
   const card = (page: Page) => page.locator("#gacha-card");
   const reel = (page: Page) => page.locator("#gacha-strip > *");
   const resultId = (page: Page) => Number(/\/gacha\/r\/(\d+)$/.exec(new URL(page.url()).pathname)?.[1] ?? 0);
+  const conditions = (page: Page) => page.getByRole("group", { name: "条件" });
+  const chip = (page: Page, row: number, name: string) => conditions(page).locator(".g-frow").nth(row).getByRole("button", { name, exact: true });
 
-  test("/gacha を開くと結果が1件出て URL が /gacha/r/<id> になる。引き直すで変わり、2秒以内に次の結果。CSP の違反がない", async ({ page }) => {
+  test("/gacha を開いても結果は出ない。条件を選んで回すと条件に合う結果が出て URL が /gacha/r/<id>。再読み込みで同じ結果。CSP の違反がない", async ({ page }) => {
     const violations = await watchViolations(page);
     const res = await page.goto("/gacha");
     expect(res?.status()).toBe(200);
     expect(res?.headers()["content-security-policy"]).toContain("script-src 'self'");
     expect(res?.headers()["cache-control"]).toBe("no-cache");
     expect(res?.headers()["set-cookie"]).toBeUndefined();
-    await expect(page).toHaveURL(/\/gacha\/r\/\d+$/);
     await expect(page.getByRole("heading", { name: "暇つぶしガチャ", level: 1 })).toBeVisible();
+    const spin = page.getByRole("button", { name: "ガチャを回す" });
+    await expect(spin).toBeVisible();
+    await expect(page.getByText(/^条件に合うネタ \d+件から1つ$/)).toBeVisible();
+    await expect(card(page).locator(".g-no")).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe("/gacha");
+    // 条件：屋内・1人
+    await chip(page, 2, "屋内").click();
+    await chip(page, 1, "1人").click();
+    await spin.click();
+    await expect(page).toHaveURL(/\/gacha\/r\/\d+$/, { timeout: 2000 });
     const first = resultId(page);
     await expect(card(page).locator(".g-no")).toHaveText(`No.${first}`);
-    await expect(card(page).getByRole("heading", { level: 2 })).not.toHaveText("");
-    await page.getByRole("button", { name: "引き直す" }).click();
-    await expect(page).not.toHaveURL(new RegExp(`/gacha/r/${first}$`));
+    await expect(reel(page)).toHaveCount(0, { timeout: 1500 });
+    // 演出が終わると読み上げる（ドンの途中の押下はスキップになるので、終わってから次を押す）
+    await expect(page.locator("#gacha-live")).toHaveText(new RegExp(`^No\\.${first} `), { timeout: 1500 });
+    await expect(card(page).locator(".g-tags")).toContainText("1人");
+    await expect(card(page).locator(".g-tags")).toContainText("屋内");
+    const title = await card(page).getByRole("heading", { level: 2 }).textContent();
+    // もう一回引く（短い演出）
+    await page.getByRole("button", { name: "もう一回引く" }).click();
+    await expect(page).not.toHaveURL(new RegExp(`/gacha/r/${first}$`), { timeout: 1000 });
+    await expect(reel(page)).toHaveCount(0, { timeout: 1000 });
     const second = resultId(page);
-    await expect(card(page).locator(".g-no")).toHaveText(`No.${second}`, { timeout: 2000 });
-    await expect(reel(page)).toHaveCount(0, { timeout: 2000 });
-    // 戻ると前の結果
-    await page.goBack();
-    await expect(card(page).locator(".g-no")).toHaveText(`No.${first}`);
+    await expect(card(page).locator(".g-no")).toHaveText(`No.${second}`);
+    await expect(card(page).locator(".g-tags")).toContainText("屋内");
+    // 再読み込みで同じ結果と「自分もガチャを回す」
+    await page.reload();
+    await expect(card(page).locator(".g-no")).toHaveText(`No.${second}`);
+    await expect(page.getByRole("link", { name: "自分もガチャを回す" })).toBeVisible();
+    expect(title).not.toBe("");
     await page.waitForLoadState("networkidle");
     expect(await violations()).toEqual([]);
   });
 
-  test("演出の途中で画面を押すと、すぐ結果が出る（その押下で次を引かない）", async ({ page }) => {
-    await page.goto("/gacha/r/37");
-    await expect(card(page).locator(".g-no")).toHaveText("No.37");
-    await page.getByRole("button", { name: "引き直す" }).click();
-    await expect(reel(page).first()).toBeAttached();
-    const url = page.url();
-    await page.getByRole("heading", { name: "暇つぶしガチャ", level: 1 }).click();
-    // 回す（700ms）より前に止まる
-    await expect(reel(page)).toHaveCount(0, { timeout: 400 });
-    await expect(card(page).locator(".g-no")).toHaveText(`No.${resultId(page)}`);
-    expect(page.url()).toBe(url);
+  test.describe("スマートフォンの幅", () => {
+    test.use({ viewport: { width: 375, height: 667 } });
+
+    test("375×667 で「ガチャを回す」が最初の1画面に入る", async ({ page }) => {
+      await page.goto("/gacha");
+      const box = await page.getByRole("button", { name: "ガチャを回す" }).boundingBox();
+      expect(box).not.toBeNull();
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(667);
+    });
   });
 
-  test("紹介のページ（/、ログインなし）にガチャへのリンクがあり、押すとガチャが開く（決めたこと11）", async ({ page }) => {
+  test("演出の途中で画面を押すと、すぐ結果が出る（その押下で次を引かない）", async ({ page }) => {
+    await page.goto("/gacha");
+    await page.getByRole("button", { name: "ガチャを回す" }).click();
+    await expect(reel(page).first()).toBeAttached();
+    await page.getByRole("heading", { name: "暇つぶしガチャ", level: 1 }).click();
+    // 回す（600ms）より前に止まる
+    await expect(reel(page)).toHaveCount(0, { timeout: 400 });
+    await expect(page).toHaveURL(/\/gacha\/r\/\d+$/);
+    const id = resultId(page);
+    await expect(card(page).locator(".g-no")).toHaveText(`No.${id}`);
+    await page.waitForTimeout(800);
+    expect(resultId(page)).toBe(id);
+  });
+
+  test("/gacha/r/37 を開くとすぐ結果と「自分もガチャを回す」。押すと /gacha（結果は出ない）", async ({ page }) => {
+    await page.goto("/gacha/r/37");
+    await expect(card(page).locator(".g-no")).toHaveText("No.37");
+    await expect(page.getByText("暇つぶしガチャでこれが出ました")).toBeVisible();
+    await expect(page.getByRole("button", { name: "ガチャを回す" })).toBeHidden();
+    await page.getByRole("link", { name: "自分もガチャを回す" }).click();
+    await expect(page).toHaveURL(/\/gacha$/);
+    await expect(page.getByRole("button", { name: "ガチャを回す" })).toBeVisible();
+    await expect(card(page).locator(".g-no")).toHaveCount(0);
+  });
+
+  test("紹介のページ（/、ログインなし）にガチャへのリンクがあり、押すとガチャが開く（T-84 決めたこと11）", async ({ page }) => {
     const violations = await watchViolations(page);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
     const link = page.getByRole("link", { name: "ログインなしで遊ぶ：暇つぶしガチャ" });
     await expect(link).toHaveAttribute("href", "/gacha");
     await link.click();
-    await expect(page).toHaveURL(/\/gacha\/r\/\d+$/);
+    await expect(page).toHaveURL(/\/gacha$/);
     await expect(page.getByRole("heading", { name: "暇つぶしガチャ", level: 1 })).toBeVisible();
-    await expect(card(page).locator(".g-no")).toHaveText(`No.${resultId(page)}`);
+    await expect(page.getByRole("button", { name: "ガチャを回す" })).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(await violations()).toEqual([]);
   });
 
-  test("「暇が合う日を見つける」で /?src=gacha の紹介のページに移る", async ({ page }) => {
-    await page.goto("/gacha/r/37");
+  test("「暇が合う日を見つける」で /?src=gacha の紹介のページに移る（はじめの画面にもある）", async ({ page }) => {
+    await page.goto("/gacha");
     await page.getByRole("link", { name: "暇が合う日を見つける" }).click();
     await expect(page).toHaveURL(/\/\?src=gacha$/);
     await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
   });
 
-  test("/gacha/r/1 の HTML（JavaScript なし）に結果の見出しと og:image。/gacha/r/999 は 404。/api/v1/health は今のまま", async ({ request }) => {
+  test("/gacha/r/1 の HTML（JavaScript なし）に結果の見出しと og:image。ない番号は /gacha へ。/api/v1/health は今のまま", async ({ request }) => {
     const res = await request.get("/gacha/r/1");
     expect(res.status()).toBe(200);
     const html = await res.text();
@@ -277,9 +320,9 @@ test.describe("暇つぶしガチャ", () => {
     expect(image.status()).toBe(200);
     expect(image.headers()["content-type"]).toBe("image/jpeg");
     for (const path of ["/gacha/r/999", "/gacha/r/0", "/gacha/r/abc"]) {
-      const missing = await request.get(path);
-      expect(missing.status(), path).toBe(404);
-      expect(await missing.text(), path).toContain("この結果はありません");
+      const missing = await request.get(path, { maxRedirects: 0 });
+      expect(missing.status(), path).toBe(302);
+      expect(missing.headers()["location"], path).toBe("/gacha");
     }
     const api = await request.get("/api/v1/health");
     expect(api.status()).toBe(200);
@@ -289,11 +332,10 @@ test.describe("暇つぶしガチャ", () => {
   test.describe("動きを減らす設定", () => {
     test.use({ reducedMotion: "reduce" });
 
-    test("引き直すと、すぐ結果が出る（リールを回さない）", async ({ page }) => {
-      await page.goto("/gacha/r/37");
-      await expect(card(page).locator(".g-no")).toHaveText("No.37");
-      await page.getByRole("button", { name: "引き直す" }).click();
-      await expect(page).not.toHaveURL(/\/gacha\/r\/37$/);
+    test("回すと、すぐ結果が出る（リールを回さない）", async ({ page }) => {
+      await page.goto("/gacha");
+      await page.getByRole("button", { name: "ガチャを回す" }).click();
+      await expect(page).toHaveURL(/\/gacha\/r\/\d+$/, { timeout: 300 });
       await expect(card(page).locator(".g-no")).toHaveText(`No.${resultId(page)}`, { timeout: 300 });
       await expect(reel(page)).toHaveCount(0);
     });
@@ -302,13 +344,14 @@ test.describe("暇つぶしガチャ", () => {
   test.describe("JavaScript を切って開く（ガチャ）", () => {
     test.use({ javaScriptEnabled: false });
 
-    test("結果のカードと本体へのリンクが読める（引き直し・絞り込みのボタンは出ない）", async ({ page }) => {
+    test("結果のカード・本体へのリンク・「自分もガチャを回す」が読める（回すボタン・条件は出ない）", async ({ page }) => {
       await page.goto("/gacha/r/12");
       await expect(card(page).getByRole("heading", { name: "通知オフで1時間消える" })).toBeVisible();
       await expect(card(page).getByText("レア", { exact: true })).toBeVisible();
       await expect(page.getByRole("link", { name: "暇が合う日を見つける" })).toHaveAttribute("href", "/?src=gacha");
-      await expect(page.getByRole("button", { name: "引き直す" })).toBeHidden();
-      await expect(page.getByRole("group", { name: "絞り込み" })).toBeHidden();
+      await expect(page.getByRole("link", { name: "自分もガチャを回す" })).toHaveAttribute("href", "/gacha");
+      await expect(page.getByRole("button", { name: "ガチャを回す" })).toBeHidden();
+      await expect(conditions(page)).toBeHidden();
     });
   });
 });

@@ -5,9 +5,9 @@ import { GACHA_ID_PATTERN, GACHA_ITEMS, gachaItemsSchema, type GachaItem } from 
 import { renderGachaPage, resultPath } from "./render";
 
 // 暇つぶしガチャの結果のページを作る Vite のプラグイン（docs/specs/T-84-gacha.md「振る舞い 3.」）。
-// - ビルド：できた gacha.html をひな形にして、gacha.html（/gacha。最初のカードは「引いています」）・gacha/r/<id>.html（結果ごと）・
-//   gacha/404.html を出す。中身は gachaItemsSchema で確かめ、合わなければビルドを止める
-// - 開発（vite dev）：gacha.html の差し込み口を /gacha の形で埋め、/gacha/r/<id> も gacha.html で開く
+// - ビルド：できた gacha.html をひな形にして、gacha.html（/gacha。はじめの画面で結果を出さない。T-86）・gacha/r/<id>.html（結果ごと）を出す。
+//   ない番号は Worker が /gacha へリダイレクトするので、404 のページは作らない（T-86 決めたこと8）。中身は gachaItemsSchema で確かめ、合わなければビルドを止める
+// - 開発（vite dev）：/gacha/r/<id> も gacha.html で開き、差し込み口をその URL の形（はじめの画面か結果）で埋める
 
 /** 中身を確かめて返す。合わなければ Error（ビルドを止める） */
 export function checkedItems(items: readonly unknown[] = GACHA_ITEMS): GachaItem[] {
@@ -23,7 +23,6 @@ export function gachaPages(template: string, items: GachaItem[]): Map<string, st
   const pages = new Map<string, string>();
   pages.set("gacha.html", renderGachaPage(template, { kind: "draw" }, items));
   for (const item of items) pages.set(`${resultPath(item.id).slice(1)}.html`, renderGachaPage(template, { kind: "result", item }, items));
-  pages.set("gacha/404.html", renderGachaPage(template, { kind: "notFound" }, items));
   return pages;
 }
 
@@ -60,7 +59,10 @@ export function gachaPagesPlugin(): Plugin {
       handler(html, ctx) {
         // ビルドでは generateBundle で、ページごとに埋める
         if (!ctx.server || !ctx.filename.endsWith("gacha.html")) return html;
-        return renderGachaPage(html, { kind: "draw" }, items);
+        // 開発でも、/gacha/r/<id> は結果のページの形にする（本番のビルドと同じ。T-86 決めたこと7）
+        const m = /^\/gacha\/r\/([^/?]+)/.exec(ctx.originalUrl ?? "");
+        const item = m?.[1] && GACHA_ID_PATTERN.test(m[1]) ? items.find((it) => it.id === Number(m[1])) : undefined;
+        return renderGachaPage(html, item ? { kind: "result", item } : { kind: "draw" }, items);
       },
     },
     generateBundle(_options, bundle) {

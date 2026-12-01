@@ -1,13 +1,14 @@
 import { animate, BADGE_IN, CARD_DON, HUH, reelHold, reelSpin, SPRING } from "./motion";
 import {
+  candidates,
   cryptoRandomInt,
   FILTER_KEYS,
   NO_FILTERS,
+  parseRecent,
   pickItem,
-  readFilters,
+  pushRecent,
   resultFromPath,
   resultPath,
-  filterQuery,
   type FilterKey,
   type Filters,
   type GachaData,
@@ -15,13 +16,15 @@ import {
 } from "./model";
 import { liveText, lineShareHref, resultUrl, sendText, xShareHref } from "./share";
 import { donSounds, type Sound } from "./sound";
-import { advance, currentStage, IDLE, planStages, skip, startMotion, type Motion } from "./stages";
+import { advance, currentStage, IDLE, planStages, skip, startMotion, type Motion, type SpinKind } from "./stages";
 import { el, reelItem, renderCard, renderRetiredCard } from "./view";
 
-// 暇つぶしガチャの画面（docs/specs/T-84-gacha.md「振る舞い 1.」「2.」「2b.」）。React を使わない素の TypeScript。
-// - 描画は textContent と要素の組み立てだけ。URL・クエリの値は決めた一覧と照らしてだけ使い、DOM に入れない（セキュリティの要件3）
-// - 端末のストレージ・Cookie・ネットワークの取得を使わない。抽選は端末の中（crypto.getRandomValues）
-// - 開くと1件を出して URL を /gacha/r/<id> に置き換え（replaceState）、引き直しは pushState、戻る・進むで前の結果（popstate）
+// 暇つぶしガチャの画面（docs/specs/T-84-gacha.md「振る舞い 1.」「2.」「2b.」、docs/specs/T-86-gacha-spin.md）。React を使わない素の TypeScript。
+// - 描画は textContent と要素の組み立てだけ。URL の値は決めた形と照らしてだけ使い、DOM に入れない（セキュリティの要件3）
+// - Cookie・ブラウザに残るストレージ・ネットワークの取得を使わない。抽選は端末の中（crypto.getRandomValues）。
+//   直近に出た番号だけを、入口（main.ts）が渡すタブのストレージに置く（T-86 決めたこと4。値は数として確かめ、DOM に入れない）
+// - 画面の状態は3つ（T-86「振る舞い 1.」）：はじめ（/gacha。結果を出さない）・結果（回したあと。URL を replaceState で /gacha/r/<id>）・
+//   直接（/gacha/r/<id> を開いた。結果と「自分もガチャを回す」だけ）
 
 export type GachaDeps = {
   data: GachaData;
@@ -29,6 +32,8 @@ export type GachaDeps = {
   /** prefers-reduced-motion: reduce か（演出のたびに読む） */
   reducedMotion: () => boolean;
   random?: (n: number) => number;
+  /** 直近に出た番号を置く場所（タブのストレージ。main.ts が渡す）。使えなければ null か、投げる */
+  storage?: () => Pick<Storage, "getItem" | "setItem"> | null;
   /** レアの紙吹雪。止める関数を返す */
   confetti?: (canvas: HTMLCanvasElement) => () => void;
   now?: () => number;
@@ -40,6 +45,9 @@ const TOAST_MS = 1800;
 const ROLL_EVERY_MS = 50;
 const REEL_FILLERS = 7;
 const FILTER_NAMES: Record<FilterKey, string> = { budget: "予算", people: "人数", place: "場所" };
+/** 直近に出た番号の置き場所の名前（T-86「データ」） */
+export const RECENT_KEY = "kh_gacha_recent";
+const PULL_LABEL = { idle: "ガチャを回す", result: "もう一回引く" } as const;
 
 export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } {
   const win = doc.defaultView ?? window;
@@ -59,6 +67,9 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   const huh = $("gacha-huh");
   const canvas = $<HTMLCanvasElement>("gacha-confetti");
   const lever = $<HTMLButtonElement>("gacha-pull");
+  const pullBox = $("gacha-pullbox");
+  const countText = $("gacha-count");
+  const more = $<HTMLDetailsElement>("gacha-more");
   const live = $("gacha-live");
   const send = $("gacha-send");
   const quote = $("gacha-quote");
@@ -67,7 +78,6 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   const soundButton = $<HTMLButtonElement>("gacha-sound");
   const soundState = $("gacha-sound-state");
   const filtersBox = $("gacha-filters");
-  const empty = $("gacha-empty");
   const shares = $("gacha-shares");
   const xLink = $<HTMLAnchorElement>("gacha-x");
   const shareButton = $<HTMLButtonElement>("gacha-share");
@@ -79,13 +89,40 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
 
   const canShare = () => typeof win.navigator.share === "function";
 
-  let filters: Filters = readFilters(win.location.search, data);
+  /** 直近に出た番号を読む・書く。使えない・壊れているときは、除かずに選ぶ（止めない。T-86 決めたこと4） */
+  const store = () => {
+    try {
+      return deps.storage?.() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  function loadRecent(): number[] {
+    try {
+      return parseRecent(store()?.getItem(RECENT_KEY) ?? null, data.items);
+    } catch {
+      return [];
+    }
+  }
+  function saveRecent(id: number) {
+    try {
+      store()?.setItem(RECENT_KEY, JSON.stringify(pushRecent(loadRecent(), id)));
+    } catch {
+      // 置けなくても抽選は続ける
+    }
+  }
+
+  let filters: Filters = NO_FILTERS;
+  /** はじめ・結果・直接（T-86「振る舞い 1.」） */
+  let mode: "idle" | "result" | "direct" = "idle";
+  /** このページで回したか（1回目は1.2秒、2回目からは0.5秒の演出。T-86 決めたこと5） */
+  let spun = false;
   /** 今出ている結果（外した結果を出しているときは null） */
   let shown: GachaItem | null = null;
   let shownId: number | null = null;
   let motion: Motion = IDLE;
   /** 演出の途中の結果と、はじめて開いたときの形か */
-  let pending: { item: GachaItem; first: boolean } | null = null;
+  let pending: { item: GachaItem; kind: SpinKind } | null = null;
   let reelLength = 0;
   let timers: ReturnType<typeof setTimeout>[] = [];
   let rollTimer: ReturnType<typeof setInterval> | null = null;
@@ -158,9 +195,6 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     setWaiting(false);
     const text = it ? sendText(it) : null;
     send.hidden = text === null;
-    lever.textContent = it ? "引き直す" : "もう一度引く";
-    // 誘い文句がない結果（1人で）と外した結果は、「引き直す」が主のボタン
-    lever.classList.toggle("is-primary", text === null);
     if (it && text !== null) {
       quote.textContent = it.invite;
       sendShare.hidden = !canShare();
@@ -183,6 +217,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     lightWindows(it.rare ? 11 : 4);
     shown = it;
     shownId = it.id;
+    if (mode !== "direct") enterResult(it.id);
     updateActions(it);
     const effects = !deps.reducedMotion();
     if (pop && effects) keep(animate(card, CARD_DON, { duration: ms, easing: SPRING }));
@@ -241,7 +276,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     }
     if (stage.name === "spin") beginSpin(p.item, stage.ms);
     else if (stage.name === "hold") beginHold(p.item, stage.ms);
-    else reveal(p.item, { pop: true, full: !p.first, ms: stage.ms });
+    else reveal(p.item, { pop: true, full: true, ms: stage.ms });
     later(stage.ms, () => {
       motion = advance(motion);
       if (motion.playing) runStage();
@@ -249,16 +284,14 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     });
   }
 
-  /** 結果を出す。first：はじめて開いたとき・戻る進むで出すとき（ドンの段だけ、音なし） */
-  function show(it: GachaItem, first: boolean) {
+  /** 結果を出す。direct：/gacha/r/<id> を開いたとき（ドンの段だけ、音なし）。first・repeat：回したとき */
+  function show(it: GachaItem, kind: SpinKind) {
     cancelAll();
     card.classList.remove("is-flash");
-    empty.hidden = true;
-    pending = { item: it, first };
-    const stages = planStages({ rare: it.rare, first, reducedMotion: deps.reducedMotion() });
-    if (first && stages.length > 0) {
-      // はじめて開いたとき（と戻る・進む）のドンは、結果がもう見えている飾り。押下を止めない（スキップの対象にしない）。
-      // 読み上げはドンが終わってから
+    pending = { item: it, kind };
+    const stages = planStages({ rare: it.rare, kind, reducedMotion: deps.reducedMotion() });
+    if (kind === "direct" && stages.length > 0) {
+      // 直接開いたときのドンは、結果がもう見えている飾り。押下を止めない（スキップの対象にしない）。読み上げはドンが終わってから
       motion = IDLE;
       const ms = stages.reduce((sum, s) => sum + s.ms, 0);
       reveal(it, { pop: true, full: false, ms });
@@ -267,7 +300,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     }
     motion = startMotion(stages);
     if (!motion.playing) {
-      reveal(it, { pop: false, full: !first });
+      reveal(it, { pop: false, full: kind !== "direct" });
       settle();
       return;
     }
@@ -297,27 +330,43 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     settle();
   }
 
-  const currentPath = () => (shownId !== null ? `/gacha/r/${shownId}` : win.location.pathname);
+  /** 結果の画面にする（はじめて結果を出したとき）：URL を /gacha/r/<id> に置き換え（クエリなし・履歴を増やさない）、
+   *  ボタンを結果のすぐ下に、条件を「条件を変える」の折りたたみにする（T-86 決めたこと6） */
+  function enterResult(id: number) {
+    win.history.replaceState(null, "", resultPath(id));
+    if (mode === "result") return;
+    mode = "result";
+    machine.after(pullBox);
+    shares.after(more);
+    more.classList.remove("is-flat");
+    more.open = false;
+    lever.textContent = PULL_LABEL.result;
+  }
+
+  /** 件数（条件に合うネタ ○件から1つ）。0件ならボタンを押せなくし、静かな文にする（T-86 決めたこと2） */
+  function updateCount() {
+    const n = candidates(data.items, filters, data.budgets).length;
+    lever.disabled = n === 0;
+    countText.classList.toggle("is-none", n === 0);
+    countText.textContent = n === 0 ? "条件に合うネタがありません。条件をゆるめてみてください" : `条件に合うネタ ${n}件から1つ`;
+  }
 
   function draw() {
     if (motion.playing) {
       finish();
       return;
     }
-    const next = pickItem(data.items, filters, shown?.id ?? null, data.budgets, random);
+    if (mode === "direct") return;
+    // 押した時点で結果を決めてから演出する（飛ばしても結果は変わらない）
+    const next = pickItem(data.items, filters, loadRecent(), shown?.id ?? null, data.budgets, random);
     if (!next) {
-      empty.hidden = false;
-      win.history.replaceState(null, "", `${currentPath()}${filterQuery(filters)}`);
+      updateCount();
       return;
     }
-    if (shown !== null && next.id === shown.id) {
-      // 当てはまるのが今の結果だけ：演出も履歴も増やさず、クエリだけ直す
-      empty.hidden = true;
-      win.history.replaceState(null, "", resultPath(next.id, filters));
-      return;
-    }
-    win.history.pushState(null, "", resultPath(next.id, filters));
-    show(next, false);
+    saveRecent(next.id);
+    const kind: SpinKind = spun ? "repeat" : "first";
+    spun = true;
+    show(next, kind);
   }
 
   // 絞り込み（値は決めた一覧から作る。URL の値は描画しない）
@@ -325,10 +374,11 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   function updateChips() {
     for (const [k, list] of chips) for (const b of list) b.setAttribute("aria-pressed", String((b.dataset.value || null) === filters[k]));
   }
+  /** 条件を変えても自動では引かない。件数だけ変わる（T-86 決めたこと2・6） */
   function setFilter(k: FilterKey, value: string | null) {
     filters = { ...filters, [k]: value };
     updateChips();
-    draw();
+    updateCount();
   }
   const options: Record<FilterKey, readonly string[]> = { budget: data.budgets, people: data.people, place: data.places };
   for (const k of FILTER_KEYS) {
@@ -347,12 +397,6 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   updateChips();
 
   on(lever, "click", () => draw());
-  on($("gacha-clear"), "click", () => {
-    filters = NO_FILTERS;
-    updateChips();
-    empty.hidden = true;
-    draw();
-  });
   on(soundButton, "click", () => {
     const isOn = sound.toggle();
     // 名前は「音」のまま。状態は aria-pressed で伝え、見た目の「入／切」は読ませない
@@ -397,33 +441,23 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     if (key === "Enter" || key === " ") swallowUntil = now() + SWALLOW_MS;
   });
 
-  /** URL（パス・クエリ）から結果を出す。番号が正しくなければ新しく引いて、URL を置き換える */
-  function fromLocation(first: boolean) {
-    filters = readFilters(win.location.search, data);
-    updateChips();
-    const it = resultFromPath(win.location.pathname, data.items);
-    if (it?.retired) {
-      showRetired(it.id);
-      return;
-    }
-    if (it) {
-      show(it, first);
-      return;
-    }
-    // 条件に合うものがない URL でも、結果は1件出す（「この条件の暇つぶしは、まだありません」と条件を外すボタンを添える）
-    const fit = pickItem(data.items, filters, null, data.budgets, random);
-    const next = fit ?? pickItem(data.items, NO_FILTERS, null, data.budgets, random);
-    if (!next) return;
-    win.history.replaceState(null, "", resultPath(next.id, filters));
-    show(next, first);
-    empty.hidden = fit !== null;
+  // 画面の状態を URL のパスで決める（クエリは読まない。T-86「振る舞い 5.」）
+  const direct = resultFromPath(win.location.pathname, data.items);
+  if (direct) {
+    // 直接：結果と「自分もガチャを回す」（ビルドの HTML にある）。条件・件数・音は出さない
+    mode = "direct";
+    if (direct.retired) showRetired(direct.id);
+    else show(direct, "direct");
+  } else {
+    // はじめ：結果を出さない。/gacha/r/<ない番号> は Worker が /gacha に移すが、念のため URL を /gacha にする
+    if (win.location.pathname !== "/gacha") win.history.replaceState(null, "", "/gacha");
+    more.classList.add("is-flat");
+    more.open = true;
+    lever.textContent = PULL_LABEL.idle;
+    updateCount();
+    // JavaScript があるときだけの操作を見せる
+    for (const e of [soundButton, pullBox, more]) e.hidden = false;
   }
-
-  on(win, "popstate", () => fromLocation(true));
-
-  // JavaScript があるときだけの操作を見せる
-  for (const e of [soundButton, lever, filtersBox]) e.hidden = false;
-  fromLocation(true);
 
   return {
     destroy() {

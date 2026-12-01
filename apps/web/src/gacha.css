@@ -1,5 +1,5 @@
 /*
- * 暇つぶしガチャ（apps/web/gacha.html。docs/specs/T-84-gacha.md）の CSS。
+ * 暇つぶしガチャ（apps/web/gacha.html。docs/specs/T-84-gacha.md、はじめの画面と結果の並びは docs/specs/T-86-gacha-spin.md）の CSS。
  * 色は index.css のトークンだけを使う（値を直書きしない。colors.test.ts で確かめる）。ページはいつも夜（night 系のトークン）で、
  * 画面の設定（暗い表示）では変わらないトークンだけを使う。断り・当てはまるものがないときも、赤やエラー色を使わない。
  * 動かすのは transform と opacity だけ（アニメーションも transition も。weight.test.ts で確かめる）。
@@ -61,6 +61,11 @@
     font-size: var(--text-xl);
     font-weight: 900;
     letter-spacing: -0.01em;
+  }
+  .g-lead {
+    margin: 4px 0 0;
+    color: var(--color-on-night-muted);
+    font-size: var(--text-s);
   }
   .g-sound {
     min-height: 36px;
@@ -242,13 +247,36 @@
     font-size: var(--text-s);
     white-space: nowrap;
   }
-  .g-drawing {
-    margin: auto;
-    color: var(--g-card-muted);
-    font-weight: 700;
+  /* はじめの画面（/gacha）：結果の代わりにカプセルの絵（T-86 決めたこと1）。375×667 で「ガチャを回す」まで入る高さ */
+  .g-card.is-idle {
+    align-items: center;
+    justify-content: center;
+    min-height: 132px;
   }
-  .g-card-link {
-    margin: auto 0 0;
+  .g-capsule {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    border-radius: var(--radius-full);
+    background: linear-gradient(var(--color-lamp) 0 50%, var(--g-card) 50% 100%);
+    box-shadow:
+      inset 0 0 0 3px var(--g-card-ink),
+      0 0 0 6px color-mix(in srgb, var(--color-lamp) 22%, transparent);
+  }
+  .g-capsule::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(50% - 1.5px);
+    height: 3px;
+    background: var(--g-card-ink);
+  }
+  .g-idle {
+    margin: 0;
+    color: var(--g-card-muted);
+    font-size: var(--text-s);
+    font-weight: 700;
   }
 
   /* リール（回す・溜めの間だけ中身がある） */
@@ -305,7 +333,11 @@
     color: var(--color-lamp);
   }
 
-  /* 引き直す（台の中、カードのすぐ下。決めたこと9） */
+  /* 「ガチャを回す」「もう一回引く」（はじめは条件の下、結果では台のすぐ下。T-86 決めたこと1・6）。直接開いたときの「自分もガチャを回す」も同じ形 */
+  .g-pullbox,
+  .g-own {
+    margin: 14px 0 0;
+  }
   .g-lever {
     position: relative;
     display: block;
@@ -324,8 +356,26 @@
     transition: transform var(--duration-press) var(--ease-out);
   }
   .g-lever.is-primary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 0;
     background: var(--color-lamp);
     color: var(--color-on-lamp);
+    text-decoration: none;
+  }
+  /* 0件で押せない：静かに薄くする（エラー色にしない） */
+  .g-lever:disabled {
+    border-color: var(--g-line);
+    background: transparent;
+    color: var(--color-on-night-muted);
+    cursor: default;
+  }
+  .g-count {
+    margin: 8px 0 0;
+    color: var(--color-on-night-muted);
+    font-size: var(--text-s);
+    text-align: center;
   }
   .g-lever:active {
     transform: translateY(2px);
@@ -391,10 +441,36 @@
     color: var(--color-on-lamp);
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-lamp) 18%, transparent);
   }
+  /* 条件：はじめは折りたたまずに出し（is-flat。見出しの行を隠す）、結果では「条件を変える」の折りたたみ（T-86 決めたこと6） */
+  .g-more {
+    margin-top: 16px;
+  }
+  .g-more > summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--color-on-night-muted);
+    font-size: var(--text-s);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .g-more > summary::after {
+    content: "▾";
+    margin-left: 6px;
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+  .g-more[open] > summary::after {
+    transform: rotate(180deg);
+  }
+  .g-more.is-flat > summary {
+    display: none;
+  }
+  .g-more.is-flat {
+    margin-top: 12px;
+  }
   .g-filters {
     display: grid;
     gap: 8px;
-    margin-top: 16px;
   }
   .g-frow {
     display: flex;
@@ -423,18 +499,6 @@
     border-color: var(--color-on-night);
     background: var(--color-on-night);
     color: var(--color-on-lamp);
-  }
-  /* 当てはまるものがない：静かな文（エラー色にしない） */
-  .g-empty {
-    margin: 10px 0 0;
-    padding: 10px 12px;
-    border-radius: var(--radius-l);
-    background: var(--color-night-wall);
-    color: var(--color-on-night-muted);
-    font-size: var(--text-s);
-  }
-  .g-empty .g-chip {
-    margin-left: 4px;
   }
   .g-go {
     margin-top: 24px;
