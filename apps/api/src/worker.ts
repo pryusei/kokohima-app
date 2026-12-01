@@ -1,4 +1,5 @@
-import { countPageView, type CountDeps } from "./analytics/application/counts";
+import { countFunnelStep, countPageView, type CountDeps } from "./analytics/application/counts";
+import { loginFrom } from "./analytics/domain/loginFunnel";
 import { createApp, defaultDeps } from "./app";
 import { DORMANCY_BATCH, markDormantConnections, wakeDormantConnections } from "./calendar/application/dormancy";
 import { assignSyncs } from "./calendar/application/sync";
@@ -84,6 +85,21 @@ function countGacha(res: Response, request: Request, count: CountDeps, ctx: Exec
   return res;
 }
 
+/** ログインの画面（SPA の /login） */
+const LOGIN_PATH = "/login";
+
+/**
+ * ログインの画面を GET の 200 で返したときだけ、login_view を `from` ごとに1つ増やす（docs/specs/T-85-signup-funnel.md「振る舞い 1.」）。
+ * HEAD・304 は数えない。ログイン済みかどうかは見ない
+ */
+function countLoginView(res: Response, request: Request, count: CountDeps, ctx: ExecutionContext): Response {
+  // ログインに失敗して戻ってきた画面（?error=）は、ログインの画面を開いた数に入れない（T-85「振る舞い 1.」）
+  if (request.method === "GET" && res.status === 200 && !new URL(request.url).searchParams.has("error")) {
+    countFunnelStep({ step: "login_view", provider: "", detail: loginFrom(new URL(request.url)) }, request, count, ctx);
+  }
+  return res;
+}
+
 /**
  * 要求の振り分け（docs/specs/T-12-release.md「振り分け」）。`/api/` は API、それ以外は画面の静的アセット（ASSETS があるとき）。
  * ASSETS がない環境（ローカル・E2E・単体テスト）は、今までどおりすべて API のアプリが受ける。どの応答にもセキュリティのヘッダーを付ける。
@@ -109,6 +125,7 @@ export async function routeRequest(
   // 返したページ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie によらず数える（docs/specs/T-83-landing-source-count.md 決めたこと9）
   if (isGachaResultPath(pathname)) return countGacha(withPageHeaders(pathname, await fetchGachaResult(request, env.ASSETS)), request, count, ctx);
   if (pathname === GACHA_TOP_PATH) return countGacha(withPageHeaders(pathname, await env.ASSETS.fetch(request)), request, count, ctx);
+  if (pathname === LOGIN_PATH) return countLoginView(withPageHeaders(pathname, await env.ASSETS.fetch(request)), request, count, ctx);
   return withPageHeaders(pathname, await env.ASSETS.fetch(request));
 }
 

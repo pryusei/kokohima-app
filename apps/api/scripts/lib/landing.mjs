@@ -18,8 +18,9 @@ export function landingProblems(html) {
   // 審査の要件：アプリ名が同意画面と同じ・ログインへの入口・プライバシー ポリシーと利用規約へのリンク
   if (!/<title>\s*ここ暇\s*<\/title>/.test(html)) problems.push("landing.html の <title> が「ここ暇」ではありません");
   if (!/<h1\b[^>]*>[^<]*ここ暇[^<]*<\/h1>/.test(html)) problems.push("landing.html の <h1> に「ここ暇」がありません");
+  // ログインへのリンクは、どこから来たかの ?from= を付けてもよい（docs/specs/T-85-signup-funnel.md 決めたこと2）
   for (const href of ["/privacy", "/terms", "/login"]) {
-    if (!new RegExp(`\\bhref\\s*=\\s*["']${href}["']`).test(html)) problems.push(`landing.html に ${href} へのリンクがありません`);
+    if (!new RegExp(`\\bhref\\s*=\\s*["']${href}(?:\\?[^"'#]*)?["']`).test(html)) problems.push(`landing.html に ${href} へのリンクがありません`);
   }
   // 外のオリジンのものを読まない（mailto: は許す）。// で始まるもの（プロトコル相対）も外とみる
   for (const m of html.matchAll(/\b(src|href|srcset|action)\s*=\s*["']?\s*((?:https?:)?\/\/[^"'\s>]*)/gi)) {

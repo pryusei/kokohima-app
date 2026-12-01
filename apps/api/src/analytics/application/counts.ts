@@ -3,7 +3,8 @@ import { clientKeyOf } from "../../http/rateLimit";
 import type { RateLimitGroup } from "../../http/rateLimitGroups";
 import { logEvent } from "../../shared/log/log";
 import { countsCutoffDay, isBot, jstDay, landingSource, type Page, type SignupRoute } from "../domain/landingSource";
-import { addLandingView, addSignup, deleteCountsBefore } from "../infra/repository";
+import { funnelBrowser, type FunnelRow } from "../domain/loginFunnel";
+import { addFunnelStep, addLandingView, addSignup, deleteCountsBefore } from "../infra/repository";
 
 // 紹介のページ・暇つぶしガチャを開いた数と、登録した数（docs/specs/T-83-landing-source-count.md「振る舞い」）。
 // 誰が開いたか・誰が登録したかは残さない。数えるのに失敗しても、ページの返事とログインは変えない
@@ -34,14 +35,45 @@ export function countPageView(
   if (isBot(request.headers.get("User-Agent"))) return;
   const { source, host } = landingSource(new URL(request.url), request.headers.get("Referer"));
   const day = jstDay(deps.now());
-  const ip = request.headers.get("CF-Connecting-IP");
-  const client = ip ? clientKeyOf(ip) : null;
   ctx.waitUntil(
     (async () => {
-      if (client !== null && !(await deps.rateLimit(`${PAGE_VIEWS_GROUP}:${client}`))) return;
+      if (!(await withinPageViewsLimit(request, deps))) return;
       await addLandingView(deps.db, { day, page, source, host });
     })().catch((e: unknown) => {
       logEvent("landing_count_failed", { name: errorName(e) });
+    }),
+  );
+}
+
+/** 同じ IP の数え過ぎを `page_views:<IP>` の上限で抑える。IP が読めないときは上限をかけない（http/rateLimit.ts と同じ） */
+async function withinPageViewsLimit(request: Request, deps: CountDeps): Promise<boolean> {
+  const ip = request.headers.get("CF-Connecting-IP");
+  const client = ip ? clientKeyOf(ip) : null;
+  return client === null || deps.rateLimit(`${PAGE_VIEWS_GROUP}:${client}`);
+}
+
+/**
+ * ログインの画面の表示・ログインの開始・戻ってきた結果を、日ごと・アプリ内ブラウザの種類ごとに1つ増やす（docs/specs/T-85-signup-funnel.md「振る舞い 1.〜3.」）。
+ * 呼ぶ側は、数える段に当たったときだけ呼ぶ（login_view は GET の 200、auth_start は回数の上限を通り止めた方法でないとき）。
+ * ボット（T-83 決めたこと7と同じ判定）は数えない。足すのは ctx.waitUntil で返事のあと（決めたこと4）。失敗は funnel_count_failed。
+ * 同じ IP の数え過ぎは countPageView と同じ `page_views:<IP>` の上限で抑える。User-Agent は種類を決めるのにだけ使い、残さない
+ */
+export function countFunnelStep(
+  row: FunnelRow,
+  request: Request,
+  deps: CountDeps,
+  ctx: Pick<ExecutionContext, "waitUntil">,
+): void {
+  const userAgent = request.headers.get("User-Agent");
+  if (isBot(userAgent)) return;
+  const day = jstDay(deps.now());
+  const browser = funnelBrowser(userAgent);
+  ctx.waitUntil(
+    (async () => {
+      if (!(await withinPageViewsLimit(request, deps))) return;
+      await addFunnelStep(deps.db, { day, browser, ...row });
+    })().catch((e: unknown) => {
+      logEvent("funnel_count_failed", { name: errorName(e) });
     }),
   );
 }
@@ -55,7 +87,7 @@ export async function countSignup(d1: D1Database, route: SignupRoute, now: numbe
   }
 }
 
-/** 日本時間で400日より前の日の行を、2つの表から消す（「振る舞い 5.」） */
+/** 日本時間で400日より前の日の行を、日ごとの数の表（T-83 の2つと T-85 の login_funnel_daily_counts）から消す（「振る舞い 5.」） */
 export async function cleanupLandingCounts(d1: D1Database, now: number) {
   await deleteCountsBefore(d1, countsCutoffDay(now, RETENTION.landingCountsDays));
 }

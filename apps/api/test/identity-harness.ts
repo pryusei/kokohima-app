@@ -117,7 +117,15 @@ export async function createHarness(overrides: Partial<AppDeps> = {}) {
   };
   const app = createApp(deps);
 
-  const request = (path: string, init: RequestInit = {}) => app.request(path, init, bindings);
+  // 返事のあとの処理（ctx.waitUntil。T-85 の数など）を集め、settle で待つ
+  const pending: Promise<unknown>[] = [];
+  const executionCtx = {
+    waitUntil: (p: Promise<unknown>) => void pending.push(p),
+    passThroughOnException: () => {},
+    props: {},
+  } as unknown as ExecutionContext;
+  const request = (path: string, init: RequestInit = {}) => app.request(path, init, bindings, executionCtx);
+  const settle = () => Promise.all(pending.splice(0));
 
   async function signIdToken(
     provider: ProviderName,
@@ -220,6 +228,8 @@ export async function createHarness(overrides: Partial<AppDeps> = {}) {
     ctx: { env: bindings, deps },
     clock,
     request,
+    /** request の返事のあとに waitUntil へ渡った処理を待つ */
+    settle,
     tokenRequests,
     verifyRequests,
     setVerifyResponder: (r: typeof verifyResponder | null) => {
