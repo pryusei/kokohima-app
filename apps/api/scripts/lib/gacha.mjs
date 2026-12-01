@@ -30,7 +30,9 @@ function pageProblems(name, html) {
   if (/\sstyle\s*=/i.test(html)) problems.push(`${name} に style 属性があります`);
   if (/<!--/.test(html)) problems.push(`${name} に HTML のコメント（差し込み口の残り）があります`);
   // 外のオリジンのものを読まない・指さない（OGP の meta の content は除く。シェアの URL は画面の JavaScript が組み立てる）
+  // 本番のオリジン（https://kokohima.app/）は外ではない（canonical。docs/specs/T-87-seo-basics.md 決めたこと5）
   for (const m of html.matchAll(/\b(src|href|srcset|action)\s*=\s*["']?\s*((?:https?:)?\/\/[^"'\s>]*)/gi)) {
+    if (isOwnOrigin(m[2])) continue;
     problems.push(`${name} に外のオリジンを指す ${m[1]} があります（${m[2]}）`);
   }
   return problems;
@@ -64,4 +66,9 @@ export function gachaDistProblems({ pages, ids, jsGzipBytes }) {
     problems.push(`ガチャの JavaScript が gzip で ${jsGzipBytes} バイトあります（${GACHA_JS_GZIP_LIMIT} バイトまで）`);
   }
   return problems;
+}
+
+/** 本番のオリジンの URL か（`https://kokohima.app/` で始まる。`https://kokohima.app.example/` などは外） */
+export function isOwnOrigin(url) {
+  return url === "https://kokohima.app" || url.startsWith("https://kokohima.app/");
 }

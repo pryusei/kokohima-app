@@ -32,6 +32,8 @@ describe("結果のページ", () => {
     expect(meta(doc, "og:description")).toBe(it.description);
     expect(meta(doc, "og:image")).toBe("https://kokohima.app/gacha/og/37.jpg");
     expect(meta(doc, "og:url")).toBe("https://kokohima.app/gacha/r/37");
+    // canonical は og:url と同じ（docs/specs/T-87-seo-basics.md 決めたこと5）
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://kokohima.app/gacha/r/37");
     expect(meta(doc, "twitter:card")).toBe("summary_large_image");
     const card = doc.getElementById("gacha-card");
     expect(card?.querySelector(".g-no")?.textContent).toBe("No.37");
@@ -63,6 +65,7 @@ describe("結果のページ", () => {
     expect(doc.title).toBe("暇つぶしガチャ | ここ暇");
     expect(meta(doc, "og:image")).toBe("https://kokohima.app/gacha/og/default.jpg");
     expect(meta(doc, "og:url")).toBe("https://kokohima.app/gacha");
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://kokohima.app/gacha");
     const card = doc.getElementById("gacha-card");
     expect(card?.classList.contains("is-idle")).toBe(true);
     expect(card?.querySelector(".g-no, h2")).toBeNull();

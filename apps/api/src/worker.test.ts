@@ -52,21 +52,32 @@ function fakeAssets() {
       if (path === "/assets/moved.js") return Response.redirect("https://kokohima.app/", 307);
       if (path === "/sw.js")
         return new Response("self", { headers: { "Content-Type": "text/javascript", "Cache-Control": "public, max-age=3600" } });
-      if (req.headers.get("If-None-Match")) return new Response(null, { status: 304, headers: { ETag: '"a"' } });
+      if (req.headers.get("If-None-Match") && (path === "/" || path === "/landing")) return new Response(null, { status: 304, headers: { ETag: '"a"' } });
       // 紹介のページ（docs/specs/T-44-landing.md）。もとの Vary を付けて返す（Worker が Cookie を足しても残ることを確かめる）
       if (path === "/landing")
         return new Response("<!doctype html><h1>ここ暇</h1>", {
           headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=600", Vary: "Accept-Encoding" },
         });
-      // SPA：見つからない経路も index.html
-      return new Response("<!doctype html><div id=root></div>", {
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "public, max-age=600",
-          "Content-Security-Policy": "default-src *",
-          "X-Frame-Options": "ALLOWALL",
-        },
-      });
+      // 暇つぶしガチャ（静的なファイル。番号は Worker が先に確かめる）
+      if (path === "/gacha" || path.startsWith("/gacha/r/"))
+        return new Response(req.method === "HEAD" ? null : "<!doctype html><h1>暇つぶしガチャ</h1>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
+      // 404 のページ（docs/specs/T-87-seo-basics.md 決めたこと4）
+      if (path === "/notfound")
+        return new Response(req.method === "HEAD" ? null : "<!doctype html><h1>ページが見つかりません</h1>", {
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=600" },
+        });
+      // SPA の入口（Worker が SPA の経路を / に置き換えて取る）
+      if (path === "/")
+        return new Response("<!doctype html><div id=root></div>", {
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "public, max-age=600",
+            "Content-Security-Policy": "default-src *",
+            "X-Frame-Options": "ALLOWALL",
+          },
+        });
+      // not_found_handling: none（ないファイルは 404。T-87 決めたこと3）
+      return new Response(null, { status: 404 });
     },
   };
   return { seen, assets: assets as unknown as Fetcher };
@@ -126,7 +137,8 @@ describe("振り分け", () => {
       expect(res.headers.get("Content-Security-Policy"), path).toBe(PAGE_CSP);
     }
     expect(app.seen).toEqual([]);
-    expect(assets.seen).toHaveLength(5);
+    // どれも SPA の経路でもファイルでもないので、静的アセットを見たあと 404 のページを取る（T-87）
+    expect(assets.seen.map((s) => s.path)).toEqual(["/api", "/notfound", "/apix", "/notfound", "//api/v1/me", "/notfound", "/%61pi/v1/me", "/notfound", "/API/v1/me", "/notfound"]);
   });
 
   it("画面の側の GET・HEAD 以外は405と Allow（/__e2e__ も）", async () => {
@@ -208,12 +220,13 @@ describe("セキュリティのヘッダー", () => {
     const notModified = await call("/assets/app.js", { headers: { "If-None-Match": '"b"' } });
     expect(notModified.status).toBe(304);
     expect(notModified.headers.get("Cache-Control")).toBe(IMMUTABLE_ASSET_CACHE);
-    // 見つからない資産は SPA の index.html が返る。HTML なので no-cache のまま（長く持たせない）
-    expect((await call("/assets/missing-abc.js")).headers.get("Cache-Control")).toBe("no-cache");
-    // その再検証の304（Content-Type なし。SPA の入口かもしれない）には immutable を付けない
+    // 見つからない資産は 404 のページ（T-87）。HTML なので no-cache のまま（長く持たせない）。条件付きでも 304 にしない
+    const missing = await call("/assets/missing-abc.js");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("Cache-Control")).toBe("no-cache");
     const bare = await call("/assets/missing-abc.js", { headers: { "If-None-Match": '"a"' } });
-    expect(bare.status).toBe(304);
-    expect(bare.headers.get("Cache-Control")).toBeNull();
+    expect(bare.status).toBe(404);
+    expect(bare.headers.get("Cache-Control")).toBe("no-cache");
     const bareAsset = await call("/assets/bare.js", { headers: { "If-None-Match": '"c"' } });
     expect(bareAsset.status).toBe(304);
     expect(bareAsset.headers.get("Cache-Control")).toBeNull();
@@ -310,7 +323,8 @@ describe("/ の振り分け（紹介のページ）", () => {
       await call(path);
       await call(path, { headers: { Cookie: "__Host-kh_rt=x" } });
     }
-    expect(assets.seen.map((s) => s.path)).toEqual(paths.flatMap((p) => [p, p]));
+    // SPA の経路は / を取る（index.html。T-87）。/landing は静的なファイルのまま
+    expect(assets.seen.map((s) => s.path)).toEqual(paths.flatMap((p) => (p === "/landing" ? [p, p] : ["/", "/"])));
     const other = await call("/login");
     expect(other.headers.get("Vary")).toBeNull();
   });
@@ -433,9 +447,9 @@ describe("/ の紹介のページを開いた数", () => {
     ]);
   });
 
-  it("SPA に落ちる /gacha/xyz・/gacha/・/gachax と、/gacha・/gacha/r/<番号> の HEAD は数えない", async () => {
+  it("ない /gacha/xyz・/gachax（404。T-87）、/gacha/（この偽物では 404。本番は静的アセットが /gacha へ 307）と、/gacha・/gacha/r/<番号> の HEAD は数えない", async () => {
     const c = counting();
-    for (const path of ["/gacha/xyz", "/gacha/", "/gachax"]) expect((await c.call(path)).status, path).toBe(200);
+    for (const path of ["/gacha/xyz", "/gacha/", "/gachax"]) expect((await c.call(path)).status, path).toBe(404);
     expect((await c.call("/gacha", { method: "HEAD" })).status).toBe(200);
     expect((await c.call("/gacha/r/37", { method: "HEAD" })).status).toBe(200);
     await c.settle();
@@ -536,8 +550,8 @@ describe("/login のログインの画面を開いた数（login_view）", () =>
     const res = await c.call("/login?from=lp_hero");
     expect(res.status).toBe(200);
     expect(c.pending).toHaveLength(1);
-    // 静的アセットには、もとの要求（クエリつき）をそのまま渡す
-    expect(c.seen.at(-1)).toMatchObject({ path: "/login", search: "?from=lp_hero" });
+    // 静的アセットには、パスを / にした要求（クエリはそのまま）を渡す（SPA の入口。T-87）
+    expect(c.seen.at(-1)).toMatchObject({ path: "/", search: "?from=lp_hero" });
     await c.call("/login?from=lp_hero");
     await c.call("/login?from=lp_header", { headers: { "User-Agent": LINE_UA } });
     await c.call("/login?from=lp_end", { headers: { "User-Agent": TIKTOK_UA, Cookie: "__Host-kh_rt=x" } });
@@ -694,10 +708,10 @@ describe("apple-app-site-association（docs/specs/T-72-ios-app.md「API」）", 
     }
   });
 
-  it("ほかの .well-known のパス・末尾のスラッシュつきは今までどおり画面の側（静的アセット）", async () => {
+  it("ほかの .well-known のパス・末尾のスラッシュつきは今までどおり画面の側（静的アセット。なければ 404。T-87）", async () => {
     const { assets, call } = setupWith("ABCDE12345");
-    await call("/.well-known/apple-app-site-association/");
-    await call("/.well-known/assetlinks.json");
-    expect(assets.seen.map((s) => s.path)).toEqual(["/.well-known/apple-app-site-association/", "/.well-known/assetlinks.json"]);
+    expect((await call("/.well-known/apple-app-site-association/")).status).toBe(404);
+    expect((await call("/.well-known/assetlinks.json")).status).toBe(404);
+    expect(assets.seen.map((s) => s.path)).toEqual(["/.well-known/apple-app-site-association/", "/notfound", "/.well-known/assetlinks.json", "/notfound"]);
   });
 });

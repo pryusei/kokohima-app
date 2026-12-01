@@ -202,6 +202,57 @@ test("紹介のページからホーム画面に追加しても、start_url の 
   expect(manifest).toMatchObject({ start_url: "/", scope: "/", id: "/" });
 });
 
+// 検索とリンクの見え方の土台（docs/specs/T-87-seo-basics.md「テスト計画」の E2E）。本番と同じ形
+test.describe("robots.txt・sitemap.xml・404・OGP", () => {
+  test("robots.txt は text/plain、sitemap.xml は XML でガチャの結果を含む", async ({ request }) => {
+    const robots = await request.get("/robots.txt");
+    expect(robots.status()).toBe(200);
+    expect(robots.headers()["content-type"]).toContain("text/plain");
+    expect(await robots.text()).toContain("Sitemap: https://kokohima.app/sitemap.xml");
+    const sitemap = await request.get("/sitemap.xml");
+    expect(sitemap.status()).toBe(200);
+    expect(sitemap.headers()["content-type"]).toMatch(/^(application|text)\/xml/);
+    const xml = await sitemap.text();
+    for (const loc of ["https://kokohima.app/", "https://kokohima.app/gacha", "https://kokohima.app/gacha/r/1", "https://kokohima.app/privacy"]) {
+      expect(xml).toContain(`<loc>${loc}</loc>`);
+    }
+  });
+
+  test("ないパスは 404 で案内のページ（トップへのリンク）が出て、CSP の違反がない。/wp-login.php も 404", async ({ page, request }) => {
+    const violations = await watchViolations(page);
+    const res = await page.goto("/definitely-not-a-page-xyz");
+    expect(res?.status()).toBe(404);
+    await expect(page.getByRole("heading", { name: "ページが見つかりません", level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: "ここ暇のトップへ" })).toHaveAttribute("href", "/");
+    await page.waitForLoadState("networkidle");
+    expect(await violations()).toEqual([]);
+    expect((await request.get("/wp-login.php")).status()).toBe(404);
+  });
+
+  test("SPA の経路（/privacy・/login・/invites/abc）を直接開くと 200 で画面が出る", async ({ page, request }) => {
+    for (const path of ["/privacy", "/login", "/invites/abc", "/settings/account"]) {
+      expect((await request.get(path)).status(), path).toBe(200);
+    }
+    const res = await page.goto("/privacy");
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { name: "プライバシー ポリシー", level: 1 })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "プライバシー ポリシー", level: 1 })).toBeVisible();
+  });
+
+  test("/（ログインなし）の静的な HTML に OGP・twitter:card・canonical があり、og:image が取れる", async ({ request }) => {
+    const html = await (await request.get("/")).text();
+    expect(html).toContain('<meta property="og:title" content="ここ暇" />');
+    expect(html).toContain('<meta property="og:image" content="https://kokohima.app/landing/og.jpg" />');
+    expect(html).toContain('<meta property="og:url" content="https://kokohima.app/" />');
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    expect(html).toContain('<link rel="canonical" href="https://kokohima.app/" />');
+    const image = await request.get("/landing/og.jpg");
+    expect(image.status()).toBe(200);
+    expect(image.headers()["content-type"]).toBe("image/jpeg");
+  });
+});
+
 // 暇つぶしガチャ（docs/specs/T-84-gacha.md・docs/specs/T-86-gacha-spin.md「テスト計画」の E2E）。ログインなし・本番と同じ形
 test.describe("暇つぶしガチャ", () => {
   const card = (page: Page) => page.locator("#gacha-card");
