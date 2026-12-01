@@ -368,7 +368,7 @@ export function PrivacyPage() {
             {R.staleNotificationOutboxDays}日で消します。うまく処理できなかった記録は{P.deadLetterQueueDays}日で消えます。
           </li>
           <li>二重の送信を防ぐための記録：{R.idempotencyKeysHours}時間で消します。</li>
-          <li>紹介のページと暇つぶしガチャを開いた回数と、登録した人の数（日ごとの数だけ）：その日から{R.landingCountsDays}日を過ぎたら消します。</li>
+          <li>紹介のページと暇つぶしガチャを開いた回数、ログインの画面を開いた回数とログインを始めた・終えた回数、登録した人の数（日ごとの数だけ）：その日から{R.landingCountsDays}日を過ぎたら消します。</li>
           <li>
             問い合わせ：運営に届けたら、このサービスのデータベースから内容を消します。うまく届かなかったものは、処理の記録として
             {R.processedOutboxDays}日で消えます。運営の連絡用の Slack に届いたものは、対応を終えたら消し、遅くとも Slack に届いてから

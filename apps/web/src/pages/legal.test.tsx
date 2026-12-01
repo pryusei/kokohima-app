@@ -805,7 +805,7 @@ describe("紹介のページの流入元と登録した数の本文（T-83）", 
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(items).toContain(
-      `紹介のページと暇つぶしガチャを開いた回数と、登録した人の数（日ごとの数だけ）：その日から${RETENTION.landingCountsDays}日を過ぎたら消します。`,
+      `紹介のページと暇つぶしガチャを開いた回数、ログインの画面を開いた回数とログインを始めた・終えた回数、登録した人の数（日ごとの数だけ）：その日から${RETENTION.landingCountsDays}日を過ぎたら消します。`,
     );
     expect(RETENTION.landingCountsDays).toBe(400);
     // 「10.」：新しい Cookie は使わず、招待・輪の Cookie があるかだけを見る
