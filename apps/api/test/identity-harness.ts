@@ -119,11 +119,11 @@ export async function createHarness(overrides: Partial<AppDeps> = {}) {
 
   // 返事のあとの処理（ctx.waitUntil。T-85 の数など）を集め、settle で待つ
   const pending: Promise<unknown>[] = [];
-  const executionCtx: ExecutionContext = {
+  const executionCtx = {
     waitUntil: (p: Promise<unknown>) => void pending.push(p),
     passThroughOnException: () => {},
     props: {},
-  };
+  } as unknown as ExecutionContext;
   const request = (path: string, init: RequestInit = {}) => app.request(path, init, bindings, executionCtx);
   const settle = () => Promise.all(pending.splice(0));
 

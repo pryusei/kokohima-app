@@ -56,7 +56,7 @@ const authStartLimit = rateLimit({
  * 返事の形は変えない。ExecutionContext がない呼び出し（単体テストの一部）では数えない
  */
 function countStep(c: Context<AppEnv>, row: FunnelRow) {
-  let executionCtx: ExecutionContext;
+  let executionCtx: Pick<ExecutionContext, "waitUntil">;
   try {
     executionCtx = c.executionCtx;
   } catch {
