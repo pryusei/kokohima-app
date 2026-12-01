@@ -27,7 +27,7 @@
    SPA の経路は、Worker が `index.html` を返す（パスを `/` に置き換えて静的アセットから取る）。静的アセットの設定は `not_found_handling` を `single-page-application` から `none` にする（ないファイルを `index.html` で埋めない）。
 4. **404 のページ**：ビルドの入口に `notfound.html` を足す（JavaScript なし・`noindex`）。ここ暇の見た目（T-11 のトークン）で、「ページが見つかりません」・短い説明・「ここ暇のトップへ」（`/`）・「暇つぶしガチャ」（`/gacha`）。断り・エラーの色は使わない（静かな表示）。`/notfound` を直接開いても 404。`HEAD` は本文なしの 404。iOS のアプリ用のビルドには入れない。
 5. **OGP と canonical**（静的な HTML に書く。X・LINE などのクローラーは JavaScript を動かさない）：
-   - 紹介のページ（`landing.html`。T-82 決めたこと6）：`og:type`「website」・`og:site_name`「ここ暇」・`og:locale`「ja_JP」・`og:title`「ここ暇」・`og:description`（`meta description` と同じ）・`og:image`「https://kokohima.app/landing/og.jpg」（1200×630 の JPEG。紹介のページの最初の1画面を撮ったもの）・`og:url`「https://kokohima.app/」・`twitter:card`「summary_large_image」・`<link rel="canonical" href="https://kokohima.app/">`。
+   - 紹介のページ（`landing.html`。T-82 決めたこと6）：`og:type`「website」・`og:site_name`「ここ暇」・`og:locale`「ja_JP」・`og:title`「ここ暇」・`og:description`（`meta description` と同じ）・`og:image`「https://kokohima.app/landing/og.jpg」（1200×630 の JPEG。紹介のページの最初の1画面を撮ったもの。大きさを `og:image:width`・`og:image:height` でも書く）・`og:url`「https://kokohima.app/」・`twitter:card`「summary_large_image」・`<link rel="canonical" href="https://kokohima.app/">`。
    - 暇つぶしガチャ（`/gacha`・`/gacha/r/<id>`）：今の OGP はそのまま。`og:url` と同じ URL の `<link rel="canonical">` を足す。
    - SPA（`index.html`）は変えない（パスごとに canonical を静的に書けないため）。
 6. **壊さないもの**：`/gacha/r/<id>` の HTML と OGP・ない番号の `/gacha` へのリダイレクト（T-86）・リンクの受け口・API・`/` のログインの Cookie による振り分け（T-44）・開いた回数の数え方（T-83・T-85。404 は数えない）・WAF（このタスクでは触らない。`/wp-...` などは 404 になる）。
@@ -87,4 +87,5 @@
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
 | 2026-12-01 | 実装：状態を実装済みに、テスト計画に印を付け、「実装で決めたこと」を足した。T-12 の `not_found_handling` の記述も直した | T-87 実装PR |
+| 2026-12-01 | レビューの指摘を反映：iOS のアプリ用のビルドに入らないことのテスト（`apps/web/seo/appBuild.test.ts`）を足し、T-12・T-19・T-44・T-82・T-83・T-84 の古い記述（振り分け・`not_found_handling`・外のオリジンの検査・`/gacha/xyz`）を直した | 実装PRのレビュー |
 | 2026-12-01 | 作成 | 司令塔のリレー（オーナーの指示・最優先。公開前チェックリストとの照合で見つかった robots.txt・sitemap.xml・ソフト404・OGP） |

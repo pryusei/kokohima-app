@@ -27,6 +27,13 @@ describe("SPA の経路の表", () => {
     expect(isSpaPath("/settings/help")).toBe(true);
   });
 
+  it("App.tsx が pathname を見る書き方は、上の2つ（===・正規表現）と /settings/ の startsWith だけ（ほかの書き方で経路を足すと、表への足し忘れを見逃すため）", () => {
+    const uses = [...app.matchAll(/pathname\.(\w+)\(/g)].map((m) => m[1]);
+    expect([...new Set(uses)]).toEqual(["startsWith"]);
+    expect([...app.matchAll(/pathname\.startsWith\("([^"]*)"\)/g)].map((m) => m[1])).toEqual(["/settings/"]);
+    expect(app).not.toMatch(/pathname\s*(?:!==|==(?!=)|\.includes|\.match|\.endsWith)/);
+  });
+
   it("表にないもの（ないパス・区切りが多い・似た名前・攻撃の探り）は当てはまらない", () => {
     for (const p of [
       "/x",

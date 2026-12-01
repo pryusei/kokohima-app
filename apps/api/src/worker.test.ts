@@ -447,7 +447,7 @@ describe("/ の紹介のページを開いた数", () => {
     ]);
   });
 
-  it("ない /gacha/xyz・/gacha/・/gachax（404。T-87）と、/gacha・/gacha/r/<番号> の HEAD は数えない", async () => {
+  it("ない /gacha/xyz・/gachax（404。T-87）、/gacha/（この偽物では 404。本番は静的アセットが /gacha へ 307）と、/gacha・/gacha/r/<番号> の HEAD は数えない", async () => {
     const c = counting();
     for (const path of ["/gacha/xyz", "/gacha/", "/gachax"]) expect((await c.call(path)).status, path).toBe(404);
     expect((await c.call("/gacha", { method: "HEAD" })).status).toBe(200);

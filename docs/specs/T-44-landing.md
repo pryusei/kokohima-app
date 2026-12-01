@@ -125,7 +125,7 @@ Google の OAuth の審査（#199。使うスコープはすべて機微でな�
   - `dist/landing.html` がある。
   - `landing.html` に `<script` が1つもない（`src` があっても止める）。インラインの `style` 要素・`style` 属性がない（`index.html` と同じ検査）。
   - `landing.html` に、`<title>ここ暇</title>`・`<h1` の中の「ここ暇」・`href="/privacy"`・`href="/terms"`・`href="/login"` がある。
-  - 外のオリジンを指す `src`・`href`（`http://`・`https://`・`//` で始まるもの）がない。ただし `mailto:` は許す。
+  - 外のオリジンを指す `src`・`href`（`http://`・`https://`・`//` で始まるもの）がない。ただし `mailto:` と、本番のオリジン（`https://kokohima.app/`。canonical。docs/specs/T-87-seo-basics.md）は許す。
   - HTML のコメント（`<!--`）がない（vite は HTML を圧縮しないので、そのまま本番に出る。説明は `landing.css` の冒頭に書く）。
 - 本番のビルド（`pnpm --filter api build:prod`）でこの検査が回る（今までどおり）。
 

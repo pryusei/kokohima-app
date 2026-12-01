@@ -109,7 +109,7 @@ v2（司令塔から。オーナーが承認した100件）の表の列：`#`・
 - `/gacha` 自体の OGP は、ガチャ全体の絵（`/gacha/og/default.jpg`）。`/gacha` を開いたときの最初のカードは、HTML には「引いています」だけを書き、画面の JavaScript が1件を選んで出す。
 - 結果のページは、JavaScript なしで結果のカードと本体へのリンクが読める（引き直し・絞り込み・シェアのボタンは JavaScript があるときだけ出す）。
 - `dist/gacha/404.html`（「この結果はありません」と、ガチャへのリンク）も作る。JavaScript とデータを入れない静的なページで、`noindex`。
-- 作った HTML は `apps/api/scripts/check-web-dist.mjs`（CI と deploy:prod の前）でも確かめる：結果ごとのページと 404 がある・データにない番号のページがない・script は同じオリジンの `src` かデータの JSON だけ（404 は script なし）・style とコメント（差し込み口の残り）がない・外のオリジンを指す `src`・`href` がない・ガチャの JavaScript が gzip で 20KB 以内。
+- 作った HTML は `apps/api/scripts/check-web-dist.mjs`（CI と deploy:prod の前）でも確かめる：結果ごとのページと 404 がある・データにない番号のページがない・script は同じオリジンの `src` かデータの JSON だけ（404 は script なし）・style とコメント（差し込み口の残り）がない・外のオリジンを指す `src`・`href` がない（本番のオリジンの canonical は除く。T-87）・ガチャの JavaScript が gzip で 20KB 以内。
 - iOS のアプリ用のビルド（`--mode app`）には、ガチャの入口も、`public` から写る OGP の画像（`gacha/`）も入れない。
 
 ### 4. OGP の画像（`scripts/gacha-og.spec.ts`）
@@ -123,7 +123,7 @@ v2（司令塔から。オーナーが承認した100件）の表の列：`#`・
 - セキュリティのヘッダー・CSP は今の画面と同じ（T-12）。`Cache-Control` は今の決まりのまま（HTML は `no-cache`、ほかは静的アセットの既定）。
 
 ### 6. 数える（T-83 の枠組み）
-- T-83 の実装PR（#317）で数える（決めたこと7）。Worker が `GET /gacha`（完全一致）と番号の正しい `GET /gacha/r/<番号>` を 200 で返したときだけ、`landing_daily_counts` の `(日, "gacha", 来た元, ホスト)` を1つ足す。404・HEAD・SPA に落ちる `/gacha/xyz` は数えない。来た元の決め方・ボットの除き方・残さないものは T-83 と同じ。ログイン済みかどうかは見ない（ガチャはログインと関係がないため）。
+- T-83 の実装PR（#317）で数える（決めたこと7）。Worker が `GET /gacha`（完全一致）と番号の正しい `GET /gacha/r/<番号>` を 200 で返したときだけ、`landing_daily_counts` の `(日, "gacha", 来た元, ホスト)` を1つ足す。404・HEAD・ない `/gacha/xyz`（T-87 から 404）は数えない。来た元の決め方・ボットの除き方・残さないものは T-83 と同じ。ログイン済みかどうかは見ない（ガチャはログインと関係がないため）。
 - 本体への遷移は、紹介のページの `src=gacha`（`(日, "landing", "gacha")`）で数える。
 - 友達に送った結果から来た人は、ガチャのページの `src=friend`（`(日, "gacha", "friend")`）で数える。戦略の KPI の経路別では、手渡し経由に近い数として見る。
 - 2週目の判定では、`gacha` のページを開いた数と、`landing` の `gacha` から来た数を並べて、送客の割合を見る。
