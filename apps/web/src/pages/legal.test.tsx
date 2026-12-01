@@ -708,6 +708,10 @@ describe("誘いのリンクの本文（T-37）", () => {
     expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
       "招待リンク・輪のリンク・誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）",
     );
+    // 暇つぶしガチャの直近の番号（docs/specs/T-86-gacha-spin.md 決めたこと10）
+    expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
+      "暇つぶしガチャで同じ結果が続けて出ないように、直近に出た結果の番号（5件まで）を、そのタブを閉じるまでブラウザのストレージに置きます。運営には送りません。",
+    );
   });
 });
 

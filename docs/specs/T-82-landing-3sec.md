@@ -1,6 +1,6 @@
 # T-82 仕様書：紹介のページを3秒で分かるようにする（最初の1画面・アプリ内ブラウザ）
 
-- 状態：一部実装済み（決めたこと4。実装PR）
+- 状態：一部実装済み（決めたこと4。実装PR。決めたこと6は T-87（docs/specs/T-87-seo-basics.md）で実装）
 - タスク票：なし（この仕様書が兼ねる。司令塔の割り振り「LP 改善の診断と改善案」。番号はこのPRで台帳 docs/tasks/REGISTRY.md に足した）
 - 関係する要件：要求定義書「デザイン原則」、F-01（認証）、F-03（ここ暇）
 - 関係する仕様書：T-44（docs/specs/T-44-landing.md。JavaScript を置かない・ブランドの確認の要件）、T-61（docs/specs/T-61-landing-lamps.md。今の夜の街の見せ方）、T-78（docs/specs/T-78-landing-real-screens.md。実際の画面の画像とさわれる見本。実装は #304）、T-28（docs/specs/T-28-line-share.md。LINE のアプリ内ブラウザの帯）、T-32（ログインの画面）、T-11（docs/specs/T-11-design.md。トークン）、T-56（動き）
@@ -24,7 +24,7 @@ TikTok などの短い動画から、スマートフォンのアプリ内ブラ�
 3. **アプリ名は変えない。** `<title>`・`<h1>`（ロゴ）・`apple-mobile-web-app-title` は「ここ暇」のまま（T-44 決めたこと4。Google のブランドの確認で、同意画面のアプリ名と同じである必要があるため）。何のアプリかは、`h1` ではなく決めたこと2の見出しと `meta description` で言う。
 4. **アプリ内ブラウザの案内を、TikTok・Instagram・X・Facebook に広げる。** ログインの画面（`/login`。SPA なので JavaScript がある）と、招待・輪の受け口で、UA でこれらのアプリ内ブラウザを見分け、LINE と同じ形の帯「ブラウザで開き直してください」を出す。「LINEでログイン」を上に置く。T-28 決めたこと3と同じく、外れても帯が出ない・余計に出るだけで害が小さい。T-25 の「UA で判定しない」の例外を、T-28 に続けて広げる。（A＝画面で見分けて帯を出す／B＝紹介のページにいつも1文、のうち A に決めた）帯の文は仮で、オーナーの実機の確認（確認事項1）の結果で直す。
 5. **「さわってみる」を上に上げる。** 並びを、最初の1画面 → 「さわってみる」（T-78）→ 3つの場面（今の4つを「置く」「誘われる」「断るのも簡単」に縮める。予定の場面は「誘われる」に1行で足す）→ 「実際の画面」の「ここ暇」の画像 → 最後の誘い にする。最初の1画面のすぐ下で、さわって分かる。（A＝この並び／B＝T-78 の並びのまま、のうち A に決めた）
-6. **OGP を足す。** `og:title`「ここ暇」、`og:description`（`meta description` と同じ）、`og:image`（1200×630 の PNG を `apps/web/public/landing/og.png` に置く。最初の1画面と同じ見せ方の絵。画像は撮り直しのスクリプトで作る）、`og:type`「website」、`twitter:card`「summary_large_image」。すべて同じオリジン（`https://kokohima.app/...`）。
+6. **OGP を足す。** `og:title`「ここ暇」、`og:description`（`meta description` と同じ）、`og:image`（1200×630 の画像を `apps/web/public/landing/` に置く。最初の1画面と同じ見せ方の絵。T-87 で `og.jpg`（JPEG。PNG より軽い）にし、本番と同じ形で最初の1画面を撮った。撮り方は `apps/web/public/landing/README.md`）、`og:type`「website」、`twitter:card`「summary_large_image」。すべて同じオリジン（`https://kokohima.app/...`）。
 7. **動きは CSS だけで、1つ。** 「みんな」の画面の後ろの窓が、順に1つずつ灯る（3つ、合わせて約3秒で1回り）。`prefers-reduced-motion: reduce` では動かさず、灯った形で止める（T-56）。JavaScript は置かない（T-44 決めたこと2）。
 8. **スマートフォンの下に、はじめるの帯を出し続ける。** 幅640px 未満で、最初の1画面の「はじめる」が画面の外に出たあとも押せるよう、画面の下に `position: sticky` の帯（「はじめる」と「Google か LINE で、すぐ始められます」）を置く。JavaScript なしでできる。最後の誘いの節では重ならない（帯を `main` の中に置き、`main` の終わりで止まる）。
 
@@ -60,10 +60,10 @@ TikTok などの短い動画から、スマートフォンのアプリ内ブラ�
 
 ### 5. OGP とページの情報（決めたこと6）
 - `<meta property="og:...">` と `<meta name="twitter:card">` を `landing.html` の `head` に足す。`og:url` は `https://kokohima.app/`。
-- `og.png` の作り方：T-78 の撮り直しのスクリプト（`scripts/landing-screens.spec.ts`）に、紹介のページの最初の1画面を 1200×630 で撮る手順を足す（CI では回さない）。
+- `og.jpg` の作り方：本番と同じ形（`pnpm --filter api dev:assets`）で、紹介のページの最初の1画面を 1200×630・JPEG で撮る（T-87。`apps/web/public/landing/README.md`）。
 
 ### 6. ビルドの検査と既存のテスト
-- `landingProblems` は変えない（`script`・`style` 属性・外のオリジン・コメントがないこと）。`og:image` などの URL は同じオリジン。
+- `landingProblems` は、本番のオリジン（`https://kokohima.app/`）の canonical を外のオリジンとみないようにした（T-87）。ほか（`script`・`style` 属性・外のオリジン・コメントがないこと）は変えない。`og:image` などの URL は同じオリジン。
 - `apps/web/src/ui/colors.test.ts` の紹介のページの検査（既定の色を使わない）は残す。
 
 ## 認可と秘匿
@@ -109,3 +109,4 @@ TikTok などの短い動画から、スマートフォンのアプリ内ブラ�
 | 2026-11-30 | 作成。診断と、決めたこと1〜8（推奨つき） | 司令塔の割り振り（TikTok などからの流入で3秒で分かる） |
 | 2026-11-30 | 決めたこと1・2・4・5を A に決めた。アプリ内ブラウザの帯の文は、実機の確認まで仮にした | 司令塔の回答 |
 | 2026-12-01 | 決めたこと4を実装した（実装PR）。見分けの関数の置き場所を `packages/shared/src/inAppBrowser.ts` に直し、帯を出す場所にここどう？の受け口（T-37）を足した | T-85 の Worker でも使うため。T-37 で帯の場所が4つになったため |
+| 2026-12-01 | 決めたこと6（OGP）を T-87 で実装した。画像は `og.jpg`（JPEG）にし、本番と同じ形で撮った。canonical も足し、`landingProblems` は本番のオリジンを外とみないようにした。テストは `apps/web/src/landingOgp.test.ts` | T-87 実装PR |

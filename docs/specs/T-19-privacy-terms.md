@@ -115,7 +115,7 @@ Google の OAuth は、審査を受けずに本番の公開ステータスにす
 
 ### 1. 経路と描画
 - 経路は `/privacy`（プライバシー ポリシー）と `/terms`（利用規約）。
-- 本番では、`not_found_handling: single-page-application`（T-12）で `index.html` が返るので、直接開いても、再読み込みしても画面が出る。wrangler の設定は変えない。
+- 本番では、Worker が SPA の経路の表（`packages/shared/src/spaRoutes.ts`。T-87）で `index.html` を返すので、直接開いても、再読み込みしても画面が出る。
 - `apps/web/src/App.tsx` で、ログインの状態を見る前に描画する（今の `/invite` と同じ位置）。ログインの確認中（`checking`）、API に届かない（`error`）、ログインしていない（`anonymous`）、ログインしている（`authenticated`）のどれでも、別の画面に移さず本文を出す。
 - 画面は `apps/web/src/pages/PrivacyPage.tsx` と `TermsPage.tsx`（共通の形・見出し・リンクの部品とログイン画面などの1行は `apps/web/src/pages/LegalDocument.tsx`）。本文は JSX のテキストで書く（`dangerouslySetInnerHTML` や Markdown の変換は使わない。CSP と XSS の対策のまま）。
 - 2つのページは遅延読み込み（`React.lazy`）にし、別のチャンクにする（T-49。docs/specs/T-49-perf-small-fixes.md「4.」）。本文が合わせて約42kB あり、開く人が少ないため。読んでいる間はログインの確認中と同じ読み込み中の形を出し、チャンクを読めなければ静かな文言と「もう一度」（ページを読み直す）を出す。共通の部品（`LegalDocument.tsx`・`legal.ts`）はログインの画面が使うので、最初のチャンクに残る（制定日などの行の検査は、すべての JS を合わせて数えるので変わらない）。

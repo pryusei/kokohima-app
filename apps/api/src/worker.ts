@@ -1,3 +1,4 @@
+import { isSpaPath } from "@kokohima/shared";
 import { countFunnelStep, countPageView, type CountDeps } from "./analytics/application/counts";
 import { loginFrom } from "./analytics/domain/loginFunnel";
 import { createApp, defaultDeps } from "./app";
@@ -5,7 +6,7 @@ import { DORMANCY_BATCH, markDormantConnections, wakeDormantConnections } from "
 import { assignSyncs } from "./calendar/application/sync";
 import type { AppDeps, Bindings, JobMessage } from "./env";
 import { APPLE_APP_SITE_ASSOCIATION_PATH, appleAppSiteAssociation } from "./http/appleAppSiteAssociation";
-import { fetchGachaResult, isGachaResultPath } from "./http/gacha";
+import { fetchGachaResult, GACHA_TOP_PATH, isGachaResultPath } from "./http/gacha";
 import { isApiPath, withApiHeaders, withPageHeaders } from "./http/securityHeaders";
 import { REFRESH_COOKIE_NAME } from "./identity/cookies";
 import { handleBatch } from "./jobs/consumer";
@@ -76,13 +77,35 @@ async function fetchHome(
   return res;
 }
 
-/** 暇つぶしガチャの入口（docs/specs/T-84-gacha.md） */
-const GACHA_TOP_PATH = "/gacha";
-
-/** ガチャのページを 200 で返したときだけ、page='gacha' で数える（404 は数えない。T-83 決めたこと9） */
+/** ガチャのページを 200 で返したときだけ、page='gacha' で数える（ない番号のリダイレクトは数えない。T-83 決めたこと9・T-86 決めたこと8） */
 function countGacha(res: Response, request: Request, count: CountDeps, ctx: ExecutionContext): Response {
   if (res.status === 200) countPageView("gacha", request, count, ctx);
   return res;
+}
+
+/** 404 のページ（apps/web/notfound.html。`html_handling` の既定で `/notfound` で取る。docs/specs/T-87-seo-basics.md 決めたこと4） */
+export const NOT_FOUND_PAGE_PATH = "/notfound";
+
+/**
+ * 404 と「ページが見つかりません」のページ（docs/specs/T-87-seo-basics.md 決めたこと3・4）。本文は固定で、要求のパス・クエリを入れない。
+ * 条件付きの要求にしない（304 にせず、いつも 404 の本文）。HEAD は本文なし。数えない
+ */
+async function notFound(request: Request, assets: Fetcher): Promise<Response> {
+  const url = new URL(request.url);
+  url.pathname = NOT_FOUND_PAGE_PATH;
+  url.search = "";
+  const page = await assets.fetch(new Request(url, { method: request.method }));
+  return new Response(request.method === "HEAD" ? null : page.body, {
+    status: 404,
+    headers: { "Content-Type": page.headers.get("Content-Type") ?? "text/html; charset=utf-8" },
+  });
+}
+
+/** SPA の経路は、パスを `/` に置き換えて index.html を取る（静的アセットは、ないファイルを index.html で埋めない。T-87 決めたこと3） */
+function spaRequest(request: Request): Request {
+  const url = new URL(request.url);
+  url.pathname = "/";
+  return new Request(url, request);
 }
 
 /** ログインの画面（SPA の /login） */
@@ -121,12 +144,17 @@ export async function routeRequest(
   }
   const count: CountDeps = { db: env.DB, now: deps.now, rateLimit: (key) => deps.rateLimit(env, "RL_PUBLIC", key) };
   if (pathname === "/") return fetchHome(request, env.ASSETS, count, ctx);
-  // 暇つぶしガチャの結果のページ：データにある番号だけ。ほかは 404（docs/specs/T-84-gacha.md「振る舞い 5.」）
+  // 暇つぶしガチャの結果のページ：データにある番号だけ。ほかは /gacha へリダイレクト（docs/specs/T-84-gacha.md「振る舞い 5.」・T-86 決めたこと8）
   // 返したページ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie によらず数える（docs/specs/T-83-landing-source-count.md 決めたこと9）
   if (isGachaResultPath(pathname)) return countGacha(withPageHeaders(pathname, await fetchGachaResult(request, env.ASSETS)), request, count, ctx);
   if (pathname === GACHA_TOP_PATH) return countGacha(withPageHeaders(pathname, await env.ASSETS.fetch(request)), request, count, ctx);
-  if (pathname === LOGIN_PATH) return countLoginView(withPageHeaders(pathname, await env.ASSETS.fetch(request)), request, count, ctx);
-  return withPageHeaders(pathname, await env.ASSETS.fetch(request));
+  if (pathname === LOGIN_PATH) return countLoginView(withPageHeaders(pathname, await env.ASSETS.fetch(spaRequest(request))), request, count, ctx);
+  // SPA の経路は index.html。ほかは静的なファイルか、なければ 404 のページ（ソフト404にしない。docs/specs/T-87-seo-basics.md 決めたこと3）
+  if (isSpaPath(pathname)) return withPageHeaders(pathname, await env.ASSETS.fetch(spaRequest(request)));
+  if (pathname === NOT_FOUND_PAGE_PATH) return withPageHeaders(pathname, await notFound(request, env.ASSETS));
+  const res = await env.ASSETS.fetch(request);
+  if (res.status === 404) return withPageHeaders(pathname, await notFound(request, env.ASSETS));
+  return withPageHeaders(pathname, res);
 }
 
 export function createWorker(overrides: Partial<AppDeps> = {}) {
