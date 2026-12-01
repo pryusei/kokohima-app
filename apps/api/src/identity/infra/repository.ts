@@ -97,7 +97,8 @@ export async function takeLoginCode(db: Db, codeHash: string, now: number) {
 
 /**
  * (provider, sub) でユーザーを探し、なければ作る。確認済みのメールアドレスは、保存している値と違えばログインのたびに更新する。
- * 作ったときだけ、登録した数を経路（signupRoute）ごとに1つ増やす（失敗してもログインは止めない。docs/specs/T-83-landing-source-count.md「振る舞い 4.」）
+ * 作ったときだけ、登録した数を経路（signupRoute）ごとに1つ増やす（失敗してもログインは止めない。docs/specs/T-83-landing-source-count.md「振る舞い 4.」）。
+ * created は、この呼び出しで利用者を作ったか（同時の初回ログインで先を越されたら false。docs/specs/T-85-signup-funnel.md「振る舞い 3.」）
  */
 export async function findOrCreateUser(
   db: Db,
@@ -106,7 +107,7 @@ export async function findOrCreateUser(
   email: string | null,
   now: number,
   signupRoute: SignupRoute,
-): Promise<string> {
+): Promise<{ userId: string; created: boolean }> {
   const existing = await db
     .select({ userId: userIdentities.userId })
     .from(userIdentities)
@@ -122,7 +123,7 @@ export async function findOrCreateUser(
           and(eq(users.id, existing.userId), isNull(users.withdrawnAt), or(isNull(users.email), ne(users.email, email))),
         );
     }
-    return existing.userId;
+    return { userId: existing.userId, created: false };
   }
 
   const userId = crypto.randomUUID();
@@ -144,11 +145,11 @@ export async function findOrCreateUser(
       .from(userIdentities)
       .where(and(eq(userIdentities.provider, provider), eq(userIdentities.subject, subject)))
       .get();
-    if (raced) return raced.userId;
+    if (raced) return { userId: raced.userId, created: false };
     throw err;
   }
   await countSignup(db.$client, signupRoute, now);
-  return userId;
+  return { userId, created: true };
 }
 
 /**

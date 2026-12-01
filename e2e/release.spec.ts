@@ -93,8 +93,13 @@ test.describe("JavaScript を切って / を開く", () => {
     }
     await expect(page.getByText("読むのは空き／埋まりだけです。")).toBeVisible();
     await expect(page.getByText("3つの約束")).toHaveCount(0);
-    for (const name of ["ログイン", "はじめる", "灯りをつけにいく"]) {
-      await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", "/login");
+    // どこから来たかの from（docs/specs/T-85-signup-funnel.md 決めたこと2）
+    for (const [name, from] of [
+      ["ログイン", "lp_header"],
+      ["はじめる", "lp_hero"],
+      ["灯りをつけにいく", "lp_end"],
+    ]) {
+      await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/login?from=${from}`);
     }
     await expect(page.getByRole("link", { name: "プライバシー ポリシー" })).toHaveAttribute("href", "/privacy");
     await expect(page.getByRole("link", { name: "利用規約" })).toHaveAttribute("href", "/terms");
@@ -172,7 +177,7 @@ test("JavaScript ありでも / は紹介のページで、「はじめる」か
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "はじめる", exact: true }).click();
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/login\?from=lp_hero$/);
   await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
 });
 

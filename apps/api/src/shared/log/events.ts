@@ -208,6 +208,8 @@ export const LOG_EVENTS = {
   // analytics（紹介のページの流入元と登録した数。docs/specs/T-83-landing-source-count.md）
   landing_count_failed: { level: "log", fields: { name: errorName() } },
   signup_count_failed: { level: "log", fields: { name: errorName() } },
+  // 登録までの間の数（docs/specs/T-85-signup-funnel.md）
+  funnel_count_failed: { level: "log", fields: { name: errorName() } },
   // contact
   report_delivered_after_withdrawal: { level: "warn", fields: { id: uuid() } },
   contact_delivered_after_withdrawal: { level: "warn", fields: { id: uuid() } },

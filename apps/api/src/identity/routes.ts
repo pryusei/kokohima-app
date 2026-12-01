@@ -7,7 +7,9 @@ import {
 } from "@kokohima/shared";
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "../env";
+import { countFunnelStep, type CountDeps } from "../analytics/application/counts";
 import { signupRoute } from "../analytics/domain/landingSource";
+import { callbackOkDetail, type FunnelRow } from "../analytics/domain/loginFunnel";
 import { clearLinkCookies, hasLinkCookie } from "../http/inviteCookie";
 import { revokeAllLinkInvites } from "../invitation/application/linkInvites";
 import { problem, problemFrom } from "../http/problem";
@@ -49,6 +51,25 @@ const authStartLimit = rateLimit({
   },
 });
 
+/**
+ * 登録までの間の段を、返事のあとで1つ数える（docs/specs/T-85-signup-funnel.md「振る舞い 2.」「3.」）。
+ * 返事の形は変えない。ExecutionContext がない呼び出し（単体テストの一部）では数えない
+ */
+function countStep(c: Context<AppEnv>, row: FunnelRow) {
+  let executionCtx: Pick<ExecutionContext, "waitUntil">;
+  try {
+    executionCtx = c.executionCtx;
+  } catch {
+    return;
+  }
+  const deps: CountDeps = {
+    db: c.env.DB,
+    now: c.var.deps.now,
+    rateLimit: (key) => c.var.deps.rateLimit(c.env, "RL_PUBLIC", key),
+  };
+  countFunnelStep(row, c.req.raw, deps, executionCtx);
+}
+
 export function identityRoutes() {
   const app = new Hono<AppEnv>();
 
@@ -59,6 +80,7 @@ export function identityRoutes() {
         c.header("Cache-Control", "no-store");
         return loginFailed(c);
       }
+      countStep(c, { step: "auth_start", provider, detail: "" });
       const parsed = authStartQuerySchema.safeParse(c.req.query());
       const returnTo = parsed.success ? parsed.data.returnTo : undefined;
       const started = await auth.startLogin(ctx(c), provider, returnTo);
@@ -75,18 +97,21 @@ export function identityRoutes() {
 
   const callback = async (c: Context<AppEnv>, provider: OidcProviderName, params: Record<string, unknown>) => {
     const str = (v: unknown) => (typeof v === "string" ? v : undefined);
-    const loginCode = await auth.handleCallback(
+    const result = await auth.handleCallback(
       ctx(c),
       provider,
       { code: str(params.code), state: str(params.state), error: str(params.error) },
       getBindingCookie(c),
       signupRoute(hasLinkCookie(c)),
     );
-    if (!loginCode) return loginFailed(c);
+    // 戻ってきた結果を数える（止めたログインの方法は数えない）。応答は成功・失敗の2つの形のまま（失敗の理由は区別させない）
+    if (result.kind === "ok") countStep(c, { step: "callback_ok", provider, detail: callbackOkDetail(result.created) });
+    if (result.kind === "failed") countStep(c, { step: "callback_fail", provider, detail: result.reason });
+    if (result.kind !== "ok") return loginFailed(c);
     c.header("Cache-Control", "no-store");
     c.header("Referrer-Policy", "no-referrer");
     // コードはフラグメントに入れ、サーバーのログやRefererに残さない
-    return c.redirect(`/auth/complete#code=${encodeURIComponent(loginCode)}`, 303);
+    return c.redirect(`/auth/complete#code=${encodeURIComponent(result.loginCode)}`, 303);
   };
   app.get("/auth/google/callback", (c) => callback(c, "google", c.req.query()));
   // LINE（T-32）も GET で戻る。止めた環境（secret がない）では handleCallback が失敗にする
