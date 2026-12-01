@@ -100,6 +100,20 @@ describe("ログインの前", () => {
     expect(screen.getByRole("link", { name: "ブラウザで開き直す" })).toHaveAttribute("href", "/kokodou?openExternalBrowser=1#t=abc");
   });
 
+  it("X の中のブラウザでは、X の帯を出し、開き直しのボタンは出さない（T-82）", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Twitter for iPhone/10.70",
+    );
+    window.history.replaceState(null, "", "/kokodou#t=abc");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/link-invites/lookup": json(lookupBody()) });
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "行く" }));
+    const notice = screen.getByRole("region", { name: "ブラウザで開き直す" });
+    expect(notice).toHaveTextContent("Xの中で開いています。Googleでログインするときは、ブラウザで開き直してください。");
+    expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
+    expect(notice.className).not.toMatch(/red|rose|error|warn/);
+  });
+
   it("使えないリンクは「このリンクは使えません」の1種類で、赤を使わない。429 は混み合っています", async () => {
     window.history.replaceState(null, "", "/kokodou#t=x");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/link-invites/lookup": problem(404, "not_found") });
