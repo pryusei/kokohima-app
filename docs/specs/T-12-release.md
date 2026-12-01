@@ -60,14 +60,14 @@
 
 ### 振り分け（`apps/api/src/worker.ts`）
 - wrangler の `assets` は prod の環境と、デプロイしないローカル専用の `assets` の環境（本番と同じ形の E2E 用）にだけ書く（ローカルの開発と E2E は、今までどおり vite が画面を出し、`/api` を wrangler dev へ中継する）。
-  - `directory`：`../web/dist`、`binding`：`ASSETS`、`not_found_handling`：`single-page-application`、`run_worker_first`：`true`。
+  - `directory`：`../web/dist`、`binding`：`ASSETS`、`not_found_handling`：`none`（T-87 で `single-page-application` から変えた。docs/specs/T-87-seo-basics.md 決めたこと3）、`run_worker_first`：`true`。
 - Worker の `fetch` は次のとおりに振り分ける。振り分けとヘッダーの選び方は、同じ関数（`isApiPath(pathname)`：`URL.pathname` がデコードせずに `/api/` で始まるか）で決める。
   - パスが `/api/` で始まる：今までどおり Hono のアプリ。Hono が404を返しても、画面の `index.html` には置き換えない。
   - `/api`（末尾のスラッシュなし）・`/apix`・`//api/...`・`/%61pi/...`・`/API/...` は `/api/` で始まらないので、画面の側に回る（GET は `index.html`、ほかのメソッドは405）。Hono は `%` を含むパスをデコードしてから照合するが、Worker の判定はデコードしない値で行うので、安全な側（画面）に倒れる。
   - それ以外で、`ASSETS` のバインディングがある：`GET`・`HEAD` は `ASSETS.fetch(request)` の応答を返す。ほかのメソッドは405（本文なし、`Allow: GET, HEAD`）。
   - `ASSETS` のバインディングがない（ローカル・E2E・単体テスト）：今までどおり Hono のアプリ（404 などは今と同じ）。
   - E2E のエントリ（`src/e2e/entry.ts`）の `/__e2e__/*` は、今までどおり E2E のアプリで受ける（`ASSETS` は E2E の環境にないので、振り分けは変わらない）。
-- 画面の経路（`/invites/xxx` など）は、`not_found_handling: single-page-application` で `index.html` が返る。
+- 画面の経路（`/invites/xxx` など）は、Worker が SPA の経路の表（`packages/shared/src/spaRoutes.ts`）で決めて `index.html` を返す。表にも静的なファイルにもないパスは 404（docs/specs/T-87-seo-basics.md）。
 - `GET`・`HEAD` の `/` だけは、更新用トークンの Cookie（`__Host-kh_rt`）の有無で分ける：あれば `index.html`（SPA）、なければ紹介のページ（`/landing` ＝ `landing.html`。JavaScript なし）。どちらも `Vary` に `Cookie` を追加する（docs/specs/T-44-landing.md「1.」）。紹介のページを `GET` で 200 で返したときだけ、来た元ごと・日ごとの数を返事のあとで1つ足す（docs/specs/T-83-landing-source-count.md「振る舞い 1.」）。
 - `GET`・`HEAD` の `/gacha/r`（末尾のスラッシュなし）と `/gacha/r/` で始まる要求（暇つぶしガチャの結果のページ。docs/specs/T-84-gacha.md「振る舞い 5.」）は、`/gacha/r/` のあとがデコードせずに `^[1-9][0-9]{0,4}$` に合い、`packages/shared/src/gacha/items.json` にある番号のときだけ `ASSETS` に渡す（`gacha/r/<id>.html`）。ほかは `gacha/404.html` の中身を 404 で返す（SPA の `index.html` に落とさない）。404 のページは条件付きでない `GET`・`HEAD` で取り（クエリを渡さない）、304 にしない。`/gacha` そのもの（`gacha.html`）と OGP の画像（`/gacha/og/*`）は、ほかの画面のファイルと同じく `ASSETS`。`/gacha`（完全一致）と番号の正しい `/gacha/r/<番号>` を `GET` で 200 で返したときだけ、ログインの Cookie によらず `page='gacha'` で数える（404・HEAD は数えない。docs/specs/T-83-landing-source-count.md 決めたこと9）。
 - `run_worker_first: true` なので、画面のファイルの要求も Worker の呼び出しに数える（料金は確かめていないが、友達だけの規模では小さいとみて受け入れる。ヘッダーをコードで付けて、テストで確かめられることを優先する）。
