@@ -93,7 +93,8 @@ const LOGIN_PATH = "/login";
  * HEAD・304 は数えない。ログイン済みかどうかは見ない
  */
 function countLoginView(res: Response, request: Request, count: CountDeps, ctx: ExecutionContext): Response {
-  if (request.method === "GET" && res.status === 200) {
+  // ログインに失敗して戻ってきた画面（?error=）は、ログインの画面を開いた数に入れない（T-85「振る舞い 1.」）
+  if (request.method === "GET" && res.status === 200 && !new URL(request.url).searchParams.has("error")) {
     countFunnelStep({ step: "login_view", provider: "", detail: loginFrom(new URL(request.url)) }, request, count, ctx);
   }
   return res;

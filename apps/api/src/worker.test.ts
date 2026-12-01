@@ -543,23 +543,22 @@ describe("/login のログインの画面を開いた数（login_view）", () =>
     await c.call("/login?from=lp_end", { headers: { "User-Agent": TIKTOK_UA, Cookie: "__Host-kh_rt=x" } });
     await c.call("/login");
     await c.call("/login?from=tiktok");
-    await c.call("/login?error=login_failed");
     await c.settle();
     expect(await rows()).toEqual([
       { day: "2026-12-01", step: "login_view", provider: "", detail: "lp_end", browser: "tiktok", count: 1 },
       { day: "2026-12-01", step: "login_view", provider: "", detail: "lp_header", browser: "line", count: 1 },
       { day: "2026-12-01", step: "login_view", provider: "", detail: "lp_hero", browser: "normal", count: 2 },
-      { day: "2026-12-01", step: "login_view", provider: "", detail: "other", browser: "normal", count: 3 },
+      { day: "2026-12-01", step: "login_view", provider: "", detail: "other", browser: "normal", count: 2 },
     ]);
   });
 
-  it("HEAD・304・ボット・/login 以外（/login/・/loginx・/auth/complete）は増えない", async () => {
+  it("HEAD・304・ボット・ログインの失敗で戻った /login?error=・/login 以外（/login/・/loginx・/auth/complete）は増えない", async () => {
     const c = counting();
     expect((await c.call("/login", { method: "HEAD" })).status).toBe(200);
     expect((await c.call("/login", { headers: { "If-None-Match": '"a"' } })).status).toBe(304);
     await c.call("/login", { headers: { "User-Agent": "Slackbot-LinkExpanding 1.0" } });
     await c.call("/login", { headers: { "User-Agent": "" } });
-    for (const path of ["/login/", "/loginx", "/auth/complete"]) await c.call(path);
+    for (const path of ["/login/", "/loginx", "/auth/complete", "/login?error=login_failed"]) await c.call(path);
     await c.settle();
     expect(c.pending).toHaveLength(0);
     expect(await rows()).toEqual([]);
