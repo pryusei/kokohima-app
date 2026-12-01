@@ -74,11 +74,11 @@ describe("Apple を止める", () => {
     vi.restoreAllMocks();
   });
 
-  it("application の startLogin・handleCallback も、止めた Apple では何もせずに null", async () => {
+  it("application の startLogin・handleCallback も、止めた Apple では何もしない（null・disabled）", async () => {
     const ctx = { env: { ...h.bindings, APPLE_LOGIN_ENABLED: "0" }, deps: h.deps };
     const before = await countTransactions();
     expect(await startLogin(ctx, "apple", "/")).toBeNull();
-    expect(await handleCallback(ctx, "apple", { code: "c", state: "s" }, "b", "other")).toBeNull();
+    expect(await handleCallback(ctx, "apple", { code: "c", state: "s" }, "b", "other")).toEqual({ kind: "disabled" });
     expect(await countTransactions()).toBe(before);
     // Google は止めない
     expect(await startLogin(ctx, "google", "/")).not.toBeNull();

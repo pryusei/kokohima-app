@@ -123,7 +123,7 @@ describe("ログイン（session_started）", () => {
   });
 
   it("E2E 用のログイン（createSession の e2e）でも1行", async () => {
-    const userId = await findOrCreateUser(identityDb(env.DB), "e2e", `e2e-${crypto.randomUUID()}`, null, h.clock.now, "other");
+    const { userId } = await findOrCreateUser(identityDb(env.DB), "e2e", `e2e-${crypto.randomUUID()}`, null, h.clock.now, "other");
     expect(await createSession(h.ctx, userId, "e2e", "Mozilla/5.0")).not.toBeNull();
     const [sessionId] = await sessionsOf(userId);
     expect(await rowsOf(userId)).toMatchObject([{ action: "session_started", session_id: sessionId, provider: "e2e" }]);
