@@ -6,7 +6,7 @@ import { GACHA_ITEMS, type GachaItem } from "../../../packages/shared/src/gacha/
 import { escapeHtml, jsonForScript, renderGachaPage, SLOT } from "./render";
 import { checkedItems, gachaExcludePlugin, gachaPages } from "./vitePlugin";
 
-// 結果のページを作るスクリプト（docs/specs/T-84-gacha.md「振る舞い 3.」「テスト計画」）。ひな形はリポジトリの gacha.html
+// 結果のページを作るスクリプト（docs/specs/T-84-gacha.md「振る舞い 3.」「テスト計画」、docs/specs/T-86-gacha-spin.md「テスト計画」）。ひな形はリポジトリの gacha.html
 
 const template = readFileSync(join(import.meta.dirname, "../gacha.html"), "utf8");
 const items = [...GACHA_ITEMS];
@@ -16,11 +16,11 @@ const meta = (doc: Document, key: string) =>
   doc.querySelector(`meta[property="${key}"], meta[name="${key}"]`)?.getAttribute("content") ?? null;
 
 describe("結果のページ", () => {
-  it("結果ごとに HTML ができ、ほかに gacha.html と gacha/404.html", () => {
-    expect(pages.size).toBe(items.length + 2);
+  it("結果ごとに HTML ができ、ほかに gacha.html。404 のページは作らない（ない番号は Worker が /gacha に移す）", () => {
+    expect(pages.size).toBe(items.length + 1);
     for (const it of items) expect(pages.has(`gacha/r/${it.id}.html`), `${it.id}`).toBe(true);
     expect(pages.has("gacha.html")).toBe(true);
-    expect(pages.has("gacha/404.html")).toBe(true);
+    expect(pages.has("gacha/404.html")).toBe(false);
   });
 
   it("<title>・OGP の meta が結果の文と画像の URL。カードに番号・見出し・説明・札", () => {
@@ -40,6 +40,13 @@ describe("結果のページ", () => {
     expect([...(card?.querySelectorAll(".g-tags li") ?? [])].map((li) => li.textContent)).toEqual(["40分", "無料", "誰かと", "屋外"]);
     // JavaScript なしでも本体へのリンクが読める
     expect(doc.querySelector('a[href="/?src=gacha"]')?.textContent).toBe("暇が合う日を見つける");
+    // 直接開いたとき：カードの上に小さな文、カードの下に「自分もガチャを回す」（/gacha。T-86 決めたこと7）
+    expect(doc.querySelector(".g-lead")?.textContent).toBe("暇つぶしガチャでこれが出ました");
+    const own = doc.getElementById("gacha-own");
+    expect(own?.textContent).toBe("自分もガチャを回す");
+    expect(own?.getAttribute("href")).toBe("/gacha");
+    const machine = doc.getElementById("gacha-machine") as Node;
+    expect(machine.compareDocumentPosition(own as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("レアの結果は「レア」の札と is-rare。ふつうの結果には札がない", () => {
@@ -51,29 +58,26 @@ describe("結果のページ", () => {
     expect(normalCard?.querySelector(".g-badge")).toBeNull();
   });
 
-  it("/gacha は全体の絵（default.jpg）で、最初のカードは「引いています」だけ", () => {
+  it("/gacha は全体の絵（default.jpg）で、結果を出さない（カプセルの絵と説明だけ。T-86 決めたこと1）", () => {
     const doc = parse(pages.get("gacha.html") ?? "");
     expect(doc.title).toBe("暇つぶしガチャ | ここ暇");
     expect(meta(doc, "og:image")).toBe("https://kokohima.app/gacha/og/default.jpg");
     expect(meta(doc, "og:url")).toBe("https://kokohima.app/gacha");
-    expect(doc.getElementById("gacha-card")?.textContent).toBe("引いています");
+    const card = doc.getElementById("gacha-card");
+    expect(card?.classList.contains("is-idle")).toBe(true);
+    expect(card?.querySelector(".g-no, h2")).toBeNull();
+    expect(doc.querySelector(".g-lead")?.textContent).toBe("条件を選んで回すと、今日の暇つぶしが1つ出ます。");
+    expect(doc.getElementById("gacha-own")).toBeNull();
+    expect(doc.getElementById("gacha-pull")?.textContent).toBe("ガチャを回す");
   });
 
-  it("retired のページは「終わりました」と、もう一度引くリンク", () => {
+  it("retired のページは「終わりました」と「自分もガチャを回す」。上の小さな文はない", () => {
     const retired = { ...(items[0] as GachaItem), retired: true as const };
     const doc = parse(renderGachaPage(template, { kind: "result", item: retired }, items));
     expect(doc.getElementById("gacha-card")?.querySelector("h2")?.textContent).toBe("この結果は終わりました");
-    expect(doc.querySelector('#gacha-card a[href="/gacha"]')?.textContent).toBe("もう一度引く");
+    expect(doc.getElementById("gacha-own")?.getAttribute("href")).toBe("/gacha");
+    expect(doc.querySelector(".g-lead")).toBeNull();
     expect(meta(doc, "og:image")).toBe("https://kokohima.app/gacha/og/default.jpg");
-  });
-
-  it("404 のページは「この結果はありません」とガチャへのリンク。JavaScript もデータもない", () => {
-    const html = pages.get("gacha/404.html") ?? "";
-    const doc = parse(html);
-    expect(doc.querySelector("h2")?.textContent).toBe("この結果はありません");
-    expect(doc.querySelector('#gacha-card a[href="/gacha"]')).not.toBeNull();
-    expect(meta(doc, "robots")).toBe("noindex");
-    expect(html).not.toMatch(/<script\b/i);
   });
 
   it("HTML の script は同じオリジンの src のものと、データの JSON だけ。差し込み口・コメント・style 属性が残らない", () => {

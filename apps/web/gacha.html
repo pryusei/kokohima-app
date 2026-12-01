@@ -16,6 +16,7 @@
         <button class="g-sound" id="gacha-sound" type="button" aria-pressed="false" hidden>音<span id="gacha-sound-state" aria-hidden="true">：切</span></button>
       </header>
       <h1 class="g-title">暇つぶしガチャ</h1>
+      <!--gacha:lead-->
 
       <main>
         <div class="g-machine" id="gacha-machine">
@@ -36,9 +37,19 @@
             <p class="g-huh" id="gacha-huh" aria-hidden="true">…！？</p>
             <canvas class="g-confetti" id="gacha-confetti" aria-hidden="true"></canvas>
           </div>
-          <button class="g-lever" id="gacha-pull" type="button" hidden>引き直す</button>
         </div>
+        <!--gacha:own-->
         <p class="g-sr" id="gacha-live" aria-live="polite"></p>
+
+        <details class="g-more" id="gacha-more" open hidden>
+          <summary>条件を変える</summary>
+          <div class="g-filters" id="gacha-filters" role="group" aria-label="条件"></div>
+        </details>
+
+        <div class="g-pullbox" id="gacha-pullbox" hidden>
+          <button class="g-lever is-primary" id="gacha-pull" type="button">ガチャを回す</button>
+          <p class="g-count" id="gacha-count"></p>
+        </div>
 
         <section class="g-send" id="gacha-send" aria-labelledby="gacha-send-h" hidden>
           <h2 id="gacha-send-h">今暇な友達に送る</h2>
@@ -49,11 +60,6 @@
             <button class="g-btn" id="gacha-copy-invite" type="button">誘い文句をコピー</button>
           </div>
         </section>
-
-        <div class="g-filters" id="gacha-filters" role="group" aria-label="絞り込み" hidden></div>
-        <p class="g-empty" id="gacha-empty" hidden>
-          この条件の暇つぶしは、まだありません。<button class="g-chip" id="gacha-clear" type="button">条件を外す</button>
-        </p>
 
         <div class="g-row" id="gacha-shares" hidden>
           <a class="g-btn" id="gacha-x" target="_blank" rel="noopener noreferrer">X でシェア</a>

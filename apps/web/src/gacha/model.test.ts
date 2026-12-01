@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { GACHA_BUDGETS, GACHA_ITEMS, GACHA_PEOPLE, GACHA_PLACES, type GachaItem } from "@kokohima/shared/gacha";
-import { cryptoRandomInt, filterQuery, matches, NO_FILTERS, pickItem, readFilters, resultFromPath, resultPath, type Filters } from "./model";
+import { candidates, cryptoRandomInt, matches, NO_FILTERS, parseRecent, pickItem, pushRecent, RECENT_LIMIT, resultFromPath, resultPath, type Filters } from "./model";
 
-// 抽選・絞り込みのクエリ・結果の URL（docs/specs/T-84-gacha.md「振る舞い 1.」の5、「2.」、セキュリティの要件3）
+// 条件・抽選・直近の記録・結果の URL（docs/specs/T-84-gacha.md「2.」、docs/specs/T-86-gacha-spin.md 決めたこと2〜4、セキュリティの要件3）
 
-const lists = { budgets: GACHA_BUDGETS, people: GACHA_PEOPLE, places: GACHA_PLACES };
 const item = (over: Partial<GachaItem>): GachaItem => ({
   id: 1,
   title: "t",
@@ -18,22 +17,7 @@ const item = (over: Partial<GachaItem>): GachaItem => ({
   ...over,
 });
 
-describe("絞り込みのクエリ", () => {
-  it("読み書き", () => {
-    const f = readFilters("?budget=u1000&people=together&place=indoor", lists);
-    expect(f).toEqual({ budget: "u1000", people: "together", place: "indoor" });
-    expect(filterQuery(f)).toBe("?budget=u1000&people=together&place=indoor");
-    expect(filterQuery(NO_FILTERS)).toBe("");
-    expect(filterQuery({ ...NO_FILTERS, place: "outdoor" })).toBe("?place=outdoor");
-    expect(readFilters(filterQuery({ budget: "free", people: "solo", place: null }), lists)).toEqual({ budget: "free", people: "solo", place: null });
-  });
-
-  it("知らない値・空・<script> は「指定なし」", () => {
-    for (const search of ["?budget=low&people=pair&place=either", "?budget=&people=", "?budget=%3Cscript%3E&place=<script>", "?budget=FREE", "?budget=free%00", "?__proto__=1&budget=toString"]) {
-      expect(readFilters(search, lists), search).toEqual(NO_FILTERS);
-    }
-  });
-
+describe("条件", () => {
   it("予算は上限で絞る（500円以内は無料も含む）。人数・場所は一致", () => {
     const f: Filters = { budget: "u500", people: null, place: null };
     expect(matches(item({ budget: "free" }), f, GACHA_BUDGETS)).toBe(true);
@@ -55,16 +39,16 @@ describe("抽選", () => {
 
   it("条件に合うものだけから選び、外した結果と今の結果を選ばない。乱数を差し替えると、どの1件も選ばれうる", () => {
     const picked = new Set<number>();
-    for (let r = 0; r < 10; r++) picked.add(pickItem(items, NO_FILTERS, 1, GACHA_BUDGETS, (n) => r % n)?.id ?? 0);
+    for (let r = 0; r < 10; r++) picked.add(pickItem(items, NO_FILTERS, [], 1, GACHA_BUDGETS, (n) => r % n)?.id ?? 0);
     expect([...picked].sort()).toEqual([2, 4, 5]);
     const cheap = new Set<number>();
-    for (let r = 0; r < 10; r++) cheap.add(pickItem(items, { ...NO_FILTERS, budget: "free" }, null, GACHA_BUDGETS, (n) => r % n)?.id ?? 0);
+    for (let r = 0; r < 10; r++) cheap.add(pickItem(items, { ...NO_FILTERS, budget: "free" }, [], null, GACHA_BUDGETS, (n) => r % n)?.id ?? 0);
     expect([...cheap].sort()).toEqual([1, 4, 5]);
   });
 
   it("当てはまるものがなければ null。当てはまるのが今の結果だけなら、今の結果", () => {
-    expect(pickItem(items, { budget: "free", people: "together", place: "outdoor" }, null, GACHA_BUDGETS)).toBeNull();
-    expect(pickItem(items, { ...NO_FILTERS, people: "together" }, 4, GACHA_BUDGETS)?.id).toBe(4);
+    expect(pickItem(items, { budget: "free", people: "together", place: "outdoor" }, [], null, GACHA_BUDGETS)).toBeNull();
+    expect(pickItem(items, { ...NO_FILTERS, people: "together" }, [4], 4, GACHA_BUDGETS)?.id).toBe(4);
   });
 
   it("乱数は crypto.getRandomValues で、範囲の外は引き直す（偏りなし）", () => {
@@ -89,7 +73,8 @@ describe("抽選", () => {
       for (const people of [null, ...GACHA_PEOPLE])
         for (const place of [null, ...GACHA_PLACES]) {
           const f = { budget, people, place };
-          expect(pickItem(GACHA_ITEMS, f, null, GACHA_BUDGETS), JSON.stringify(f)).not.toBeNull();
+          expect(pickItem(GACHA_ITEMS, f, [], null, GACHA_BUDGETS), JSON.stringify(f)).not.toBeNull();
+          expect(candidates(GACHA_ITEMS, f, GACHA_BUDGETS).length, JSON.stringify(f)).toBeGreaterThan(0);
         }
   });
 });
@@ -102,8 +87,51 @@ describe("結果の URL", () => {
     }
   });
 
-  it("絞り込みを保った結果の URL", () => {
-    expect(resultPath(37, NO_FILTERS)).toBe("/gacha/r/37");
-    expect(resultPath(37, { budget: "u1000", people: "together", place: "indoor" })).toBe("/gacha/r/37?budget=u1000&people=together&place=indoor");
+  it("結果の URL はクエリを付けない", () => {
+    expect(resultPath(37)).toBe("/gacha/r/37");
+  });
+});
+
+describe("直近の5件（T-86 決めたこと4）", () => {
+  const many = Array.from({ length: 8 }, (_, i) => item({ id: i + 1 }));
+  const pickAll = (list: GachaItem[], recent: number[], current: number | null) => {
+    const seen = new Set<number>();
+    for (let r = 0; r < 20; r++) seen.add(pickItem(list, NO_FILTERS, recent, current, GACHA_BUDGETS, (n) => r % n)?.id ?? 0);
+    return [...seen].sort((a, b) => a - b);
+  };
+
+  it("候補が6件以上なら、直近の5件を除く", () => {
+    expect(pickAll(many, [1, 2, 3, 4, 5], 1)).toEqual([6, 7, 8]);
+    expect(pickAll(many.slice(0, 6), [1, 2, 3, 4, 5], 1)).toEqual([6]);
+  });
+
+  it("候補が5件以下なら除かない（今の結果は、ほかに候補があれば除く）", () => {
+    const five = many.slice(0, 5);
+    expect(pickAll(five, [1, 2, 3, 4, 5], 1)).toEqual([2, 3, 4, 5]);
+    expect(pickAll(five, [1, 2, 3, 4, 5], null)).toEqual([1, 2, 3, 4, 5]);
+    expect(pickAll([item({ id: 9 })], [9], 9)).toEqual([9]);
+  });
+
+  it("条件で絞った候補の数で決める（外した結果は数えない）", () => {
+    const list = [...many, item({ id: 20, retired: true })];
+    expect(candidates(list, NO_FILTERS, GACHA_BUDGETS).map((it) => it.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    // 屋内は5件だけ：除かない（今の結果だけ除く）
+    const mixed = many.map((it) => (it.id <= 5 ? it : { ...it, place: "outdoor" as const }));
+    const indoor = new Set<number>();
+    for (let r = 0; r < 20; r++) indoor.add(pickItem(mixed, { ...NO_FILTERS, place: "indoor" }, [1, 2, 3, 4, 5], 5, GACHA_BUDGETS, (n) => r % n)?.id ?? 0);
+    expect([...indoor].sort()).toEqual([1, 2, 3, 4]);
+  });
+
+  it("記録は新しい順・5件まで・同じ番号は前に寄せる", () => {
+    expect(RECENT_LIMIT).toBe(5);
+    expect(pushRecent([], 3)).toEqual([3]);
+    expect(pushRecent([1, 2, 3, 4, 5], 6)).toEqual([6, 1, 2, 3, 4]);
+    expect(pushRecent([1, 2, 3], 2)).toEqual([2, 1, 3]);
+  });
+
+  it("壊れた値・データにない番号・数でないものは使わない（止まらない）", () => {
+    expect(parseRecent(null, GACHA_ITEMS)).toEqual([]);
+    for (const raw of ["", "{", "{}", '"1"', "1", "null", '{"length":3}']) expect(parseRecent(raw, GACHA_ITEMS), raw).toEqual([]);
+    expect(parseRecent('[3, 3, "4", 1.5, 0, 999, null, "<script>", 7, 8, 9, 10, 11]', GACHA_ITEMS)).toEqual([3, 7, 8, 9, 10]);
   });
 });
