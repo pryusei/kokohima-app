@@ -1,4 +1,5 @@
 import type { Page, SignupRoute, SourceAndHost } from "../domain/landingSource";
+import type { FunnelBrowser, FunnelRow } from "../domain/loginFunnel";
 
 // 日ごとの数の D1 アクセス（docs/specs/T-83-landing-source-count.md「データ」「振る舞い 3.」「4.」「5.」）。
 // 足すのは ON CONFLICT で1つ増やすだけ。利用者に結び付く値は書かない
@@ -38,10 +39,22 @@ export async function addSignup(d1: D1Database, day: string, route: SignupRoute)
     .run();
 }
 
-/** 2つの表から、day が beforeDay より前の行を消す */
+/** (日, 段, ログインの方法, 中身, ブラウザ) の数を1つ増やす（docs/specs/T-85-signup-funnel.md「データ」） */
+export async function addFunnelStep(d1: D1Database, row: { day: string; browser: FunnelBrowser } & FunnelRow) {
+  await d1
+    .prepare(
+      `INSERT INTO login_funnel_daily_counts (day, step, provider, detail, browser, count) VALUES (?1, ?2, ?3, ?4, ?5, 1)
+       ON CONFLICT (day, step, provider, detail, browser) DO UPDATE SET count = count + 1`,
+    )
+    .bind(row.day, row.step, row.provider, row.detail, row.browser)
+    .run();
+}
+
+/** 日ごとの数の表（T-83 の2つと T-85 の1つ）から、day が beforeDay より前の行を消す */
 export async function deleteCountsBefore(d1: D1Database, beforeDay: string) {
   await d1.batch([
     d1.prepare("DELETE FROM landing_daily_counts WHERE day < ?1").bind(beforeDay),
     d1.prepare("DELETE FROM signup_daily_counts WHERE day < ?1").bind(beforeDay),
+    d1.prepare("DELETE FROM login_funnel_daily_counts WHERE day < ?1").bind(beforeDay),
   ]);
 }

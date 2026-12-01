@@ -19,7 +19,11 @@ const allow = async () => true;
 let logs: string[];
 
 beforeEach(async () => {
-  await env.DB.batch([env.DB.prepare("DELETE FROM landing_daily_counts"), env.DB.prepare("DELETE FROM signup_daily_counts")]);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM landing_daily_counts"),
+    env.DB.prepare("DELETE FROM signup_daily_counts"),
+    env.DB.prepare("DELETE FROM login_funnel_daily_counts"),
+  ]);
   logs = [];
   for (const level of ["log", "warn"] as const) {
     vi.spyOn(console, level).mockImplementation((line: unknown) => {
@@ -275,7 +279,9 @@ describe("登録した数", () => {
     const sub = `sub-${crypto.randomUUID()}`;
     const a = await findOrCreateUser(identityDb(env.DB), "e2e", sub, null, NOW, "handoff");
     const b = await findOrCreateUser(identityDb(env.DB), "e2e", sub, null, NOW, "handoff");
-    expect(a).toBe(b);
+    expect(a.userId).toBe(b.userId);
+    // 作ったかどうか（T-85 の callback_ok の new／existing）
+    expect([a.created, b.created]).toEqual([true, false]);
     expect(await signupRows()).toEqual([{ day: "2026-12-01", route: "handoff", signups: 1 }]);
   });
 
@@ -289,7 +295,7 @@ describe("登録した数", () => {
 });
 
 describe("掃除", () => {
-  it("2つの表の、日本時間で400日より前の日の行だけを消す", async () => {
+  it("3つの表（T-85 の login_funnel_daily_counts を含む）の、日本時間で400日より前の日の行だけを消す", async () => {
     const h = await createHarness();
     h.clock.now = NOW;
     // NOW の400日前の日付は 2025-10-27（日本時間）
@@ -299,11 +305,16 @@ describe("掃除", () => {
       days.flatMap((day) => [
         env.DB.prepare("INSERT INTO landing_daily_counts (day, page, source, host, views) VALUES (?1, 'landing', 'none', '', 5)").bind(day),
         env.DB.prepare("INSERT INTO signup_daily_counts (day, route, signups) VALUES (?1, 'other', 2)").bind(day),
+        env.DB.prepare(
+          "INSERT INTO login_funnel_daily_counts (day, step, provider, detail, browser, count) VALUES (?1, 'login_view', '', 'lp_hero', 'normal', 3)",
+        ).bind(day),
       ]),
     );
     await cleanupExpired(h.ctx);
     expect((await landingRows()).map((r) => r.day)).toEqual(["2025-10-27", "2025-10-28", "2026-12-01"]);
     expect((await signupRows()).map((r) => r.day)).toEqual(["2025-10-27", "2025-10-28", "2026-12-01"]);
+    const funnelDays = (await env.DB.prepare("SELECT day FROM login_funnel_daily_counts ORDER BY day").all<{ day: string }>()).results;
+    expect(funnelDays.map((r) => r.day)).toEqual(["2025-10-27", "2025-10-28", "2026-12-01"]);
     expect(events("cron_step_failed")).toEqual([]);
   });
 
