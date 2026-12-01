@@ -63,8 +63,8 @@
   - `directory`：`../web/dist`、`binding`：`ASSETS`、`not_found_handling`：`none`（T-87 で `single-page-application` から変えた。docs/specs/T-87-seo-basics.md 決めたこと3）、`run_worker_first`：`true`。
 - Worker の `fetch` は次のとおりに振り分ける。振り分けとヘッダーの選び方は、同じ関数（`isApiPath(pathname)`：`URL.pathname` がデコードせずに `/api/` で始まるか）で決める。
   - パスが `/api/` で始まる：今までどおり Hono のアプリ。Hono が404を返しても、画面の `index.html` には置き換えない。
-  - `/api`（末尾のスラッシュなし）・`/apix`・`//api/...`・`/%61pi/...`・`/API/...` は `/api/` で始まらないので、画面の側に回る（GET は `index.html`、ほかのメソッドは405）。Hono は `%` を含むパスをデコードしてから照合するが、Worker の判定はデコードしない値で行うので、安全な側（画面）に倒れる。
-  - それ以外で、`ASSETS` のバインディングがある：`GET`・`HEAD` は `ASSETS.fetch(request)` の応答を返す。ほかのメソッドは405（本文なし、`Allow: GET, HEAD`）。
+  - `/api`（末尾のスラッシュなし）・`/apix`・`//api/...`・`/%61pi/...`・`/API/...` は `/api/` で始まらないので、画面の側に回る（GET・HEAD は 404 の案内のページ（docs/specs/T-87-seo-basics.md）、ほかのメソッドは405）。Hono は `%` を含むパスをデコードしてから照合するが、Worker の判定はデコードしない値で行うので、安全な側（画面）に倒れる。
+  - それ以外で、`ASSETS` のバインディングがある：`GET`・`HEAD` は、SPA の経路の表（`packages/shared/src/spaRoutes.ts`）にあるパスなら `/` に置き換えて `index.html`、ほかは `ASSETS.fetch(request)` の応答を返し、それが 404 なら `/notfound` の中身を 404 で返す（docs/specs/T-87-seo-basics.md 決めたこと3・4）。ほかのメソッドは405（本文なし、`Allow: GET, HEAD`）。
   - `ASSETS` のバインディングがない（ローカル・E2E・単体テスト）：今までどおり Hono のアプリ（404 などは今と同じ）。
   - E2E のエントリ（`src/e2e/entry.ts`）の `/__e2e__/*` は、今までどおり E2E のアプリで受ける（`ASSETS` は E2E の環境にないので、振り分けは変わらない）。
 - 画面の経路（`/invites/xxx` など）は、Worker が SPA の経路の表（`packages/shared/src/spaRoutes.ts`）で決めて `index.html` を返す。表にも静的なファイルにもないパスは 404（docs/specs/T-87-seo-basics.md）。
