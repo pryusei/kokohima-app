@@ -15,3 +15,4 @@ export * from "./schemas/safety";
 export * from "./safetyStart";
 export * from "./calendarAdd";
 export * from "./schemas/clientError";
+export * from "./inAppBrowser";
