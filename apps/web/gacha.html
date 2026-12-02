@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--gacha:head-->
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#1b1a17" />
+    <link rel="stylesheet" href="/src/gacha.css" />
+  </head>
+  <body class="g-body">
+    <div class="g-wrap">
+      <header class="g-bar">
+        <a class="g-logo" href="/">ここ暇</a>
+        <button class="g-sound" id="gacha-sound" type="button" aria-pressed="false" hidden>音<span id="gacha-sound-state" aria-hidden="true">：切</span></button>
+      </header>
+      <h1 class="g-title">暇つぶしガチャ</h1>
+      <!--gacha:lead-->
+
+      <main>
+        <div class="g-machine" id="gacha-machine">
+          <div class="g-windows" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="g-glow" aria-hidden="true"></div>
+          <div class="g-shade" aria-hidden="true"></div>
+          <div class="g-reel" id="gacha-reel">
+            <!--gacha:card-->
+            <div class="g-strip" id="gacha-strip" aria-hidden="true"></div>
+            <p class="g-roll" id="gacha-roll" aria-hidden="true"></p>
+            <p class="g-huh" id="gacha-huh" aria-hidden="true">…！？</p>
+            <canvas class="g-confetti" id="gacha-confetti" aria-hidden="true"></canvas>
+          </div>
+        </div>
+        <!--gacha:own-->
+        <p class="g-sr" id="gacha-live" aria-live="polite"></p>
+
+        <details class="g-more" id="gacha-more" open hidden>
+          <summary>条件を変える</summary>
+          <div class="g-filters" id="gacha-filters" role="group" aria-label="条件"></div>
+        </details>
+
+        <div class="g-pullbox" id="gacha-pullbox" hidden>
+          <button class="g-lever is-primary" id="gacha-pull" type="button">ガチャを回す</button>
+          <p class="g-count" id="gacha-count"></p>
+        </div>
+
+        <section class="g-send" id="gacha-send" aria-labelledby="gacha-send-h" hidden>
+          <h2 id="gacha-send-h">今暇な友達に送る</h2>
+          <p class="g-quote" id="gacha-quote"></p>
+          <div class="g-btns">
+            <button class="g-btn g-btn-primary" id="gacha-send-share" type="button" hidden>送る</button>
+            <a class="g-btn g-btn-primary" id="gacha-send-line" target="_blank" rel="noopener noreferrer" hidden>LINEで送る</a>
+            <button class="g-btn" id="gacha-copy-invite" type="button">誘い文句をコピー</button>
+          </div>
+        </section>
+
+        <div class="g-row" id="gacha-shares" hidden>
+          <a class="g-btn" id="gacha-x" target="_blank" rel="noopener noreferrer">X でシェア</a>
+          <button class="g-btn" id="gacha-copy-link" type="button">リンクをコピー</button>
+          <button class="g-btn" id="gacha-share" type="button" hidden>共有</button>
+        </div>
+
+        <section class="g-go" aria-labelledby="gacha-go-h">
+          <h2 id="gacha-go-h">これ、誰と行く？</h2>
+          <p>暇な時間を置いておくと、友達が誘ってくれる。友達どうしの、遊びの誘いのアプリ「ここ暇」。</p>
+          <a class="g-btn g-btn-primary" id="gacha-home" href="/?src=gacha">暇が合う日を見つける</a>
+        </section>
+
+        <div class="g-ad" id="gacha-ad" hidden></div>
+      </main>
+
+      <footer class="g-foot">
+        <p>ガチャの中身はおすすめです。行き先の営業時間や料金は、出かける前に確かめてください。</p>
+        <ul>
+          <li><a href="/privacy">プライバシー ポリシー</a></li>
+          <li><a href="/terms">利用規約</a></li>
+          <li><a href="/">ここ暇</a></li>
+        </ul>
+      </footer>
+    </div>
+    <div class="g-toast" id="gacha-toast" role="status"></div>
+    <!--gacha:data-->
+    <script type="module" src="/src/gacha/main.ts"></script>
+  </body>
+</html>

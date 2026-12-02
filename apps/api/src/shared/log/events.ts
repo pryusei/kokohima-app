@@ -89,17 +89,20 @@ const RATE_LIMITERS = ["RL_PUBLIC", "RL_USER"] as const;
 const LINK_PREVIEW_OUTCOMES = ["ok", "failed", "transient", "error"] as const;
 const WISH_SUGGEST_OUTCOMES = ["found", "empty", "failed"] as const;
 const WISH_SUGGEST_FAILURES = ["api_error", "timeout", "aborted", "refusal", "bad_output", "incomplete"] as const;
-/** Anthropic の応答の stop_reason（SDK の StopReason の値）。知らない値は落とす */
+/** Anthropic の応答の stop_reason（SDK のベータの BetaStopReason の値）。知らない値は落とす */
 const STOP_REASONS = [
   "end_turn",
   "max_tokens",
   "stop_sequence",
   "tool_use",
   "pause_turn",
+  "compaction",
   "refusal",
   "model_context_window_exceeded",
 ] as const;
 const WISH_DROPPED_KEYS = ["notInResults", "invalid", "duplicate", "overLimit"] as const;
+/** 断られて別のモデルが続けたか（docs/specs/T-76-wish-connect-place.md「ログ」） */
+const WISH_SUGGEST_FALLBACKS = ["none", "used"] as const;
 
 /**
  * 許可リスト（docs/specs/T-64-log-allowlist.md「4.」の表と同じにする）。項目は、この順で出る。
@@ -198,9 +201,15 @@ export const LOG_EVENTS = {
       searches: count({ nullable: true }),
       candidates: count(),
       dropped: enumCounts(WISH_DROPPED_KEYS, { nullable: true }),
+      fallback: oneOf(WISH_SUGGEST_FALLBACKS),
       ms: count(),
     },
   },
+  // analytics（紹介のページの流入元と登録した数。docs/specs/T-83-landing-source-count.md）
+  landing_count_failed: { level: "log", fields: { name: errorName() } },
+  signup_count_failed: { level: "log", fields: { name: errorName() } },
+  // 登録までの間の数（docs/specs/T-85-signup-funnel.md）
+  funnel_count_failed: { level: "log", fields: { name: errorName() } },
   // contact
   report_delivered_after_withdrawal: { level: "warn", fields: { id: uuid() } },
   contact_delivered_after_withdrawal: { level: "warn", fields: { id: uuid() } },

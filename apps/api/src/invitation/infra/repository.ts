@@ -52,16 +52,21 @@ const LIVE_SAME_INVITE = `EXISTS (
     AND ((status = 'pending' AND expires_at > ?5) OR (status = 'counter_proposed' AND counter_starts_at > ?5))
 )`;
 
-/** 誘いと募集あわせた直近の送信数（?S 送信者、?X この時刻より後）。送信上限は合計で数える（T-05） */
+/**
+ * 誘い・募集・誘いのリンクあわせた直近の送信数（?S 送信者、?X この時刻より後）。送信上限は合計で数える（T-05・T-37）。
+ * 誘いのリンクの返事でできた誘い（from_link = 1）は、リンクを作ったときに数えているので数えない。リンクは状態によらず数える
+ */
 export const sentCountSql = (s: number, x: number) =>
-  `((SELECT COUNT(*) FROM direct_invites WHERE sender_id = ?${s} AND created_at > ?${x})
-    + (SELECT COUNT(*) FROM broadcasts WHERE owner_id = ?${s} AND created_at > ?${x}))`;
+  `((SELECT COUNT(*) FROM direct_invites WHERE sender_id = ?${s} AND created_at > ?${x} AND from_link = 0)
+    + (SELECT COUNT(*) FROM broadcasts WHERE owner_id = ?${s} AND created_at > ?${x})
+    + (SELECT COUNT(*) FROM link_invites WHERE sender_id = ?${s} AND created_at > ?${x}))`;
 
-/** 誘いと募集のうち、直近でいちばん古い送信の時刻（Retry-After の元） */
+/** 誘い・募集・誘いのリンクのうち、直近でいちばん古い送信の時刻（Retry-After の元） */
 export const oldestSentSql = (s: number, x: number) =>
   `(SELECT MIN(c) FROM (
-      SELECT created_at AS c FROM direct_invites WHERE sender_id = ?${s} AND created_at > ?${x}
-      UNION ALL SELECT created_at FROM broadcasts WHERE owner_id = ?${s} AND created_at > ?${x}))`;
+      SELECT created_at AS c FROM direct_invites WHERE sender_id = ?${s} AND created_at > ?${x} AND from_link = 0
+      UNION ALL SELECT created_at FROM broadcasts WHERE owner_id = ?${s} AND created_at > ?${x}
+      UNION ALL SELECT created_at FROM link_invites WHERE sender_id = ?${s} AND created_at > ?${x}))`;
 
 export type NewInvite = {
   id: string;
@@ -207,9 +212,9 @@ export async function listInvites(
   return results;
 }
 
-type Event = { id: string; type: string; payload: string };
+export type Event = { id: string; type: string; payload: string };
 
-const outboxIfTransition = (d1: D1Database, table: "direct_invites" | "meetups", rowId: string, tid: string, e: Event, now: number) =>
+export const outboxIfTransition = (d1: D1Database, table: "direct_invites" | "meetups", rowId: string, tid: string, e: Event, now: number) =>
   d1
     .prepare(
       `INSERT INTO outbox (id, type, payload, created_at)
@@ -218,7 +223,7 @@ const outboxIfTransition = (d1: D1Database, table: "direct_invites" | "meetups",
     .bind(e.id, e.type, e.payload, now, rowId, tid);
 
 /** 成立の後続の文：予定・参加者2人・MeetupConfirmed。誘いがこの遷移で confirmed になったときだけ書く */
-function meetupStatements(
+export function meetupStatements(
   d1: D1Database,
   invite: { id: string; senderId: string; recipientId: string },
   meetup: { id: string; startsAt: number; endsAt: number },
