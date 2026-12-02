@@ -10,6 +10,8 @@ export default defineProject({
     __WEB_INDEX_CSS__: JSON.stringify(readFileSync(path.join(import.meta.dirname, "../web/src/index.css"), "utf8")),
     // WAF のルールの遮断するパスの一覧を確かめる（http/waf-rule.test.ts、docs/specs/T-26-wp-scan-block.md）
     __WAF_TF__: JSON.stringify(readFileSync(path.join(import.meta.dirname, "../../infra/terraform/envs/prod/waf.tf"), "utf8")),
+    // 手順書の cleanup_capped の2つのモニターの並びを、runCappedStep の段と CRON_STEPS に突き合わせる（jobs/cleanupCappedMonitors.test.ts・shared/log/log.test.ts、docs/specs/T-71-cleanup-monitor-lists.md）
+    __MONITORING_RUNBOOK__: JSON.stringify(readFileSync(path.join(import.meta.dirname, "../../docs/runbooks/monitoring.md"), "utf8")),
   },
   plugins: [
     cloudflareTest(async () => ({
