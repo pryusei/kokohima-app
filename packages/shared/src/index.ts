@@ -14,3 +14,5 @@ export * from "./schemas/wishSuggestion";
 export * from "./schemas/safety";
 export * from "./safetyStart";
 export * from "./calendarAdd";
+export * from "./inAppBrowser";
+export * from "./spaRoutes";

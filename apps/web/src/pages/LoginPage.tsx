@@ -1,5 +1,5 @@
-import { isLineInAppBrowser, withOpenExternalBrowser } from "../line/line";
-import { LineBrowserNotice } from "../line/LineBrowserNotice";
+import { withOpenExternalBrowser } from "../line/line";
+import { InAppBrowserNotice } from "../line/InAppBrowserNotice";
 import { LoginButtons } from "../auth/LoginButtons";
 import { LegalLinks } from "./LegalDocument";
 // ログイン画面（docs/specs/T-01-auth.md、キャンバス「2 ログイン」）
@@ -33,9 +33,8 @@ export function LoginPage({ search }: { search: string }) {
           ログインできませんでした。もう一度お試しください。
         </p>
       )}
-      {isLineInAppBrowser() && (
-        <LineBrowserNotice reopenHref={withOpenExternalBrowser(`${window.location.pathname}${search}`)} />
-      )}
+      {/* アプリ内ブラウザの帯（LINE は T-28、X・Instagram・TikTok・Facebook は T-82「4.」） */}
+      <InAppBrowserNotice reopenHref={withOpenExternalBrowser(`${window.location.pathname}${search}`)} />
       <LoginButtons returnTo={returnTo} />
       {/* 同意はこの1行で取る。チェックボックスも同意の記録もない（docs/specs/T-19-privacy-terms.md 決めたこと7） */}
       <LegalLinks consent />

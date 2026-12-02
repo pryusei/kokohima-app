@@ -34,11 +34,14 @@ function Sample({ lines }: { lines: string[] }) {
   );
 }
 
-/** hint：下の1行の説明を出すか（友達になった直後の画面は説明を1行に抑えるので出さない。T-31） */
-export function LockScreenPicker({ hint = true }: { hint?: boolean }) {
+/**
+ * hint：下の1行の説明を出すか（友達になった直後の画面は説明を1行に抑えるので出さない。T-31）
+ * onSaved：保存できたとき（通知の設定の画面だけが渡す。docs/specs/T-81-settings-small-fixes.md「3.」）
+ */
+export function LockScreenPicker({ hint = true, onSaved }: { hint?: boolean; onSaved?: () => void }) {
   const preferences = useQuery(preferencesQuery());
   const [failed, setFailed] = useState(false);
-  const update = useUpdatePreferences(() => setFailed(true));
+  const update = useUpdatePreferences(() => setFailed(true), onSaved);
   const online = useOnline();
   const name = useId();
   // 読み込むまでは、どちらにも印を付けない（保存した値と違う方が一瞬選ばれて見えないように）

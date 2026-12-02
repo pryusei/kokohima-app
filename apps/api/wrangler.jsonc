@@ -144,7 +144,8 @@
       "assets": {
         "directory": "../web/dist",
         "binding": "ASSETS",
-        "not_found_handling": "single-page-application",
+        // ないファイルを index.html で埋めない。SPA の経路と 404 は Worker が決める（docs/specs/T-87-seo-basics.md 決めたこと3）
+        "not_found_handling": "none",
         "run_worker_first": true
       },
       "vars": {
@@ -264,7 +265,8 @@
       "assets": {
         "directory": "../web/dist",
         "binding": "ASSETS",
-        "not_found_handling": "single-page-application",
+        // ないファイルを index.html で埋めない。SPA の経路と 404 は Worker が決める（docs/specs/T-87-seo-basics.md 決めたこと3）
+        "not_found_handling": "none",
         "run_worker_first": true
       },
       // 本番でも Workers Issues を有効にする（docs/specs/T-13-monitoring.md）。invocation_logs は T-06 のとおり出さない

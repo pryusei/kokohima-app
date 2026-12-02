@@ -1,8 +1,13 @@
 name: Claude Code Review
 
+# 自動のレビューは見送り中（PR を開いたり更新したりしても動かさない）。手で動かすときは Actions の画面から PR の番号を入れて実行する
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: レビューする PR の番号
+        required: true
+        type: number
 
 jobs:
   claude-review:
@@ -11,6 +16,8 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
+      # claude-code-action は OIDC のトークンを Claude の GitHub App のトークンに引き換えてコメントする
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,6 +29,9 @@ jobs:
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ inputs.pr_number }}
+
             このプルリクエストを日本語でレビューしてください。
 
             観点：
@@ -36,5 +46,9 @@ jobs:
             - 良い点も挙げる
             - 推測で断定しない。根拠が弱い指摘は「要確認」と明記する
             - 簡潔に。問題がなければその旨を伝える
+
+            結果は `gh pr comment` で、このプルリクエストに1つのコメントとして投稿してください。
+          # 10ターンでは差分を読み終えずに止まっていた（#299）。PR にコメントを書くために gh の読み書きだけを許す
           claude_args: |
-            --max-turns 10
+            --max-turns 30
+            --allowedTools "Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"

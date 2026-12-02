@@ -1,6 +1,6 @@
 import { WISH_MAX_ACTIVE, wishSchema, type Friend, type Wish } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { everyFriendQuery } from "../account/friends";
 import { displayNameOf } from "../account/me";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
@@ -15,8 +15,7 @@ import { LinkCard } from "../ui/LinkCard";
 import { Section } from "../ui/Navigation";
 import { markCreatedRow, MotionRow, useRowExits, type MotionRowState } from "../ui/RowMotion";
 import { myWishesQuery } from "./queries";
-import { suggestionQuotaQuery } from "./suggest";
-import { SuggestSheet, type PlaceDraft } from "./SuggestSheet";
+import { ConnectPlace } from "./ConnectPlace";
 
 // ここ暇タブの「行きたい」の欄（docs/specs/T-22-wishlist.md「画面」、並べ方は docs/specs/T-55-availability-week-grid.md）。置く・見せる相手・消すのシートは URL を持たない
 
@@ -81,12 +80,12 @@ function AudiencePicker({
   );
 }
 
-/** draft：AIの提案の候補から開いたときの値（T-29）。置く処理は同じ */
-function AddWishSheet({ onClose, draft }: { onClose: () => void; draft?: PlaceDraft }) {
+/** 置くシート。お店の欄でAIがお店を探してリンクとエリアを入れられる（docs/specs/T-76-wish-connect-place.md「画面」） */
+function AddWishSheet({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [message, setMessage] = useState(draft?.message ?? "");
-  const [area, setArea] = useState(draft?.area ?? "");
-  const [url, setUrl] = useState(draft?.url ?? "");
+  const [message, setMessage] = useState("");
+  const [area, setArea] = useState("");
+  const [url, setUrl] = useState("");
   const [choosing, setChoosing] = useState(false);
   const [excluded, setExcluded] = useState<string[]>([]);
   const friends = useQuery({ ...everyFriendQuery(), enabled: choosing });
@@ -119,7 +118,6 @@ function AddWishSheet({ onClose, draft }: { onClose: () => void; draft?: PlaceDr
 
   return (
     <BottomSheet title="行きたいを置く" label="行きたいを置く" onClose={onClose} dismiss={dismiss}>
-      {draft && <Note>候補から入れました。直してから置けます。</Note>}
       <Note>日時を決めずに置いておけます。友達はこれを見て誘えます。置いても友達には通知しません。</Note>
       <form
         className="flex flex-col gap-3"
@@ -136,12 +134,11 @@ function AddWishSheet({ onClose, draft }: { onClose: () => void; draft?: PlaceDr
             onChange={(e) => setMessage(e.target.value)}
           />
         </Field>
-        <Field label="リンク（任意）">
-          <input type="url" className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} />
-        </Field>
+        {/* エリアは探す条件になるので、お店の上（T-76 決めたこと6） */}
         <Field label="エリア（任意）">
-          <input className={inputClass} value={area} onChange={(e) => setArea(e.target.value)} />
+          <input className={inputClass} value={area} placeholder="渋谷、下北沢など" onChange={(e) => setArea(e.target.value)} />
         </Field>
+        <ConnectPlace message={message} area={area} url={url} onUrl={setUrl} onArea={setArea} stopAt={create.submittedAt} />
         <div className="flex flex-col gap-2">
           <span className="text-xs font-bold text-ink-muted">見せる相手</span>
           {choosing ? (
@@ -237,45 +234,10 @@ function DeleteSheet({ wish, onClose, onDeleted }: { wish: Wish; onClose: () => 
 }
 
 type Open =
-  | { kind: "add"; draft?: PlaceDraft }
-  | { kind: "suggest" }
+  | { kind: "add" }
   | { kind: "audience"; wish: Wish }
   | { kind: "delete"; wish: Wish }
   | null;
-
-/** 行きたいの欄の頭の「AIでお店を探す」（T-29 の入口。何を探すかを添える。docs/specs/T-55-availability-week-grid.md「振る舞い 5.」） */
-function SuggestCard({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
-  const hint = useId();
-  return (
-    <button
-      type="button"
-      aria-label="AIでお店を探す"
-      aria-describedby={hint}
-      disabled={disabled}
-      onClick={onClick}
-      className={`grid w-full grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-l p-3 text-left ${
-        disabled ? "bg-surface-sunken text-ink-disabled" : "bg-surface text-ink-muted shadow-card"
-      }`}
-    >
-      {/* 設定の行と同じ白い行。緑青は成立だけに使う（docs/specs/T-62-ui-polish.md「U-12」） */}
-      <span aria-hidden="true" className={`grid size-10 place-items-center rounded-full ${disabled ? "bg-line text-surface" : "bg-surface-sunken text-ink"}`}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="10.5" cy="10.5" r="6" />
-          <path d="m15 15 5 5" />
-        </svg>
-      </span>
-      <span className="flex min-w-0 flex-col">
-        <span className={`font-bold ${disabled ? "text-ink-disabled" : "text-ink"}`}>AIでお店を探す</span>
-        <span id={hint} className="text-xs">
-          エリアとしたいことから、お店や場所の候補を探します
-        </span>
-      </span>
-      <span aria-hidden="true" className="text-l">
-        ›
-      </span>
-    </button>
-  );
-}
 
 type WishExits = ReturnType<typeof useRowExits<Wish>>;
 
@@ -326,9 +288,6 @@ const NO_WISHES: Wish[] = [];
 
 export function MyWishes() {
   const wishes = useQuery(myWishesQuery());
-  // 設定がない（limit 0）・読めないときは「AIでお店を探す」を出さない（T-29）
-  const quota = useQuery(suggestionQuotaQuery());
-  const canSuggest = (quota.data?.limit ?? 0) > 0;
   const [open, setOpen] = useState<Open>(null);
   const items = wishes.data?.items ?? NO_WISHES;
   const exits = useRowExits(items, wishKey);
@@ -344,7 +303,6 @@ export function MyWishes() {
         </Button>
       }
     >
-      {canSuggest && <SuggestCard disabled={!wishes.data || full} onClick={() => setOpen({ kind: "suggest" })} />}
       {full && <Note>{FULL_TEXT}</Note>}
       {wishes.isPending && <Loading />}
       {wishes.isError && <LoadError retry={() => void wishes.refetch()} />}
@@ -368,8 +326,7 @@ export function MyWishes() {
           ))}
         </ul>
       )}
-      {open?.kind === "add" && <AddWishSheet onClose={close} draft={open.draft} />}
-      {open?.kind === "suggest" && <SuggestSheet onClose={close} onPlace={(draft) => setOpen({ kind: "add", draft })} />}
+      {open?.kind === "add" && <AddWishSheet onClose={close} />}
       {open?.kind === "audience" && <AudienceSheet wish={open.wish} onClose={close} />}
       {open?.kind === "delete" && <DeleteSheet wish={open.wish} onClose={close} onDeleted={exits.leave} />}
     </Section>

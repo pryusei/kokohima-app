@@ -1,6 +1,6 @@
 import { claudeStreamResponse, E2E_CLAUDE_HOST, type FakeClaudeReply } from "../src/e2e/claude";
 
-// 行きたいのAI提案のテスト用の偽の Claude API（本番のコードからは読み込まない。docs/specs/T-29-wish-suggestion.md「テスト計画」）
+// 行きたいのAI提案のテスト用の偽の Claude API（本番のコードからは読み込まない。docs/specs/T-76-wish-connect-place.md「テスト計画」）
 // 受けたリクエストを記録し、次の応答をテストから決める
 
 export type ClaudeRequest = { url: string; headers: Headers; json: Record<string, unknown> };
@@ -39,10 +39,9 @@ export const SHOP_B = { url: "https://shop.example/akari/", title: "らーめん
 export const SHOP_C = { url: "https://SHOP.example/hoshino#menu", title: "夜鳴きそば ほしの" };
 
 export const candidate = (url: string, over: Record<string, unknown> = {}) => ({
-  message: "こもれびのつけ麺行きたい",
   placeName: "麺処こもれび",
   url,
-  reason: "夜2時まで",
+  kind: "つけ麺",
   ...over,
 });
 
