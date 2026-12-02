@@ -1,14 +1,27 @@
-import { ringDetailSchema, ringMemberListSchema, ringPageSchema, type RingMember } from "@kokohima/shared";
+import { ringDetailSchema, ringMemberListSchema, ringPageSchema, type Ring, type RingMember } from "@kokohima/shared";
 import { apiGet } from "../api/client";
 import { isNotFound } from "../availability/queries";
 import { keys } from "../api/keys";
 
 // グループの取得（docs/specs/T-68-ring-group.md。data-fetching スキル：キーは keys.ts の工場から）
 
-/** 入っているグループ（入った日時の新しい順）。友達タブの節・「みんな」と募集のチップで使う */
+/**
+ * 入っているグループ（入った日時の新しい順）。友達タブの節・「みんな」と募集のチップで使う。
+ * グループは作った人がなくすまで残り、入れる数の上限もないので、続きがあれば最後まで読む（黙って切らない。T-68）
+ */
 export const ringListQuery = () => ({
   queryKey: keys.rings.list(),
-  queryFn: () => apiGet("/api/v1/rings?limit=50", ringPageSchema),
+  queryFn: async (): Promise<{ items: Ring[]; nextCursor: null }> => {
+    const items: Ring[] = [];
+    let cursor: string | null = null;
+    do {
+      const path: string = `/api/v1/rings?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+      const page = await apiGet(path, ringPageSchema);
+      items.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return { items, nextCursor: null };
+  },
 });
 
 /** 入っていない・消えたグループ（404）は取り直さない */

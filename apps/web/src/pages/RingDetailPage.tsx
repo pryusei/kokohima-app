@@ -93,6 +93,9 @@ function MemberRow({
     onError: onFailed,
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: keys.rings.members(ringId) });
+      // 外すと席が空き、10人で止まっていたリンクがまた使えるようになるので、リンクの状態も読み直す
+      // （「リンクも止める」を出すかは、読み直したリンクの状態で決める）
+      void queryClient.invalidateQueries({ queryKey: keys.rings.detail(ringId) });
       // グループでできた友達がなくなるので、友達の一覧も読み直す
       void queryClient.invalidateQueries({ queryKey: keys.friends.all() });
     },

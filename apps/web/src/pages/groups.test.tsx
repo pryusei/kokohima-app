@@ -247,6 +247,23 @@ describe("グループの画面（作った人）", () => {
     await waitFor(() => expect(calls.some((c) => c.url === `/api/v1/rings/${RING_ID}/revoke`)).toBe(true));
   });
 
+  it("10人で止まっていたリンクは、外すと席が空いて使えるようになるので、リンクの状態を読み直して「リンクも止める」を出す", async () => {
+    const full = ownerDetail({ expiresAt: "2026-10-12T00:00:00.000Z", active: false });
+    const reopened = ownerDetail({ expiresAt: "2026-10-12T00:00:00.000Z", active: true });
+    const { calls } = openOwner(undefined, {
+      [`/api/v1/rings/${RING_ID}`]: [json(full), json(reopened)],
+      [`/api/v1/rings/${RING_ID}/members/${ref(2)}/remove`]: noContent,
+    });
+    renderApp();
+    expect(await screen.findByText(/もう入れません|今はこのリンクで入れません/)).toBeVisible();
+    const list = await screen.findByRole("list", { name: "グループの人" });
+    await userEvent.click(within(list).getByRole("button", { name: "べにを外す" }));
+    await userEvent.click(within(list).getByRole("button", { name: "外す" }));
+    expect(await screen.findByText("外しました。")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "リンクも止める" })).toBeVisible();
+    expect(calls.filter((c) => c.url === `/api/v1/rings/${RING_ID}` && (c.init.method ?? "GET") === "GET")).toHaveLength(2);
+  });
+
   it("グループをなくすの確認。なくすと DELETE を送り、友達タブへ移って「グループをなくしました。」", async () => {
     const { calls } = openOwner(undefined, {
       [`/api/v1/rings/${RING_ID}`]: (req) => (req.init.method === "DELETE" ? noContent() : json(ownerDetail({ expiresAt: "2026-10-12T00:00:00.000Z", active: true }))()),
@@ -267,6 +284,25 @@ const slot = (n: number, name: string) => ({
   endsAt: "2026-10-10T14:00:00.000Z",
   label: "night",
   overlapsMine: false,
+});
+
+describe("グループの一覧（友達タブの節）", () => {
+  it("続きがあれば最後まで読む（50件より多くても、古いグループを落とさない）", async () => {
+    window.history.replaceState(null, "", "/friends");
+    const { calls } = mockFetch(
+      signedIn({
+        "/api/v1/rings": (req) =>
+          req.url.includes("cursor=")
+            ? json({ items: [listItem(OTHER_RING, "ゼミの4人")], nextCursor: null })()
+            : json({ items: [listItem(RING_ID, "地元の5人")], nextCursor: "next-page" })(),
+      }),
+    );
+    renderApp();
+    const list = await screen.findByRole("list", { name: "グループ" });
+    expect(await within(list).findByRole("link", { name: /ゼミの4人/ })).toBeVisible();
+    expect(within(list).getByRole("link", { name: /地元の5人/ })).toBeVisible();
+    expect(calls.some((c) => c.url.startsWith("/api/v1/rings?") && c.url.includes("cursor=next-page"))).toBe(true);
+  });
 });
 
 describe("「みんな」のグループのチップ", () => {
