@@ -1,8 +1,10 @@
 import { env } from "cloudflare:workers";
 import { broadcastPageSchema, broadcastSchema, meetupPageSchema, meetupSchema } from "@kokohima/shared";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness } from "../../test/identity-harness";
 import { makeUsers, type User } from "../../test/users";
+import { handleBatch } from "../jobs/consumer";
+import { toJobMessage } from "../jobs/dispatch";
 import { HOUR_MS } from "./domain/directInvite";
 
 // 時計は 2026-10-10T00:00:00Z（土曜、東京は 09:00）
@@ -66,6 +68,19 @@ async function outbox(type: string, id: string) {
   return results.map((r) => JSON.parse(r.payload) as Record<string, unknown>);
 }
 
+/** T-64 のログの値の型 uuid と同じ形（docs/specs/T-64-log-allowlist.md） */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** その募集の BroadcastSent の outbox の行 */
+async function sentRows(broadcastId: string) {
+  const { results } = await env.DB.prepare(
+    "SELECT id, type, payload, created_at FROM outbox WHERE type = 'BroadcastSent' AND json_extract(payload, '$.broadcastId') = ?",
+  )
+    .bind(broadcastId)
+    .all<{ id: string; type: string; payload: string; created_at: number }>();
+  return results;
+}
+
 /** 本文の比較（requestId は毎回違うので除く） */
 async function body(res: Response) {
   const json = (await res.json()) as Record<string, unknown>;
@@ -92,6 +107,16 @@ describe("作成", () => {
     const events = await outbox("BroadcastSent", b.id);
     expect(events.map((e) => e.userId).sort()).toEqual(friends.map((f) => f.id).sort());
     expect(events[0]).toEqual({ userId: events[0]?.userId, broadcastId: b.id, actorId: owner.id, occurredAt: T("00:00") });
+  });
+
+  it("宛先ごとの BroadcastSent の行の id は、小文字の UUID の形で互いに重ならない（docs/specs/T-70-outbox-uuid.md）", async () => {
+    const { owner, friends } = await group(3);
+    const b = await created(owner, friends);
+    const rows = await sentRows(b.id);
+    expect(rows).toHaveLength(3);
+    for (const r of rows) expect(r.id).toMatch(UUID);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(3);
+    expect(rows.map((r) => (JSON.parse(r.payload) as { userId: string }).userId).sort()).toEqual(friends.map((f) => f.id).sort());
   });
 
   it.each([
@@ -123,6 +148,9 @@ describe("作成", () => {
     const b = await created(owner, ids as unknown as User[]);
     expect(b.recipients).toHaveLength(100);
     expect(await outbox("BroadcastSent", b.id)).toHaveLength(100);
+    const rows = await sentRows(b.id);
+    expect(rows.every((r) => UUID.test(r.id))).toBe(true);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(100);
   });
 
   it("宛先に友達でない人・存在しない人・片方向の人・自分が1人でもいれば404で、何もできない", async () => {
@@ -485,6 +513,35 @@ describe("やっぱり難しい（募集の予定）", () => {
     ).json()) as { meetupId: string };
     await leave(b, accepted.meetupId);
     expect((await meetup(a, accepted.meetupId)).status).toBe("cancelled");
+  });
+});
+
+describe("ログ（docs/specs/T-70-outbox-uuid.md「振る舞い 2.」）", () => {
+  it.each([
+    [1, "job_failed"],
+    [6, "job_dead_lettered"],
+  ])("BroadcastSent の行の処理が失敗したとき（attempts %i）、%s に id が出て rejectedFields は出ない", async (attempts, event) => {
+    const { owner, friends } = await group(2);
+    const b = await created(owner, friends);
+    const [row] = await sentRows(b.id);
+    if (!row) throw new Error("BroadcastSent の行がない");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // お知らせの配送を Queue に積めない失敗にする
+    const sendBatch = vi.spyOn(h.bindings.JOBS, "sendBatch").mockRejectedValue(new Error("queue down"));
+    const message = { body: toJobMessage(row), attempts, ack: vi.fn(), retry: vi.fn() };
+    let lines: string[];
+    try {
+      await handleBatch(h.ctx, { messages: [message] } as unknown as MessageBatch<never>);
+      lines = warn.mock.calls.flat().map(String).filter((l) => l.includes(event));
+    } finally {
+      sendBatch.mockRestore();
+      warn.mockRestore();
+    }
+    expect(message.retry).toHaveBeenCalled();
+    expect(lines).toHaveLength(1);
+    const logged = JSON.parse(lines[0]!) as Record<string, unknown>;
+    expect(logged).toMatchObject({ event, kind: "outbox", type: "BroadcastSent", id: row.id, attempts });
+    expect(logged).not.toHaveProperty("rejectedFields");
   });
 });
 
