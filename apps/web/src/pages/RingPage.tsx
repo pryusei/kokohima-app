@@ -7,8 +7,8 @@ import { keys } from "../api/keys";
 import { useAuth } from "../auth/AuthProvider";
 import { LoginButtons } from "../auth/LoginButtons";
 import { tokenStore } from "../auth/tokenStore";
-import { isLineInAppBrowser, withOpenExternalBrowser } from "../line/line";
-import { LineBrowserNotice } from "../line/LineBrowserNotice";
+import { withOpenExternalBrowser } from "../line/line";
+import { InAppBrowserNotice } from "../line/InAppBrowserNotice";
 import { navigate } from "../router";
 import { Avatar } from "../ui/Avatar";
 import { SendButton } from "../ui/Button";
@@ -182,7 +182,7 @@ export function RingPage() {
       {state.kind === "network" &&
         quiet(
           <>
-            通信できませんでした。輪に入れているか、<a className="text-action underline" href="/friends">友達タブ</a>で確かめてください。
+            通信できませんでした。輪に入れているか、<a className="text-link underline" href="/friends">友達タブ</a>で確かめてください。
           </>,
         )}
       {state.kind === "ready" && (
@@ -324,8 +324,8 @@ function RingContent({
             <Loading />
           ) : (
             <>
-              {token && isLineInAppBrowser() && (
-                <LineBrowserNotice reopenHref={withOpenExternalBrowser(`/ring#${new URLSearchParams({ t: token })}`)} />
+              {token && (
+                <InAppBrowserNotice reopenHref={withOpenExternalBrowser(`/ring#${new URLSearchParams({ t: token })}`)} />
               )}
               <p className="text-ink-muted">輪に入るには、ログインしてください。</p>
               <LoginButtons returnTo="/ring" />

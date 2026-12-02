@@ -40,7 +40,18 @@ export function initialPresetRange(presets: Presets, today: string, now: number)
  * 相手を顔で選ぶ（「誰を誘う？」と同じ顔の列。友達全員を友達の一覧の並びのまま。T-34 決めたこと1）。
  * 選んだ顔は墨色の輪と aria-checked。開いたとき、選んだ顔が見えるように列を横に送る
  */
-export function FriendPicker({ friends, value, onChange }: { friends: Friend[]; value: string; onChange: (id: string) => void }) {
+export function FriendPicker({
+  friends,
+  value,
+  onChange,
+  extra,
+}: {
+  friends: Friend[];
+  value: string;
+  onChange: (id: string) => void;
+  /** 顔の列の最後に置くもう1つの選択肢（誘いの作成の「まだ使っていない人（リンクで送る）」。T-37） */
+  extra?: { value: string; label: string; name: string };
+}) {
   const labelId = useId();
   const selected = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -74,6 +85,27 @@ export function FriendPicker({ friends, value, onChange }: { friends: Friend[]; 
             </button>
           );
         })}
+        {extra && (
+          <button
+            ref={value === extra.value ? selected : undefined}
+            type="button"
+            role="radio"
+            aria-checked={value === extra.value}
+            aria-label={extra.name}
+            onClick={() => onChange(extra.value)}
+            className="flex w-14 shrink-0 flex-col items-center gap-1 text-ink"
+          >
+            <span
+              aria-hidden="true"
+              className={`grid size-10 place-items-center rounded-full border border-dashed border-line-strong text-l ${
+                value === extra.value ? "ring-2 ring-action ring-offset-2 ring-offset-surface" : ""
+              }`}
+            >
+              ＋
+            </span>
+            <span className={`w-full text-center text-xs leading-tight ${value === extra.value ? "font-bold" : "text-ink-muted"}`}>{extra.label}</span>
+          </button>
+        )}
       </div>
     </div>
   );

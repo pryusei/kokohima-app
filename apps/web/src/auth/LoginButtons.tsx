@@ -1,3 +1,4 @@
+import { isAppShell } from "../native/shell";
 import { buttonClass } from "../ui/Button";
 import { AppleLogo, GoogleLogo } from "./ProviderLogos";
 
@@ -9,7 +10,17 @@ export type LoginProvider = "line" | "google" | "apple";
 export const loginStartUrl = (provider: LoginProvider, returnTo: string) =>
   `/api/v1/auth/${provider}/start?returnTo=${encodeURIComponent(returnTo)}`;
 
+/** iOS のアプリでログインできるようになるまで（T-73）の、ボタンの代わりの一文（docs/specs/T-72-ios-app.md 決めたこと9） */
+export const APP_LOGIN_PENDING = "アプリでのログインは、次の更新で使えるようになります";
+
 export function LoginButtons({ returnTo }: { returnTo: string }) {
+  if (isAppShell()) {
+    return (
+      <p role="status" className="text-s text-ink-muted">
+        {APP_LOGIN_PENDING}
+      </p>
+    );
+  }
   return (
     <div className="flex flex-col gap-2">
       {/* LINE の決まりの色（緑の地に白の太字）。トークンは index.css の brand-line。色は variant だけで決め、クラスを重ねない */}

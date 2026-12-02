@@ -83,23 +83,37 @@ export const CALENDAR_CONNECT_FAILURES = [
   "unexpected",
 ] as const;
 export type CalendarConnectFailure = (typeof CALENDAR_CONNECT_FAILURES)[number];
+// 退会の後始末で諦めたカレンダーの手順と失敗の理由（T-16 決定事項12。calendar/application/connections.ts）
+const WITHDRAWAL_CALENDAR_STEPS = ["decrypt", "access_token", "delete_calendar", "revoke"] as const;
+const WITHDRAWAL_CALENDAR_FAILURES = [
+  "decrypt_failed",
+  "unreachable",
+  "token_endpoint_error",
+  "calendar_delete_error",
+  "revoke_unavailable",
+  "unexpected",
+] as const;
+export type WithdrawalCalendarFailure = (typeof WITHDRAWAL_CALENDAR_FAILURES)[number];
 const JOB_KINDS = ["outbox", "calendar_sync", "notification_deliver"] as const;
 const HEALTH_REASONS = ["db", "cron_minutely", "cron_calendar_sync", "outbox_backlog"] as const;
 const RATE_LIMITERS = ["RL_PUBLIC", "RL_USER"] as const;
 const LINK_PREVIEW_OUTCOMES = ["ok", "failed", "transient", "error"] as const;
 const WISH_SUGGEST_OUTCOMES = ["found", "empty", "failed"] as const;
 const WISH_SUGGEST_FAILURES = ["api_error", "timeout", "aborted", "refusal", "bad_output", "incomplete"] as const;
-/** Anthropic の応答の stop_reason（SDK の StopReason の値）。知らない値は落とす */
+/** Anthropic の応答の stop_reason（SDK のベータの BetaStopReason の値）。知らない値は落とす */
 const STOP_REASONS = [
   "end_turn",
   "max_tokens",
   "stop_sequence",
   "tool_use",
   "pause_turn",
+  "compaction",
   "refusal",
   "model_context_window_exceeded",
 ] as const;
 const WISH_DROPPED_KEYS = ["notInResults", "invalid", "duplicate", "overLimit"] as const;
+/** 断られて別のモデルが続けたか（docs/specs/T-76-wish-connect-place.md「ログ」） */
+const WISH_SUGGEST_FALLBACKS = ["none", "used"] as const;
 
 /**
  * 許可リスト（docs/specs/T-64-log-allowlist.md「4.」の表と同じにする）。項目は、この順で出る。
@@ -109,6 +123,14 @@ export const LOG_EVENTS = {
   // identity
   user_withdrew: { level: "info", fields: {} },
   withdrawal_retry_failed: { level: "warn", fields: { error: errorName() } },
+  withdrawal_calendar_abandoned: {
+    level: "warn",
+    fields: {
+      step: oneOf(WITHDRAWAL_CALENDAR_STEPS),
+      reason: oneOf(WITHDRAWAL_CALENDAR_FAILURES),
+      kid: label({ optional: true, nullable: true }),
+    },
+  },
   avatar_url_key_invalid: { level: "log", fields: {} },
   avatar_cleanup_failed: { level: "log", fields: { name: errorName() } },
   login_failed: {
@@ -145,6 +167,7 @@ export const LOG_EVENTS = {
   notification_push_skipped: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS), reason: oneOf(["decrypt"]) } },
   notification_push_rejected: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS), status: httpStatus() } },
   notification_mail_global_limit: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS) } },
+  notification_mail_actor_limit: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS) } },
   // code は配信サービスの短い記号（Resend は状態コードの文字列、Cloudflare は E_...・invalid_argument・invalid_from。T-60「2.」）
   notification_mail_rejected: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS), code: label() } },
   notification_mail_provider_limit: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS) } },
@@ -198,9 +221,15 @@ export const LOG_EVENTS = {
       searches: count({ nullable: true }),
       candidates: count(),
       dropped: enumCounts(WISH_DROPPED_KEYS, { nullable: true }),
+      fallback: oneOf(WISH_SUGGEST_FALLBACKS),
       ms: count(),
     },
   },
+  // analytics（紹介のページの流入元と登録した数。docs/specs/T-83-landing-source-count.md）
+  landing_count_failed: { level: "log", fields: { name: errorName() } },
+  signup_count_failed: { level: "log", fields: { name: errorName() } },
+  // 登録までの間の数（docs/specs/T-85-signup-funnel.md）
+  funnel_count_failed: { level: "log", fields: { name: errorName() } },
   // contact
   report_delivered_after_withdrawal: { level: "warn", fields: { id: uuid() } },
   contact_delivered_after_withdrawal: { level: "warn", fields: { id: uuid() } },
@@ -213,7 +242,6 @@ export const LOG_EVENTS = {
   calendar_revoke_skipped: { level: "log", fields: { kid: label({ optional: true, nullable: true }) } },
   calendar_decrypt_failed: { level: "log", fields: { kid: label({ nullable: true }) } },
   calendar_reauth_required: { level: "log", fields: { provider: oneOf(CALENDAR_PROVIDERS) } },
-  calendar_delete_skipped: { level: "log", fields: {} },
   calendar_sync_assign_full: { level: "log", fields: { assigned: count() } },
   calendar_sync_held: { level: "log", fields: { count: count() } },
   // ロガーそのもの（shared/log/log.ts。許可リストにない event・検査の途中の例外。名前も項目も出さない）

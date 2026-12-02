@@ -437,7 +437,7 @@ describe("作成画面の ?wish=<id>", () => {
 });
 
 describe("ここ暇タブの行きたいの並べ方（docs/specs/T-55-availability-week-grid.md「振る舞い 5.」）", () => {
-  it("横にめくるカード。各カードに「誘う」「募集する」「見せる相手」「消す」を2列で置く。頭に「AIでお店を探す」と何を探すか", async () => {
+  it("横にめくるカード。各カードに「誘う」「募集する」「見せる相手」「消す」を2列で置く。頭に「AIでお店を探す」のカードはない（T-76）", async () => {
     availabilityTab({
       "/api/v1/wishes": json({
         items: [
@@ -467,9 +467,6 @@ describe("ここ暇タブの行きたいの並べ方（docs/specs/T-55-availabil
     // 横のカードでは画像を出さず、タイトルとドメインを1行ずつ（高さをそろえる）
     expect(within(cards[1] as HTMLElement).getByRole("link", { name: "紅葉の名所（example.com）" })).toBeVisible();
     expect(cards[1]?.querySelector("img")).toBeNull();
-    const ai = await screen.findByRole("button", { name: "AIでお店を探す" });
-    expect(ai).toHaveAccessibleDescription("エリアとしたいことから、お店や場所の候補を探します");
-    // 行きたいの欄の頭（一覧より前）
-    expect(ai.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "AIでお店を探す" })).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { authCompleteResponseSchema } from "@kokohima/shared";
 import { useEffect, useRef } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { navigate } from "../router";
+import { useDocumentTitle } from "../ui/documentTitle";
 
 // プロバイダから戻ってきた後、同じオリジンの fetch でログインを完了させる（docs/specs/T-01-auth.md）
 
@@ -13,6 +14,7 @@ export function readAndClearCode(): string | null {
 }
 
 export function AuthCompletePage() {
+  useDocumentTitle("ログイン");
   const { signedIn } = useAuth();
   const started = useRef(false);
 

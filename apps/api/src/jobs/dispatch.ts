@@ -17,12 +17,15 @@ import { deleteInvitesEndedBefore } from "../invitation/infra/repository";
 import { deleteBroadcastsEndedBefore } from "../invitation/infra/broadcastRepository";
 import { deleteInviteLinksExpiredBefore } from "../social/infra/repository";
 import { deleteRingsExpiredBefore } from "../social/infra/ringRepository";
+import { deleteFinishedLinkInvites } from "../invitation/application/linkInvites";
 import { MAX_LENGTH_MS } from "../availability/domain/validation";
 import { retryIncompleteWithdrawals } from "../identity/application/withdrawal";
 import { deleteOldAttempts as deleteOldWishSuggestionAttempts } from "../wish/application/suggestions";
+import { deleteOldDailyCounts } from "../shared/dailyCounts";
 import { deleteOldPosts as deleteOldWishPosts } from "../wish/application/wishes";
 import { AUDIT_EVENTS_RETENTION_MS, deleteExpiredAuditEvents } from "../shared/audit";
 import { logEvent } from "../shared/log/log";
+import { cleanupLandingCounts } from "../analytics/application/counts";
 import type { OutboxType } from "../shared/outbox/types";
 import type { CronStep } from "./cronSteps";
 
@@ -53,7 +56,13 @@ export const CALENDAR_TYPES = [
  * Queue のメッセージに payload を載せない型（docs/specs/T-24-contact.md「振る舞い 2.」）。
  * Queue のメッセージは再試行の間と退避キューに残り、退会で D1 の行を消しても残るため。consumer は受付番号で D1 の行を読む
  */
-export const ID_ONLY_TYPES: readonly string[] = ["ContactMessageSubmitted", "UserReported"];
+export const ID_ONLY_TYPES: readonly string[] = ["ContactMessageSubmitted", "UserReported", "AvailabilityCancelledByCalendar"];
+
+/**
+ * ID_ONLY_TYPES のうち、consumer が outbox の行の ID で D1 から payload を読み直す型。
+ * カレンダーで取り消したここ暇の時刻を Queue のメッセージに載せない（docs/specs/T-48-prelaunch-holes.md「振る舞い 5.」）
+ */
+export const PAYLOAD_FROM_OUTBOX_TYPES: readonly string[] = ["AvailabilityCancelledByCalendar"];
 
 /** outbox の行から Queue のメッセージを作る（dispatchOnce と、E2E の outbox を流す経路の両方が使う） */
 export function toJobMessage(row: { id: string; type: string; payload: string; created_at: number }): Extract<JobMessage, { kind: "outbox" }> {
@@ -143,7 +152,7 @@ async function dispatchOnce(ctx: Ctx) {
 /**
  * 期限を過ぎた連携の state・.ics のトークン・ログイン開始の記録とログインコード・冪等キー、失効・期限切れから30日を過ぎたセッションと更新用トークン、古いお知らせと日ごとの数、
  * 参照されないリンクのプレビューと画像、終わってから30日を過ぎた誘い・募集（予定ごと）、期限から30日を過ぎた招待リンク、過去のくり返しの例外、
- * 流れないままの通知の記録、起きてから30日を過ぎた監査ログを消す（保持期間の一覧は docs/specs/T-17-retention.md「1.」）
+ * 流れないままの通知の記録、起きてから30日を過ぎた監査ログ、400日より前の日ごとの開いた数と登録した数を消す（保持期間の一覧は docs/specs/T-17-retention.md「1.」）
  */
 export async function cleanupExpired(ctx: Ctx) {
   const now = ctx.deps.now();
@@ -170,6 +179,8 @@ export async function cleanupExpired(ctx: Ctx) {
   await runCappedStep("cleanup_invite_links", CLEANUP_BATCH, () => deleteInviteLinksExpiredBefore(d1, cutoff, CLEANUP_BATCH));
   // 輪（期限から30日。止めたものも。輪でできた友達は残る。docs/specs/T-38-ring-link.md「データ」）
   await runCappedStep("cleanup_rings", CLEANUP_BATCH, () => deleteRingsExpiredBefore(d1, cutoff, CLEANUP_BATCH));
+  // 誘いのリンク：返事が来た・無効にした・期限が過ぎたものを、作ってから24時間で消す（docs/specs/T-37-invite-from-invitation.md「データ」）
+  await runCappedStep("cleanup_link_invites", CLEANUP_BATCH, () => deleteFinishedLinkInvites(d1, now, CLEANUP_BATCH));
   await runCappedStep("cleanup_recurrence_exceptions", CLEANUP_BATCH, () =>
     deleteExceptionsBefore(d1, exceptionCutoffDate(now), CLEANUP_BATCH),
   );
@@ -184,10 +195,14 @@ export async function cleanupExpired(ctx: Ctx) {
   await runCappedStep("cleanup_wish_suggestion_attempts", CLEANUP_BATCH, () =>
     deleteOldWishSuggestionAttempts(d1, now, CLEANUP_BATCH),
   );
+  // 1日の数（アイコンを変えた回数。UTC で3日前の日付より前。docs/specs/T-48-prelaunch-holes.md「データ」）
+  await runCappedStep("cleanup_daily_counts", CLEANUP_BATCH, () => deleteOldDailyCounts(d1, now, CLEANUP_BATCH));
   // 監査ログ（起きてから30日。退会しても消さない。docs/specs/T-63-audit-log.md「4.」）
   await runCappedStep("cleanup_audit_events", CLEANUP_BATCH, () =>
     deleteExpiredAuditEvents(d1, now - AUDIT_EVENTS_RETENTION_MS, CLEANUP_BATCH),
   );
+  // 紹介のページを開いた数と登録した数（日本時間で400日より前の日。docs/specs/T-83-landing-source-count.md「振る舞い 5.」）
+  await runStep("cleanup_landing_counts", () => cleanupLandingCounts(d1, now));
   // 退会の後始末の取りこぼし（docs/specs/T-16-withdrawal.md）
   await runStep("retry_withdrawals", () => retryIncompleteWithdrawals(ctx));
 }

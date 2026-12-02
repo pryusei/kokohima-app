@@ -450,7 +450,7 @@ describe("リンクのプレビュー（T-08）", () => {
 });
 
 describe("退会（T-16）と掃除（T-17）", () => {
-  it("退会すると、本人の行きたい・本人が見せない相手になっている行・置いた記録がすぐに消える。書き込みは401、1件の取得は404", async () => {
+  it("退会すると、本人の行きたい・本人が見せない相手になっている行・置いた記録がすぐに消える。書き込みも1件の取得も401（T-48「4.」）", async () => {
     const { a, b, c } = await trio();
     const wa = await placed(a);
     const wc = await placed(c, { excludedUserIds: [a.id] });
@@ -467,7 +467,7 @@ describe("退会（T-16）と掃除（T-17）", () => {
     expect((await getOne(b, wa.id)).status).toBe(404);
     // 残ったアクセストークン
     expect((await place(a)).status).toBe(401);
-    expect((await getOne(a, wc.id)).status).toBe(404);
+    expect((await getOne(a, wc.id)).status).toBe(401);
   });
 
   it("2日を過ぎた置いた記録は掃除で消え、行きたいは消えない", async () => {

@@ -199,6 +199,8 @@ describe("友達になった直後の1画面（/welcome）", () => {
     expect(night).not.toBeDisabled();
     expect(night.className).not.toContain("opacity-");
     expect(night.textContent).toContain("✓");
+    // 押したボタンは出せたボタンに替わる。フォーカスは出せたボタンへ（body に落とさない。docs/specs/T-47-a11y.md「5.」の表）
+    await waitFor(() => expect(night).toHaveFocus());
     expect(within(section).getByRole("button", { name: /^昼/ })).toBeDisabled();
     expect(within(section).getByRole("button", { name: /^夕方/ })).toBeDisabled();
     // もう一度押しても・Enter を押しても送らない
@@ -309,6 +311,9 @@ describe("友達になった直後の1画面（/welcome）", () => {
     // 選んでも、許可はボタンを押すまで求めない
     expect(screen.getByRole("button", { name: "お知らせを受け取る" })).toBeVisible();
     expect(notes()).toHaveLength(1);
+    // 保存できても結果の帯は出さない（帯は通知の設定の画面だけ。docs/specs/T-81-settings-small-fixes.md「3.」）
+    await waitFor(() => expect(calls.filter((c) => c.init.method === "PATCH")).toHaveLength(1));
+    expect(screen.queryByText("保存しました")).toBeNull();
   });
 
   it("許可されなければ、静かな文言を出す", async () => {

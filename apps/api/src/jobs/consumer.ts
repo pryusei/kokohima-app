@@ -9,6 +9,7 @@ import { completeWithdrawal } from "../identity/application/withdrawal";
 import { deliverContactMessage } from "../contact/application/deliver";
 import { deliverReport } from "../contact/application/report";
 import { logEvent } from "../shared/log/log";
+import { PAYLOAD_FROM_OUTBOX_TYPES } from "./dispatch";
 
 // Queue の consumer（docs/specs/T-06-calendar.md）。kind と type で振り分ける。どの処理も冪等にしてあるので、
 // 二重に届いても結果は同じ。ログには kind・type・id だけを出し、payload の中身は出さない
@@ -78,7 +79,17 @@ export async function handleJob(ctx: Ctx, job: JobMessage, attempts?: number) {
     await deliver(ctx, job.notificationId);
     return;
   }
-  const payload: unknown = JSON.parse(job.payload);
+  // payload を載せずに送った型は、outbox の行の ID で D1 から読み直す。行がない（掃除・退会で消えた。T-16）ときは何もしない
+  // （docs/specs/T-48-prelaunch-holes.md「振る舞い 5.」）
+  let raw = job.payload;
+  if (PAYLOAD_FROM_OUTBOX_TYPES.includes(job.type)) {
+    const row = await ctx.env.DB.prepare("SELECT payload FROM outbox WHERE id = ?1 AND type = ?2")
+      .bind(job.id, job.type)
+      .first<{ payload: string }>();
+    if (!row) return;
+    raw = row.payload;
+  }
+  const payload: unknown = JSON.parse(raw);
   // 通知を先に呼ぶ。片方が失敗しても、もう片方は試す。どちらかが失敗していれば最後に投げる
   // （どちらも冪等なので、再試行で両方をもう一度呼んでよい。docs/specs/T-07-notification.md）
   const errors: unknown[] = [];

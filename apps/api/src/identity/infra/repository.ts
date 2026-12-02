@@ -1,6 +1,8 @@
 import { RETENTION, RETENTION_UNIT_MS } from "@kokohima/shared";
 import { and, eq, exists, gt, inArray, isNull, lte, ne, or } from "drizzle-orm";
 import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
+import { countSignup } from "../../analytics/application/counts";
+import type { SignupRoute } from "../../analytics/domain/landingSource";
 import { auditStatement } from "../../shared/audit";
 import { outboxRow } from "../../shared/outbox/schema";
 import type { OutboxType } from "../../shared/outbox/types";
@@ -93,14 +95,19 @@ export async function takeLoginCode(db: Db, codeHash: string, now: number) {
   return rows[0] ?? null;
 }
 
-/** (provider, sub) でユーザーを探し、なければ作る。確認済みのメールアドレスは、保存している値と違えばログインのたびに更新する */
+/**
+ * (provider, sub) でユーザーを探し、なければ作る。確認済みのメールアドレスは、保存している値と違えばログインのたびに更新する。
+ * 作ったときだけ、登録した数を経路（signupRoute）ごとに1つ増やす（失敗してもログインは止めない。docs/specs/T-83-landing-source-count.md「振る舞い 4.」）。
+ * created は、この呼び出しで利用者を作ったか（同時の初回ログインで先を越されたら false。docs/specs/T-85-signup-funnel.md「振る舞い 3.」）
+ */
 export async function findOrCreateUser(
   db: Db,
   provider: Provider,
   subject: string,
   email: string | null,
   now: number,
-): Promise<string> {
+  signupRoute: SignupRoute,
+): Promise<{ userId: string; created: boolean }> {
   const existing = await db
     .select({ userId: userIdentities.userId })
     .from(userIdentities)
@@ -116,7 +123,7 @@ export async function findOrCreateUser(
           and(eq(users.id, existing.userId), isNull(users.withdrawnAt), or(isNull(users.email), ne(users.email, email))),
         );
     }
-    return existing.userId;
+    return { userId: existing.userId, created: false };
   }
 
   const userId = crypto.randomUUID();
@@ -131,7 +138,6 @@ export async function findOrCreateUser(
         createdAt: now,
       }),
     ]);
-    return userId;
   } catch (err) {
     // 同時に初回ログインした場合は、先に作られたほうを使う
     const raced = await db
@@ -139,9 +145,11 @@ export async function findOrCreateUser(
       .from(userIdentities)
       .where(and(eq(userIdentities.provider, provider), eq(userIdentities.subject, subject)))
       .get();
-    if (raced) return raced.userId;
+    if (raced) return { userId: raced.userId, created: false };
     throw err;
   }
+  await countSignup(db.$client, signupRoute, now);
+  return { userId, created: true };
 }
 
 /**
@@ -488,6 +496,14 @@ export async function activeSessionCreatedAt(db: Db, viewer: { userId: string; s
   return row?.createdAt ?? null;
 }
 
+/** ログインの身元のうち、作成の古い1つ（provider と sub）。なければ null（T-48「振る舞い 1.」） */
+export async function oldestIdentityOf(d1: D1Database, userId: string) {
+  return d1
+    .prepare("SELECT provider, subject FROM user_identities WHERE user_id = ?1 ORDER BY created_at, id LIMIT 1")
+    .bind(userId)
+    .first<{ provider: string; subject: string }>();
+}
+
 /** 利用者のログインの方法（アカウント連携がないので1つ。T-16 のログインし直しで使う）。なければ null */
 export async function identityProviderOf(d1: D1Database, userId: string) {
   const row = await d1.prepare("SELECT provider FROM user_identities WHERE user_id = ? LIMIT 1").bind(userId).first<{ provider: string }>();
@@ -546,20 +562,41 @@ export async function markWithdrawalCompleted(d1: D1Database, userId: string, no
     .run();
 }
 
-/** 退会から olderThan より前で、後始末が終わっていない利用者（毎分の掃除で呼び直す。T-16） */
-export async function incompleteWithdrawals(d1: D1Database, olderThan: number, limit: number) {
+/**
+ * 退会から withdrawnBefore より前で、後始末が終わっていない利用者（毎分の掃除で呼び直す。T-16）。
+ * 呼び直した時刻が retriedBefore より前（または呼び直していない）の人だけを、呼び直した時刻の古い順（NULL が先）、同じなら退会の古い順に
+ */
+export async function incompleteWithdrawals(
+  d1: D1Database,
+  q: { withdrawnBefore: number; retriedBefore: number; limit: number },
+) {
   const { results } = await d1
     .prepare(
-      `SELECT id FROM users WHERE withdrawn_at IS NOT NULL AND withdrawn_at < ? AND withdrawal_completed_at IS NULL
-       ORDER BY withdrawn_at LIMIT ?`,
+      `SELECT id FROM users
+       WHERE withdrawn_at IS NOT NULL AND withdrawn_at < ?1 AND withdrawal_completed_at IS NULL
+         AND (withdrawal_retried_at IS NULL OR withdrawal_retried_at < ?2)
+       ORDER BY withdrawal_retried_at IS NOT NULL, withdrawal_retried_at, withdrawn_at LIMIT ?3`,
     )
-    .bind(olderThan, limit)
+    .bind(q.withdrawnBefore, q.retriedBefore, q.limit)
     .all<{ id: string }>();
   return results.map((r) => r.id);
 }
 
-/** 退会した人か（後始末の段が、退会していない人に動かないように。T-16） */
-export async function isWithdrawn(d1: D1Database, userId: string) {
-  const row = await d1.prepare("SELECT 1 AS x FROM users WHERE id = ? AND withdrawn_at IS NOT NULL").bind(userId).first();
-  return row !== null;
+/** 毎分の掃除が後始末を呼び直す前に、呼び直した時刻を記録する（失敗しても次の回はほかの人が先になる。T-16 決定事項12） */
+export async function markWithdrawalRetried(d1: D1Database, userIds: string[], now: number) {
+  if (userIds.length === 0) return;
+  await d1.batch(
+    userIds.map((id) =>
+      d1.prepare("UPDATE users SET withdrawal_retried_at = ?2 WHERE id = ?1 AND withdrawn_at IS NOT NULL").bind(id, now),
+    ),
+  );
+}
+
+/** 退会した時刻。退会していなければ null（後始末の段が、退会していない人に動かないように。T-16） */
+export async function withdrawnAtOf(d1: D1Database, userId: string) {
+  const row = await d1
+    .prepare("SELECT withdrawn_at FROM users WHERE id = ? AND withdrawn_at IS NOT NULL")
+    .bind(userId)
+    .first<{ withdrawn_at: number }>();
+  return row?.withdrawn_at ?? null;
 }

@@ -58,7 +58,8 @@
 | `wish_suggest_config_invalid` | `"event":"wish_suggest_config_invalid"` | 1時間に1件以上 |
 | `calendar_sync_held` | `"event":"calendar_sync_held"` | 1時間に5件以上 |
 | `contact_delivered_after_withdrawal` | `"event":"contact_delivered_after_withdrawal"` | 1時間に1件以上 |
-| `cleanup_capped_minutely` | `"event":"cleanup_capped"` かつ `"step":"cleanup_notifications"`／`"step":"cleanup_invitations"`／`"step":"cleanup_broadcasts"`／`"step":"cleanup_invite_links"`／`"step":"cleanup_recurrence_exceptions"`／`"step":"cleanup_stale_notification_outbox"`／`"step":"cleanup_audit_events"` | 1時間に30件以上 |
+| `withdrawal_calendar_abandoned` | `"event":"withdrawal_calendar_abandoned"` | 1時間に1件以上 |
+| `cleanup_capped_minutely` | `"event":"cleanup_capped"` かつ `"step":"cleanup_notifications"`／`"step":"cleanup_invitations"`／`"step":"cleanup_broadcasts"`／`"step":"cleanup_invite_links"`／`"step":"cleanup_rings"`／`"step":"cleanup_link_invites"`／`"step":"cleanup_recurrence_exceptions"`／`"step":"cleanup_stale_notification_outbox"`／`"step":"cleanup_audit_events"`／`"step":"cleanup_daily_counts"` | 1時間に30件以上 |
 | `cleanup_capped_15min` | `"event":"cleanup_capped"` かつ `"step":"mark_dormant_connections"`／`"step":"wake_dormant_connections"`／`"step":"cleanup_push_subscriptions"` | 1時間に3件以上 |
 
 - 閾値は、友達だけ（100人程度）の運用を前提にした最初の値。変えたら、この表と仕様書の「アラートの一覧」を一緒に直す。
@@ -113,6 +114,7 @@
 | `calendar_sync_held` | カレンダーの大きな変化での保留が多い（T-06） | 一時的なものか、同じ人で続いていないかを見る |
 | `job_dead_lettered`（`type` が `ContactMessageSubmitted`） | 問い合わせを Slack に届けられなかった（T-24） | webhook の作り直し・チャンネルの削除・`CONTACT_SLACK_WEBHOOK_URL` の設定を疑う（`error` が `ContactWebhookNotConfigured` なら URL の形、`ContactWebhookRejected` なら Slack の応答）。直したら、その `id` の outbox の行の `processed_at` を NULL に戻す（「3.」）。退避キューのメッセージには受付番号しかないので、本文を見る必要はない |
 | `contact_delivered_after_withdrawal` | 問い合わせを届けている間に、送り主が退会した（T-24） | ログの `id`（受付番号）のメッセージを `#kokohima-contact` で探して消す。返事はしない |
+| `withdrawal_calendar_abandoned` | 退会の後始末で、カレンダーの一時的な失敗が72時間続いたので諦めて連携の行を消した（T-16 決定事項12）。退会した人の Google 側に許可が残っている | `step`・`reason` を見る。`decrypt` なら `CALENDAR_TOKEN_KEYS` の設定、それ以外なら Google の障害を確かめ、ほかの人で続かないようにする（トークンは消えているので、その人の分はこちらからは直せない） |
 | `cleanup_capped_minutely`・`cleanup_capped_15min` | 保持期間の掃除（毎分）・休眠の処理と購読の掃除（15分ごと）が、上限いっぱいまで処理する実行が続いている（T-17） | `step` と `count` を見る。お知らせの期間を変えた直後などの一時的なものか、続くなら上限の見直し（docs/specs/T-17-retention.md「9.」） |
 
 ## 3. 退避キューの調べ方とやり直し方

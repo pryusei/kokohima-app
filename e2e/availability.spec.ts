@@ -68,8 +68,8 @@ test("AがBに「見せない」にすると、Bの「みんな」と友達の�
   await expect(everyoneSlots(b.page).getByRole("link", { name: a.displayName })).toHaveCount(0);
   // 「誰を誘う？」の顔の列には、見せない相手 A も、ここ暇がない C も、同じ形で出る（T-34）
   const faces = b.page.getByRole("region", { name: "誰を誘う？" });
-  await expect(faces.getByRole("link", { name: `${a.displayName}を誘う` })).toBeVisible();
-  await expect(faces.getByRole("link", { name: `${c.displayName}を誘う` })).toBeVisible();
+  await expect(faces.getByRole("link", { name: new RegExp(`^${a.displayName}\\s?を誘う$`) })).toBeVisible();
+  await expect(faces.getByRole("link", { name: new RegExp(`^${c.displayName}\\s?を誘う$`) })).toBeVisible();
 
   for (const friend of [a, c]) {
     await openFriendDetail(b.page, friend.displayName);
@@ -121,4 +121,27 @@ test("毎週のくり返しを作ると週の帯に点線で出て、押すと�
   await expect(availabilityCell(page, nextWeek.date, "夜")).toHaveAccessibleName(/ くり返しのここ暇 19:00〜23:00/);
   await page.getByRole("button", { name: /^くり返し/ }).click();
   await expect(sheet(page, "くり返し").getByText(`${tomorrow.label}は外しています`)).toBeVisible();
+});
+
+test("ここ暇を入れて「画像でシェア」→「横長（X）」→「画像を保存」で、1200×630 の PNG が保存される（T-79）", async ({ loggedInPage: page }) => {
+  const tomorrow = tokyoDate(1);
+  await addNight(page, tomorrow.date);
+
+  await page.getByRole("button", { name: "画像でシェア" }).click();
+  const dialog = sheet(page, "画像でシェア");
+  await expect(dialog.getByRole("img", { name: /^画像の見本。.+ のここ暇 1つ$/ })).toBeVisible();
+  await dialog.getByRole("button", { name: "横長（X）" }).click();
+  // Chromium の Playwright ではファイルの共有を使えないので、保存のボタンだけ
+  await expect(dialog.getByRole("button", { name: "共有する" })).toHaveCount(0);
+  const save = dialog.getByRole("button", { name: "画像を保存" });
+  await expect(save).not.toHaveAttribute("aria-disabled");
+  const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);
+  expect(download.suggestedFilename()).toBe(`kokohima-${tokyoDate(0).date}.png`);
+
+  // PNG の頭（署名8バイト＋IHDR）から大きさを読む
+  const chunks: Buffer[] = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer);
+  const png = Buffer.concat(chunks);
+  expect(png.subarray(1, 4).toString("ascii")).toBe("PNG");
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
 });

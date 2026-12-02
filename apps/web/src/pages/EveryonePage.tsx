@@ -33,11 +33,8 @@ function InviteFromSlot({ item }: { item: FriendAvailability }) {
   const to = inviteLink(item);
   if (!to) return null;
   return (
-    // 枠のある小さなボタン。見た目は36px、当たり領域は上下に4pxずつ広げて44px（docs/specs/T-62-ui-polish.md「U-08」）
-    <Link
-      to={to}
-      className={`${buttonClass("secondary", { size: "s" })} relative self-start no-underline before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']`}
-    >
+    // 枠のある小さなボタン（docs/specs/T-62-ui-polish.md「U-08」）。size="s" は見た目ごと高さ44px（docs/specs/T-47-a11y.md「1.」決めたこと1）なので、当たり領域を疑似要素で広げない
+    <Link to={to} className={`${buttonClass("secondary", { size: "s" })} self-start no-underline`}>
       この時間に誘う
     </Link>
   );
@@ -80,11 +77,14 @@ function WhoToInvite({ friends }: { friends: Friend[] }) {
             <li key={f.id} className="shrink-0">
               <Link
                 to={`/invites/new?friend=${encodeURIComponent(f.id)}`}
-                aria-label={`${name}を誘う`}
                 className="flex w-16 flex-col items-center gap-1 text-ink no-underline transition-transform duration-(--duration-press) ease-out active:scale-[.95]"
               >
                 <Avatar name={f.displayName} src={f.avatarUrl} size="l" />
-                <span className="w-full truncate text-center text-s">{name}</span>
+                {/* 名前は見えている文字を含める（「◯◯を誘う」。WCAG 2.5.3。docs/specs/T-47-a11y.md「4.」） */}
+                <span className="w-full truncate text-center text-s">
+                  {name}
+                  <span className="sr-only">を誘う</span>
+                </span>
               </Link>
             </li>
           );
@@ -150,14 +150,20 @@ export function EveryonePage() {
   return (
     <TabScreen title="みんな">
       {friends.data?.length === 0 ? (
-        // 友達が0人：招待の1つのボタンだけを出す（顔の列・募るボタン・ここ暇の一覧は出さない）
+        // 友達が0人：「友達を招待する」と、その下の副ボタン「ここどう？とリンクで誘う」（T-37 決めたこと11）だけを出す
+        // （顔の列・募るボタン・ここ暇の一覧は出さない）
         <EmptyState
           title="まだ友達はいません"
           description="友達を招待すると、ここに暇な時間が並びます"
           action={
-            <Button variant="primary" onClick={() => setInviting(true)}>
-              友達を招待する
-            </Button>
+            <div className="flex flex-col items-center gap-3">
+              <Button variant="primary" onClick={() => setInviting(true)}>
+                友達を招待する
+              </Button>
+              <ButtonLink to="/invites/new?link=1" variant="secondary">
+                ここどう？とリンクで誘う
+              </ButtonLink>
+            </div>
           }
         />
       ) : (
@@ -215,7 +221,7 @@ function EveryoneContent({
                     <Avatar name={item.friend.displayName} src={item.friend.avatarUrl} />
                     <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
                       <span className="flex items-center gap-2">
-                        <Link to={`/friends/${item.friend.id}`} className="font-bold text-ink no-underline">
+                        <Link to={`/friends/${item.friend.id}`} className="inline-flex min-h-11 min-w-11 items-center font-bold text-ink no-underline">
                           {displayNameOf(item.friend.displayName)}
                         </Link>
                         <NowMark slot={item} />

@@ -138,7 +138,7 @@ describe.each(pages)("$path", ({ path, title, section, sections }) => {
     expect(calls.map((c) => c.url)).toEqual(["/api/v1/auth/refresh"]);
   });
 
-  it("タブの題を変え、離れたら「ここ暇」に戻す", async () => {
+  it("タブの題を変え、離れたら前の画面（ログイン）の題に戻す", async () => {
     window.history.replaceState(null, "", "/login");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
@@ -149,7 +149,7 @@ describe.each(pages)("$path", ({ path, title, section, sections }) => {
     await userEvent.click(screen.getByRole("button", { name: "戻る" }));
     expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
     expect(window.location.pathname).toBe("/login");
-    expect(document.title).toBe("ここ暇");
+    expect(document.title).toBe("ログイン｜ここ暇");
   });
 
   it("外から直接開いた「戻る」は / に移る（ログインしていなければログインの画面）", async () => {
@@ -398,28 +398,34 @@ describe("プライバシー ポリシーの本文", () => {
     ]);
   });
 
-  it("行きたいのAI提案（T-29）：「2.」の入力と記録、「3.」の目的、「5.」の Anthropic、「8.」の期間と退会", async () => {
+  it("行きたいのAI提案（T-29・T-76）：「2.」の入力と記録、「3.」の目的、「5.」の Anthropic、「8.」の期間と退会", async () => {
     window.history.replaceState(null, "", "/privacy");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
     await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
     expect(clause("2. 預かる情報").textContent).toContain(
-      "行きたいをAIで探すときに入力したエリアと「何をしたい？」の言葉（AIに渡して候補を作るためだけに使い、このサービスには残しません）",
+      "行きたいのお店をAIで探すときの、ひとことと入れたエリア（AIに渡してお店を探すためだけに使います。探すときに送った内容と候補は、このサービスには残しません）",
+    );
+    // 1人の上限を数える値（T-48「1.」）
+    expect(clause("2. 預かる情報").textContent).toContain(
+      "この記録には、ログインに使った Google・LINE の識別子から元に戻せない形で作った値も入れます（退会して同じアカウントで登録し直しても、1日に探せる回数を数え直さないため）",
     );
     const purposes = Array.from(clause("3. 使う目的").querySelectorAll("ol > li")).map((li) => li.textContent);
-    expect(purposes.at(-1)).toBe("行きたいを置くときに、入力したエリアとしたいことから、AIで店や場所の候補を探すため");
+    expect(purposes.at(-1)).toBe("行きたいのひとことから、AIでお店を探してリンクとエリアを入れるため");
     const anthropic = within(clause("5. 外部の事業者に任せること（委託）"))
       .getByRole("heading", { name: "Anthropic, PBC（米国）", level: 3 })
       .closest("section") as HTMLElement;
     expect(within(anthropic).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "任せること：AI（Claude）で、Web を検索して、店や場所の候補を作ること",
-      "渡すもの：「行きたいを探す」に入力したエリアと言葉だけ。利用者を区別する番号・名前・メールアドレス・友達・ここ暇・カレンダーの情報は渡しません。",
+      "任せること：AI（Claude）で、Web を検索して、行きたいのひとことに合うお店を探すこと",
+      "渡すもの：「お店をつなぐ」で探すときの、行きたいのひとことと、入れたエリアだけ。見せる相手も渡しません。利用者を区別する番号・名前・メールアドレス・友達・ここ暇・カレンダーの情報は渡しません。",
     ]);
     const eight = clause("8. 保存する期間").textContent ?? "";
     expect(eight).toContain(
-      `行きたいをAIで探した回数の記録（1日に探せる回数を数えるため）：その日から${RETENTION.wishSuggestionAttemptsDaysBefore + 1}日目に消します。`,
+      `行きたいをAIで探した回数の記録（1日に探せる回数を数えるため。ログインの識別子から作った値を含みます）：その日から${RETENTION.wishSuggestionAttemptsDaysBefore + 1}日目に消します。`,
     );
-    expect(eight).toContain("AIで探した回数の記録は、退会したときにあなたとのつながりを切り、上の期間で消します（サービス全体の1日の回数を数えるため、時刻と結果の種類だけが残ります）。");
+    expect(eight).toContain(
+      "AIで探した回数の記録は、退会したときにあなたとのつながりを切り、上の期間で消します（サービス全体の1日の回数と、同じアカウントで登録し直したときの1日の回数を数えるため、時刻・結果の種類と、ログインの識別子から元に戻せない形で作った値だけが残ります）。",
+    );
   });
 
   it("問い合わせ（T-24）：「2.」の種類と内容、「3.」の目的とメールアドレス、「5.」の Slack、「8.」の期間と退会、「12.」の求め方", async () => {
@@ -579,6 +585,13 @@ describe("リンクの置き場所", () => {
     expect(clause("2. 預かる情報").textContent).not.toContain("アイコンの画像は持ちません");
     expect(clause("4. ほかの利用者に見えるもの").textContent).toContain("リンクを発行した人の表示名とアイコンの画像が見えます");
     expect(clause("8. 保存する期間").textContent).toContain(`アイコンの画像：変えた・外した・退会したときから${RETENTION.avatarImageGraceHours}時間で消します`);
+    // 1日に変えられる回数の記録（T-48「3.」）
+    expect(clause("2. 預かる情報").textContent).toContain("アイコンを変えた回数の記録（1日に変えられる回数を数えるため。画像は持ちません）");
+    expect(clause("8. 保存する期間").textContent).toContain(
+      `アイコンを変えた回数の記録（1日に変えられる回数を数えるため）：その日から${RETENTION.dailyCountsDaysBefore + 1}日目に消します。`,
+    );
+    // 退会の後始末のカレンダーをやり直す上限（T-16 決定事項12）
+    expect(document.body.textContent).toContain(`うまくいかなかったときは、退会から${RETENTION.withdrawalCalendarRetryHours}時間までやり直します`);
   });
 
   it("招待リンクの受け口：lookup が終わってからリンクを出し、開いて戻っても招待を続けられる", async () => {
@@ -634,10 +647,11 @@ describe("リンクの置き場所", () => {
     expect(screen.queryByText(/同意したことになります/)).toBeNull();
   });
 
-  it("招待リンクの受け口：使えるリンクで未ログインなら、ログインのボタンと同意の1行", async () => {
+  it("招待リンクの受け口：使えるリンクで未ログインなら、「友達になる」を押したあとに、ログインのボタンと同意の1行（T-80）", async () => {
     window.history.replaceState(null, "", "/invite#t=secret-invite-token");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
     renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
     expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
     expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === CONSENT)).toBeVisible();
   });
@@ -654,6 +668,45 @@ describe("リンクの置き場所", () => {
     expect(section).not.toBeNull();
     expect(within(section as HTMLElement).getByRole("link", { name: /プライバシー ポリシー/ })).toHaveAttribute("href", "/privacy");
     expect(within(section as HTMLElement).getByRole("link", { name: /利用規約/ })).toHaveAttribute("href", "/terms");
+  });
+});
+
+// 誘いのリンク（docs/specs/T-37-invite-from-invitation.md「プライバシー ポリシー」）
+describe("誘いのリンクの本文（T-37）", () => {
+  it("プライバシー ポリシー：2.・4.・8.・9.・10. と退会。日数は retention.ts から", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    expect(clause("2. 預かる情報").textContent).toContain(
+      "誘いのリンク（日時・エリア・ひとこと・リンク。リンクの鍵は、元に戻せない形でだけ保存します）",
+    );
+    const four = clause("4. ほかの利用者に見えるもの").textContent ?? "";
+    expect(four).toContain(
+      "友達になるのは、招待リンクを開いて「友達になる」を押したときと、輪のリンクで輪に入ったときと、誘いのリンクで返事をしたときだけです。",
+    );
+    expect(four).toContain("（アイコンの画像は、友達どうしと、招待リンク・輪のリンク・誘いのリンクを開いた人にだけ見えます）");
+    expect(four).toContain("どちらの招待リンク・輪のリンク・誘いのリンクからも友達になれません。");
+    expect(four).toContain("誘いのリンクをログインせずに開くと、送った人の表示名とアイコンの画像と日時が見えます）");
+    expect(four).toContain(
+      "誘いのリンクを開いた人には、ログインしていなくても、送った人の表示名とアイコンの画像と日時が見えます。ログインすると、エリア・ひとこと・リンクも見えます。",
+    );
+    expect(four).toContain(
+      "誘いのリンクで返事をすると、どの返事でも、送った人と友達になります。リンクは最初に返事した1人だけが使えます。開いたことは送った人に知らせません。",
+    );
+    const eight = clause("8. 保存する期間").textContent ?? "";
+    expect(eight).toContain(
+      `誘いのリンク：返事が来た・無効にしたら、中身をすぐ消します。返事が来た・無効にした・期限が過ぎたリンクは、作ってから${RETENTION.linkInvitesHours}時間を過ぎたら記録ごと消します（返事を待つのは長くて${RETENTION.linkInviteMaxDays}日）。返事でできた誘いは、ほかの誘いと同じです。`,
+    );
+    expect(eight).toContain("送った誘いのリンク");
+    expect(clause("9. 安全のための取り組み").textContent).toContain("ログイン・招待リンク・輪のリンク・誘いのリンクの鍵は元に戻せない形で保存します。");
+    expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
+      "招待リンク・輪のリンク・誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）",
+    );
+    // 暇つぶしガチャの直近の番号（docs/specs/T-86-gacha-spin.md 決めたこと10）
+    expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
+      "暇つぶしガチャで同じ結果が続けて出ないように、直近に出た結果の番号（5件まで）を、そのタブを閉じるまでブラウザのストレージに置きます。運営には送りません。",
+    );
   });
 });
 
@@ -694,18 +747,20 @@ describe("輪のリンクの本文（T-38）", () => {
       "友達の関係と、発行した招待リンク・輪のリンク（輪の名前、入っている人、輪でできた友達の組。リンクの鍵は、元に戻せない形でだけ保存します）",
     );
     const four = clause("4. ほかの利用者に見えるもの").textContent ?? "";
-    expect(four).toContain("友達になるのは、招待リンクを開いて「友達になる」を押したときと、輪のリンクで輪に入ったときだけです。");
+    expect(four).toContain(
+      "友達になるのは、招待リンクを開いて「友達になる」を押したときと、輪のリンクで輪に入ったときと、誘いのリンクで返事をしたときだけです。",
+    );
     expect(four).toContain("輪のリンクを開いた人には、ログインしていなくても、輪の名前と、輪を作った人と輪に入っている人（「この輪の人と友達になる」を選んだ人）の表示名とアイコンの画像が見えます。");
     expect(four).toContain("輪を作った人には、輪が消えるまで、入った人全員（抜けた人を含みます）の表示名とアイコンの画像が見えます。");
     expect(four).toContain("選ばなかったこと・輪から抜けたこと・外したことは、相手に知らせません。輪を作った人が人を輪から外すと、その輪でできたその人との友達もなくなります。");
-    expect(four).toContain("（アイコンの画像は、友達どうしと、招待リンク・輪のリンクを開いた人にだけ見えます）");
-    expect(four).toContain("どちらの招待リンク・輪のリンクからも友達になれません");
+    expect(four).toContain("（アイコンの画像は、友達どうしと、招待リンク・輪のリンク・誘いのリンクを開いた人にだけ見えます）");
+    expect(four).toContain("どちらの招待リンク・輪のリンク・誘いのリンクからも友達になれません");
     expect(four).toContain("輪のリンクをログインせずに開くと、輪の名前と輪の人の表示名とアイコンの画像が見えます");
     const eight = clause("8. 保存する期間").textContent ?? "";
     expect(eight).toContain(`輪と輪のリンク：期限から${RETENTION.ringsDays}日で消します（輪でできた友達は残ります）。`);
     expect(eight).toContain("友達・作った輪と、入っている輪・ブロック");
-    expect(clause("9. 安全のための取り組み").textContent).toContain("ログイン・招待リンク・輪のリンクの鍵は元に戻せない形で保存します。");
-    expect(screen.getByText("招待リンクや輪のリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）")).toBeInTheDocument();
+    expect(clause("9. 安全のための取り組み").textContent).toContain("ログイン・招待リンク・輪のリンク・誘いのリンクの鍵は元に戻せない形で保存します。");
+    expect(clause("10. Cookie と、端末に置くもの").textContent).toContain("招待リンク・輪のリンク・誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）");
   });
 });
 
@@ -741,6 +796,60 @@ describe("監査の記録の本文（T-63）", () => {
       `監査の記録は、退会しても、消去を求められても、起きてから${RETENTION.auditEventsDays}日は残し、そのあとに消えます。`,
     );
     expect(RETENTION.auditEventsDays).toBe(30);
+  });
+});
+
+describe("紹介のページの流入元と登録した数の本文（T-83）", () => {
+  it("プライバシー ポリシー：「2.」に日ごとの数だけを集めることを足し、「3.」は外のアクセス解析のツールを使わない。「8.」の期間は retention.ts から", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const generated = within(clause("2. 預かる情報"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    expect(generated).toContain(
+      "紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません。",
+    );
+    const purposes = clause("3. 使う目的").textContent ?? "";
+    expect(purposes).toContain("このサービスは、広告を出しません。預かった情報を売りません。外のアクセス解析のツールは使いません。");
+    expect(purposes).not.toContain("アクセス解析のツールも使いません");
+    const purposeItems = Array.from(clause("3. 使う目的").querySelectorAll("ol > li")).map((li) => li.textContent?.trim());
+    expect(purposeItems).toContain("どこから来た人が多いかを日ごとの数で知り、紹介のしかたを良くするため");
+    // AI の提案の目的は最後のまま
+    expect(purposeItems.at(-1)).toBe("行きたいのひとことから、AIでお店を探してリンクとエリアを入れるため");
+    const items = within(clause("8. 保存する期間"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    expect(items).toContain(
+      `紹介のページと暇つぶしガチャを開いた回数、ログインの画面を開いた回数とログインを始めた・終えた回数、登録した人の数（日ごとの数だけ）：その日から${RETENTION.landingCountsDays}日を過ぎたら消します。`,
+    );
+    expect(RETENTION.landingCountsDays).toBe(400);
+    // 「10.」：新しい Cookie は使わず、招待・輪の Cookie があるかだけを見る
+    const ten = clause("10. Cookie と、端末に置くもの").textContent?.replace(/\s+/g, " ") ?? "";
+    expect(ten).toContain(
+      "招待リンク・輪のリンク・誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）。登録した人の数を、招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けて数えるときにも、この Cookie があるかだけを見ます（値は残しません）。",
+    );
+    expect(ten).toContain("追跡・広告・アクセス解析の Cookie は使いません。");
+  });
+});
+
+describe("登録までの間の数の本文（T-85）", () => {
+  it("プライバシー ポリシー：「2.」の T-83 の行に、ログインの画面を開いた回数と、ログインを始めた・終えた回数を足す。改定日はデプロイする日", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const generated = within(clause("2. 預かる情報"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    const row = generated.find((t) => t?.startsWith("紹介のページと暇つぶしガチャを開いた回数"));
+    expect(row).toContain(
+      "登録した人の数（招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。誰が開いたか",
+    );
+    // 予告なし（T-19 決めたこと17）。改定日はマージしてデプロイする日
+    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月2日");
+    expect(REVISION_NOTICE_LINE).toBeNull();
   });
 });
 

@@ -8,6 +8,7 @@ import { linkOf, textOf } from "../notifications/text";
 import { SendButton } from "../ui/Button";
 import { Collapse } from "../ui/Collapse";
 import { EmptyState, LoadError, Loading } from "../ui/feedback";
+import { useFocusAfterAction } from "../ui/focus";
 import { BellIcon, SubScreen } from "../ui/Navigation";
 import { NotificationRow } from "../ui/NotificationRow";
 import { useResultBand } from "../ui/ResultBand";
@@ -20,6 +21,8 @@ function HideFromFriend({ friendId }: { friendId: string }) {
   const queryClient = useQueryClient();
   const showBand = useResultBand();
   const [state, setState] = useState<"idle" | "done" | "gone" | "failed">("idle");
+  // 押したボタンが縮んで消えたら、その行のリンクへフォーカスを移す（docs/specs/T-47-a11y.md「5.」）。行のリンクは押したときに覚え、1回だけ予約する
+  const focusAfter = useFocusAfterAction();
   const hide = useMutation({
     mutationFn: () => apiSend("PATCH", `/api/v1/friends/${encodeURIComponent(friendId)}`, { sharesMyAvailability: false }),
     onSuccess: () => {
@@ -34,7 +37,12 @@ function HideFromFriend({ friendId }: { friendId: string }) {
   return (
     <Collapse show={state !== "done"}>
       <div className="flex flex-col gap-1">
-        <SendButton size="s" className="self-start" pending={hide.isPending} onClick={() => hide.mutate()}>
+        <SendButton size="s" className="self-start" pending={hide.isPending}
+          onClick={(e) => {
+            focusAfter(e.currentTarget, e.currentTarget.closest("li")?.querySelector<HTMLElement>("a[href]"));
+            hide.mutate();
+          }}
+        >
           この人に見せない
         </SendButton>
         {state === "failed" && (

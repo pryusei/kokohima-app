@@ -12,19 +12,21 @@ import { ApiError, apiFetch, apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { useAuth } from "../auth/AuthProvider";
 import { tokenStore } from "../auth/tokenStore";
-import { isLineInAppBrowser, withOpenExternalBrowser } from "../line/line";
-import { LineBrowserNotice } from "../line/LineBrowserNotice";
-import { LoginButtons } from "../auth/LoginButtons";
+import { GuestLoginPrompt } from "../guest/GuestLoginPrompt";
+import { GuestSample } from "../guest/GuestSample";
+import { withOpenExternalBrowser } from "../line/line";
 import { navigate } from "../router";
 
 import { Avatar } from "../ui/Avatar";
-import { SendButton } from "../ui/Button";
+import { Button, SendButton } from "../ui/Button";
 import { Loading } from "../ui/feedback";
 import { Field, inputClass } from "../ui/form";
 import { LegalLinks } from "./LegalDocument";
+import { useDocumentTitle } from "../ui/documentTitle";
 
 // 招待リンクの受け口（docs/specs/T-02-friends.md「招待リンクの受け口」）
 // トークンはURLのフラグメントから読んだらすぐ消し、ブラウザのストレージには置かない（サーバーが招待Cookieで持ち越す）
+// 未ログインはゲストページ（docs/specs/T-80-guest-preview.md「2.」「3.」）：「友達になる」を押してからログインを求め、見本を出す
 
 export function readAndClearInviteToken(): string | null {
   const token = new URLSearchParams(window.location.hash.slice(1)).get("t");
@@ -47,11 +49,14 @@ type State =
   | { kind: "network" };
 
 export function InvitePage() {
+  useDocumentTitle("友達の招待");
   const { status } = useAuth();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [sending, setSending] = useState(false);
   // LINEのアプリ内ブラウザから開き直すために、読んだトークンを画面のメモリにだけ持つ（ストレージに置かない。T-28）
   const [token, setToken] = useState<string | null>(null);
+  // 未ログインで「友達になる」を押したか。画面のメモリにだけ持つ（ログインに進むと消える。T-80「2.」）
+  const [reacted, setReacted] = useState(false);
   const started = useRef(false);
   const read = useRef<{ token: string | null } | null>(null);
 
@@ -165,7 +170,7 @@ export function InvitePage() {
       )}
       {state.kind === "network" && (
         <p role="status" className="rounded-m bg-surface-sunken px-4 py-3">
-          通信できませんでした。友達になれているか、<a className="text-action underline" href="/friends">友達一覧</a>で確認してください。
+          通信できませんでした。友達になれているか、<a className="text-link underline" href="/friends">友達一覧</a>で確認してください。
         </p>
       )}
       {state.kind === "ready" && (
@@ -214,21 +219,28 @@ export function InvitePage() {
             <Loading />
           ) : (
             <>
-              {/* トークンがあるときだけ（ないと、開き直した先で招待 Cookie がなく使えないリンクになる） */}
-              {token && isLineInAppBrowser() && (
-                <LineBrowserNotice reopenHref={withOpenExternalBrowser(`/invite#${new URLSearchParams({ t: token })}`)} />
+              {/* 押しても何も送らない。ログインして「友達になる」を押したときに確定する（T-80 決めたこと3・5） */}
+              <Button variant="primary" block onClick={() => setReacted(true)}>
+                友達になる
+              </Button>
+              {reacted && (
+                <GuestLoginPrompt
+                  lead="友達になるには、ログインしてください。"
+                  returnTo="/invite"
+                  // トークンがあるときだけ（ないと、開き直した先で招待 Cookie がなく使えないリンクになる）
+                  lineReopenHref={token ? withOpenExternalBrowser(`/invite#${new URLSearchParams({ t: token })}`) : null}
+                />
               )}
-              <p className="text-ink-muted">友達になるには、ログインしてください。</p>
-              <LoginButtons returnTo="/invite" />
+              <GuestSample />
             </>
           )}
         </>
       )}
       {/*
         lookup が終わってから出す（トークンは招待 Cookie に移ってから。docs/specs/T-19-privacy-terms.md「4.」）。
-        同意の1行は、ログインのボタンを出しているとき（使えるリンクで、未ログイン）だけ。ほかはリンクだけ
+        同意の1行は、ログインのボタンを出しているとき（使えるリンクで、未ログインで「友達になる」を押したあと）だけ。ほかはリンクだけ
       */}
-      {state.kind !== "loading" && <LegalLinks consent={canLogIn} />}
+      {state.kind !== "loading" && <LegalLinks consent={canLogIn && reacted} />}
     </main>
   );
 }

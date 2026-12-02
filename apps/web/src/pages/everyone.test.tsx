@@ -78,7 +78,8 @@ describe("誰を誘う？（顔の列）", () => {
     const row = await whoToInvite();
     await waitFor(() => expect(within(row).getAllByRole("link")).toHaveLength(3));
     const links = within(row).getAllByRole("link");
-    expect(links.map((l) => l.getAttribute("aria-label"))).toEqual(["あきを誘う", "名前未設定の友達を誘う", "なつを誘う"]);
+    // 読み上げの名前で確かめる（アイコンの頭文字が aria-hidden から外れると名前に混ざる。docs/specs/T-47-a11y.md「4.」）
+    ["あきを誘う", "名前未設定の友達を誘う", "なつを誘う"].forEach((name, i) => expect(links[i]).toHaveAccessibleName(name));
     expect(links.map((l) => l.getAttribute("href"))).toEqual([1, 2, 3].map((n) => `/invites/new?friend=${uuid(n)}`));
     expect(calls.some((c) => c.url === "/api/v1/friends?limit=50&cursor=c1")).toBe(true);
     // 顔の列は横にスクロールする
@@ -101,7 +102,9 @@ describe("誰を誘う？（顔の列）", () => {
     const [a, h, n] = items as [HTMLElement, HTMLElement, HTMLElement];
     expect(shape(h, 2, "はる")).toBe(shape(n, 3, "なつ"));
     expect(shape(a, 1, "あき")).toBe(shape(n, 3, "なつ"));
-    expect(within(row).getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["あきを誘う", "はるを誘う", "なつを誘う"]);
+    const faces = within(row).getAllByRole("link");
+    expect(faces).toHaveLength(3);
+    ["あきを誘う", "はるを誘う", "なつを誘う"].forEach((name, i) => expect(faces[i]).toHaveAccessibleName(name));
   });
 
   it("顔を押すと誘いの作成が相手を入れて開き、相手のここ暇と重ならなければ「ここどう？」になる", async () => {
@@ -156,7 +159,7 @@ describe("空の状態（友達の有無で分ける）", () => {
     expect(screen.queryByText("まだ友達はいません")).toBeNull();
   });
 
-  it("友達が0人：「まだ友達はいません」と招待の1つのボタンだけ。押すと招待リンクの発行のシートが開く", async () => {
+  it("友達が0人：「まだ友達はいません」と「友達を招待する」、その下の「ここどう？とリンクで誘う」だけ（T-37）。招待を押すと発行のシートが開く", async () => {
     everyoneTab({
       "/api/v1/friends": empty,
       "/api/v1/invite-links": inviteLinks,
@@ -170,7 +173,10 @@ describe("空の状態（友達の有無で分ける）", () => {
     expect(screen.queryByText("まだ友達のここ暇はありません")).toBeNull();
     const main = screen.getByRole("main");
     expect(within(main).getAllByRole("button")).toHaveLength(1);
-    expect(within(main).queryAllByRole("link")).toHaveLength(0);
+    const links = within(main).getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName("ここどう？とリンクで誘う");
+    expect(links[0]).toHaveAttribute("href", "/invites/new?link=1");
 
     await userEvent.click(screen.getByRole("button", { name: "友達を招待する" }));
     const sheet = await screen.findByRole("dialog", { name: "招待リンクを作る" });

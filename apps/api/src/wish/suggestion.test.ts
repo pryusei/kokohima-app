@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { wishSuggestionQuotaSchema, wishSuggestionResultSchema } from "@kokohima/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { candidate, SHOP_A, SHOP_B } from "../../test/fake-claude";
+import { candidate, DEFAULT_REPLY, SHOP_A, SHOP_B } from "../../test/fake-claude";
 import { createHarness } from "../../test/identity-harness";
 import { makeUsers, type User } from "../../test/users";
 import { cleanupExpired } from "../jobs/dispatch";
@@ -17,10 +17,12 @@ import {
   reviewCandidates,
   SUGGEST_DEFAULTS,
   SYSTEM_PROMPT,
+  userPrompt,
 } from "./domain/suggestion";
-import { webSearchTool } from "./infra/claude";
+import { fallbackParams, webSearchTool } from "./infra/claude";
+import { hmacTag } from "../shared/crypto";
 
-// 行きたいのAI提案（docs/specs/T-29-wish-suggestion.md「テスト計画」）。時計は 2026-10-10T00:00:00Z（日本時間の 09:00）
+// 行きたいのAI提案（docs/specs/T-29-wish-suggestion.md・docs/specs/T-76-wish-connect-place.md「テスト計画」）。時計は 2026-10-10T00:00:00Z（日本時間の 09:00）
 
 let h: Awaited<ReturnType<typeof createHarness>>;
 let u: ReturnType<typeof makeUsers>;
@@ -59,7 +61,7 @@ const suggest = (who: User, body: Record<string, unknown> = {}, init: { signal?:
   return h.request("/api/v1/wish-suggestions", {
     method: "POST",
     headers,
-    body: JSON.stringify({ area: "渋谷", query: "ラーメン", ...body }),
+    body: JSON.stringify({ message: "渋谷でラーメン行きたい", area: "渋谷", ...body }),
     signal: init.signal,
   });
 };
@@ -80,14 +82,22 @@ const attempts = async (userId: string) =>
     await env.DB.prepare("SELECT * FROM wish_suggestion_attempts WHERE user_id = ?1 ORDER BY created_at").bind(userId).all<Record<string, unknown>>()
   ).results;
 
+/** 1人の上限を数える鍵（T-48。アプリと同じ作り方：HMAC-SHA256(LIMIT_KEY, provider:sub)） */
+async function subjectKeyOf(userId: string) {
+  const row = await env.DB.prepare("SELECT provider, subject FROM user_identities WHERE user_id = ?1 ORDER BY created_at LIMIT 1")
+    .bind(userId)
+    .first<{ provider: string; subject: string }>();
+  return hmacTag(env.LIMIT_KEY ?? "", `${row?.provider}:${row?.subject}`, 32);
+}
+
 const empty = () => ({ results: [SHOP_A], output: { candidates: [] } });
 
 describe("domain", () => {
   const config = readSuggestConfig({ ANTHROPIC_API_KEY: "k" })!;
 
-  it("設定値：キーがなければ止める。上限は省略すると既定、正の整数でなければ止める。モデルの既定は Haiku 5.5", () => {
+  it("設定値：キーがなければ止める。上限は省略すると既定、正の整数でなければ止める。モデルの既定は Sonnet 5.5（T-76）", () => {
     expect(config).toEqual({ apiKey: "k", ...SUGGEST_DEFAULTS });
-    expect(config.model).toBe("claude-haiku-5-5");
+    expect(config.model).toBe("claude-sonnet-5-5");
     expect(readSuggestConfig({})).toBeNull();
     expect(readSuggestConfig({ ANTHROPIC_API_KEY: " " })).toBeNull();
     expect(readSuggestConfig({ ANTHROPIC_API_KEY: "k", WISH_SUGGEST_USER_DAILY_LIMIT: "0" })).toBeNull();
@@ -114,7 +124,7 @@ describe("domain", () => {
           candidate("https://a.example/1"),
           candidate("https://made-up.example/"),
           candidate("https://a.example/1#again"),
-          candidate("https://a.example/2", { reason: "あ".repeat(41) }),
+          candidate("https://a.example/2", { kind: "あ".repeat(13) }),
           candidate("https://a.example/2"),
           candidate("https://a.example/3"),
           candidate("https://a.example/4"),
@@ -122,9 +132,9 @@ describe("domain", () => {
       },
       urls,
     );
-    // 長い理由は切って残し、URL は検索の結果の方（末尾の / つき）に差し替える。ホストは linkUrlSchema で小文字になる
+    // 長いジャンルは切って残し、URL は検索の結果の方（末尾の / つき）に差し替える。ホストは linkUrlSchema で小文字になる
     expect(out.map((c) => c.url)).toEqual(["https://a.example/1", "https://a.example/2/", "https://a.example/3"]);
-    expect(out[1]?.reason.endsWith("…")).toBe(true);
+    expect(out[1]?.kind?.endsWith("…")).toBe(true);
     expect(acceptCandidates({ candidates: [] }, urls)).toEqual([]);
     expect(acceptCandidates("nope", urls)).toEqual([]);
     expect(acceptCandidates({ candidates: [candidate("https://a.example/1")] }, [])).toEqual([]);
@@ -161,21 +171,29 @@ describe("domain", () => {
     );
   });
 
-  it("店の名前・理由・エリアが長ければ切って「…」を付ける（捨てない）。ひとことは切らない", () => {
+  it("店の名前・ジャンル・エリアが長ければ切って「…」を付ける（捨てない）。ひとことの案・理由は候補に入らない（T-76）", () => {
     const urls = ["https://shop.example/a"];
     const long = reviewCandidates(
-      { candidates: [candidate(urls[0]!, { placeName: "名".repeat(50), reason: "理".repeat(60), area: "駅".repeat(40) })] },
+      { candidates: [candidate(urls[0]!, { placeName: "名".repeat(50), kind: "種\n類".repeat(10), area: "駅".repeat(40) })] },
       urls,
     );
     expect(long.accepted).toHaveLength(1);
     expect(Array.from(long.accepted[0]!.placeName)).toHaveLength(40);
-    expect(long.accepted[0]!.reason.endsWith("…")).toBe(true);
-    expect(Array.from(long.accepted[0]!.reason)).toHaveLength(40);
+    expect(long.accepted[0]!.kind?.endsWith("…")).toBe(true);
+    expect(Array.from(long.accepted[0]!.kind ?? "")).toHaveLength(12);
+    expect(long.accepted[0]!.kind).not.toContain("\n");
     expect(Array.from(long.accepted[0]!.area ?? "")).toHaveLength(30);
-    expect(reviewCandidates({ candidates: [candidate(urls[0]!, { message: "あ".repeat(101) })] }, urls).dropped.invalid).toBe(1);
+    const extra = reviewCandidates({ candidates: [candidate(urls[0]!, { message: "あ".repeat(101), reason: "夜2時まで" })] }, urls);
+    expect(extra.accepted[0]).toEqual({ placeName: "麺処こもれび", url: urls[0], kind: "つけ麺", area: null });
   });
 
-  it("エリアは空なら null（置くシートには探したときのエリア）", () => {
+  it("ジャンルは空なら null", () => {
+    const urls = ["https://shop.example/a"];
+    expect(reviewCandidates({ candidates: [candidate(urls[0]!, { kind: "" })] }, urls).accepted[0]?.kind).toBeNull();
+    expect(reviewCandidates({ candidates: [candidate(urls[0]!, { kind: undefined })] }, urls).accepted[0]?.kind).toBeNull();
+  });
+
+  it("エリアは空なら null（置くシートのエリアが空のときだけ入れる）", () => {
     const urls = ["https://shop.example/a"];
     expect(reviewCandidates({ candidates: [candidate(urls[0]!, { area: "" })] }, urls).accepted[0]?.area).toBeNull();
     expect(reviewCandidates({ candidates: [candidate(urls[0]!, { area: "代官山" })] }, urls).accepted[0]?.area).toBe("代官山");
@@ -189,7 +207,7 @@ describe("domain", () => {
           candidate("https://a.example/1"),
           candidate("https://made-up.example/"),
           candidate("https://made-up.example/2"),
-          candidate("https://a.example/2", { reason: "" }),
+          candidate("https://a.example/2", { placeName: "" }),
           candidate("https://a.example/1"),
           candidate("https://a.example/2"),
           candidate("https://a.example/3"),
@@ -209,12 +227,25 @@ describe("domain", () => {
     expect(webSearchTool("claude-opus-5-5").type).toBe("web_search_20260209");
   });
 
-  it("system は URL の書き写し・ひとことの長さと例・理由を別の情報にすることを頼む（動く値を入れない）", () => {
+  it("断られたときの別のモデルは、Haiku 以外で付ける（T-76 決めたこと8）", () => {
+    expect(fallbackParams("claude-sonnet-5-5")).toEqual({ betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" });
+    expect(fallbackParams("claude-haiku-5-5")).toEqual({});
+  });
+
+  it("system はお店の特定・ジャンルとエリアのずれ・年齢の制限・URL の書き写しを頼み、ひとことの案と理由を書かせない（動く値を入れない）", () => {
     expect(SYSTEM_PROMPT).toContain("一字一句そのまま書き写して");
-    expect(SYSTEM_PROMPT).toContain("20文字以内");
-    expect(SYSTEM_PROMPT).toContain("代官山の鉄板焼き花行きたい");
-    expect(SYSTEM_PROMPT).toContain("message とは違う情報");
+    expect(SYSTEM_PROMPT).toContain("はっきり1件に決まれば、1件だけ");
+    expect(SYSTEM_PROMPT).toContain("ジャンルやエリアに合わないお店は入れない");
+    expect(SYSTEM_PROMPT).toContain("年齢の制限があるお店");
+    expect(SYSTEM_PROMPT).toContain("ひとことの案、選んだ理由、営業時間、値段は書かないで");
+    expect(SYSTEM_PROMPT).not.toContain("message");
+    expect(SYSTEM_PROMPT).not.toContain("reason");
     expect(SYSTEM_PROMPT).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+
+  it("user の文は、ひとことと、あればエリアだけ", () => {
+    expect(userPrompt("宇田川カフェ行きたい", null)).toBe("ひとこと：宇田川カフェ行きたい");
+    expect(userPrompt("夜カフェ行きたい", "渋谷")).toBe("ひとこと：夜カフェ行きたい\nエリア：渋谷");
   });
 
   it("日本時間の今日の始まりと次の日、Retry-After", () => {
@@ -258,26 +289,29 @@ describe("探す（POST /wish-suggestions）", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ outcome: "found" });
     // 入力の言葉・候補は D1 に書かない（列がない）
-    expect(Object.keys(rows[0]!).sort()).toEqual(["created_at", "finished_at", "id", "outcome", "user_id"]);
+    expect(Object.keys(rows[0]!).sort()).toEqual(["created_at", "finished_at", "id", "outcome", "subject_key", "user_id"]);
   });
 
-  it("Claude に渡すのはエリアと言葉と固定の system だけ。利用者の ID・名前・友達は入らない。モデル・ツール・上限は決めたとおり", async () => {
+  it("Claude に渡すのはひとこととエリアと固定の system だけ。利用者の ID・名前・友達は入らない。モデル・ツール・上限・別のモデルは決めたとおり", async () => {
     const a = await u.user("あき");
     const friend = await u.user("ともだちのはる");
     await u.befriend(a, friend);
-    await resultOf(await suggest(a, { area: "鎌倉", query: "海の見えるカフェ" }));
+    await resultOf(await suggest(a, { message: "海の見えるカフェ行きたい", area: "鎌倉" }));
     const req = h.claude.state.requests[0]!;
     expect(req.url).toBe("https://api.anthropic.com/v1/messages");
     // SDK（1.x）は API キーを Authorization の Bearer で送る
     expect(req.headers.get("authorization")).toBe("Bearer sk-ant-test");
+    expect(req.headers.get("anthropic-beta")).toBe("server-side-fallback-2026-07-01");
     expect(req.json).toMatchObject({
-      model: "claude-haiku-5-5",
+      model: "claude-sonnet-5-5",
       max_tokens: 4000,
       stream: true,
-      messages: [{ role: "user", content: "エリア：鎌倉\nしたいこと：海の見えるカフェ" }],
-      tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3, user_location: { type: "approximate", country: "JP" } }],
+      fallbacks: "default",
+      messages: [{ role: "user", content: "ひとこと：海の見えるカフェ行きたい\nエリア：鎌倉" }],
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 3, user_location: { type: "approximate", country: "JP" } }],
       output_config: { effort: "low", format: { type: "json_schema" } },
     });
+    expect(req.json).not.toHaveProperty("betas");
     expect(req.json).not.toHaveProperty("thinking");
     const sent = JSON.stringify(req.json);
     expect(sent).not.toContain(a.id);
@@ -286,28 +320,53 @@ describe("探す（POST /wish-suggestions）", () => {
     expect(sent).not.toContain("ともだちのはる");
   });
 
-  it("モデルは設定値（WISH_SUGGEST_MODEL）のものを使う", async () => {
-    h.bindings.WISH_SUGGEST_MODEL = "claude-sonnet-5-5";
+  it("モデルは設定値（WISH_SUGGEST_MODEL）のものを使う。Haiku なら古い版の検索で、別のモデルは付けない", async () => {
+    h.bindings.WISH_SUGGEST_MODEL = "claude-haiku-5-5";
     const a = await u.user();
     await resultOf(await suggest(a));
-    expect(h.claude.state.requests[0]?.json.model).toBe("claude-sonnet-5-5");
-    expect(h.claude.state.requests[0]?.json.tools).toEqual([
-      { type: "web_search_20260209", name: "web_search", max_uses: 3, user_location: { type: "approximate", country: "JP" } },
+    const req = h.claude.state.requests[0]!;
+    expect(req.json.model).toBe("claude-haiku-5-5");
+    expect(req.json.tools).toEqual([
+      { type: "web_search_20250305", name: "web_search", max_uses: 3, user_location: { type: "approximate", country: "JP" } },
     ]);
+    expect(req.json).not.toHaveProperty("fallbacks");
+    expect(req.headers.get("anthropic-beta")).toBeNull();
+  });
+
+  it("エリアを省略すると、user の文はひとことだけ", async () => {
+    const a = await u.user();
+    await resultOf(await suggest(a, { message: "宇田川カフェ行きたい", area: undefined }));
+    expect(h.claude.state.requests[0]?.json.messages).toEqual([{ role: "user", content: "ひとこと：宇田川カフェ行きたい" }]);
+  });
+
+  it("断られて別のモデルが続けたら、ログの fallback が used", async () => {
+    const a = await u.user();
+    const log = vi.spyOn(console, "log");
+    h.claude.state.next.push({ ...DEFAULT_REPLY, fallback: true });
+    expect((await resultOf(await suggest(a))).result.candidates).toHaveLength(3);
+    const call = log.mock.calls.map((c) => String(c[0])).find((l) => l.includes("wish_suggest_call"));
+    expect(JSON.parse(call ?? "{}")).toMatchObject({ outcome: "found", fallback: "used" });
+  });
+
+  it("別のモデルが続けたとき、区切りの前の途中の文を答えに混ぜない", async () => {
+    const a = await u.user();
+    h.claude.state.next.push({ ...DEFAULT_REPLY, fallback: true, textBeforeFallback: '{"candidates":[{"placeName":"途中' });
+    expect((await resultOf(await suggest(a))).result.candidates).toHaveLength(3);
   });
 
   it("入力が不正なら400（ストリームにならない）。数えない", async () => {
     const a = await u.user();
     for (const body of [
-      { area: "" },
+      { message: "  " },
+      { message: "あ".repeat(101) },
+      { message: "a\nb\nc\nd\ne\nf\ng" },
+      { message: "ラー\u202eメン" },
       { area: "あ".repeat(31) },
       { area: "渋\n谷" },
       { area: "渋\u0007谷" },
-      { query: "  " },
-      { query: "あ".repeat(61) },
-      { query: "a\nb" },
-      { query: "ラー\u202eメン" },
-      { area: "渋谷", query: "x", extra: 1 },
+      // T-29 の古い形（キャッシュに残った画面）
+      { message: undefined, area: "渋谷", query: "ラーメン" },
+      { extra: 1 },
     ]) {
       const res = await suggest(a, body);
       expect(res.status).toBe(400);
@@ -372,19 +431,20 @@ describe("探す（POST /wish-suggestions）", () => {
     for (const m of ["log", "info", "warn", "error"] as const) {
       vi.spyOn(console, m).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(" ")));
     }
-    await resultOf(await suggest(a, { area: "下北沢", query: "古着とカレー" }));
+    await resultOf(await suggest(a, { message: "古着とカレー行きたい", area: "下北沢" }));
     const all = lines.join("\n");
     expect(all).toContain("wish_suggest_call");
     // 捨てた数（既定の答えは、検索の結果にない URL が1件）とモデルとキャッシュのトークン数は出す
     const call = JSON.parse(lines.find((l) => l.includes("wish_suggest_call")) ?? "{}") as Record<string, unknown>;
     expect(call).toMatchObject({
-      model: "claude-haiku-5-5",
+      model: "claude-sonnet-5-5",
+      fallback: "none",
       candidates: 3,
       dropped: { notInResults: 1, invalid: 0, duplicate: 0, overLimit: 0 },
     });
     expect(call).toHaveProperty("cacheReadTokens");
     expect(call).toHaveProperty("cacheWriteTokens");
-    for (const secret of ["下北沢", "古着とカレー", "shop.example", "こもれび", "sk-ant-test"]) expect(all).not.toContain(secret);
+    for (const secret of ["下北沢", "古着とカレー", "shop.example", "こもれび", "つけ麺", "sk-ant-test"]) expect(all).not.toContain(secret);
   });
 });
 
@@ -430,8 +490,10 @@ describe("回数の上限", () => {
 
   it("同じ人が探している間の2つめは409。90秒を過ぎた pending は探せる回数に数えない", async () => {
     const a = await u.user();
-    await env.DB.prepare("INSERT INTO wish_suggestion_attempts (id, user_id, outcome, created_at) VALUES (?1, ?2, 'pending', ?3)")
-      .bind(crypto.randomUUID(), a.id, h.clock.now - 10 * SEC)
+    await env.DB.prepare(
+      "INSERT INTO wish_suggestion_attempts (id, user_id, subject_key, outcome, created_at) VALUES (?1, ?2, ?3, 'pending', ?4)",
+    )
+      .bind(crypto.randomUUID(), a.id, await subjectKeyOf(a.id), h.clock.now - 10 * SEC)
       .run();
     expect((await suggest(a)).status).toBe(409);
     expect(await quota(a)).toEqual({ remaining: 4, limit: 5 });
@@ -497,10 +559,58 @@ describe("掃除と退会", () => {
     expect((await suggest(c)).status).toBe(503);
   });
 
+  it("退会して同じ身元で入り直しても、1人の上限の数は戻らない（POST も quota も）。別の身元の人とは混ざらない（T-48「1.」）", async () => {
+    const sub = `sub-${crypto.randomUUID()}`;
+    const first = await h.login("google", sub);
+    const a = { id: "", token: first.accessToken, refreshToken: first.refreshToken, name: "" };
+    for (let i = 0; i < 5; i++) await resultOf(await suggest(a));
+    expect((await suggest(a)).status).toBe(429);
+    const withdrew = await u.call("POST", "/api/v1/me/withdrawal", {
+      token: a.token,
+      body: { confirm: "withdraw" },
+      cookie: `__Host-kh_rt=${a.refreshToken}`,
+    });
+    expect(withdrew.status).toBe(204);
+    // 同じ Google のアカウントで入り直す（新しい利用者になる）
+    const again = await h.login("google", sub);
+    const a2 = { id: "", token: again.accessToken, refreshToken: again.refreshToken, name: "" };
+    expect(await quota(a2)).toEqual({ remaining: 0, limit: 5 });
+    expect((await suggest(a2)).status).toBe(429);
+    // 別の身元の人は、今までどおり5回
+    const b = await u.user("はる");
+    expect(await quota(b)).toEqual({ remaining: 5, limit: 5 });
+    await resultOf(await suggest(b));
+    // 次の日には戻る
+    await u.advance(DAY, a2);
+    expect(await quota(a2)).toEqual({ remaining: 5, limit: 5 });
+  });
+
+  it("行に入るのはログインの身元の HMAC で、provider・sub そのものは入らない（T-48「1.」）", async () => {
+    const sub = `sub-${crypto.randomUUID()}`;
+    const r = await h.login("google", sub);
+    await resultOf(await suggest({ id: "", token: r.accessToken, refreshToken: r.refreshToken, name: "" }));
+    const row = await env.DB.prepare("SELECT subject_key FROM wish_suggestion_attempts ORDER BY created_at DESC LIMIT 1").first<{ subject_key: string }>();
+    expect(row?.subject_key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(row?.subject_key).not.toContain(sub);
+  });
+
+  it("LIMIT_KEY がなければ POST は503 unavailable、quota は limit 0。数えない（T-48 決めたこと6）", async () => {
+    const a = await u.user();
+    for (const key of ["", "not-a-32-byte-key"]) {
+      h.bindings.LIMIT_KEY = key;
+      const res = await suggest(a);
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as { code: string }).code).toBe("unavailable");
+      expect(await quota(a)).toEqual({ remaining: 0, limit: 0 });
+    }
+    expect(await attempts(a.id)).toHaveLength(0);
+  });
+
   it("退会したあとのアクセストークンでは探せない", async () => {
     const a = await u.user();
     await u.call("POST", "/api/v1/me/withdrawal", { token: a.token, body: { confirm: "withdraw" }, cookie: `__Host-kh_rt=${a.refreshToken}` });
     expect((await suggest(a)).status).toBe(401);
+    expect((await u.call("GET", "/api/v1/wish-suggestions/quota", { token: a.token })).status).toBe(401);
   });
 });
 

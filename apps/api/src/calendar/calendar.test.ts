@@ -1236,14 +1236,13 @@ describe("退会した人の連携（T-16「退会した人を扱わない処理
     expect(await outbox("AvailabilityCancelledByCalendar", a.id)).toHaveLength(0);
   });
 
-  it("カレンダーの空きは、退会のあとはアクセストークンが残っていても none で、Google を呼ばない", async () => {
+  it("カレンダーの空きは、退会のあとはアクセストークンが残っていても401で、Google を呼ばない（T-48「4.」）", async () => {
     const a = await authenticated();
     await connect(a);
     const count = h.google.state.requests.length;
     await withdraw(a);
     const res = await u.call("GET", `/api/v1/calendar/free-slots?from=${T("00:00")}&to=${T("00:00", "12")}`, { token: a.token });
-    expect(res.status).toBe(200);
-    expect(freeSlotsSchema.parse(await res.json())).toEqual({ status: "none", items: [], nextCursor: null });
+    expect(res.status).toBe(401);
     expect(h.google.state.requests.length).toBe(count);
   });
 
@@ -1457,8 +1456,12 @@ describe("ログ", () => {
     h.google.state.failNext.set("POST /calendar/v3/freeBusy", 500);
     await tick(15 * MIN);
     await syncConnection(h.ctx, a.id, "google").catch(() => {});
+    // consumer は outbox の行から payload を読む（T-48「5.」）。壊れた payload の行で失敗させる
+    await env.DB.prepare("INSERT INTO outbox (id, type, payload, created_at) VALUES (?1, 'AvailabilityCancelledByCalendar', ?2, ?3)")
+      .bind("0f8b6a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b", '{"userId":"secret-user"}', h.clock.now)
+      .run();
     const message = {
-      body: { kind: "outbox" as const, id: "0f8b6a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b", type: "AvailabilityCancelledByCalendar", payload: '{"userId":"secret-user"}' },
+      body: { kind: "outbox" as const, id: "0f8b6a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b", type: "AvailabilityCancelledByCalendar", payload: "{}" },
       attempts: 6,
       ack: vi.fn(),
       retry: vi.fn(),

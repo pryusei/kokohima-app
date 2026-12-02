@@ -4,8 +4,9 @@ import { useState } from "react";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
-import { addDays, formatDate, formatTime, localDateOf, localInstant } from "../availability/format";
+import { formatDate, formatTime, localDateOf } from "../availability/format";
 import { decideLabel, inviteTimes, KIND_LABELS, statusText, statusTone } from "../invitations/format";
+import { counterRange, CounterTimeFields, useCounterTime } from "../invitations/CounterTimeFields";
 import { MeetMoment, useMeetMoment } from "../invitations/MeetMoment";
 import { inviteQuery } from "../invitations/queries";
 import { MeetupCalendarActions } from "../calendar/MeetupCalendarActions";
@@ -16,7 +17,7 @@ import { SheetScreen } from "../ui/BottomSheet";
 import { Button, ButtonLink, SendButton } from "../ui/Button";
 import { Collapse } from "../ui/Collapse";
 import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
-import { Field, inputClass } from "../ui/form";
+import { sheetHeading, useFocusAfterAction } from "../ui/focus";
 import { ResponseButtons } from "../ui/HeadCount";
 import { LinkCard } from "../ui/LinkCard";
 import { MoreButton, usePersonActionsToggle } from "../safety/MoreButton";
@@ -36,36 +37,25 @@ function optimisticStatus(action: Action): DirectInvite["status"] {
   return action.body.response === "decline" ? "declined" : "counter_proposed";
 }
 
-function CounterForm({ invite, onSubmit }: { invite: DirectInvite; onSubmit: (startsAt: string, endsAt: string) => void }) {
-  const [date, setDate] = useState(localDateOf(invite.startsAt));
-  const [start, setStart] = useState(formatTime(invite.startsAt));
-  const [end, setEnd] = useState(formatTime(invite.endsAt));
+/** onSubmit の from：送ったときにフォーカスのあった、フォームの中の要素（なければフォーム） */
+function CounterForm({ invite, onSubmit }: { invite: DirectInvite; onSubmit: (startsAt: string, endsAt: string, from: HTMLElement) => void }) {
+  const [time, setTime] = useCounterTime(invite);
   // 元と同じ日時は返せない（サーバーも断る）。同じあいだは押せなくし、案内を出す（docs/specs/T-66-invites-and-form.md「7.」）
-  const unchanged = date === localDateOf(invite.startsAt) && start === formatTime(invite.startsAt) && end === formatTime(invite.endsAt);
+  const unchanged =
+    time.date === localDateOf(invite.startsAt) && time.start === formatTime(invite.startsAt) && time.end === formatTime(invite.endsAt);
   return (
     <form
       className="flex flex-col gap-3 rounded-l bg-lamp-soft p-4"
       onSubmit={(e) => {
         e.preventDefault();
-        const startsAt = localInstant(date, start);
-        let endsAt = localInstant(date, end);
-        if (endsAt <= startsAt) endsAt = localInstant(addDays(date, 1), end);
-        onSubmit(new Date(startsAt).toISOString(), new Date(endsAt).toISOString());
+        const range = counterRange(time);
+        const form = e.currentTarget;
+        const active = document.activeElement;
+        onSubmit(range.startsAt, range.endsAt, active instanceof HTMLElement && form.contains(active) ? active : form);
       }}
     >
       <p className="font-bold">別の時間を返す</p>
-      <Field label="日付">
-        <input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
-      </Field>
-      <div className="flex items-end gap-2">
-        <Field label="開始">
-          <input type="time" step={900} className={inputClass} value={start} onChange={(e) => setStart(e.target.value)} />
-        </Field>
-        <span className="pb-2.5">〜</span>
-        <Field label="終了">
-          <input type="time" step={900} className={inputClass} value={end} onChange={(e) => setEnd(e.target.value)} />
-        </Field>
-      </div>
+      <CounterTimeFields value={time} onChange={setTime} />
       {unchanged && <p className="text-s text-ink-muted">時間を変えると返せます</p>}
       <SendButton type="submit" variant="primary" disabled={unchanged}>
         この時間で返す
@@ -87,6 +77,9 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
   // 成立した（行く・決める）あと、または成立を知って最初に開いた1回だけ、成立の演出を出す（docs/specs/T-43-meet-moment.md）。
   // 予定の ID はサーバーの応答で入るので、楽観的更新の間は流さない
   const moment = useMeetMoment(invite.data?.status === "confirmed" ? invite.data.meetupId : null);
+  // 返事・決めのあと、押したボタンが消えて（縮んで inert になって）フォーカスが外れたら、シートの見出しへ移す（docs/specs/T-47-a11y.md「5.」）。
+  // 押したときに1回だけ予約する（そのあとの読み直しではフォーカスを動かさない）
+  const focusAfter = useFocusAfterAction(sheetHeading);
 
   // 返答・決定は押したらすぐ表示を変え、失敗したら戻して静かな文言を出す。409 なら最新の状態を読み直す
   const idempotency = useIdempotencyKey();
@@ -129,7 +122,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
 
   if (invite.error instanceof ApiError && invite.error.status === 404) {
     return (
-      <SheetScreen title="誘い" label="誘い" parent="/invites">
+      <SheetScreen docTitle="誘い" title="誘い" label="誘い" parent="/invites">
         <p role="status">この誘いは見つかりませんでした。</p>
       </SheetScreen>
     );
@@ -141,6 +134,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
 
   return (
     <SheetScreen
+      docTitle="誘い"
       label={d ? `${named}${d.direction === "received" ? "からの誘い" : "への誘い"}` : "誘い"}
       parent="/invites"
       title={
@@ -148,7 +142,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
           <div className="flex items-center gap-3">
             <Avatar name={d.counterpart.displayName} src={d.counterpart.avatarUrl} />
             <div className="flex min-w-0 flex-1 flex-col">
-              <h2 className="truncate text-l font-bold">{d.direction === "received" ? name : `${named}へ`}</h2>
+              <h2 tabIndex={-1} className="truncate text-l font-bold">{d.direction === "received" ? name : `${named}へ`}</h2>
               {/* バッジは種類の文字の横（1行めに置くと、名前が数文字で切れる。入らなければ種類の文字の下へ折り返す。docs/specs/T-56-motion.md「V-1」） */}
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="min-w-0 truncate text-s text-ink-muted">{KIND_LABELS[d.kind]}</span>
@@ -162,7 +156,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
             )}
           </div>
         ) : (
-          <h2 className="text-xl font-bold">誘い</h2>
+          <h2 tabIndex={-1} className="text-xl font-bold">誘い</h2>
         )
       }
     >
@@ -214,10 +208,18 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
               <Collapse show={d.status === "pending"}>
                 <div className="kh-collapse-shrink flex flex-col gap-3 pt-4">
                   <ResponseButtons>
-                    <SendButton variant="primary" onClick={() => act.mutate({ path: "responses", body: { response: "accept" } })}>
+                    <SendButton variant="primary" onClick={(e) => {
+                        focusAfter(e.currentTarget);
+                        act.mutate({ path: "responses", body: { response: "accept" } });
+                      }}
+                    >
                       行く
                     </SendButton>
-                    <SendButton onClick={() => act.mutate({ path: "responses", body: { response: "decline" } })}>
+                    <SendButton onClick={(e) => {
+                        focusAfter(e.currentTarget);
+                        act.mutate({ path: "responses", body: { response: "decline" } });
+                      }}
+                    >
                       今回は難しい
                     </SendButton>
                     <Button aria-pressed={countering} onClick={() => setCountering((v) => !v)}>
@@ -228,9 +230,10 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
                   {countering && (
                     <CounterForm
                       invite={d}
-                      onSubmit={(startsAt, endsAt) =>
-                        act.mutate({ path: "responses", body: { response: "counter", startsAt, endsAt } })
-                      }
+                      onSubmit={(startsAt, endsAt, from) => {
+                        focusAfter(from);
+                        act.mutate({ path: "responses", body: { response: "counter", startsAt, endsAt } });
+                      }}
                     />
                   )}
                 </div>
@@ -243,10 +246,18 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
               <Collapse show={d.status === "counter_proposed"}>
                 <div className="kh-collapse-shrink flex flex-col gap-3 pt-4">
                   <ResponseButtons>
-                    <SendButton variant="primary" onClick={() => act.mutate({ path: "decide", body: { decision: "accept" } })}>
+                    <SendButton variant="primary" onClick={(e) => {
+                        focusAfter(e.currentTarget);
+                        act.mutate({ path: "decide", body: { decision: "accept" } });
+                      }}
+                    >
                       {d.counterProposal ? decideLabel(d.counterProposal) : "決める"}
                     </SendButton>
-                    <SendButton onClick={() => act.mutate({ path: "decide", body: { decision: "skip" } })}>
+                    <SendButton onClick={(e) => {
+                        focusAfter(e.currentTarget);
+                        act.mutate({ path: "decide", body: { decision: "skip" } });
+                      }}
+                    >
                       見送る
                     </SendButton>
                   </ResponseButtons>

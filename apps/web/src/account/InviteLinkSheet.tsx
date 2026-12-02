@@ -3,10 +3,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { apiSend } from "../api/client";
 import { keys } from "../api/keys";
-import { lineShareHref } from "../line/line";
+import { ShareLinkActions } from "../line/ShareLinkActions";
 import { BottomSheet } from "../ui/BottomSheet";
-import { Button, buttonClass, SendButton } from "../ui/Button";
-import { Note } from "../ui/feedback";
+import { Button, SendButton } from "../ui/Button";
+import { useFocusAfterAction } from "../ui/focus";
 import { Chip, ChipRow, Field, inputClass } from "../ui/form";
 
 // 招待リンクの発行のシート（docs/specs/T-02-friends.md、T-28「LINEで送る」、T-65「4.」）。
@@ -34,6 +34,9 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Settings>(DEFAULTS);
   const settingsId = useId();
+  // 「もう一度作る」「この設定で作り直す」は作れると消えるので、フォーカスを「共有する」へ移す（docs/specs/T-47-a11y.md「5.」の表）
+  const shareButton = useRef<HTMLButtonElement>(null);
+  const focusAfter = useFocusAfterAction(() => shareButton.current);
 
   const refreshList = () => void queryClient.invalidateQueries({ queryKey: keys.inviteLinks.list() });
   const remember = (link: CreatedInviteLink | undefined, settings: Settings) => {
@@ -77,11 +80,6 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
     createFirst();
   }, [createFirst]);
 
-  const share = async (url: string) => {
-    if (navigator.share) await navigator.share({ url }).catch(() => undefined);
-    else await navigator.clipboard?.writeText(url).catch(() => undefined);
-  };
-
   const toggleSettings = () => {
     // 開くときは、今のリンクを作るときに送った値から始める
     if (!editing && current) setDraft(current.settings);
@@ -96,14 +94,7 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
             {current.settings.expiresInDays}日間・{current.settings.maxUses}人まで使えます
           </p>
           <input aria-label="招待リンクのURL" readOnly className={`${inputClass} text-s`} value={current.link.url} />
-          <Button variant="primary" onClick={() => void share(current.link.url)}>
-            共有する
-          </Button>
-          {/* LINEのAPIは呼ばず、共有のURLを開くだけ。外のブラウザで開くよう openExternalBrowser=1 を付ける（T-28） */}
-          <a className={buttonClass("secondary")} href={lineShareHref(current.link.url)} target="_blank" rel="noopener noreferrer">
-            LINEで送る
-          </a>
-          <Note>このURLはこの画面でしか表示できません。今のうちに友達に送ってください。</Note>
+          <ShareLinkActions url={current.link.url} shareRef={shareButton} />
           {revoke.isError && (
             <p role="status" className="text-s text-ink-muted">
               前のリンクは「有効な招待リンク」に残っています。
@@ -115,7 +106,14 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
           <p role="status" className="text-s text-ink-muted">
             作れませんでした。時間をおいてもう一度お試しください。
           </p>
-          <SendButton variant="secondary" pending={first.isPending} onClick={() => first.mutate()}>
+          <SendButton
+            variant="secondary"
+            pending={first.isPending}
+            onClick={(e) => {
+              focusAfter(e.currentTarget);
+              first.mutate();
+            }}
+          >
             もう一度作る
           </SendButton>
         </div>
@@ -154,7 +152,15 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
                   ))}
                 </select>
               </Field>
-              <SendButton variant="secondary" block pending={remake.isPending} onClick={() => remake.mutate(draft)}>
+              <SendButton
+                variant="secondary"
+                block
+                pending={remake.isPending}
+                onClick={(e) => {
+                  focusAfter(e.currentTarget);
+                  remake.mutate(draft);
+                }}
+              >
                 この設定で作り直す
               </SendButton>
               {remake.isError && (

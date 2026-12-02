@@ -1,6 +1,9 @@
 import {
   createBroadcastRequestSchema,
   createDirectInviteRequestSchema,
+  createLinkInviteRequestSchema,
+  linkInviteLookupRequestSchema,
+  respondLinkInviteRequestSchema,
   decideDirectInviteRequestSchema,
   inviteBoxSchema,
   listQuerySchema,
@@ -9,13 +12,21 @@ import {
 import { Hono, type Context } from "hono";
 import * as z from "zod";
 import type { AppEnv } from "../env";
-import { problem } from "../http/problem";
+import { problem, problemFrom } from "../http/problem";
 import { idempotent } from "../http/idempotency";
 import { validationFailed } from "../http/validation";
-import { requireActiveSessionForWrites, requireAuth } from "../identity/middleware";
+import {
+  optionalActiveViewerId,
+  requireActiveSession,
+  requireAuth,
+  requireSameOrigin,
+} from "../identity/middleware";
+import { clearLinkInviteCookie, getLinkInviteCookie, setLinkInviteCookie } from "../http/inviteCookie";
+import { rateLimit } from "../http/rateLimit";
 import { decodeCursor, encodeCursor } from "../shared/cursor";
 import * as broadcasts from "./application/broadcasts";
 import * as invites from "./application/directInvites";
+import * as linkInvites from "./application/linkInvites";
 import type { TransitionError } from "./domain/directInvite";
 
 // 個別の誘いと成立した予定のAPI（docs/specs/T-04-direct-invite.md「API」）
@@ -53,12 +64,12 @@ function transition(c: Context<AppEnv>, result: invites.TransitionResult) {
 
 export function invitationRoutes() {
   const app = new Hono<AppEnv>();
-  app.use("/direct-invites", requireAuth, requireActiveSessionForWrites);
-  app.use("/direct-invites/*", requireAuth, requireActiveSessionForWrites);
-  app.use("/broadcasts", requireAuth, requireActiveSessionForWrites);
-  app.use("/broadcasts/*", requireAuth, requireActiveSessionForWrites);
-  app.use("/meetups", requireAuth, requireActiveSessionForWrites);
-  app.use("/meetups/*", requireAuth, requireActiveSessionForWrites);
+  app.use("/direct-invites", requireAuth, requireActiveSession);
+  app.use("/direct-invites/*", requireAuth, requireActiveSession);
+  app.use("/broadcasts", requireAuth, requireActiveSession);
+  app.use("/broadcasts/*", requireAuth, requireActiveSession);
+  app.use("/meetups", requireAuth, requireActiveSession);
+  app.use("/meetups/*", requireAuth, requireActiveSession);
 
   app.post("/direct-invites", idempotent, async (c) => {
     const body = createDirectInviteRequestSchema.safeParse(await json(c));
@@ -162,6 +173,88 @@ export function invitationRoutes() {
     const id = uuid.safeParse(c.req.param("id"));
     if (!id.success) return notFound(c);
     return broadcastTransition(c, await broadcasts.decide(ctx(c), c.var.viewer.userId, id.data));
+  });
+
+  // ---- 誘いのリンク（docs/specs/T-37-invite-from-invitation.md「API」）。Idempotency-Key はどの経路でも受け付けない ----
+
+  // Cookie を発行・消去した応答を返すので、c の応答（problemFrom）で返す
+  const linkNotFound = (c: Context<AppEnv>) => problemFrom(c, 404, "not_found", "Not Found");
+  const linkConflict = (c: Context<AppEnv>) => problemFrom(c, 409, "invalid_state", "Conflict");
+  const rateLimited = (c: Context<AppEnv>, retryAfterSeconds: number) => {
+    const res = problem(c.get("requestId"), 429, "rate_limited", "Too Many Requests");
+    res.headers.set("Retry-After", String(retryAfterSeconds));
+    return res;
+  };
+
+  app.post("/link-invites", requireAuth, requireActiveSession, async (c) => {
+    const body = createLinkInviteRequestSchema.safeParse(await json(c));
+    if (!body.success) return validationFailed(c, body.error);
+    const result = await linkInvites.createLinkInvite(ctx(c), c.var.viewer.userId, body.data);
+    if (result.kind === "invalid") return validationFailed(c, null);
+    if (result.kind === "display_name_required") return linkConflict(c);
+    if (result.kind === "rate_limited") return rateLimited(c, result.retryAfterSeconds);
+    // 応答にトークンが入るので保存させない。1件を取る経路がないので Location は付けない
+    c.header("Cache-Control", "no-store");
+    return c.json(result.link, 201);
+  });
+
+  app.get("/link-invites", requireAuth, requireActiveSession, async (c) => {
+    const list = parseList(c);
+    if (list.error !== undefined) return validationFailed(c, list.error);
+    return c.json(page(await linkInvites.listLinkInvites(ctx(c), c.var.viewer.userId, list.limit, list.cursor)));
+  });
+
+  // 本文でトークンを受け取るので POST（データは変えず、Cookie を発行するだけ）。Bearer があれば読む（正しくなければ未ログインと同じ）
+  app.post(
+    "/link-invites/lookup",
+    requireSameOrigin,
+    rateLimit({ group: "link_invite_lookup", limiter: "RL_PUBLIC", by: "ip" }),
+    async (c) => {
+      const body = linkInviteLookupRequestSchema.safeParse((await json(c)) ?? {});
+      // 形の正しくない本文も、使えないリンクと同じ404（長すぎるトークンも）
+      const token = body.success ? (body.data.token ?? getLinkInviteCookie(c)) : undefined;
+      const found = await linkInvites.lookupLinkInvite(ctx(c), token, await optionalActiveViewerId(c));
+      if (!found || !token) {
+        clearLinkInviteCookie(c);
+        return linkNotFound(c);
+      }
+      setLinkInviteCookie(c, token);
+      c.header("Cache-Control", "no-store");
+      return c.json(found);
+    },
+  );
+
+  app.post("/link-invites/responses", requireSameOrigin, requireAuth, requireActiveSession, async (c) => {
+    const body = respondLinkInviteRequestSchema.safeParse(await json(c));
+    if (!body.success) return validationFailed(c, body.error);
+    // トークンは本文ではなく Cookie のもの。linkInviteId は画面に出したリンクと同じかの照合にだけ使う
+    const result = await linkInvites.respondLinkInvite(ctx(c), c.var.viewer.userId, getLinkInviteCookie(c), body.data);
+    switch (result.kind) {
+      case "invalid":
+        return validationFailed(c, null);
+      case "display_name_required":
+        // 名前を決めてから同じ画面でやり直せるよう、Cookie は消さない（T-31）
+        return linkConflict(c);
+      case "own_link":
+        clearLinkInviteCookie(c);
+        return linkConflict(c);
+      case "not_found":
+        if (!result.keepCookie) clearLinkInviteCookie(c);
+        return linkNotFound(c);
+      default:
+        clearLinkInviteCookie(c);
+        c.header("Location", `/api/v1/direct-invites/${result.invite.id}`);
+        return c.json(result.invite, 201);
+    }
+  });
+
+  app.post("/link-invites/:id/revoke", requireAuth, requireActiveSession, async (c) => {
+    const id = uuid.safeParse(c.req.param("id"));
+    if (!id.success) return linkNotFound(c);
+    const result = await linkInvites.revokeLinkInvite(ctx(c), c.var.viewer.userId, id.data);
+    if (result === "not_found") return linkNotFound(c);
+    if (result === "invalid_state") return linkConflict(c);
+    return c.body(null, 204);
   });
 
   app.get("/meetups", async (c) => {

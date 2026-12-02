@@ -10,6 +10,7 @@
 - `pnpm e2e`：E2Eテスト（Playwright。APIを `--env e2e` で、Webをviteで自動起動する）
 - `pnpm typecheck` / `pnpm lint`（ESLint。`pnpm lint --fix` で自動修正）
 - `pnpm db:migrate:local`：D1マイグレーション（`apps/api/migrations/`）をローカルに適用
+- `pnpm --filter ios build`：iOS のアプリ用に画面をビルドし（`vite build --mode app`）、Xcode のプロジェクト（`apps/ios`）に写す。TestFlight への送信は GitHub Actions の `ios` を手動で起動する
 - `pnpm --filter api build:prod`：本番のビルド（`wrangler deploy --dry-run`。デプロイはしない）
 
 ## アーキテクチャ
@@ -26,7 +27,7 @@
 - IMPORTANT: データ取得は必ず閲覧者IDを引数に取り、友達関係と公開設定の条件をSQLに組み込む。新しいAPIには「他人のIDでは取得できない」テストを必ず書く
 - 「見せない相手」と「暇がない相手」、募集の応答者の有無を、レスポンスの形・項目・エラーで区別できないようにする
 - アクセストークンはメモリのみ。localStorage・sessionStorageに保存しない
-- 秘密情報は `wrangler secret` だけで扱う。`.dev.vars` はコミットしない
+- 秘密情報は `wrangler secret` だけで扱う。`.dev.vars` はコミットしない。例外：CI から Apple に送る鍵（App Store Connect の API キー）は GitHub の Environment `ios-release` だけに置く（docs/specs/T-72-ios-app.md 決めたこと12）
 - ログとエラーメッセージに、個人情報・トークン・カレンダーの認証情報を出さない
 - API のログは `apps/api/src/shared/log/` の `logEvent` だけで出す。出す項目は許可リスト（docs/specs/T-64-log-allowlist.md）に足す
 - 予定の中身（タイトル・場所・参加者）は取得も保存もしない。空き／埋まりのみ
@@ -43,6 +44,8 @@
 - IMPORTANT: 1タスクはPRを2つに分ける。①仕様書PR：`docs/specs/` に仕様書を追加するだけ（`_TEMPLATE.md` を使う）②実装PR：①がマージされてから作る
 - 実装中に仕様の変更が必要になったら、実装PRの中で仕様書（必要なら `docs/requirements.md` も）を一緒に修正し、コードと仕様書の齟齬を残さない
 - 仕様書に書かれていない振る舞いを実装しない
+- 対応する Issue がある PR は、説明に Issue を書く。実装PRで Issue の要件をすべて満たすときは `Closes #番号` を1行に1つ書き、マージで Issue を閉じる。仕様書PRと、要件の一部だけを直すPRは `Refs #番号` にして閉じない
+- 仕様書PRをマージしたら、Issue に「仕様マージ済み・実装待ち」と、実装PR（なければブランチ）をコメントする
 - 本格稼働（一般公開）までは、プライバシー ポリシーと利用規約の改定に予告（7日前）を付けない。本文は同じPRで実際に合わせ、改定日と機能を始める日はマージしてデプロイする日にする（docs/specs/T-19-privacy-terms.md 決めたこと17）
 
 ## テスト

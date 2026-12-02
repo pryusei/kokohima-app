@@ -1,17 +1,20 @@
 import { myAvailabilitySchema, type PresetName, type Presets } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
 import { addDays, localDateOf, localInstant, PRESET_LABELS, PRESET_NAMES } from "../availability/format";
 import { presetsQuery } from "../availability/queries";
+import { APP_PUSH_PENDING, isAppShell } from "../native/shell";
 import { LockScreenPicker } from "../notifications/LockScreenPicker";
 import { enablePush, pushEnabled, pushSupported } from "../notifications/push";
 import { navigate } from "../router";
 import { Button, ButtonLink, SendButton } from "../ui/Button";
 import { LoadError, Loading, Note } from "../ui/feedback";
 import { Section } from "../ui/Navigation";
+import { useDocumentTitle } from "../ui/documentTitle";
+import { useFocusAfterAction } from "../ui/focus";
 
 // 友達になった直後の1画面（docs/specs/T-31-display-name-first-step.md「友達になった直後の1画面」）
 // 「ここ暇を1つ出す」と「お知らせを受け取る」だけ。どちらも飛ばせる。説明の文はこの画面で1行だけ
@@ -44,6 +47,9 @@ function OneAvailability() {
     onSettled: (_data, error) => idempotency.settle(error),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.availability.all() }),
   });
+  // 出せたボタンは別の部品に替わる（押したボタンが外れる）ので、フォーカスを出せたボタンへ移す（docs/specs/T-47-a11y.md「5.」の表）
+  const doneButton = useRef<HTMLButtonElement>(null);
+  const focusAfter = useFocusAfterAction(() => doneButton.current);
 
   if (!presets.data) {
     return (
@@ -67,7 +73,7 @@ function OneAvailability() {
           if (create.isSuccess && chosen) {
             // 出せたボタンは disabled にせず aria-disabled（disabled の灰色が地の色より必ず勝つため。決めたこと8）。押しても何もしない
             return (
-              <Button key={preset} variant="lamp" aria-disabled="true" className="min-h-16 flex-col gap-0 cursor-default">
+              <Button key={preset} ref={doneButton} variant="lamp" aria-disabled="true" className="min-h-16 flex-col gap-0 cursor-default">
                 <span>
                   <span aria-hidden="true">✓ </span>
                   {PRESET_LABELS[preset]}
@@ -83,9 +89,11 @@ function OneAvailability() {
               disabled={create.isSuccess || day.ended(preset)}
               pending={create.isPending && chosen}
               className="min-h-16 flex-col gap-0"
-              onClick={() => {
+              onClick={(e) => {
                 // 送っている間は、ほかのボタンを押しても送らない
-                if (!create.isPending) create.mutate({ date: day.date, preset });
+                if (create.isPending) return;
+                focusAfter(e.currentTarget);
+                create.mutate({ date: day.date, preset });
               }}
             >
               {PRESET_LABELS[preset]}
@@ -109,6 +117,18 @@ function OneAvailability() {
 }
 
 function ReceiveNotifications() {
+  // iOS のアプリでは、ホーム画面に追加する案内と Web Push の購読を出さない（docs/specs/T-72-ios-app.md「3.」。アプリの通知は T-74）
+  if (isAppShell()) {
+    return (
+      <Section title="お知らせを受け取る">
+        <Note>{APP_PUSH_PENDING}</Note>
+      </Section>
+    );
+  }
+  return <WebReceiveNotifications />;
+}
+
+function WebReceiveNotifications() {
   const supported = pushSupported();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -168,6 +188,7 @@ function ReceiveNotifications() {
 }
 
 export function WelcomePage() {
+  useDocumentTitle("はじめに");
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-6 py-12">
       <p className="font-bold text-ink-muted">ここ暇</p>
