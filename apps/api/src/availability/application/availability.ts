@@ -1,9 +1,13 @@
 import {
   DEFAULT_PRESETS,
+  legacyLabelOf,
+  presetLabelSchema,
   type CreateAvailabilityRequest,
   type CreateRecurrenceRuleRequest,
+  type PresetLabel,
   type PresetName,
   type Presets,
+  type PresetsInput,
 } from "@kokohima/shared";
 import type { AppDeps, Bindings } from "../../env";
 import { getPublicProfiles, getUserTimezone } from "../../identity/application/auth";
@@ -16,6 +20,7 @@ import {
   FREE_NOW_LABEL,
   freeNowSlot,
   HORIZON_MS,
+  labelsAreDistinct,
   MAX_FUTURE_MANUAL,
   MAX_RULES,
 } from "../domain/validation";
@@ -29,16 +34,34 @@ import { isRingMember } from "../../social/application/rings";
 type Ctx = { env: Bindings; deps: AppDeps };
 
 const iso = (ms: number) => new Date(ms).toISOString();
-const asLabel = (v: string | null): Label | null => (v === "day" || v === "evening" || v === "night" ? v : null);
+/**
+ * 保存した枠の名前（availabilities.label・recurrence_rules.label）を読む。決まった一覧の値ならその値、ほかは null
+ * （今ひまの 'free_now' も null。docs/specs/T-41-student-presets.md「データ」）
+ */
+const asLabel = (v: string | null): Label | null => {
+  const parsed = presetLabelSchema.safeParse(v);
+  return parsed.success ? parsed.data : null;
+};
+
+/** 出力の label と presetLabel（label は昼・夕方・夜のときだけその値。T-41「スキーマ」） */
+export const labelFields = (label: Label | null) => ({ label: legacyLabelOf(label), presetLabel: label });
 
 // ---- 時間帯プリセット ----
 
+const ROWS = ["day", "evening", "night"] as const;
+
 function presetsFromRow(row: repo.PresetRow | null): Presets {
   if (!row) return DEFAULT_PRESETS;
+  // 一覧にない値は入らない（保存の前に検証する）が、読めないときは行ごとの初期の名前にする
+  const label = (v: string, fallback: PresetName): PresetLabel => asLabel(v) ?? fallback;
   return {
-    day: { start: formatHhmm(row.day_start), end: formatHhmm(row.day_end) },
-    evening: { start: formatHhmm(row.evening_start), end: formatHhmm(row.evening_end) },
-    night: { start: formatHhmm(row.night_start), end: formatHhmm(row.night_end) },
+    day: { start: formatHhmm(row.day_start), end: formatHhmm(row.day_end), label: label(row.day_label, "day") },
+    evening: {
+      start: formatHhmm(row.evening_start),
+      end: formatHhmm(row.evening_end),
+      label: label(row.evening_label, "evening"),
+    },
+    night: { start: formatHhmm(row.night_start), end: formatHhmm(row.night_end), label: label(row.night_label, "night") },
   };
 }
 
@@ -46,15 +69,23 @@ export async function getPresets(ctx: Ctx, viewerId: string): Promise<Presets> {
   return presetsFromRow(await repo.getPresets(ctx.env.DB, viewerId));
 }
 
-/** 3つまとめて置き換える。不正なら null */
-export async function putPresets(ctx: Ctx, viewerId: string, presets: Presets): Promise<Presets | null> {
-  const minutes = (["day", "evening", "night"] as const).map((name) => {
+/**
+ * 3つまとめて置き換える。label を省いた行は保存してある名前のまま（T-03 の例外。docs/specs/T-41-student-presets.md「スキーマ」）。
+ * 時刻が不正、または3行の名前が重なれば null
+ */
+export async function putPresets(ctx: Ctx, viewerId: string, presets: PresetsInput): Promise<Presets | null> {
+  const minutes = ROWS.map((name) => {
     const start = parseHhmm(presets[name].start);
     const end = parseHhmm(presets[name].end);
     return start !== null && end !== null && checkLocalRange(start, end) ? { start, end } : null;
   });
   const [day, evening, night] = minutes;
   if (!day || !evening || !night) return null;
+  const needsSaved = ROWS.some((name) => presets[name].label === undefined);
+  const saved = needsSaved ? await getPresets(ctx, viewerId) : null;
+  const labels = ROWS.map((name) => presets[name].label ?? saved?.[name].label ?? DEFAULT_PRESETS[name].label);
+  if (!labelsAreDistinct(labels)) return null;
+  const [dayLabel = "day", eveningLabel = "evening", nightLabel = "night"] = labels;
   await repo.putPresets(
     ctx.env.DB,
     viewerId,
@@ -65,6 +96,9 @@ export async function putPresets(ctx: Ctx, viewerId: string, presets: Presets): 
       evening_end: evening.end,
       night_start: night.start,
       night_end: night.end,
+      day_label: dayLabel,
+      evening_label: eveningLabel,
+      night_label: nightLabel,
     },
     ctx.deps.now(),
   );
@@ -97,7 +131,8 @@ export async function createAvailability(ctx: Ctx, viewerId: string, input: Crea
     if (start === null || end === null || !isValidDate(input.date)) return { kind: "invalid" };
     startsAt = localToUtc(input.date, start, timezone);
     endsAt = localToUtc(input.date, end, timezone);
-    label = input.preset;
+    // 作ったときのその行の名前（T-41）
+    label = preset.label;
     // 夏時間の切り替えで終了が開始以前になったら作らない
     if (endsAt <= startsAt) return { kind: "invalid" };
   } else {
@@ -202,7 +237,8 @@ export type RuleDto = {
   weekday: number;
   start: string;
   end: string;
-  label: Label | null;
+  label: PresetName | null;
+  presetLabel: Label | null;
   timezone: string;
   exceptions: string[];
   createdAt: string;
@@ -214,12 +250,12 @@ export async function createRule(ctx: Ctx, viewerId: string, input: CreateRecurr
   const now = ctx.deps.now();
   let start: number | null;
   let end: number | null;
-  let label: PresetName | null = null;
+  let label: Label | null = null;
   if ("preset" in input) {
     const preset = (await getPresets(ctx, viewerId))[input.preset];
     start = parseHhmm(preset.start);
     end = parseHhmm(preset.end);
-    label = input.preset;
+    label = preset.label;
   } else {
     start = parseHhmm(input.start);
     end = parseHhmm(input.end);
@@ -249,7 +285,7 @@ export async function createRule(ctx: Ctx, viewerId: string, input: CreateRecurr
       weekday: input.weekday,
       start: formatHhmm(start),
       end: formatHhmm(end),
-      label,
+      ...labelFields(label),
       timezone,
       exceptions: [],
       createdAt: iso(now),
@@ -273,7 +309,7 @@ export async function listRules(ctx: Ctx, viewerId: string): Promise<RuleDto[]> 
       weekday: r.weekday,
       start: formatHhmm(r.start_minute),
       end: formatHhmm(r.end_minute),
-      label: asLabel(r.label),
+      ...labelFields(asLabel(r.label)),
       timezone: r.timezone,
       exceptions: (exceptions.get(r.id) ?? []).filter((d) => d >= today),
       createdAt: iso(r.created_at),
@@ -361,7 +397,13 @@ export async function friendAvailabilities(ctx: Ctx, viewerId: string, range: Ra
       const friend = profiles.get(s.friendId);
       if (!friend) return [];
       return [
-        { friend, startsAt: iso(s.startsAt), endsAt: iso(s.endsAt), label: s.label, overlapsMine: s.overlapsMine },
+        {
+          friend,
+          startsAt: iso(s.startsAt),
+          endsAt: iso(s.endsAt),
+          ...labelFields(s.label),
+          overlapsMine: s.overlapsMine,
+        },
       ];
     }),
     next: page.next,

@@ -16,9 +16,9 @@ const empty = json({ items: [], nextCursor: null });
 const noContent = () => new Response(null, { status: 204 });
 const problem = (status: number) => json({ type: "about:blank", title: "x", status, code: "not_found", requestId: "r" }, status);
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const friend = (n: number, name: string) => ({
   id: uuid(n),

@@ -88,7 +88,7 @@ flowchart LR
 - 入力の言葉・エリア・候補は持たない（決めたこと9）。
 - インデックス：`(subject_key, created_at)`（1人の上限。T-48）、`(user_id, created_at)`（退会でつながりを切る）、`(created_at)`（全体の上限と掃除）
 - 結果の種類は `pending` からだけ進める：`UPDATE wish_suggestion_attempts SET outcome = ?, finished_at = ? WHERE id = ? AND outcome = 'pending'`。
-- 保持：UTC で3日前の日付より前の行を、毎分の掃除で消す（1回に1000行。T-07 の `notification_daily_counts` と同じ考え方。T-17「1.」と `packages/shared/src/retention.ts` に足す。実装PR）。
+- 保持：UTC で3日前の日付より前の行を、毎分の掃除で消す（1回に1000行。T-07 の `notification_daily_counts` と同じ考え方。T-17「1.」と `packages/shared/src/retention.ts` に足す。実装PR）。step の名前は `cleanup_wish_suggestion_attempts`。上限いっぱいまで消したら `cleanup_capped` を出す（T-17「9.」。モニターは手順書「1-3.」の `cleanup_capped_minutely`）。
 - 退会では行を消さず、`user_id` を NULL にする（つながりを切る）。消すと、退会してログインし直すたびにサービス全体の1日の数が戻り、全体の上限（利用料の歯止め）が効かなくなるため（実装PRのセキュリティのレビューで直した）。残るのは時刻・結果の種類・`subject_key` だけで、上の掃除で消える。`subject_key` を残すので、同じ身元で入り直しても1人の数は戻らない（T-48）。
 
 ### 回数の数え方（決めたこと7）
@@ -257,3 +257,4 @@ flowchart LR
 | 2026-11-29 | モデルの ID の上限を100文字から64文字にした（65文字以上だと `wish_suggest_call` から `model` が落ちるため） | T-64（docs/specs/T-64-log-allowlist.md） |
 | 2026-11-29 | 1人の上限と `quota` を `user_id` ではなく `subject_key`（ログインの身元の HMAC。`LIMIT_KEY`）で数えることにし、列・索引・設定値を足した。`quota` にも `requireActiveSession` | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | 入口・画面・入力と候補の形・Claude への指示とモデルを T-76 に置き換えた（状態の行に書いた） | T-76（docs/specs/T-76-wish-connect-place.md） |
+| 2026-12-02 | 回数の記録の掃除の step の名前（`cleanup_wish_suggestion_attempts`）と、上限いっぱいで `cleanup_capped` を出すことを書いた | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 6.」） |

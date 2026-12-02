@@ -3,13 +3,33 @@ import { publicProfileSchema } from "./social";
 
 // ここ暇（docs/specs/T-03-availability.md「API」）
 
+/** 何行めの時間帯か（1・2・3行め）。値の名前は API の互換のため昼・夕方・夜のまま（docs/specs/T-41-student-presets.md「スキーマ」） */
 export const presetNameSchema = z.enum(["day", "evening", "night"]);
 export type PresetName = z.infer<typeof presetNameSchema>;
+
+/** 時間帯の名前。決まった一覧から選ぶ（自由な文字は入らない。docs/specs/T-41-student-presets.md「決めたこと2」） */
+export const presetLabelSchema = z.enum([
+  "day",
+  "evening",
+  "night",
+  "lunch_break",
+  "after_3rd_period",
+  "after_4th_period",
+  "after_5th_period",
+  "after_school",
+  "after_club",
+  "after_part_time_job",
+]);
+export type PresetLabel = z.infer<typeof presetLabelSchema>;
+
+/** 出力の label：名前が昼・夕方・夜ならその値、ほかは null */
+export const legacyLabelOf = (label: PresetLabel | null): PresetName | null =>
+  label === "day" || label === "evening" || label === "night" ? label : null;
 
 /** "HH:MM"（15分単位）。終了には "24:00" も使える */
 export const hhmmSchema = z.string().regex(/^(?:[01]\d|2[0-3]):(?:00|15|30|45)$|^24:00$/);
 
-export const presetRangeSchema = z.object({ start: hhmmSchema, end: hhmmSchema });
+export const presetRangeSchema = z.object({ start: hhmmSchema, end: hhmmSchema, label: presetLabelSchema });
 export const presetsSchema = z.object({
   day: presetRangeSchema,
   evening: presetRangeSchema,
@@ -17,10 +37,19 @@ export const presetsSchema = z.object({
 });
 export type Presets = z.infer<typeof presetsSchema>;
 
+/** PUT /me/presets の入力。外も各行も余計な項目は400。label を省いた行は保存してある名前のまま（T-03 の「丸ごと置き換える」の例外） */
+const presetRangeInputSchema = z
+  .object({ start: hhmmSchema, end: hhmmSchema, label: presetLabelSchema.optional() })
+  .strict();
+export const presetsInputSchema = z
+  .object({ day: presetRangeInputSchema, evening: presetRangeInputSchema, night: presetRangeInputSchema })
+  .strict();
+export type PresetsInput = z.infer<typeof presetsInputSchema>;
+
 export const DEFAULT_PRESETS: Presets = {
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 };
 
 const localDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -36,7 +65,10 @@ export type CreateAvailabilityRequest = z.infer<typeof createAvailabilityRequest
 export const slotSchema = z.object({
   startsAt: z.iso.datetime(),
   endsAt: z.iso.datetime(),
+  /** 名前が昼・夕方・夜のときだけその値、ほかは null（デプロイの前から開いている画面のため。T-41） */
   label: presetNameSchema.nullable(),
+  /** 作ったときのその行の名前。知らない値は null として読む（T-41） */
+  presetLabel: presetLabelSchema.nullable().catch(null),
 });
 export type SlotDto = z.infer<typeof slotSchema>;
 
@@ -68,6 +100,7 @@ export const recurrenceRuleSchema = z.object({
   start: hhmmSchema,
   end: hhmmSchema,
   label: presetNameSchema.nullable(),
+  presetLabel: presetLabelSchema.nullable().catch(null),
   timezone: z.string(),
   exceptions: z.array(localDateSchema),
   createdAt: z.iso.datetime(),

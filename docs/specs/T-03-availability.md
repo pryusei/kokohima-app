@@ -25,7 +25,7 @@
 | 画面 | コード | 備考 |
 | --- | --- | --- |
 | ここ暇 | Availability | 1つの枠（開始〜終了） |
-| 時間帯プリセット | Preset | `day`（昼）・`evening`（夕方）・`night`（夜） |
+| 時間帯プリセット | Preset | `day`・`evening`・`night`＝1・2・3行めの時間帯。各行の名前（`presetLabel`）は決まった10個から選ぶ（初期値は昼・夕方・夜。docs/specs/T-41-student-presets.md） |
 | くり返し | RecurrenceRule | 曜日＋現地の開始・終了時刻 |
 | 外す | RecurrenceException | くり返しの特定の日だけを出さない |
 
@@ -34,8 +34,8 @@
 
 | メソッド | パス | 認証 | 入力 | 出力 | 主なエラー |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/me/presets` | Bearer | なし | 200：`presetsSchema` `{ day, evening, night }`（各 `{ start: "HH:MM", end: "HH:MM" }`） | 401 |
-| PUT | `/api/v1/me/presets` | Bearer | JSON：`presetsSchema` | 200：`presetsSchema` | 400 |
+| GET | `/api/v1/me/presets` | Bearer | なし | 200：`presetsSchema` `{ day, evening, night }`（各 `{ start: "HH:MM", end: "HH:MM", label }`。T-41） | 401 |
+| PUT | `/api/v1/me/presets` | Bearer | JSON：`presetsInputSchema`（各行の `label` は省略できる。T-41） | 200：`presetsSchema` | 400（時刻の検証、知らない名前・2つの行で同じ名前・余計な項目） |
 | POST | `/api/v1/availabilities` | Bearer | JSON：`createAvailabilityRequestSchema`（下記） | 201：`myAvailabilitySchema` | 400、409 `invalid_state`（自分の別の枠と重なる、未来の枠が上限） |
 | GET | `/api/v1/availabilities` | Bearer | query：`from`、`to`（ISO 8601。最長31日） | 200：`{ items: myAvailabilitySchema[], nextCursor: null }` | 400 |
 | DELETE | `/api/v1/availabilities/{id}` | Bearer | なし | 204（取り消し） | 404 |
@@ -59,18 +59,18 @@
 - 範囲の `from`・`to`：ISO 8601 UTC、`from < to` でなければ400。どちらも `1970-01-01T00:00:00Z` 以上 `9999-01-01T00:00:00Z` 以下でなければ400（くり返しの展開で、現地の日付と前後1日が4桁の年に収まるように）。範囲に入る枠は「`[from, to)` と1分以上重なる枠」。返す枠は範囲で切り詰めず、元の開始・終了のまま返す
 
 ### 出力
-- `slotSchema`：`{ startsAt, endsAt, label }`。`label` はプリセット名（`day`・`evening`・`night`）か `null`（開始〜終了で作った枠）
+- `slotSchema`：`{ startsAt, endsAt, label, presetLabel }`。`presetLabel` は作ったときのその行の名前（`presetLabelSchema` の10個のどれか）か `null`（開始〜終了で作った枠・今ひま）。`label` はその名前が `day`・`evening`・`night` のときだけその値、ほかは `null`（デプロイの前から開いている画面のため、値を増やさない。T-41）。画面は `presetLabel` を読み、知らない値は `null` として読む
 - `myAvailabilitySchema`：`slotSchema` ＋ `{ source: "manual" | "recurrence", id, date, freeNow }`。`freeNow` は今ひまで作った手動の枠だけ `true`（T-40。本人の一覧だけに出し、友達の枠には返さない）。`manual` の `id` は枠のUUIDで `date` は `null`。`recurrence` の `id` はルールのUUID（取り消すには `exceptions` を使う）で、`date` はルールのタイムゾーンでの日付
   - 同じルールから展開した枠は同じ `id` で複数並ぶので、項目を一意に見分けるキーは `(source, id, date)`。フロントの React の `key` と、楽観的更新で消す対象の判定にはこの組を使う
-- `friendAvailabilitySchema`：`{ friend: publicProfile, startsAt, endsAt, label, overlapsMine }`。`overlapsMine` は、まとめた後の枠が、閲覧者の自分の枠（手動とくり返しの展開の両方）と1分以上重なるか
+- `friendAvailabilitySchema`：`{ friend: publicProfile, startsAt, endsAt, label, presetLabel, overlapsMine }`。`overlapsMine` は、まとめた後の枠が、閲覧者の自分の枠（手動とくり返しの展開の両方）と1分以上重なるか
 - 友達の枠には、枠やルールのIDを返さない（相手の内部の構成を見せない。誘いはT-04で時刻を指定して作る）
-- `recurrenceRuleSchema`：`{ id, weekday, start, end, label, timezone, exceptions, createdAt }`。`exceptions` は今日以降の外した日付（`YYYY-MM-DD`）の一覧（画面で「戻す」に使う）
-- `presetsSchema`：`{ day: { start, end }, evening: {…}, night: {…} }`
+- `recurrenceRuleSchema`：`{ id, weekday, start, end, label, presetLabel, timezone, exceptions, createdAt }`（`label`・`presetLabel` は `slotSchema` と同じ）。`exceptions` は今日以降の外した日付（`YYYY-MM-DD`）の一覧（画面で「戻す」に使う）
+- `presetsSchema`：`{ day: { start, end, label }, evening: {…}, night: {…} }`。`label` はその行の名前（T-41）
 
 ### 例外
 - 自分の一覧・友達の詳細・くり返しの一覧はページングの代わりに、日付の範囲で区切る。範囲の上限（31日）と、ユーザーあたりの枠・ルールの上限で件数が抑えられるので、`nextCursor` は常に `null`。「みんな」は友達の数に比例して増えるので、500件ずつのカーソル（開始日時と友達の `id`）で続きを取る。並び順は開始日時の古い順、同じなら（友達の一覧では）友達の `id`、自分の一覧では `id`、`date` の昇順（api-conventions の「時間の流れで見る一覧」）
 - 「みんな」のパスは `/friends/{friendId}`（social）とぶつからないよう、`/friend-availabilities` にする。`/friends/availabilities` にすると `/friends/:friendId` にも一致し、コンテキストをまたぐルートの登録順で振り分けが変わってしまうため。友達の詳細の `/friends/{friendId}/availabilities` は段数が違うので `/friends/{friendId}` とはぶつからない（ルートは availability に置く）
-- `PUT /me/presets` は3つのプリセットを丸ごと置き換える（部分更新ではないので `PATCH` にしない）
+- `PUT /me/presets` は3つのプリセットを丸ごと置き換える（部分更新ではないので `PATCH` にしない）。例外として、`label` を省いた行は保存してある名前のまま（開いたままの古い画面が名前を送らないため。新しい画面は3行とも送る。T-41）。入力（`presetsInputSchema`）は外も各行も `.strict()` で、余計な項目は400
 - くり返しの例外は、日付をキーにした子リソースとして `POST`／`DELETE` する
 - 自分の枠どうし・ルールどうしの重なりと、件数の上限（手動の未来の枠100個、ルール20個）は、どちらも409 `invalid_state` にする。規約の409は「状態遷移できない」だが、「今の自分の枠の状態では、これ以上作れない」として扱う。429 `rate_limited` は時間がたてば解ける制限に限るので使わない（`Retry-After` を付けられないため）
 - 作成の201に `Location` を付けない。枠もルールも1件を取得するAPIがないため（T-02と同じ）
@@ -81,8 +81,8 @@
 
 | テーブル | 列 | 備考 |
 | --- | --- | --- |
-| `presets` | `user_id`（PK、FK users、`ON DELETE CASCADE`）、`day_start`、`day_end`、`evening_start`、`evening_end`、`night_start`、`night_end`、`updated_at` | 行がなければ初期値（昼11:00〜15:00、夕方16:00〜19:00、夜19:00〜23:00） |
-| `availabilities` | `id`（UUID、PK）、`user_id`（FK、`ON DELETE CASCADE`）、`starts_at`、`ends_at`、`label`（null可）、`created_at` | INDEX(`user_id`, `starts_at`, `id`)、INDEX(`starts_at`) |
+| `presets` | `user_id`（PK、FK users、`ON DELETE CASCADE`）、`day_start`、`day_end`、`evening_start`、`evening_end`、`night_start`、`night_end`、`updated_at`、`day_label`・`evening_label`・`night_label`（`TEXT NOT NULL`、既定値は `'day'`・`'evening'`・`'night'`。`0025_preset_labels.sql`。T-41） | 行がなければ初期値（昼11:00〜15:00、夕方16:00〜19:00、夜19:00〜23:00） |
+| `availabilities` | `id`（UUID、PK）、`user_id`（FK、`ON DELETE CASCADE`）、`starts_at`、`ends_at`、`label`（null可。作ったときのその行の名前。今ひまは `'free_now'`）、`created_at` | INDEX(`user_id`, `starts_at`, `id`)、INDEX(`starts_at`) |
 | `recurrence_rules` | `id`（UUID、PK）、`user_id`（FK、`ON DELETE CASCADE`）、`weekday`、`start_minute`、`end_minute`、`label`（null可）、`timezone`、`created_at` | INDEX(`user_id`)。`timezone` は作成時のユーザーのタイムゾーン（あとで変わっても、ルールの意味は変えない） |
 | `recurrence_exceptions` | `rule_id`（FK、削除時は一緒に消す）、`local_date`（`YYYY-MM-DD`）、`created_at` | PK(`rule_id`, `local_date`)、INDEX(`local_date`)（T-17）。`local_date` が UTC の今日の2日前の日付より前の行は、毎分の掃除で消す（1回に1000行。T-17「6.」） |
 
@@ -94,10 +94,11 @@
 ### 時間帯プリセット
 - 初期値は昼11:00〜15:00、夕方16:00〜19:00、夜19:00〜23:00（F-04）。行がなければ初期値を返す
 - 変更は3つまとめて置き換える。各プリセットは15分単位、30分以上、日をまたがない。プリセット同士が重なっても構わない（夕方19:00と夜19:00のように境界が接するのが普通）
-- 変更しても、すでにあるここ暇の枠と、くり返しのルールの時刻は変わらない（どちらも作ったときの時刻で保存しているため）。ルールの `label` も作ったときのまま
+- 各行の名前は決まった10個から選ぶ。3行で同じ名前は使えない（400）。`label` を省いた行は保存してある名前のまま（T-41）
+- 変更しても、すでにあるここ暇の枠と、くり返しのルールの時刻は変わらない（どちらも作ったときの時刻で保存しているため）。ルールと枠の名前（`label`・`presetLabel`）も作ったときのまま
 
 ### ここ暇の追加
-- プリセット指定：`date`（閲覧者のタイムゾーンでの日付）と、閲覧者の現在のプリセットの現地時刻から、開始・終了の瞬間（UTC）を計算して保存する。`label` はプリセット名。現地の時刻からUTCへの変換は、くり返しと同じ規則（夏時間で存在しない時刻は後ろにずらし、二重の時刻は早いほう）。変換後に終了が開始以前になったら400
+- プリセット指定：`date`（閲覧者のタイムゾーンでの日付）と、閲覧者の現在のプリセットの現地時刻から、開始・終了の瞬間（UTC）を計算して保存する。名前はその行の今の名前（`presetLabel`。T-41）。現地の時刻からUTCへの変換は、くり返しと同じ規則（夏時間で存在しない時刻は後ろにずらし、二重の時刻は早いほう）。変換後に終了が開始以前になったら400
 - 開始〜終了指定：そのまま保存する。`label` は `null`
 - 終了が現在より前の枠は作れない（400）。開始は現在より前でもよい（「今から暇」）
 - 作れるのは、開始が現在時刻から60日（60×24時間）以内の枠（決定事項4）
@@ -164,7 +165,7 @@
 - 区別させない応答：
   - 「みんな」では、見せない相手・ここ暇がない相手・友達でない人は、どれも結果に出ない
   - 「友達の詳細」では、見せない相手もここ暇がない相手も、同じ空の一覧（200）。404 になるのは友達でない場合だけ
-  - 友達の枠には、枠やルールのID、作成日時、作った方法（手動かくり返しか）を返さない（くり返しの有無から生活のパターンを推測させないため。`label` は返す）
+  - 友達の枠には、枠やルールのID、作成日時、作った方法（手動かくり返しか）を返さない（くり返しの有無から生活のパターンを推測させないため。`label`・`presetLabel` は返す）
 - ログ：枠の時刻や相手のIDを出さない
 
 ## テスト計画
@@ -241,3 +242,4 @@
 | 2026-11-24 | ここ暇タブの画面を週の帯（T-55）に置き換えたことを、画面の節と E2E に注記した | docs/specs/T-55-availability-week-grid.md |
 | 2026-11-29 | 決定事項6と「画面」の「みんな」の範囲を今日から14日分にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「6.」決めたこと10） |
 | 2026-11-29 | 「みんな」に `ringId` の絞り込みを足した（グループの人に絞るだけで、3条件はそのまま） | T-68 実装PR（docs/specs/T-68-ring-group.md） |
+| 2026-11-29 | 時間帯プリセットの各行に名前（`label`）を足し、枠とくり返しに作ったときの名前を `presetLabel` で返すようにした（`label` の値は増やさない）。PUT の入力を `presetsInputSchema`（`.strict()`）にし、`label` を省いた行は保存してある名前のままという「丸ごと置き換える」の例外を書いた。`presets` に名前の3列（`0025_preset_labels.sql`） | T-41 実装PR（docs/specs/T-41-student-presets.md） |

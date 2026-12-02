@@ -9,9 +9,9 @@ import { parseSseChunk } from "../wish/suggest";
 
 const empty = json({ items: [], nextCursor: null });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const candidate = (n: number, over: { kind?: string | null; area?: string | null } = {}) => ({
   placeName: `店${n}`,
