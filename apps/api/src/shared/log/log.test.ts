@@ -288,6 +288,7 @@ describe("enum の定数（Monitors と手順書が本文で絞る値）", () =>
         "mark_dormant_connections",
         "wake_dormant_connections",
         "cleanup_push_subscriptions",
+        "cleanup_daily_counts",
       ]),
     );
   });

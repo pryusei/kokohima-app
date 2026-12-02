@@ -58,7 +58,7 @@ export function socialRoutes() {
     return c.json(result.link, 201);
   });
 
-  app.get("/invite-links", requireAuth, async (c) => {
+  app.get("/invite-links", requireAuth, requireActiveSession, async (c) => {
     const query = listQuerySchema.safeParse(c.req.query());
     if (!query.success) return validationFailed(c, query.error);
     try {
@@ -217,7 +217,7 @@ export function socialRoutes() {
     return c.body(null, 204);
   });
 
-  app.get("/friends", requireAuth, async (c) => {
+  app.get("/friends", requireAuth, requireActiveSession, async (c) => {
     const query = listQuerySchema.safeParse(c.req.query());
     if (!query.success) return validationFailed(c, query.error);
     try {
@@ -228,7 +228,7 @@ export function socialRoutes() {
     }
   });
 
-  app.get("/friends/:friendId", requireAuth, async (c) => {
+  app.get("/friends/:friendId", requireAuth, requireActiveSession, async (c) => {
     const friendId = uuid.safeParse(c.req.param("friendId"));
     if (!friendId.success) return notFound(c);
     const friend = await social.getFriend(ctx(c), c.var.viewer.userId, friendId.data);
@@ -258,7 +258,7 @@ export function socialRoutes() {
     return ok ? c.body(null, 204) : notFound(c);
   });
 
-  app.get("/blocks", requireSafetyOpen, requireAuth, async (c) => {
+  app.get("/blocks", requireSafetyOpen, requireAuth, requireActiveSession, async (c) => {
     const query = listQuerySchema.safeParse(c.req.query());
     if (!query.success) return validationFailed(c, query.error);
     try {
