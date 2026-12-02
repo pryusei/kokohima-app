@@ -45,7 +45,7 @@
   5. `clientErrorReportSchema` で検証。違えば400 `validation_failed`。
   6. 全体の回数の上限（検証を通った要求だけで数える。検証に落ちた要求・IP ごとで落ちた要求は全体の枠を使わない）。超えたら429。
 - この経路では、上限を超えたときの `rate_limited` のログを出さない（`rateLimit` に、超えたときのログを止める設定 `quietWhenLimited` を足す）。偽の報告でログを増やさせないため。代わりに、全体の上限で落としたときだけ、`logEvent("client_error_dropped")`（重さは warn。docs/specs/T-64-log-allowlist.md）を、1つの Worker の実行環境（isolate）で60秒に1行まで出す（本物の報告が落ちていることに運用者が気づけるように。60秒の判定は `deps.now()` の時刻で行い、テストでは時刻を差し替え、isolate の中の状態をテストの間で戻す関数を用意する）。
-- 上限を判定できないとき（バインディングがない・`limit()` の例外・`CF-Connecting-IP` が読めない）は、ほかの経路と違って通さずに204で捨て、`client_error` は出さない（この経路は落としても利用者に害がないため）。ただし `rate_limit_skipped`（`reason`）は今までどおり出す（外からは起こせない設定の漏れ・障害に気づけるように）。このため `AppDeps.rateLimit` の戻り値を `"allowed" | "limited" | "unavailable"` に変え、`rateLimit` のミドルウェアが「判定できない」をほかの経路では通し、この経路では捨てられるようにする（`rateLimit` の `onUnavailable`。`CF-Connecting-IP` が読めないときも同じ応答にする）。紹介のページ・ガチャを開いた数（T-83 の `page_views`。ミドルウェアを通らない）も、ほかの経路と同じく「判定できない」は数える側に倒す。単体テストの道具（`test/identity-harness.ts` の `limiter.allow`）は `true`（allowed）・`false`（limited）・`"unavailable"` を返せる。
+- 上限を判定できないとき（バインディングがない・`limit()` の例外・`CF-Connecting-IP` が読めない）は、ほかの経路と違って通さずに204で捨て、`client_error` は出さない（この経路は落としても利用者に害がないため）。ただし `rate_limit_skipped`（`reason`）は今までどおり出す（外からは起こせない設定の漏れ・障害に気づけるように）。このため `AppDeps.rateLimit` の戻り値を `"allowed" | "limited" | "unavailable"` に変え、`rateLimit` のミドルウェアが「判定できない」をほかの経路では通し、この経路では捨てられるようにする（`rateLimit` の `onUnavailable`。`CF-Connecting-IP` が読めないときも同じ応答にする）。紹介のページ・ガチャを開いた数（T-83 の `page_views`）と登録までの間の段（T-85。同じ `page_views` で抑える）も、ミドルウェアを通らないが、ほかの経路と同じく「判定できない」は数える側に倒す。単体テストの道具（`test/identity-harness.ts` の `limiter.allow`）は `true`（allowed）・`false`（limited）・`"unavailable"` を返せる。
 - `Idempotency-Key` は受け付けない（同じ報告が2回届いてもログが1行増えるだけ。T-10 の「受け付けない経路と理由」の「何度送っても結果が同じ」に足す）。
 
 `clientErrorReportSchema`（`packages/shared`。`.strict()`。知らない項目があれば400）。自由な文字列は受けず、どの項目も決めた値の一覧から選ぶ（画面の側の誤りで個人情報が入っても、サーバーで止まるように）：
@@ -202,3 +202,4 @@
 | 2026-11-29 | 人が確かめること（自動の項目・Issues）を、staging で確かめてから本番に出す順にした。設定の検査に、namespace_id が重ならないことと上限の値を足した。T-19 の棚卸しの表の IP の出典に T-18 を足した | T-18 実装PR のセキュリティの見直し |
 | 2026-11-30 | T-83 の開いた数（`page_views`）でも、判定できないときは数える側に倒すことを書いた（戻り値を3つの値にしたことに合わせる） | main（T-83 #317）の取り込み |
 | 2026-12-02 | オフラインの間は、同じ例外の印も付けないことを書いた（オンラインに戻ってから同じ例外が起きても送れなかった） | T-18 実装PR の Codex のレビュー |
+| 2026-12-02 | T-85 の登録までの間の段の数え方も、判定できないときは数える側に倒すことを書いた（main の取り込み） | main（T-85 #321）の取り込み |
