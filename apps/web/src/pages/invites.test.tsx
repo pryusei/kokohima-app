@@ -12,9 +12,9 @@ const MEETUP_ID = "66666666-6666-4666-8666-666666666666";
 const friend = { id: FRIEND_ID, displayName: "あき", avatarUrl: null, withdrawn: false };
 const empty = json({ items: [], nextCursor: null });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const invite = (over: Record<string, unknown> = {}) => ({
   id: INVITE_ID,
@@ -245,9 +245,9 @@ describe("誘いの作成", () => {
   it("終了が 24:00 のプリセットも、押すと終了 00:00 になって選ばれた見た目", async () => {
     newPage(`?friend=${FRIEND_ID}`, {
       "/api/v1/me/presets": json({
-        day: { start: "11:00", end: "15:00" },
-        evening: { start: "16:00", end: "19:00" },
-        night: { start: "20:00", end: "24:00" },
+        day: { start: "11:00", end: "15:00", label: "day" },
+        evening: { start: "16:00", end: "19:00", label: "evening" },
+        night: { start: "20:00", end: "24:00", label: "night" },
       }),
     });
     renderApp();
@@ -561,5 +561,27 @@ describe("誘いタブの切り替えと詳細の見出し（docs/specs/T-56-mot
     expect(kind.parentElement?.parentElement).toBe(name.parentElement);
     const firstRow = name.parentElement?.parentElement as HTMLElement;
     expect([...firstRow.children]).not.toContain(badge);
+  });
+});
+
+// 学生の時間帯（docs/specs/T-41-student-presets.md「振る舞い 4.」）
+describe("誘いの作成のプリセットのボタン（T-41）", () => {
+  it("ボタンの文字は今の各行の名前で、押すとその行の時刻が入る", async () => {
+    window.history.replaceState(null, "", "/invites/new");
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/friends": json({ items: [], nextCursor: null }),
+      "/api/v1/me/presets": json({
+        day: { start: "12:00", end: "13:00", label: "lunch_break" },
+        evening: { start: "16:15", end: "19:00", label: "after_4th_period" },
+        night: { start: "19:00", end: "23:00", label: "night" },
+      }),
+    });
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "4限のあと" }));
+    expect(screen.getByLabelText("開始")).toHaveValue("16:15");
+    expect(screen.getByLabelText("終了")).toHaveValue("19:00");
+    expect(screen.getByRole("button", { name: "昼休み" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "夜" })).toBeVisible();
   });
 });

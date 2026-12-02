@@ -27,6 +27,10 @@ export type PresetRow = {
   evening_end: number;
   night_start: number;
   night_end: number;
+  /** 時間帯の名前（T-41。決まった一覧の値） */
+  day_label: string;
+  evening_label: string;
+  night_label: string;
 };
 
 export type ManualRow = { id: string; user_id: string; starts_at: number; ends_at: number; label: string | null };
@@ -48,12 +52,25 @@ export async function getPresets(d1: D1Database, userId: string) {
 export async function putPresets(d1: D1Database, userId: string, p: PresetRow, now: number) {
   await d1
     .prepare(
-      `INSERT INTO presets (user_id, day_start, day_end, evening_start, evening_end, night_start, night_end, updated_at)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?1 AND withdrawn_at IS NULL)
+      `INSERT INTO presets (user_id, day_start, day_end, evening_start, evening_end, night_start, night_end, updated_at,
+         day_label, evening_label, night_label)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?1 AND withdrawn_at IS NULL)
        ON CONFLICT (user_id) DO UPDATE SET day_start = ?2, day_end = ?3, evening_start = ?4, evening_end = ?5,
-         night_start = ?6, night_end = ?7, updated_at = ?8`,
+         night_start = ?6, night_end = ?7, updated_at = ?8, day_label = ?9, evening_label = ?10, night_label = ?11`,
     )
-    .bind(userId, p.day_start, p.day_end, p.evening_start, p.evening_end, p.night_start, p.night_end, now)
+    .bind(
+      userId,
+      p.day_start,
+      p.day_end,
+      p.evening_start,
+      p.evening_end,
+      p.night_start,
+      p.night_end,
+      now,
+      p.day_label,
+      p.evening_label,
+      p.night_label,
+    )
     .run();
 }
 

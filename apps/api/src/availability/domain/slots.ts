@@ -1,8 +1,10 @@
+import type { PresetLabel } from "@kokohima/shared";
 import { MINUTE_MS } from "./zonedTime";
 
 // 枠の重なり・まとめ・並べ替え（docs/specs/T-03-availability.md「友達のここ暇」）
 
-export type Label = "day" | "evening" | "night";
+/** 枠の名前（作ったときのその時間帯の名前。docs/specs/T-41-student-presets.md の決まった一覧） */
+export type Label = PresetLabel;
 
 export type Slot = { startsAt: number; endsAt: number; label: Label | null };
 

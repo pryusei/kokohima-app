@@ -57,7 +57,7 @@
 | T-38 | 輪のリンク | 作業中 | docs/specs/T-38-ring-link.md・docs/tasks/T-38-ring-link.md | #186。仕様書 #258、実装PR #269 |
 | T-39 | LINE グループに貼る募集 | 予約 | | #187 |
 | T-40 | 「今ひま」ワンタップ | 済み | docs/specs/T-40-ima-hima.md | #188 |
-| T-41 | 学生向けの時間帯プリセット | 作業中 | docs/specs/T-41-student-presets.md | #189。仕様書PR |
+| T-41 | 学生向けの時間帯プリセット | 作業中 | docs/specs/T-41-student-presets.md | #189。仕様書 #250・実装 #275 |
 | T-42 | すべての断りに同じ一文 | 予約 | | #190 |
 | T-43 | 成立の演出（思い出カードは別に再検討） | 済み | docs/specs/T-43-meet-moment.md | #191 |
 | T-44 | ログインなしで読める紹介のページ | 作業中 | docs/specs/T-44-landing.md | #192・#199。仕様書 #219、実装PR #222 |

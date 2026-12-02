@@ -9,9 +9,9 @@ import { json, mockFetch, renderApp, tokenBody, type Route } from "../test/helpe
 const FRIEND_ID = "22222222-2222-4222-8222-222222222222";
 const friend = { id: FRIEND_ID, displayName: "あき", avatarUrl: null };
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 
 beforeEach(() => {

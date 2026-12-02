@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { PRESET_NAMES, rowLabel } from "../availability/format";
 import { presetsQuery } from "../availability/queries";
 import { useAuth } from "../auth/AuthProvider";
 import { isAppShell } from "../native/shell";
@@ -43,6 +44,9 @@ export function SettingsPage() {
   const me = useQuery(meQuery());
   const calendar = useQuery(connectionsQuery());
   const status = calendar.data?.google.status;
+  // 今の3つの名前。読み込む前と読めないときは値を出さない（違う名前がいったん出ないように。T-41）
+  const presets = useQuery(presetsQuery());
+  const presetNames = presets.data ? PRESET_NAMES.map((n) => rowLabel(presets.data, n)).join("・") : undefined;
   return (
     <SubScreen title="設定" back="/friends">
       <div className="flex items-center gap-4 py-2">
@@ -52,7 +56,7 @@ export function SettingsPage() {
       </div>
       <ul className="rounded-l bg-surface px-4 shadow-card">
         <Row to="/settings/calendar" label="カレンダー連携" value={status ? CALENDAR_STATUS[status] : undefined} />
-        <Row to="/settings/presets" label="時間帯プリセット" value="昼・夕方・夜" />
+        <Row to="/settings/presets" label="時間帯プリセット" value={presetNames} />
         <Row to="/settings/notifications" label="通知の設定" />
         {/* ブロックした人（T-33）は始める日から出す */}
         {isSafetyOpenNow() && <Row to="/settings/blocks" label="ブロックした人" />}
@@ -76,7 +80,7 @@ export function PresetSettingsPage() {
   const presets = useQuery(presetsQuery());
   return (
     <SubScreen title="時間帯プリセット" back="/settings">
-      <p>「昼」「夕方」「夜」を押したときの時刻です。自分の生活に合わせて変えられます。</p>
+      <p>ここ暇を出すときに押す、3つの時間帯の名前と時刻です。自分の生活に合わせて変えられます。</p>
       {presets.isPending && <Loading />}
       {presets.isError && <LoadError retry={() => void presets.refetch()} />}
       {presets.data && (
