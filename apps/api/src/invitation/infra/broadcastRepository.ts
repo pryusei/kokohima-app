@@ -64,6 +64,7 @@ export type NewBroadcast = {
  */
 export async function insertBroadcast(d1: D1Database, row: NewBroadcast, limit: { count: number; since: number }) {
   const recipients = JSON.stringify(row.recipientIds);
+  const eventIds = JSON.stringify(row.recipientIds.map((userId) => ({ userId, id: crypto.randomUUID() })));
   const [inserted] = await d1.batch([
     d1
       .prepare(
@@ -91,16 +92,18 @@ export async function insertBroadcast(d1: D1Database, row: NewBroadcast, limit: 
          SELECT ?1, j.value, ?3 FROM json_each(?2) j WHERE EXISTS (SELECT 1 FROM broadcasts WHERE id = ?1)`,
       )
       .bind(row.id, recipients, row.now),
-    // payload は T-04 と同じく受け取り手1人の形。行ごとの id は SQL の乱数で作る（outbox の id は一意であればよい）
+    // payload は T-04 と同じく受け取り手1人の形。行ごとの id は宛先ごとに crypto.randomUUID() で作り、
+    // [{ userId, id }] の JSON で渡して user_id で突き合わせる（ほかの outbox の行と同じ形。docs/specs/T-70-outbox-uuid.md）
     d1
       .prepare(
         `INSERT INTO outbox (id, type, payload, created_at)
-         SELECT lower(hex(randomblob(16))),
+         SELECT json_extract(e.value, '$.id'),
            'BroadcastSent',
            json_object('userId', r.user_id, 'broadcastId', ?1, 'actorId', ?2, 'occurredAt', ?3), ?4
-         FROM broadcast_recipients r WHERE r.broadcast_id = ?1`,
+         FROM broadcast_recipients r JOIN json_each(?5) e ON json_extract(e.value, '$.userId') = r.user_id
+         WHERE r.broadcast_id = ?1`,
       )
-      .bind(row.id, row.ownerId, new Date(row.now).toISOString(), row.now),
+      .bind(row.id, row.ownerId, new Date(row.now).toISOString(), row.now, eventIds),
     ...(row.url !== null ? [linkAttached(d1, "broadcasts", "broadcast", row.id, row.now)] : []),
   ]);
   return inserted?.meta.changes === 1;
