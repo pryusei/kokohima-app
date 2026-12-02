@@ -6,6 +6,7 @@ import { decodeCursor, encodeCursor } from "../../shared/cursor";
 import { randomToken, sha256 } from "../../shared/crypto";
 import { DAY_MS, expiresAt, isUsable, ISSUE_LIMIT_PER_DAY, issueRetryAfterSeconds } from "../domain/inviteLink";
 import * as repo from "../infra/repository";
+import * as rings from "../infra/ringRepository";
 
 // 友達と招待リンクのユースケース（docs/specs/T-02-friends.md「振る舞い」）
 // 閲覧者IDは呼び出し側（requireAuth）から受け取り、body・query のユーザーIDは使わない
@@ -204,8 +205,11 @@ export async function updateFriend(ctx: Ctx, viewer: Viewer, friendId: string, s
 export async function unfriend(ctx: Ctx, viewerId: string, friendId: string) {
   const db = repo.db(ctx.env.DB);
   if (!(await repo.findFriendship(db, viewerId, friendId))) return false;
-  // 友達の行と、両方向の「見せる」の公開設定を同じ batch で消す（docs/specs/T-17-retention.md「7.」）
-  await repo.deleteFriendship(ctx.env.DB, viewerId, friendId, unfriendPurgeSharingStatements(ctx.env.DB, viewerId, friendId));
+  // 友達の行と、両方向の「見せる」の公開設定を同じ batch で消す（docs/specs/T-17-retention.md「7.」）。
+  // 2人がどちらも行を持つ輪に、解除の記録を最初に書く（友達だった組だけ。docs/specs/T-89-ring-rejoin-session.md「1.」）
+  await repo.deleteFriendship(ctx.env.DB, viewerId, friendId, unfriendPurgeSharingStatements(ctx.env.DB, viewerId, friendId), [
+    rings.ringUnfriendRecordStatement(ctx.env.DB, viewerId, friendId, { requireFriendship: true }),
+  ]);
   return true;
 }
 

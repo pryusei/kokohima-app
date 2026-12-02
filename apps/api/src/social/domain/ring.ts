@@ -22,6 +22,8 @@ export type RingViewerFacts = {
   blockedWithOwner: boolean;
   /** 閲覧者がこの輪から抜けた人か（外されていない）。抜けた人は席を持ったままなので、人数の判定から外す（決めたこと18） */
   left: boolean;
+  /** 作った人と閲覧者の組に、この輪の解除の記録があるか（docs/specs/T-89-ring-rejoin-session.md 決めたこと3） */
+  unfriendedWithOwner: boolean;
 };
 
 /**
@@ -32,7 +34,7 @@ export function isRingUsable(ring: RingState, now: number, viewer?: RingViewerFa
   if (ring.revokedAt !== null || ring.expiresAt <= now || ring.ownerWithdrawn) return false;
   // 抜けた人の席は空かない（決めたこと18）ので、抜けた人が入り直すときは人数で止めない
   if (ring.seats >= RING_MAX_MEMBERS && !viewer?.left) return false;
-  if (viewer && (viewer.removed || viewer.blockedWithOwner)) return false;
+  if (viewer && (viewer.removed || viewer.blockedWithOwner || viewer.unfriendedWithOwner)) return false;
   return true;
 }
 
@@ -47,7 +49,7 @@ export type RingCandidate = {
 /**
  * 入る人が友達になる相手（決めたこと1・2・5・6）：作った人はいつも。
  * connectWithMembers が true なら、memberRefs のうち、今も「この輪の人と友達になる」で入っている人。
- * 閲覧者自身と、閲覧者との間にブロックがある人は除く
+ * 閲覧者自身と、閲覧者との間にブロックがある人と、閲覧者との組にこの輪の解除の記録がある人（T-89。作った人も）は除く
  */
 export function connectTargets(params: {
   ownerId: string;
@@ -56,8 +58,9 @@ export function connectTargets(params: {
   memberRefs: readonly string[];
   members: readonly RingCandidate[];
   blocked: ReadonlySet<string>;
+  unfriended: ReadonlySet<string>;
 }): string[] {
-  const { ownerId, viewerId, connectWithMembers, memberRefs, members, blocked } = params;
+  const { ownerId, viewerId, connectWithMembers, memberRefs, members, blocked, unfriended } = params;
   const targets = new Set<string>([ownerId]);
   if (connectWithMembers) {
     const refs = new Set(memberRefs);
@@ -67,6 +70,7 @@ export function connectTargets(params: {
   }
   targets.delete(viewerId);
   for (const id of blocked) targets.delete(id);
+  for (const id of unfriended) targets.delete(id);
   return [...targets];
 }
 
