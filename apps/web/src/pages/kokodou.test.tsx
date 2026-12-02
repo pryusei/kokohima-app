@@ -36,6 +36,8 @@ const createdInvite = {
   createdAt: "2026-10-10T00:00:00.000Z",
 };
 const problem = (status: number, code: string) => json({ type: "about:blank", title: "x", status, code, requestId: "r" }, status);
+const DECLINE_NOTE = "ログインしないで閉じても、あきさんには何も届きません。期限が来ると静かに終わります。";
+const sample = () => screen.queryByRole("region", { name: "ここ暇の見本" });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -61,13 +63,17 @@ describe("ログインの前", () => {
     expect(await screen.findByText("あきさんから")).toBeVisible();
     expect(window.location.pathname).toBe("/kokodou");
     expect(window.location.hash).toBe("");
-    expect(setItem).not.toHaveBeenCalled();
     const lookup = calls.find((c) => c.url === "/api/v1/link-invites/lookup");
     expect(JSON.parse(String(lookup?.init.body))).toEqual({ token: "secret-link-token" });
     expect(screen.queryByText("表示名を決めてください")).toBeNull();
+    expect(sample()).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "今回は難しい" }));
+    expect(screen.getByRole("link", { name: "LINEでログイン" })).toBeVisible();
+    expect(setItem).not.toHaveBeenCalled();
+    expect(new Set(calls.map((c) => c.url))).toEqual(new Set(["/api/v1/auth/refresh", "/api/v1/link-invites/lookup"]));
   });
 
-  it("名前・アイコン・「ここどう？」・日時・3つの返事だけで、エリア・ひとことは出さない。返事を押すとログインのボタン（LINE が最初）", async () => {
+  it("送り手・日時・3つの返事と見本が出る。返事を押すとログインのボタン（LINE が最初）と同意の1行が出る", async () => {
     window.history.replaceState(null, "", "/kokodou#t=x");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/link-invites/lookup": json(lookupBody()) });
     renderApp();
@@ -75,20 +81,52 @@ describe("ログインの前", () => {
     expect(screen.getByText("ここどう？")).toBeVisible();
     expect(screen.getByText("10/10（土） 19:00〜23:00")).toBeVisible();
     expect(screen.queryByText("渋谷")).toBeNull();
-    expect(screen.queryByText(/カレー/)).toBeNull();
+    expect(screen.queryByText(/ここのカレー/)).toBeNull();
+    const preview = screen.getByRole("region", { name: "ここ暇の見本" });
+    expect(within(preview).getByText("見本")).toBeVisible();
+    expect(preview).not.toHaveTextContent("あき");
+    expect(within(preview).queryByRole("button")).toBeNull();
+    expect(within(preview).queryByRole("link")).toBeNull();
     expect(screen.queryByRole("link", { name: /ログイン/ })).toBeNull();
+    expect(screen.queryByText(/同意したことになります/)).toBeNull();
+    expect(screen.queryByText(DECLINE_NOTE)).toBeNull();
+    expect(screen.getByRole("link", { name: "利用規約" })).toBeVisible();
     for (const name of ["行く", "今回は難しい", "この時間なら"]) expect(screen.getByRole("button", { name })).toBeVisible();
 
     await userEvent.click(screen.getByRole("button", { name: "今回は難しい" }));
-    expect(screen.getByText("返事をするにはログインしてください")).toBeVisible();
+    expect(screen.getByText("返事をするにはログインしてください")).toHaveFocus();
     const logins = screen.getAllByRole("link", { name: /でログイン/ });
     expect(logins[0]).toHaveAccessibleName("LINEでログイン");
     expect(screen.getByRole("link", { name: "Googleでログイン" })).toHaveAttribute(
       "href",
       `/api/v1/auth/google/start?returnTo=${encodeURIComponent("/kokodou?reply=decline")}`,
     );
-    // 同意の1行（T-19「4.」）
-    expect(screen.getByRole("link", { name: "利用規約" })).toBeVisible();
+    const consent = screen.getByText(/同意したことになります/);
+    expect(logins[1]?.compareDocumentPosition(preview)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(preview.compareDocumentPosition(consent)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("「今回は難しい」のときだけログインの下に案内が出て、選んだ返事だけを returnTo に渡す", async () => {
+    window.history.replaceState(null, "", "/kokodou#t=abc");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/link-invites/lookup": json(lookupBody()) });
+    renderApp();
+    for (const [next, name] of [
+      ["decline", "今回は難しい"],
+      ["accept", "行く"],
+      ["decline", "今回は難しい"],
+      ["counter", "この時間なら"],
+    ] as const) {
+      await userEvent.click(await screen.findByRole("button", { name }));
+      const login = screen.getByRole("link", { name: "Googleでログイン" });
+      expect(login).toHaveAttribute("href", `/api/v1/auth/google/start?returnTo=${encodeURIComponent(`/kokodou?reply=${next}`)}`);
+      if (next === "decline") {
+        const note = screen.getByText(DECLINE_NOTE);
+        expect(note).toBeVisible();
+        expect(login.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      } else {
+        expect(screen.queryByText(DECLINE_NOTE)).toBeNull();
+      }
+    }
   });
 
   it("LINE の中のブラウザでは、開き直しの帯をトークンつきで出す", async () => {
@@ -114,17 +152,19 @@ describe("ログインの前", () => {
     expect(notice.className).not.toMatch(/red|rose|error|warn/);
   });
 
-  it("使えないリンクは「このリンクは使えません」の1種類で、赤を使わない。429 は混み合っています", async () => {
+  it.each([
+    ["使えないリンク", problem(404, "not_found"), "このリンクは使えません。送った人に新しいリンクをもらってください。"],
+    ["混み合っている", problem(429, "rate_limited"), "混み合っています。少し待ってから、もう一度開いてください。"],
+    ["通信できない", () => Promise.reject(new TypeError("offline")), "通信できませんでした。通信状態を確認して、リンクをもう一度開いてください。"],
+  ])("%s ときは静かな案内を出す", async (_, lookup, message) => {
     window.history.replaceState(null, "", "/kokodou#t=x");
-    mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/link-invites/lookup": problem(404, "not_found") });
-    const { unmount } = renderApp();
-    const text = await screen.findByText("このリンクは使えません。送った人に新しいリンクをもらってください。");
-    expect(text.className).not.toMatch(/red|rose|danger|error/);
-    unmount();
-    window.history.replaceState(null, "", "/kokodou#t=x");
-    mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/link-invites/lookup": problem(429, "rate_limited") });
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/link-invites/lookup": lookup });
     renderApp();
-    expect(await screen.findByText("混み合っています。少し待ってから、もう一度開いてください。")).toBeVisible();
+    const text = await screen.findByText(message);
+    expect(text.className).not.toMatch(/red|rose|danger|error/);
+    expect(sample()).toBeNull();
+    expect(screen.queryByRole("button", { name: /行く|今回は難しい|この時間なら/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /ログイン/ })).toBeNull();
   });
 });
 
@@ -147,6 +187,8 @@ describe("ログインのあと", () => {
     expect(screen.getByText("example.com")).toBeVisible();
     expect(screen.getByText("返事をすると、あきさんと友達になります。")).toBeVisible();
     expect(screen.getByRole("button", { name: "行く" })).toHaveAttribute("aria-pressed", "true");
+    expect(sample()).toBeNull();
+    expect(calls.some((c) => c.url === "/api/v1/link-invites/responses")).toBe(false);
     // lookup はアクセストークンを付けて送る（T-33）。Cookie のトークンなので本文は空
     const lookup = calls.find((c) => c.url === "/api/v1/link-invites/lookup");
     expect(new Headers(lookup?.init.headers).get("Authorization")).toBe("Bearer access-1");

@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import {
   createdLinkInviteSchema,
+  createdRingSchema,
   directInviteSchema,
   friendPageSchema,
   linkInviteLookupResponseSchema,
@@ -329,6 +330,30 @@ describe("開く（POST /link-invites/lookup）", () => {
     expect(shown.inviter.avatarUrl).not.toBeNull();
   });
 
+  it("他人のユーザー・グループ・誘いのリンクの ID を指定してもデータを取得・更新できない", async () => {
+    const sender = await u.user("あき");
+    const other = await u.user("ほか");
+    const link = await created(sender);
+    const otherLink = await created(other);
+    const group = await u.call("POST", "/api/v1/rings", { token: other.token, body: { name: "地元の友達" } });
+    expect(group.status).toBe(201);
+    const groupId = createdRingSchema.parse(await group.json()).id;
+    const stored = await row(otherLink.id);
+    expect(stored).not.toBeNull();
+    for (const input of [
+      { token: link.token, userId: other.id },
+      { token: link.token, ringId: groupId },
+      { token: link.token, linkInviteId: otherLink.id },
+      { token: "unknown-token", linkInviteId: otherLink.id },
+    ]) {
+      const res = await u.call("POST", "/api/v1/link-invites/lookup", { body: input });
+      expect(res.status).toBe(400);
+      expect(problemSchema.parse(await res.json()).code).toBe("validation_failed");
+      expect(cookieHeader(res, COOKIE)).toBeUndefined();
+    }
+    expect(await row(otherLink.id)).toEqual(stored);
+  });
+
   it("存在しない・期限切れ・返事が来た・無効化・送り手の退会・ブロック・長すぎるトークンは、どれも同じ404。何も書かない", async () => {
     const a = await u.user("あき");
     const b = await u.user("びー");
@@ -377,13 +402,24 @@ describe("開く（POST /link-invites/lookup）", () => {
     expect(linkInviteLookupResponseSchema.parse(await after.json()).details).toBeNull();
   });
 
-  it("開いても D1 の行は増えない（開いた記録を残さない）", async () => {
+  it("未ログインで開いても誘いのリンクの行は変わらず、D1 の行も増えない", async () => {
     const a = await u.user();
     const link = await created(a);
     const before = await countAll();
+    const stored = await row(link.id);
+    expect(stored).not.toBeNull();
     for (let i = 0; i < 3; i++) expect((await lookup(link.token)).status).toBe(200);
     expect(await countAll()).toBe(before);
-    expect(await row(link.id)).toMatchObject({ claimed_at: null, revoked_at: null });
+    expect(await row(link.id)).toEqual(stored);
+  });
+
+  it("受け口からログインを始めると、return_to はパスと返事の種類だけ", async () => {
+    const sender = await u.user();
+    const link = await created(sender);
+    expect((await lookup(link.token)).status).toBe(200);
+    await h.start("google", "/kokodou?reply=decline");
+    const { results } = await env.DB.prepare("SELECT return_to FROM oauth_transactions").all<{ return_to: string }>();
+    expect(results).toEqual([{ return_to: "/kokodou?reply=decline" }]);
   });
 
   it("Origin が違うと401。回数の上限のまとまりは link_invite_lookup", async () => {
