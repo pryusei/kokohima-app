@@ -85,6 +85,7 @@
 | T-66 | 誘いタブと「みんな」の並び・誘うフォームの作り直し | 予約 | | #255 |
 | T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 予約 | | #256 |
 | T-68 | グループ（T-38 の輪を続く集まりにする） | 作業中 | docs/specs/T-68-ring-group.md・docs/tasks/T-68-ring-group.md | #178・#260。仕様書PR |
+| T-69 | 会いたいの両想い（おたがい押していたときだけ知らせる） | 作業中 | docs/specs/T-69-mutual-meet-want.md・docs/tasks/T-69-mutual-meet-want.md | #259。仕様書 #268（T-68 から番号を変えた） |
 | T-72 | iOS アプリの土台（Capacitor・TestFlight・Universal Links） | 作業中 | docs/specs/T-72-ios-app.md・docs/tasks/T-72-ios-app.md | 仕様書 #291・実装PR① |
 | T-73 | iOS アプリのログイン（Sign in with Apple を戻す・Universal Links を有効にする） | 予約 | | #291 で予約 |
 | T-74 | iOS アプリのプッシュ（APNs） | 予約 | | #291 で予約 |
