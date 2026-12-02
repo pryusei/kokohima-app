@@ -99,7 +99,7 @@
   - `ApiError`（`apps/web/src/api/client.ts`。4xx・5xx・通信できない `ApiError(0)`）。API の失敗は API のログで分かり、オフラインは障害でないため。`unhandled_rejection` と `push_subscribe` でも、`reason instanceof ApiError` なら送らない。
   - 利用者が通知を許可しなかったこと（`Notification.permission` が `denied`、または `NotAllowedError` で許可がないとき）。
   - 送る処理そのものの失敗。
-  - オフラインの間（`navigator.onLine` が false）のエラー。送らず、「1回・10件」の枠も使わない（届かない送信で枠を使い切らないように）。
+  - オフラインの間（`navigator.onLine` が false）のエラー。送らず、「1回・10件」の枠も、同じ例外を重ねて送らないための印も使わない（届かない送信で枠を使い切らないように。同じ例外がオンラインに戻ってから起きれば送る）。
 
 ### 3. 送る内容の組み立て
 - `route`：`location.pathname` だけを使い（query とフラグメントは使わない）、`App.tsx` の振り分け（タブの経路と `sheetOf`）と同じ判定で、上の表の値に当てはめる。ID の位置にあるものは、形によらず `:id` にする。どれにも当たらなければ `other`。
@@ -201,3 +201,4 @@
 | 2026-11-29 | 実装した。`rateLimit` の設定の名前（`quietWhenLimited`・`onUnavailable`）、`error` を次のタスクで送ること、単体テストの道具の `limiter.allow` の値を書いた。「実装PRで直すもの」の文書を直した | T-18 実装PR |
 | 2026-11-29 | 人が確かめること（自動の項目・Issues）を、staging で確かめてから本番に出す順にした。設定の検査に、namespace_id が重ならないことと上限の値を足した。T-19 の棚卸しの表の IP の出典に T-18 を足した | T-18 実装PR のセキュリティの見直し |
 | 2026-11-30 | T-83 の開いた数（`page_views`）でも、判定できないときは数える側に倒すことを書いた（戻り値を3つの値にしたことに合わせる） | main（T-83 #317）の取り込み |
+| 2026-12-02 | オフラインの間は、同じ例外の印も付けないことを書いた（オンラインに戻ってから同じ例外が起きても送れなかった） | T-18 実装PR の Codex のレビュー |

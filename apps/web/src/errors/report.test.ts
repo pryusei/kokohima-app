@@ -131,6 +131,16 @@ describe("送り方", () => {
     expect(sent()).toEqual([expect.objectContaining({ kind: "error", name: "TypeError" })]);
   });
 
+  it("オフラインの間に起きた例外は、同じ例外がオンラインに戻ってからもう一度起きれば送る", () => {
+    const error = new TypeError("same");
+    onLine.mockReturnValue(false);
+    reportClientError("error", error);
+    expect(fetchMock).not.toHaveBeenCalled();
+    onLine.mockReturnValue(true);
+    reportClientError("error", error);
+    expect(sent()).toEqual([expect.objectContaining({ kind: "error", name: "TypeError" })]);
+  });
+
   it("ApiError（ApiError(0) を含む）は送らない", () => {
     reportClientError("unhandled_rejection", new ApiError(0));
     reportClientError("unhandled_rejection", new ApiError(500, "internal_error"));

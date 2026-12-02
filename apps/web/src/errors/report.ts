@@ -72,11 +72,12 @@ const isObject = (v: unknown): v is object => (typeof v === "object" && v !== nu
 export function reportClientError(kind: ClientErrorKind, error: unknown): void {
   try {
     if (error instanceof ApiError) return;
+    // オフラインの間は送らないので、同じ例外の印も付けない（つながってからもう一度起きたら送れるように）
+    if (!navigator.onLine) return;
     if (isObject(error)) {
       if (sentErrors.has(error)) return;
       sentErrors.add(error);
     }
-    if (!navigator.onLine) return;
     const report: ClientErrorReport = { kind, name: nameOf(error), route: routeOf(window.location.pathname), appVersion: __APP_VERSION__ };
     const key = `${report.kind}|${report.name}|${report.route}`;
     if (sentKeys.has(key) || sentKeys.size >= MAX_REPORTS_PER_PAGE) return;
