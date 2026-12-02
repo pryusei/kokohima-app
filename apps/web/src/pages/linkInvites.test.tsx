@@ -10,9 +10,9 @@ const FRIEND_ID = "22222222-2222-4222-8222-222222222222";
 const LINK_ID = "77777777-7777-4777-8777-777777777777";
 const friend = { id: FRIEND_ID, displayName: "あき", avatarUrl: null, sharesMyAvailability: true, friendsSince: "2026-10-07T00:00:00.000Z" };
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const linkInvite = (over: Record<string, unknown> = {}) => ({
   id: LINK_ID,
