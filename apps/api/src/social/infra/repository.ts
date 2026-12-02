@@ -9,7 +9,7 @@ export type Db = DrizzleD1Database;
 export const db = (d1: D1Database): Db => drizzle(d1);
 
 /**
- * 直近24時間（since 以降）に作った本数が limit 未満のときだけ、1つの文で追加する。
+ * 直近24時間（since 以降）に作った本数（招待リンクと輪のリンクをあわせて。T-38 決めたこと10）が limit 未満のときだけ、1つの文で追加する。
  * 数えてから追加するまでの間に同時に送られても、上限を超えない。追加できたら true
  */
 export async function insertInviteLinkWithinLimit(
@@ -21,19 +21,21 @@ export async function insertInviteLinkWithinLimit(
   const result = await db.run(sql`
     INSERT INTO invite_links (id, owner_id, token_hash, max_uses, uses, expires_at, created_at)
     SELECT ${row.id}, ${row.ownerId}, ${row.tokenHash}, ${row.maxUses}, ${row.uses}, ${row.expiresAt}, ${row.createdAt}
-    WHERE (SELECT COUNT(*) FROM invite_links WHERE owner_id = ${row.ownerId} AND created_at > ${since}) < ${limit}
+    WHERE ((SELECT COUNT(*) FROM invite_links WHERE owner_id = ${row.ownerId} AND created_at > ${since})
+        + (SELECT COUNT(*) FROM rings WHERE owner_id = ${row.ownerId} AND created_at > ${since})) < ${limit}
       AND EXISTS (SELECT 1 FROM users WHERE id = ${row.ownerId} AND withdrawn_at IS NULL)
   `);
   return result.meta.changes === 1;
 }
 
-/** 閲覧者が直近（since 以降）に作った招待リンクの作成日時（無効化したものも数える） */
+/** 閲覧者が直近（since 以降）に作った招待リンクと輪のリンクの作成日時（無効化したもの・止めたものも数える） */
 export async function recentInviteCreatedAts(db: Db, ownerId: string, since: number) {
-  const rows = await db
-    .select({ createdAt: inviteLinks.createdAt })
-    .from(inviteLinks)
-    .where(and(eq(inviteLinks.ownerId, ownerId), gt(inviteLinks.createdAt, since)));
-  return rows.map((r) => r.createdAt);
+  const rows = await db.all<{ created_at: number }>(sql`
+    SELECT created_at FROM invite_links WHERE owner_id = ${ownerId} AND created_at > ${since}
+    UNION ALL
+    SELECT created_at FROM rings WHERE owner_id = ${ownerId} AND created_at > ${since}
+  `);
+  return rows.map((r) => r.created_at);
 }
 
 /** 閲覧者の有効なリンク（作成日時の新しい順、同じなら id の降順） */
@@ -91,6 +93,42 @@ export async function findInviteLinkByTokenHash(db: Db, tokenHash: string) {
 
 
 
+/**
+ * ブロックがないことの条件（T-33。招待リンク・輪のリンクの共通の部品。docs/specs/T-38-ring-link.md「前提」）。
+ * a・b は呼び出し側の文の中の式（`?1` などの値の番号か、列の名前）。どちらの向きの blocks の行もないとき真
+ */
+export const noBlockBetween = (a: string, b: string) =>
+  `NOT EXISTS (SELECT 1 FROM blocks WHERE (blocker_id = ${a} AND blocked_id = ${b}) OR (blocker_id = ${b} AND blocked_id = ${a}))`;
+
+/**
+ * 友達になる文（T-02 の accept の手順4の 2〜5 を共通にしたもの。docs/specs/T-38-ring-link.md「前提」）：
+ * 閲覧者側の行 → FriendshipEstablished 2件（相手あて・閲覧者あて。T-02 決定事項7）→ 相手側の行。
+ * guard は各文の WHERE に入れる条件と値（招待リンクは直前の文が書いたか（changes() = 1）、輪は join_id の ring_connections があるか）。
+ * quietForViewer：閲覧者あてのお知らせを鳴らさない（輪に入った人の側。T-38 決めたこと13）
+ */
+export function friendshipEstablishStatements(
+  d1: D1Database,
+  params: { viewerId: string; otherId: string; now: number; guard: { sql: string; values: unknown[] }; quietForViewer?: boolean },
+): D1PreparedStatement[] {
+  const { viewerId, otherId, now, guard, quietForViewer = false } = params;
+  const occurredAt = new Date(now).toISOString();
+  const event = (userId: string, friendId: string, quiet: boolean) =>
+    d1
+      .prepare(`INSERT INTO outbox (id, type, payload, created_at) SELECT ?, 'FriendshipEstablished', ?, ? WHERE ${guard.sql}`)
+      .bind(crypto.randomUUID(), JSON.stringify({ userId, friendId, occurredAt, ...(quiet ? { quiet: true } : {}) }), now, ...guard.values);
+  const friendship = (userId: string, friendId: string) =>
+    d1
+      .prepare(`INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) SELECT ?, ?, ? WHERE ${guard.sql}`)
+      .bind(userId, friendId, now, ...guard.values);
+  return [
+    friendship(viewerId, otherId),
+    event(otherId, viewerId, false),
+    event(viewerId, otherId, quietForViewer),
+    // 相手側の行は最後に書く。万一すでにあっても、バッチ全体を失敗させない
+    friendship(otherId, viewerId),
+  ];
+}
+
 export type AcceptOutcome = "created" | "already_friends" | "unusable";
 
 /**
@@ -104,32 +142,22 @@ export async function acceptInBatch(
   params: { linkId: string; inviterId: string; acceptorId: string; now: number },
 ): Promise<AcceptOutcome> {
   const { linkId, inviterId, acceptorId, now } = params;
-  const occurredAt = new Date(now).toISOString();
-  const event = (userId: string, friendId: string) =>
-    d1
-      .prepare(
-        "INSERT INTO outbox (id, type, payload, created_at) SELECT ?, 'FriendshipEstablished', ?, ? WHERE changes() = 1",
-      )
-      .bind(crypto.randomUUID(), JSON.stringify({ userId, friendId, occurredAt }), now);
   const results = await d1.batch([
     d1
       .prepare(
         `UPDATE invite_links SET uses = uses + 1
-         WHERE id = ? AND uses < max_uses AND revoked_at IS NULL AND expires_at > ?
-           AND NOT EXISTS (SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?)
-           AND NOT EXISTS (SELECT 1 FROM users WHERE id IN (?, ?) AND withdrawn_at IS NOT NULL)
-           AND NOT EXISTS (SELECT 1 FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?))`,
+         WHERE id = ?1 AND uses < max_uses AND revoked_at IS NULL AND expires_at > ?2
+           AND NOT EXISTS (SELECT 1 FROM friendships WHERE user_id = ?3 AND friend_id = ?4)
+           AND NOT EXISTS (SELECT 1 FROM users WHERE id IN (?3, ?4) AND withdrawn_at IS NOT NULL)
+           AND ${noBlockBetween("?3", "?4")}`,
       )
-      .bind(linkId, now, acceptorId, inviterId, acceptorId, inviterId, acceptorId, inviterId, inviterId, acceptorId),
-    d1
-      .prepare("INSERT INTO friendships (user_id, friend_id, created_at) SELECT ?, ?, ? WHERE changes() = 1")
-      .bind(acceptorId, inviterId, now),
-    event(inviterId, acceptorId),
-    event(acceptorId, inviterId),
-    // 発行者側の行は最後に書く。万一すでにあっても、バッチ全体を失敗させない
-    d1
-      .prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) SELECT ?, ?, ? WHERE changes() = 1")
-      .bind(inviterId, acceptorId, now),
+      .bind(linkId, now, acceptorId, inviterId),
+    ...friendshipEstablishStatements(d1, {
+      viewerId: acceptorId,
+      otherId: inviterId,
+      now,
+      guard: { sql: "changes() = 1", values: [] },
+    }),
   ]);
   if (results[0]?.meta.changes === 1) return "created";
   const existing = await d1
@@ -171,6 +199,16 @@ export async function findFriendship(db: Db, userId: string, friendId: string) {
 }
 
 /**
+ * 解除・ブロックで、その組の ring_connections を両方向とも消す文（T-38「データ」）。
+ * あとで招待リンクで友達に戻った組を、輪から外す操作で消さないため
+ */
+function ringConnectionsPurgeStatement(d1: D1Database, a: string, b: string) {
+  return d1
+    .prepare("DELETE FROM ring_connections WHERE (user_id = ?1 AND friend_id = ?2) OR (user_id = ?2 AND friend_id = ?1)")
+    .bind(a, b);
+}
+
+/**
  * 両方向の行を消す。閲覧者側の行がなければ false（友達でない）。
  * also は同じ batch（トランザクション）で走らせる、ほかのコンテキストの文（公開設定の「見せる」の行を消す文。T-17「7.」）
  */
@@ -178,15 +216,23 @@ export async function deleteFriendship(d1: D1Database, userId: string, friendId:
   const [mine] = await d1.batch([
     d1.prepare("DELETE FROM friendships WHERE user_id = ?1 AND friend_id = ?2").bind(userId, friendId),
     d1.prepare("DELETE FROM friendships WHERE user_id = ?1 AND friend_id = ?2").bind(friendId, userId),
+    ringConnectionsPurgeStatement(d1, userId, friendId),
     ...also,
   ]);
   return mine?.meta.changes === 1;
 }
 
-/** 退会（T-16 入口を止める段）：本人の招待リンクと、両方向の友達の行と、両方向のブロックの行（T-33）を消す文 */
+/**
+ * 退会（T-16 入口を止める段）：本人の招待リンクと、両方向の友達の行と、両方向のブロックの行（T-33）を消す文。
+ * 輪（T-38）：作った輪（入っていた人の一覧から消え、リンクは404）と、入っていた輪の行と、輪でできた組の記録も消す
+ * （users の行は退会でも残るので、CASCADE には頼らない）
+ */
 export function withdrawalPurgeStatements(d1: D1Database, userId: string): D1PreparedStatement[] {
   return [
     d1.prepare("DELETE FROM invite_links WHERE owner_id = ?").bind(userId),
+    d1.prepare("DELETE FROM ring_connections WHERE ring_id IN (SELECT id FROM rings WHERE owner_id = ?1) OR user_id = ?1 OR friend_id = ?1").bind(userId),
+    d1.prepare("DELETE FROM ring_members WHERE ring_id IN (SELECT id FROM rings WHERE owner_id = ?1) OR user_id = ?1").bind(userId),
+    d1.prepare("DELETE FROM rings WHERE owner_id = ?").bind(userId),
     d1.prepare("DELETE FROM friendships WHERE user_id = ?1 OR friend_id = ?1").bind(userId),
     d1.prepare("DELETE FROM blocks WHERE blocker_id = ?1 OR blocked_id = ?1").bind(userId),
   ];
@@ -196,11 +242,8 @@ export function withdrawalPurgeStatements(d1: D1Database, userId: string): D1Pre
 
 /** どちらかの向きにブロックがあるか */
 export async function isBlockedEitherWay(d1: D1Database, a: string, b: string) {
-  const row = await d1
-    .prepare("SELECT 1 FROM blocks WHERE (blocker_id = ?1 AND blocked_id = ?2) OR (blocker_id = ?2 AND blocked_id = ?1) LIMIT 1")
-    .bind(a, b)
-    .first();
-  return row !== null;
+  const row = await d1.prepare(`SELECT ${noBlockBetween("?1", "?2")} AS ok`).bind(a, b).first<{ ok: number }>();
+  return row?.ok === 0;
 }
 
 /**
@@ -220,6 +263,7 @@ export async function blockInBatch(d1: D1Database, blockerId: string, blockedId:
       .bind(blockerId, blockedId, now),
     d1.prepare("DELETE FROM friendships WHERE user_id = ?1 AND friend_id = ?2").bind(blockerId, blockedId),
     d1.prepare("DELETE FROM friendships WHERE user_id = ?1 AND friend_id = ?2").bind(blockedId, blockerId),
+    ringConnectionsPurgeStatement(d1, blockerId, blockedId),
     ...also,
   ]);
 }

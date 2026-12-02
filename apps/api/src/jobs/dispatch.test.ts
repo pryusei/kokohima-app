@@ -10,7 +10,9 @@ import * as linkPreviewRepo from "../link-preview/infra/repository";
 import * as notificationRepo from "../notification/infra/repository";
 import * as invitationRepo from "../invitation/infra/repository";
 import * as broadcastRepo from "../invitation/infra/broadcastRepository";
+import * as linkInviteRepo from "../invitation/infra/linkInviteRepository";
 import * as socialRepo from "../social/infra/repository";
+import * as ringRepo from "../social/infra/ringRepository";
 import { DORMANCY_BATCH, DORMANT_AFTER_MS } from "../calendar/application/dormancy";
 import { runScheduled } from "../worker";
 import {
@@ -492,6 +494,8 @@ describe("インデックスを使う（EXPLAIN QUERY PLAN）", () => {
     expect(await scansOf((d1) => broadcastRepo.deleteBroadcastsEndedBefore(d1, cutoff, BROADCAST_CLEANUP_BATCH))).toEqual([]);
     expect(await scansOf((d1) => notificationRepo.deleteOldNotifications(d1, cutoff, CLEANUP_BATCH))).toEqual([]);
     expect(await scansOf((d1) => socialRepo.deleteInviteLinksExpiredBefore(d1, cutoff, CLEANUP_BATCH))).toEqual([]);
+    expect(await scansOf((d1) => ringRepo.deleteRingsExpiredBefore(d1, cutoff, CLEANUP_BATCH))).toEqual([]);
+    expect(await scansOf((d1) => linkInviteRepo.deleteFinishedLinkInvites(d1, now, DAY, CLEANUP_BATCH))).toEqual([]);
     expect(await scansOf((d1) => availabilityRepo.deleteExceptionsBefore(d1, exceptionCutoffDate(now), CLEANUP_BATCH))).toEqual([]);
     expect(await scansOf((d1) => deleteStaleNotificationOutbox(d1, cutoff, CLEANUP_BATCH))).toEqual([]);
     expect(await scansOf((d1) => notificationRepo.deleteSubscriptionsOfDeadSessions(d1, now, CLEANUP_BATCH))).toEqual([]);
@@ -506,6 +510,10 @@ describe("インデックスを使う（EXPLAIN QUERY PLAN）", () => {
       ["ics_tokens", "meetup_id"],
       ["link_preview_refs", "direct_invite_id"],
       ["link_preview_refs", "broadcast_id"],
+      // 輪を消すときの子（T-38）
+      ["ring_members", "ring_id"],
+      ["ring_connections", "ring_id"],
+      ["link_invites", "direct_invite_id"],
     ] as const) {
       const plan = await queryPlan(env.DB, { sql: `SELECT 1 FROM ${table} WHERE ${column} = ?1`, binds: ["x"] });
       expect(fullScans(plan), `${table}.${column}`).toEqual([]);

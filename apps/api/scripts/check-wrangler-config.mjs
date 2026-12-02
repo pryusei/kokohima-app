@@ -28,7 +28,7 @@ expect(c.preview_urls === false, "トップレベルの preview_urls は false")
 expect(prod.workers_dev === false, "prod の workers_dev は false");
 expect(prod.preview_urls === false, "prod の preview_urls は false");
 expect(prod.assets?.run_worker_first === true, "prod の assets.run_worker_first は true（ヘッダーをコードで付けるため）");
-expect(prod.assets?.not_found_handling === "single-page-application", "prod の assets.not_found_handling は single-page-application");
+expect(prod.assets?.not_found_handling === "none", "prod の assets.not_found_handling は none（SPA の経路と 404 は Worker が決める。T-87）");
 expect(prod.assets?.binding === "ASSETS", "prod の assets.binding は ASSETS");
 expect(
   Array.isArray(prod.routes) &&

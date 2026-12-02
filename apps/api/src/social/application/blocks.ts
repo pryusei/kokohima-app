@@ -5,6 +5,7 @@ import { getHistoryProfiles } from "../../identity/application/auth";
 import { receivedSubjectOf, type ReceivedSubject } from "../../invitation/application/safetyFacing";
 import { decodeCursor, encodeCursor } from "../../shared/cursor";
 import * as repo from "../infra/repository";
+import * as rings from "../infra/ringRepository";
 
 // ブロック（docs/specs/T-33-block-report.md「振る舞い 1.」〜「3.」）。閲覧者 ID は requireAuth から受け取り、body の ID は「相手を探すキー」にだけ使う
 
@@ -33,9 +34,20 @@ export async function actionableTarget(
   return friendship ? { subject: null } : null;
 }
 
-/** ブロックの書き込み（相手を確かめたあと）。友達の解除と同じ文（両方向の友達の行・「見せる」の公開設定）を同じ batch で消す */
+/**
+ * ブロックの書き込み（相手を確かめたあと）。友達の解除と同じ文（両方向の友達の行・「見せる」の公開設定）を同じ batch で消す。
+ * 片方が作った輪にもう片方がいれば、輪から外すのと同じに扱う（docs/specs/T-38-ring-link.md「認可と秘匿」。決めたこと11・12）
+ */
 export async function blockConfirmed(ctx: Ctx, viewerId: string, userId: string) {
-  await repo.blockInBatch(ctx.env.DB, viewerId, userId, ctx.deps.now(), unfriendPurgeSharingStatements(ctx.env.DB, viewerId, userId));
+  const d1 = ctx.env.DB;
+  // 外される人の、その輪でできた組の「見せる」の公開設定も消す（外すと同じ。T-17「7.」）
+  const pairs = await rings.blockRemovalPairs(d1, viewerId, userId);
+  const now = ctx.deps.now();
+  await repo.blockInBatch(d1, viewerId, userId, now, [
+    ...unfriendPurgeSharingStatements(d1, viewerId, userId),
+    ...rings.blockRemovalStatements(d1, viewerId, userId, now),
+    ...pairs.flatMap(([x, y]) => unfriendPurgeSharingStatements(d1, x, y)),
+  ]);
 }
 
 /** POST /blocks。相手を確かめられなければ false（404）。すでにブロックしていても true（最初の時刻のまま） */

@@ -1,6 +1,8 @@
 import { RETENTION, RETENTION_UNIT_MS } from "@kokohima/shared";
 import { and, eq, exists, gt, inArray, isNull, lte, ne, or } from "drizzle-orm";
 import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
+import { countSignup } from "../../analytics/application/counts";
+import type { SignupRoute } from "../../analytics/domain/landingSource";
 import { auditStatement } from "../../shared/audit";
 import { outboxRow } from "../../shared/outbox/schema";
 import type { OutboxType } from "../../shared/outbox/types";
@@ -93,14 +95,19 @@ export async function takeLoginCode(db: Db, codeHash: string, now: number) {
   return rows[0] ?? null;
 }
 
-/** (provider, sub) でユーザーを探し、なければ作る。確認済みのメールアドレスは、保存している値と違えばログインのたびに更新する */
+/**
+ * (provider, sub) でユーザーを探し、なければ作る。確認済みのメールアドレスは、保存している値と違えばログインのたびに更新する。
+ * 作ったときだけ、登録した数を経路（signupRoute）ごとに1つ増やす（失敗してもログインは止めない。docs/specs/T-83-landing-source-count.md「振る舞い 4.」）。
+ * created は、この呼び出しで利用者を作ったか（同時の初回ログインで先を越されたら false。docs/specs/T-85-signup-funnel.md「振る舞い 3.」）
+ */
 export async function findOrCreateUser(
   db: Db,
   provider: Provider,
   subject: string,
   email: string | null,
   now: number,
-): Promise<string> {
+  signupRoute: SignupRoute,
+): Promise<{ userId: string; created: boolean }> {
   const existing = await db
     .select({ userId: userIdentities.userId })
     .from(userIdentities)
@@ -116,7 +123,7 @@ export async function findOrCreateUser(
           and(eq(users.id, existing.userId), isNull(users.withdrawnAt), or(isNull(users.email), ne(users.email, email))),
         );
     }
-    return existing.userId;
+    return { userId: existing.userId, created: false };
   }
 
   const userId = crypto.randomUUID();
@@ -131,7 +138,6 @@ export async function findOrCreateUser(
         createdAt: now,
       }),
     ]);
-    return userId;
   } catch (err) {
     // 同時に初回ログインした場合は、先に作られたほうを使う
     const raced = await db
@@ -139,9 +145,11 @@ export async function findOrCreateUser(
       .from(userIdentities)
       .where(and(eq(userIdentities.provider, provider), eq(userIdentities.subject, subject)))
       .get();
-    if (raced) return raced.userId;
+    if (raced) return { userId: raced.userId, created: false };
     throw err;
   }
+  await countSignup(db.$client, signupRoute, now);
+  return { userId, created: true };
 }
 
 /**
@@ -329,7 +337,7 @@ export async function findMe(db: Db, viewerId: string) {
 /**
  * 公開プロフィール（ID・表示名・アイコン）。他のコンテキストはこの関数を通してだけ users を読む。
  * avatarId は、閲覧者自身か、閲覧者と友達である相手（friendships に user_id = 閲覧者 の行がある）のときだけ入れる（T-27 決めたこと2）。
- * viewerId が "inviter" のときは、招待リンクを確かめたあとの発行者として、条件なしで入れる
+ * viewerId が "inviter" のときは、招待リンクを確かめたあとの発行者（と、輪のリンクを確かめたあとの輪の人。T-38）として、条件なしで入れる
  */
 export type PublicProfileRow = { id: string; displayName: string | null; avatarId: string | null; withdrawn: boolean };
 

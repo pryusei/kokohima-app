@@ -1,0 +1,89 @@
+// 輪のリンクのルール（docs/specs/T-38-ring-link.md「前提」「振る舞い」）。D1には触れない純粋な関数
+// 守りは SQL の条件（infra/ringRepository.ts）。ここは、同じ判定をアプリ側で先に行うためと、テストのためのもの
+
+/** 輪の人数の上限（作った人を含む。決めたこと8） */
+export const RING_MAX_MEMBERS = 10;
+
+export type RingState = {
+  ownerId: string;
+  expiresAt: number;
+  revokedAt: number | null;
+  /** 作った人が退会しているか */
+  ownerWithdrawn: boolean;
+  /** removed_at IS NULL の行の数（抜けた人の席は空かない。外された人の席は空く。決めたこと18） */
+  seats: number;
+};
+
+/** 閲覧者についての事実（Bearer があるときだけ確かめられる） */
+export type RingViewerFacts = {
+  /** 閲覧者がこの輪から外された人か */
+  removed: boolean;
+  /** 作った人と閲覧者の間に、どちらかの向きのブロックがあるか */
+  blockedWithOwner: boolean;
+  /** 閲覧者がこの輪から抜けた人か（外されていない）。抜けた人は席を持ったままなので、人数の判定から外す（決めたこと18） */
+  left: boolean;
+};
+
+/**
+ * 輪のリンクが使えるか（lookup・join）。理由によらず、使えなければ同じ404にする（「例外」）。
+ * 入っている人にも、使えない輪は使えない（決めたこと19）
+ */
+export function isRingUsable(ring: RingState, now: number, viewer?: RingViewerFacts): boolean {
+  if (ring.revokedAt !== null || ring.expiresAt <= now || ring.ownerWithdrawn) return false;
+  // 抜けた人の席は空かない（決めたこと18）ので、抜けた人が入り直すときは人数で止めない
+  if (ring.seats >= RING_MAX_MEMBERS && !viewer?.left) return false;
+  if (viewer && (viewer.removed || viewer.blockedWithOwner)) return false;
+  return true;
+}
+
+export type RingCandidate = {
+  userId: string;
+  ref: string;
+  connects: boolean;
+  left: boolean;
+  removed: boolean;
+};
+
+/**
+ * 入る人が友達になる相手（決めたこと1・2・5・6）：作った人はいつも。
+ * connectWithMembers が true なら、memberRefs のうち、今も「この輪の人と友達になる」で入っている人。
+ * 閲覧者自身と、閲覧者との間にブロックがある人は除く
+ */
+export function connectTargets(params: {
+  ownerId: string;
+  viewerId: string;
+  connectWithMembers: boolean;
+  memberRefs: readonly string[];
+  members: readonly RingCandidate[];
+  blocked: ReadonlySet<string>;
+}): string[] {
+  const { ownerId, viewerId, connectWithMembers, memberRefs, members, blocked } = params;
+  const targets = new Set<string>([ownerId]);
+  if (connectWithMembers) {
+    const refs = new Set(memberRefs);
+    for (const m of members) {
+      if (refs.has(m.ref) && m.connects && !m.left && !m.removed && m.userId !== ownerId) targets.add(m.userId);
+    }
+  }
+  targets.delete(viewerId);
+  for (const id of blocked) targets.delete(id);
+  return [...targets];
+}
+
+export type RemoveOutcome = "removed" | "already_removed" | "owner" | "not_found";
+
+/** 外す（作った人）の0行のときの読み直しの結果（「振る舞い 4.」） */
+export function removalOutcome(target: { isOwner: boolean; removed: boolean } | null): Exclude<RemoveOutcome, "removed"> {
+  if (!target) return "not_found";
+  if (target.isOwner) return "owner";
+  return target.removed ? "already_removed" : "not_found";
+}
+
+export type LeaveOutcome = "left" | "already_left" | "owner" | "not_found";
+
+/** 抜ける（入った人）の0行のときの読み直しの結果（「振る舞い 5.」） */
+export function leaveOutcome(row: { isOwner: boolean; left: boolean; removed: boolean } | null): Exclude<LeaveOutcome, "left"> {
+  if (!row || row.removed) return "not_found";
+  if (row.isOwner) return "owner";
+  return row.left ? "already_left" : "not_found";
+}

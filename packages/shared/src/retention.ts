@@ -9,6 +9,8 @@ export const RETENTION = {
   notificationsDays: 30,
   /** 招待リンク：期限から */
   inviteLinksDays: 30,
+  /** 輪と輪のリンク：期限から（止めたものも。輪でできた友達は残る。T-38） */
+  ringsDays: 30,
   /** ログインの記録（セッション・更新用トークン）：失効・期限切れから */
   deadSessionsDays: 30,
   /** カレンダーの連携の休眠：最後に使ってから */
@@ -38,8 +40,14 @@ export const RETENTION = {
   wishPostsDays: 2,
   /** 行きたいのAI提案の回数の記録（いつ・結果の種類だけ。入力の言葉と候補は持たない）：日付が UTC の今日のこの日数前より前なら消す（T-29） */
   wishSuggestionAttemptsDaysBefore: 3,
+  /** 誘いのリンク：返事が来た・無効にした・期限が過ぎたリンクを、作ってから（T-37）。返事が来た・無効にしたら中身はすぐ消す */
+  linkInvitesHours: 24,
+  /** 誘いのリンクが返事を待つ最長（作ってから。T-37 決めたこと10） */
+  linkInviteMaxDays: 7,
   /** 監査ログ（ログイン・ログアウト・カレンダーの連携と解除・公開設定の変更・退会）：起きてから。退会しても消さない（T-63） */
   auditEventsDays: 30,
+  /** 紹介のページ・暇つぶしガチャを開いた数と、登録した人の数（日ごとの数だけ）：日付が日本時間の今日のこの日数前より前なら消す（T-83） */
+  landingCountsDays: 400,
   /** 冪等キー */
   idempotencyKeysHours: 24,
   /** カレンダーの埋まりのキャッシュ（KV） */

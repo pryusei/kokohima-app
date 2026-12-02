@@ -5,9 +5,11 @@ import { SendButton } from "../ui/Button";
 import { Note } from "../ui/feedback";
 import { Link } from "../ui/Link";
 import { Section, SubScreen } from "../ui/Navigation";
+import { useResultBand } from "../ui/ResultBand";
 import { Switch } from "../ui/Switch";
 import { LockScreenPicker } from "../notifications/LockScreenPicker";
 import { useUpdatePreferences } from "../notifications/preferences";
+import { APP_PUSH_PENDING, isAppShell } from "../native/shell";
 import { disablePush, enablePush, pushEnabled, pushSupported } from "../notifications/push";
 import { preferencesQuery } from "../notifications/queries";
 
@@ -23,6 +25,19 @@ const CATEGORIES: { key: Exclude<keyof NotificationPreferences, "lockScreen">; l
 ];
 
 function PushSection() {
+  if (isAppShell()) {
+    return (
+      <Section title="この端末のプッシュ通知">
+        <div className="flex flex-col gap-3 rounded-l bg-surface p-4 shadow-card">
+          <Note>{APP_PUSH_PENDING}</Note>
+        </div>
+      </Section>
+    );
+  }
+  return <WebPushSection />;
+}
+
+function WebPushSection() {
   const supported = pushSupported();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -87,12 +102,15 @@ function PushSection() {
 export function NotificationSettingsPage() {
   const preferences = useQuery(preferencesQuery());
   const [failed, setFailed] = useState(false);
-  const update = useUpdatePreferences(() => setFailed(true));
+  // 保存できたら結果の帯で知らせる。失敗はその場の文だけ（docs/specs/T-81-settings-small-fixes.md「3.」）
+  const showBand = useResultBand();
+  const saved = () => showBand({ text: "保存しました" });
+  const update = useUpdatePreferences(() => setFailed(true), saved);
 
   return (
     <SubScreen title="通知の設定" back="/settings">
       <Section title="受け取るお知らせ">
-        <Note>止めた種類は、プッシュ通知もメールも届かず、お知らせ一覧にだけ残ります。</Note>
+        <Note>切り替えると、すぐに保存されます。止めた種類は、プッシュ通知もメールも届かず、お知らせ一覧にだけ残ります。</Note>
         {preferences.data && (
           <div className="rounded-l bg-surface px-4 shadow-card">
             {CATEGORIES.map((c) => (
@@ -120,7 +138,7 @@ export function NotificationSettingsPage() {
       <PushSection />
       <Section title="ロック画面">
         <div className="rounded-l bg-surface p-4 shadow-card">
-          <LockScreenPicker />
+          <LockScreenPicker onSaved={saved} />
         </div>
         <Note>断り・見送り・取り消しと、夜22時〜朝7時は鳴らさず、お知らせ一覧にだけ残します</Note>
       </Section>
