@@ -54,10 +54,13 @@ export function FriendPicker({
 }) {
   const labelId = useId();
   const selected = useRef<HTMLButtonElement>(null);
+  const scrolled = useRef(false);
   useEffect(() => {
-    selected.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
-    // 開いたときだけ送る（選び直したときは指の位置のまま）
-  }, []);
+    // 選んだ顔が最初に出たときだけ送る（友達の読み込みを待って出ることがある。選び直したときは指の位置のまま）
+    if (scrolled.current || !selected.current) return;
+    scrolled.current = true;
+    selected.current.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [friends]);
   return (
     <div className="flex flex-col gap-1">
       <span id={labelId} className="text-xs font-bold text-ink-muted">

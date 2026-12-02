@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../auth/tokenStore";
-import { dateChips, DatePicker, initialPresetRange } from "../invitations/formParts";
+import { dateChips, DatePicker, FriendPicker, initialPresetRange } from "../invitations/formParts";
 import { json, mockFetch, renderApp, tokenBody, waitForShellGone } from "../test/helpers";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ResultBandProvider, useResultBand } from "../ui/ResultBand";
@@ -221,6 +221,31 @@ describe("「6.」誘うフォーム", () => {
     expect(dateChips("2026-10-07").map((c) => c.label)).toEqual(["今日", "明日", "土 10/10", "日 10/11"]);
     // 2026-10-09 は金曜：明日が土曜、日曜は「日 10/11」
     expect(dateChips("2026-10-09").map((c) => c.label)).toEqual(["今日", "明日", "日 10/11"]);
+  });
+
+  it("友達の読み込みを待って顔が出ても、選んだ顔が見えるように1回だけ列を横に送る。選び直したときは送らない", () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      const friends = ([[1, "あお"], [2, "いと"], [3, "うみ"]] as const).map(([n, displayName]) => ({
+        id: uuid(n),
+        displayName,
+        avatarUrl: null,
+        sharesMyAvailability: true,
+        friendsSince: "2026-01-01T00:00:00.000Z",
+      }));
+      const onChange = vi.fn();
+      const { rerender } = render(<FriendPicker friends={[]} value={uuid(3)} onChange={onChange} />);
+      expect(scroll).not.toHaveBeenCalled();
+      rerender(<FriendPicker friends={friends} value={uuid(3)} onChange={onChange} />);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toBe(screen.getByRole("radio", { name: "うみ" }));
+      rerender(<FriendPicker friends={[...friends]} value={uuid(1)} onChange={onChange} />);
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 
   const p = { day: { start: "11:00", end: "15:00" }, evening: { start: "16:00", end: "19:00" }, night: { start: "19:00", end: "24:00" } };
