@@ -84,7 +84,7 @@
 | アイコンの画像（R2・台帳） | 変えた・外した・退会して参照されなくなり、置いてから1時間（`avatarImageGraceHours`） | T-27 |
 | カレンダーの連携の state・.ics の鍵 | 期限切れ | T-06 |
 | カレンダーの連携の更新用トークン・埋まりの記録 | 解除のとき・Google 側で失効したとき（埋まりの記録は休眠になったときも。更新用トークンは休眠中も残す） | T-06、この仕様書 |
-| カレンダーの連携の行 | 退会のとき（解除しても `disconnected` の行が残る） | T-06、T-16 |
+| カレンダーの連携の行 | 退会のとき（一時的な失敗が続くときは、72時間＝`RETENTION.withdrawalCalendarRetryHours` を過ぎた次の試行。解除しても `disconnected` の行が残る） | T-06、T-16 |
 | 利用者・ログインの方法・友達・時間帯・くり返しのルール・通知の設定 | 退会のとき（利用者の行は ID だけ残す） | T-16 |
 | 監査ログ（`audit_events`） | 起きてから30日（退会しても消さない。`RETENTION.auditEventsDays`） | T-63 |
 | 紹介のページ・暇つぶしガチャを開いた数と登録した数（`landing_daily_counts`・`signup_daily_counts`）、ログインの画面から登録までの間の数（`login_funnel_daily_counts`）。どれも日ごとの数だけ | 日付が日本時間の今日の400日前より前（`RETENTION.landingCountsDays`。利用者に結び付かないので、退会では変えない） | T-83、T-85 |
@@ -281,5 +281,6 @@
 | 2026-11-29 | 保持期間の一覧に監査ログ（`audit_events`。30日）を足し、毎分の step と `cleanup_capped_minutely` の並びに `cleanup_audit_events` を足した | T-63 実装PR（docs/specs/T-63-audit-log.md「4.」） |
 | 2026-11-29 | 保持期間の一覧と「5.」に輪（期限から30日。step は `cleanup_rings`）を足し、`cleanup_capped_minutely` の並びにも足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | 誘いのリンクの保持期間と掃除の step（`cleanup_link_invites`）を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
+| 2026-11-29 | 「カレンダーの連携の行」を、退会のとき（一時的な失敗が続くときは72時間を過ぎた次の試行）にした | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |
 | 2026-11-30 | 保持期間の一覧に、開いた数と登録した数（400日）を足し、毎分の step に `cleanup_landing_counts` を足した | T-83 実装PR（docs/specs/T-83-landing-source-count.md「振る舞い 5.」） |
 | 2026-12-01 | 保持期間の一覧の開いた数の行に、`login_funnel_daily_counts`（400日。同じ step `cleanup_landing_counts` で消す）を足した | T-85 実装PR（docs/specs/T-85-signup-funnel.md 決めたこと4） |

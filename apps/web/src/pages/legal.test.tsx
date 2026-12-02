@@ -597,6 +597,8 @@ describe("リンクの置き場所", () => {
     expect(clause("2. 預かる情報").textContent).not.toContain("アイコンの画像は持ちません");
     expect(clause("4. ほかの利用者に見えるもの").textContent).toContain("リンクを発行した人の表示名とアイコンの画像が見えます");
     expect(clause("8. 保存する期間").textContent).toContain(`アイコンの画像：変えた・外した・退会したときから${RETENTION.avatarImageGraceHours}時間で消します`);
+    // 退会の後始末のカレンダーをやり直す上限（T-16 決定事項12）
+    expect(document.body.textContent).toContain(`うまくいかなかったときは、退会から${RETENTION.withdrawalCalendarRetryHours}時間までやり直します`);
   });
 
   it("招待リンクの受け口：lookup が終わってからリンクを出し、開いて戻っても招待を続けられる", async () => {
