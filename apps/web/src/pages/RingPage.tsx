@@ -182,7 +182,7 @@ export function RingPage() {
       {state.kind === "network" &&
         quiet(
           <>
-            通信できませんでした。グループに入れているか、<a className="text-action underline" href="/friends">友達タブ</a>で確かめてください。
+            通信できませんでした。グループに入れているか、<a className="text-link underline" href="/friends">友達タブ</a>で確かめてください。
           </>,
         )}
       {state.kind === "ready" && (

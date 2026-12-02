@@ -106,7 +106,7 @@ function MemberRow({
         <Avatar name={member.displayName} src={member.avatarUrl} />
         {/* 友達の行からだけ詳細へ進める。友達でない人は名前とアイコンだけ（「友達でない」の印は出さない） */}
         {member.friendId ? (
-          <Link to={`/friends/${member.friendId}`} className="min-w-0 flex-1 truncate font-bold text-ink no-underline">
+          <Link to={`/friends/${member.friendId}`} className="min-h-11 min-w-0 flex-1 truncate py-2.5 font-bold text-ink no-underline">
             {name}
           </Link>
         ) : (
@@ -362,7 +362,7 @@ function RingBody({ ring }: { ring: RingDetail }) {
             このグループで募る
           </ButtonLink>
         )}
-        <Link to={`/?${query}`} className="self-center py-2 text-s font-bold">
+        <Link to={`/?${query}`} className="inline-flex min-h-11 items-center self-center text-s font-bold">
           このグループのここ暇を見る
         </Link>
       </div>
@@ -403,7 +403,7 @@ export function RingDetailPage({ ringId }: { ringId: string }) {
   const ring = useQuery(ringDetailQuery(ringId));
   const notFound = ring.error instanceof ApiError && ring.error.status === 404;
   return (
-    <SubScreen title={ring.data?.name ?? "グループ"} back="/friends">
+    <SubScreen title={ring.data?.name ?? "グループ"} docTitle="グループ" back="/friends">
       {ring.isPending && <Loading />}
       {ring.isError && !notFound && <LoadError retry={() => void ring.refetch()} />}
       {notFound && <EmptyState title="このグループは見つかりません" />}

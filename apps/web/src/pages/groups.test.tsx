@@ -112,6 +112,16 @@ describe("グループの画面（入っている人）", () => {
     expect(screen.queryByRole("button", { name: "グループをなくす" })).toBeNull();
   });
 
+  it("画面の題はグループの名前を入れず「グループ｜ここ暇」。名前のリンクと「このグループのここ暇を見る」は44px", async () => {
+    openRing();
+    renderApp();
+    await screen.findByRole("heading", { name: "地元の5人" });
+    expect(document.title).toBe("グループ｜ここ暇");
+    const list = await screen.findByRole("list", { name: "グループの人" });
+    expect(within(list).getByRole("link", { name: "あき" }).className).toContain("min-h-11");
+    expect(screen.getByRole("link", { name: "このグループのここ暇を見る" }).className).toContain("min-h-11");
+  });
+
   it("友達が2人以上なら「このグループで募る」（?ring=）。「このグループのここ暇を見る」は /?ring=", async () => {
     openRing();
     renderApp();
@@ -333,7 +343,10 @@ describe("「みんな」のグループのチップ", () => {
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/v1/friend-availabilities?") && c.url.includes(`ringId=${RING_ID}`))).toBe(true));
     expect(within(group).getByRole("button", { name: "地元の5人" })).toHaveAttribute("aria-pressed", "true");
     const faces = await screen.findByRole("region", { name: "誰を誘う？" });
-    await waitFor(() => expect(within(faces).getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["あきを誘う", "ちかを誘う"]));
+    await waitFor(() => expect(within(faces).getAllByRole("link")).toHaveLength(2));
+    // 読み上げの名前で確かめる（docs/specs/T-47-a11y.md「4.」）
+    const faceLinks = within(faces).getAllByRole("link");
+    ["あきを誘う", "ちかを誘う"].forEach((name, i) => expect(faceLinks[i]).toHaveAccessibleName(name));
     expect(screen.getByRole("link", { name: "暇な人いる？と募る" })).toHaveAttribute("href", `/broadcasts/new?ring=${RING_ID}`);
   });
 

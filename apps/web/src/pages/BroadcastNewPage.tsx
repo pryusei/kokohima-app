@@ -20,7 +20,7 @@ import { presetsQuery, today } from "../availability/queries";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
 import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
 import { LoadError, Loading, Note } from "../ui/feedback";
-import { Chip, inputClass, labelClass } from "../ui/form";
+import { Chip, inputClass, labelClass, textareaShortClass } from "../ui/form";
 import { EXPIRES, rangeOf, sendErrorText } from "../invitations/form";
 import { isPresetSelected, nextQuarter } from "../invitations/format";
 import { broadcastQuery } from "../invitations/queries";
@@ -240,7 +240,7 @@ function BroadcastForm({ friends, initial, ringChoices }: { friends: Friend[]; i
       </label>
       <label className={labelClass}>
         ひとこと（任意）
-        <textarea className={inputClass} value={message} onChange={(e) => setMessage(e.target.value)} />
+        <textarea className={textareaShortClass} value={message} onChange={(e) => setMessage(e.target.value)} />
       </label>
       <label className={labelClass}>
         リンク（任意）
@@ -301,7 +301,7 @@ export function BroadcastNewPage() {
   const ready = friends.data && (fromId === null || from.data || from.isError) && wishReady && ringReady;
 
   return (
-    <SheetScreen title="暇な人いる？と募る" label="暇な人いる？と募る" parent="/">
+    <SheetScreen docTitle="暇な人いる？と募る" title="暇な人いる？と募る" label="暇な人いる？と募る" parent="/">
       {friends.isPending && <Loading />}
       {friends.isError && <LoadError retry={() => void friends.refetch()} />}
       {ready && friends.data && (

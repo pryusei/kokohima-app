@@ -138,7 +138,7 @@ describe.each(pages)("$path", ({ path, title, section, sections }) => {
     expect(calls.map((c) => c.url)).toEqual(["/api/v1/auth/refresh"]);
   });
 
-  it("タブの題を変え、離れたら「ここ暇」に戻す", async () => {
+  it("タブの題を変え、離れたら前の画面（ログイン）の題に戻す", async () => {
     window.history.replaceState(null, "", "/login");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
@@ -149,7 +149,7 @@ describe.each(pages)("$path", ({ path, title, section, sections }) => {
     await userEvent.click(screen.getByRole("button", { name: "戻る" }));
     expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
     expect(window.location.pathname).toBe("/login");
-    expect(document.title).toBe("ここ暇");
+    expect(document.title).toBe("ログイン｜ここ暇");
   });
 
   it("外から直接開いた「戻る」は / に移る（ログインしていなければログインの画面）", async () => {

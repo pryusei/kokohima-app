@@ -48,7 +48,7 @@ test("Aが「みんな」の「誰を誘う？」から、ここ暇のないBの
   // 友達が1人なので、募るボタンの場所に「友達を招待する」（docs/specs/T-65-review-small-fixes.md「2.」）
   await expect(a.page.getByRole("button", { name: "友達を招待する" })).toBeVisible();
   await expect(a.page.getByRole("link", { name: "暇な人いる？と募る" })).toHaveCount(0);
-  await a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: `${b.displayName}を誘う` }).click();
+  await a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: new RegExp(`^${b.displayName}\\s?を誘う$`) }).click();
   const create = sheet(a.page, "誘う");
   await expect(create.getByLabel("相手").locator("option:checked")).toHaveText(b.displayName);
   await expect(create.getByText("ここどう？", { exact: true })).toBeVisible();

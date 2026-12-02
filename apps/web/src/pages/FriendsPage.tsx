@@ -1,6 +1,6 @@
 import { friendPageSchema, inviteLinkPageSchema, type Friend, type InviteLink } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { apiGet, apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { InviteLinkSheet } from "../account/InviteLinkSheet";
@@ -12,6 +12,7 @@ import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { Button, SendButton } from "../ui/Button";
 import { EmptyState, LoadError, Loading, Note } from "../ui/feedback";
+import { useFocusAfterAction } from "../ui/focus";
 import { Link } from "../ui/Link";
 import { Section, TabScreen } from "../ui/Navigation";
 import { markCreatedRow, MotionRow, useRowExits } from "../ui/RowMotion";
@@ -56,7 +57,7 @@ function FriendRow({ friend }: { friend: Friend }) {
     <li className="-mx-4 flex flex-col gap-1 border-b border-line px-4 py-1 last:border-b-0 transition-[background-color] duration-(--duration-press) active:bg-surface-sunken lg:hover:bg-surface-sunken">
       <div className="flex items-center gap-2">
         <Avatar name={friend.displayName} src={friend.avatarUrl} />
-        <Link to={`/friends/${friend.id}`} className="min-w-0 flex-1 truncate font-bold text-ink no-underline">
+        <Link to={`/friends/${friend.id}`} className="min-h-11 min-w-0 flex-1 truncate py-2.5 font-bold text-ink no-underline">
           {name}
         </Link>
         <Switch checked={friend.sharesMyAvailability} onChange={(v) => toggle.mutate(v)}>
@@ -75,7 +76,8 @@ function FriendRow({ friend }: { friend: Friend }) {
 const NO_LINKS: InviteLink[] = [];
 const linkKey = (link: InviteLink) => link.id;
 
-function ActiveInviteLinks() {
+/** friendsHeading：「友達一覧」の見出し（最後の1件を無効にしたときのフォーカスの移し先） */
+function ActiveInviteLinks({ friendsHeading }: { friendsHeading: RefObject<HTMLHeadingElement | null> }) {
   const queryClient = useQueryClient();
   const links = useQuery({
     queryKey: keys.inviteLinks.list(),
@@ -90,9 +92,14 @@ function ActiveInviteLinks() {
     onError: (_error, id) => restore(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.inviteLinks.list() }),
   });
+  // 「無効にする」を押した行が閉じてフォーカスが外れたら、節の見出しへ移す。残る行がなければ「友達一覧」の見出しへ（docs/specs/T-47-a11y.md「5.」）。
+  // 押したときに1回だけ予約する（そのあとの読み直しではフォーカスを動かさない）
+  const linksHeading = useRef<HTMLHeadingElement>(null);
+  const remaining = exits.rows.filter((r) => !r.leaving).length;
+  const focusAfterRevoke = useFocusAfterAction(() => (remaining > 0 ? linksHeading.current : friendsHeading.current));
   if (!links.data || exits.rows.length === 0) return null;
   return (
-    <Section title="有効な招待リンク" aside={`${links.data.items.length}件`}>
+    <Section title="有効な招待リンク" aside={`${links.data.items.length}件`} headingRef={linksHeading}>
       <ul className="rounded-l bg-surface px-4 shadow-card">
         {exits.rows.map((row) => (
           <MotionRow
@@ -107,7 +114,11 @@ function ActiveInviteLinks() {
               <span>あと{row.item.maxUses - row.item.uses}人使える</span>
               <span className="text-s text-ink-muted">{formatDate(localDateOf(row.item.expiresAt))}まで</span>
             </span>
-            <SendButton variant="ghost" size="s" className="whitespace-nowrap" onClick={() => revoke.mutate(row.item.id)}>
+            <SendButton variant="ghost" size="s" className="whitespace-nowrap" onClick={(e) => {
+                focusAfterRevoke(e.currentTarget);
+                revoke.mutate(row.item.id);
+              }}
+            >
               無効にする
             </SendButton>
           </MotionRow>
@@ -141,6 +152,7 @@ function MyRings() {
 export function FriendsPage() {
   const friends = useQuery({ queryKey: keys.friends.list(), queryFn: () => apiGet("/api/v1/friends", friendPageSchema) });
   const [issuing, setIssuing] = useState(false);
+  const friendsHeading = useRef<HTMLHeadingElement>(null);
   const [ringing, setRinging] = useState(false);
 
   return (
@@ -151,7 +163,7 @@ export function FriendsPage() {
       <Button block onClick={() => setRinging(true)}>
         グループのリンクを作る
       </Button>
-      <Section title="友達一覧" aside={friends.data ? `${friends.data.items.length}人` : undefined}>
+      <Section title="友達一覧" aside={friends.data ? `${friends.data.items.length}人` : undefined} headingRef={friendsHeading}>
         {friends.isPending && <Loading variant="list" />}
         {friends.isError && <LoadError retry={() => void friends.refetch()} />}
         {friends.data?.items.length === 0 && <EmptyState title="まだ友達はいません" description="招待リンクを作って、友達に送ってください" />}
@@ -167,7 +179,7 @@ export function FriendsPage() {
         )}
       </Section>
       <MyRings />
-      <ActiveInviteLinks />
+      <ActiveInviteLinks friendsHeading={friendsHeading} />
       {issuing && <InviteLinkSheet onClose={() => setIssuing(false)} onCreated={markCreatedRow} />}
       {ringing && <RingLinkSheet onClose={() => setRinging(false)} />}
     </TabScreen>

@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Button, buttonClass } from "../ui/Button";
 import { Note } from "../ui/feedback";
 import { lineShareHref } from "./line";
@@ -11,11 +12,14 @@ async function share(url: string) {
   else await navigator.clipboard?.writeText(url).catch(() => undefined);
 }
 
-/** lead は「LINEで送る」の本文の固定の文（lineShareHref の lead。名前・日時・ひとことは入れない） */
-export function ShareLinkActions({ url, lead }: { url: string; lead?: string }) {
+/**
+ * lead は「LINEで送る」の本文の固定の文（lineShareHref の lead。名前・日時・ひとことは入れない）。
+ * shareRef は「共有する」のボタン。リンクを作ったボタンが消えたら、ここへフォーカスを移す（docs/specs/T-47-a11y.md「5.」の表）
+ */
+export function ShareLinkActions({ url, lead, shareRef }: { url: string; lead?: string; shareRef?: Ref<HTMLButtonElement> }) {
   return (
     <>
-      <Button variant="primary" onClick={() => void share(url)}>
+      <Button ref={shareRef} variant="primary" onClick={() => void share(url)}>
         共有する
       </Button>
       <a className={buttonClass("secondary")} href={lineShareHref(url, lead)} target="_blank" rel="noopener noreferrer">
