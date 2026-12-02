@@ -420,6 +420,10 @@ describe("プライバシー ポリシーの本文", () => {
     expect(clause("2. 預かる情報").textContent).toContain(
       "行きたいのお店をAIで探すときの、ひとことと入れたエリア（AIに渡してお店を探すためだけに使います。探すときに送った内容と候補は、このサービスには残しません）",
     );
+    // 1人の上限を数える値（T-48「1.」）
+    expect(clause("2. 預かる情報").textContent).toContain(
+      "この記録には、ログインに使った Google・LINE の識別子から元に戻せない形で作った値も入れます（退会して同じアカウントで登録し直しても、1日に探せる回数を数え直さないため）",
+    );
     const purposes = Array.from(clause("3. 使う目的").querySelectorAll("ol > li")).map((li) => li.textContent);
     expect(purposes.at(-1)).toBe("行きたいのひとことから、AIでお店を探してリンクとエリアを入れるため");
     const anthropic = within(clause("5. 外部の事業者に任せること（委託）"))
@@ -431,9 +435,11 @@ describe("プライバシー ポリシーの本文", () => {
     ]);
     const eight = clause("8. 保存する期間").textContent ?? "";
     expect(eight).toContain(
-      `行きたいをAIで探した回数の記録（1日に探せる回数を数えるため）：その日から${RETENTION.wishSuggestionAttemptsDaysBefore + 1}日目に消します。`,
+      `行きたいをAIで探した回数の記録（1日に探せる回数を数えるため。ログインの識別子から作った値を含みます）：その日から${RETENTION.wishSuggestionAttemptsDaysBefore + 1}日目に消します。`,
     );
-    expect(eight).toContain("AIで探した回数の記録は、退会したときにあなたとのつながりを切り、上の期間で消します（サービス全体の1日の回数を数えるため、時刻と結果の種類だけが残ります）。");
+    expect(eight).toContain(
+      "AIで探した回数の記録は、退会したときにあなたとのつながりを切り、上の期間で消します（サービス全体の1日の回数と、同じアカウントで登録し直したときの1日の回数を数えるため、時刻・結果の種類と、ログインの識別子から元に戻せない形で作った値だけが残ります）。",
+    );
   });
 
   it("問い合わせ（T-24）：「2.」の種類と内容、「3.」の目的とメールアドレス、「5.」の Slack、「8.」の期間と退会、「12.」の求め方", async () => {
@@ -593,6 +599,13 @@ describe("リンクの置き場所", () => {
     expect(clause("2. 預かる情報").textContent).not.toContain("アイコンの画像は持ちません");
     expect(clause("4. ほかの利用者に見えるもの").textContent).toContain("リンクを発行した人の表示名とアイコンの画像が見えます");
     expect(clause("8. 保存する期間").textContent).toContain(`アイコンの画像：変えた・外した・退会したときから${RETENTION.avatarImageGraceHours}時間で消します`);
+    // 1日に変えられる回数の記録（T-48「3.」）
+    expect(clause("2. 預かる情報").textContent).toContain("アイコンを変えた回数の記録（1日に変えられる回数を数えるため。画像は持ちません）");
+    expect(clause("8. 保存する期間").textContent).toContain(
+      `アイコンを変えた回数の記録（1日に変えられる回数を数えるため）：その日から${RETENTION.dailyCountsDaysBefore + 1}日目に消します。`,
+    );
+    // 退会の後始末のカレンダーをやり直す上限（T-16 決定事項12）
+    expect(document.body.textContent).toContain(`うまくいかなかったときは、退会から${RETENTION.withdrawalCalendarRetryHours}時間までやり直します`);
   });
 
   it("招待リンクの受け口：lookup が終わってからリンクを出し、開いて戻っても招待を続けられる", async () => {
@@ -848,7 +861,7 @@ describe("登録までの間の数の本文（T-85）", () => {
     expect(row).toContain(
       "登録した人の数（招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。誰が開いたか",
     );
-    // 予告なし（T-19 決めたこと17）。改定日はマージしてデプロイする日（このあとの T-67 の改定で 2026年12月2日 になった）
+    // 予告なし（T-19 決めたこと17）。改定日はマージしてデプロイする日
     expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月2日");
     expect(REVISION_NOTICE_LINE).toBeNull();
   });

@@ -496,6 +496,14 @@ export async function activeSessionCreatedAt(db: Db, viewer: { userId: string; s
   return row?.createdAt ?? null;
 }
 
+/** ログインの身元のうち、作成の古い1つ（provider と sub）。なければ null（T-48「振る舞い 1.」） */
+export async function oldestIdentityOf(d1: D1Database, userId: string) {
+  return d1
+    .prepare("SELECT provider, subject FROM user_identities WHERE user_id = ?1 ORDER BY created_at, id LIMIT 1")
+    .bind(userId)
+    .first<{ provider: string; subject: string }>();
+}
+
 /** 利用者のログインの方法（アカウント連携がないので1つ。T-16 のログインし直しで使う）。なければ null */
 export async function identityProviderOf(d1: D1Database, userId: string) {
   const row = await d1.prepare("SELECT provider FROM user_identities WHERE user_id = ? LIMIT 1").bind(userId).first<{ provider: string }>();
@@ -554,20 +562,41 @@ export async function markWithdrawalCompleted(d1: D1Database, userId: string, no
     .run();
 }
 
-/** 退会から olderThan より前で、後始末が終わっていない利用者（毎分の掃除で呼び直す。T-16） */
-export async function incompleteWithdrawals(d1: D1Database, olderThan: number, limit: number) {
+/**
+ * 退会から withdrawnBefore より前で、後始末が終わっていない利用者（毎分の掃除で呼び直す。T-16）。
+ * 呼び直した時刻が retriedBefore より前（または呼び直していない）の人だけを、呼び直した時刻の古い順（NULL が先）、同じなら退会の古い順に
+ */
+export async function incompleteWithdrawals(
+  d1: D1Database,
+  q: { withdrawnBefore: number; retriedBefore: number; limit: number },
+) {
   const { results } = await d1
     .prepare(
-      `SELECT id FROM users WHERE withdrawn_at IS NOT NULL AND withdrawn_at < ? AND withdrawal_completed_at IS NULL
-       ORDER BY withdrawn_at LIMIT ?`,
+      `SELECT id FROM users
+       WHERE withdrawn_at IS NOT NULL AND withdrawn_at < ?1 AND withdrawal_completed_at IS NULL
+         AND (withdrawal_retried_at IS NULL OR withdrawal_retried_at < ?2)
+       ORDER BY withdrawal_retried_at IS NOT NULL, withdrawal_retried_at, withdrawn_at LIMIT ?3`,
     )
-    .bind(olderThan, limit)
+    .bind(q.withdrawnBefore, q.retriedBefore, q.limit)
     .all<{ id: string }>();
   return results.map((r) => r.id);
 }
 
-/** 退会した人か（後始末の段が、退会していない人に動かないように。T-16） */
-export async function isWithdrawn(d1: D1Database, userId: string) {
-  const row = await d1.prepare("SELECT 1 AS x FROM users WHERE id = ? AND withdrawn_at IS NOT NULL").bind(userId).first();
-  return row !== null;
+/** 毎分の掃除が後始末を呼び直す前に、呼び直した時刻を記録する（失敗しても次の回はほかの人が先になる。T-16 決定事項12） */
+export async function markWithdrawalRetried(d1: D1Database, userIds: string[], now: number) {
+  if (userIds.length === 0) return;
+  await d1.batch(
+    userIds.map((id) =>
+      d1.prepare("UPDATE users SET withdrawal_retried_at = ?2 WHERE id = ?1 AND withdrawn_at IS NOT NULL").bind(id, now),
+    ),
+  );
+}
+
+/** 退会した時刻。退会していなければ null（後始末の段が、退会していない人に動かないように。T-16） */
+export async function withdrawnAtOf(d1: D1Database, userId: string) {
+  const row = await d1
+    .prepare("SELECT withdrawn_at FROM users WHERE id = ? AND withdrawn_at IS NOT NULL")
+    .bind(userId)
+    .first<{ withdrawn_at: number }>();
+  return row?.withdrawn_at ?? null;
 }

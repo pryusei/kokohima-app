@@ -107,7 +107,10 @@ export async function planCalendarCancel(
 
 export const planSize = (plan: CancelPlan) => plan.manual.length + plan.recurrence.length;
 
-/** 取り消しの文（guard 付き）。取り消しがあれば AvailabilityCancelledByCalendar（取り消した枠の時刻だけ）も書く */
+/**
+ * 取り消しの文（guard 付き）。取り消しがあれば AvailabilityCancelledByCalendar（取り消した枠の時刻だけ）も書く。
+ * この payload は outbox の行にだけ置き、Queue のメッセージには載せない（consumer が行の ID で読む。T-48「振る舞い 5.」）
+ */
 export function calendarCancelStatements(ctx: Ctx, userId: string, plan: CancelPlan, guard: repo.Guard) {
   const now = ctx.deps.now();
   const ranges = [...plan.manual, ...plan.recurrence]

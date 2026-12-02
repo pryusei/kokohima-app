@@ -78,6 +78,7 @@ counter_proposed →（代わりの時間の開始前に、送信者が退会）
 open →（Decide、応答者1人以上・募集者のみ）decided
 open →（期限）expired（保存しない。誰にも通知しない。再募集できる）
 open →（募集者が退会：退会による打ち切りで期限を今にする。通知なし）expired
+decided →（募集者が退会：期限前なら、同じく期限を今にする。status は decided のまま。通知なし。参加者でない宛先の人には、決まっていない募集と同じく closed。T-16 決定事項11）
 
 閲覧者ごとの状態（docs/specs/T-05-broadcast.md「状態」）：
 - 募集者：open ／ expired ／ decided
@@ -107,6 +108,6 @@ open →（募集者が退会：退会による打ち切りで期限を今にす
 | （期限切れ） | 保存せず読むときに決める。通知しないのでイベントは作らない |
 | MeetupLeft | 募集の予定から1人が抜けた。前に「ここ暇」カレンダーに書いた予定を、抜けた人のカレンダーから消す（T-59。残りの人のタイトルは直さない）。残った参加者に通知（T-07。鳴らさない。T-35） |
 | MeetupCancelled | 前に「ここ暇」カレンダーに書いた予定を削除（T-59）、押した人を除く参加者に定型文で通知（T-07。鳴らさない。T-35） |
-| UserWithdrew | 退会の後始末（T-16）。これからの予定は本人の「やっぱり難しい」、受けた pending は「今回は難しい」、送った pending と open の募集は退会による打ち切り、送った counter_proposed は skipped、書いた内容を消す。相手への知らせは MeetupCancelled・MeetupLeft・DirectInviteDeclined で行う |
+| UserWithdrew | 退会の後始末（T-16）。これからの予定は本人の「やっぱり難しい」、受けた pending は「今回は難しい」、送った pending と期限前の募集（open・decided）は退会による打ち切り、送った counter_proposed は skipped、書いた内容を消す。相手への知らせは MeetupCancelled・MeetupLeft・DirectInviteDeclined で行う |
 | ContactMessageSubmitted | 問い合わせを受け付けた。Slack の問い合わせのチャンネルに届ける（T-24。Queue のメッセージは受付番号だけ） |
 | UserReported | 通報を受け付けた。同じ Slack のチャンネルに届ける（T-33。Queue のメッセージは受付番号だけ。通報された人には何も送らない） |

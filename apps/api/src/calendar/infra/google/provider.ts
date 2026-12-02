@@ -131,7 +131,10 @@ export function googleProvider(env: Bindings, deps: AppDeps): CalendarProvider {
 
     async deleteCalendar(accessToken, calendarId) {
       const res = await api(accessToken, calendarPath(calendarId), { method: "DELETE" });
-      if (!res.ok && res.status !== 404 && res.status !== 410) throw new ProviderUnavailable("calendar_delete_error");
+      if (res.ok || res.status === 404 || res.status === 410) return;
+      // 上限によらない403は、カレンダーを消せない状態（やり直しても変わらない。T-59「振る舞い 4.」の予定の削除と同じ判定）
+      if (res.status === 403 && !(await isRateLimited(res))) return;
+      throw new ProviderUnavailable("calendar_delete_error");
     },
 
     async deleteEvent(accessToken, calendarId, eventId) {
@@ -144,10 +147,12 @@ export function googleProvider(env: Bindings, deps: AppDeps): CalendarProvider {
     },
 
     async revoke(token) {
+      // 失効は試みるだけ（docs/specs/T-06-calendar.md「例外」）。結果は退会の後始末だけが見る（T-16 決定事項12）
       try {
-        await form(endpoints.revoke, { token });
+        const res = await form(endpoints.revoke, { token });
+        return res.ok || res.status === 400 ? "ok" : "unavailable";
       } catch {
-        // 失効は試みるだけ（docs/specs/T-06-calendar.md「例外」）
+        return "unavailable";
       }
     },
   };

@@ -52,7 +52,7 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 | メソッド | パス | 認証 | 入力（Zodスキーマ名） | 出力 | 主なエラー |
 | --- | --- | --- | --- | --- | --- |
 | POST | `/api/v1/link-invites` | Bearer（`requireActiveSession`） | JSON：`createLinkInviteRequestSchema` `{ startsAt, endsAt, area, message, url, expiresIn }` | 201：`createdLinkInviteSchema` `{ id, shareUrl, startsAt, endsAt, area, message, url, expiresAt, createdAt }` | 400、409 `invalid_state`（表示名が未設定）、429 `rate_limited`（`Retry-After`） |
-| GET | `/api/v1/link-invites` | Bearer | query：`limit`、`cursor` | 200：`{ items: linkInviteSchema[], nextCursor }`（返事待ちのものだけ。作成日時の新しい順。`shareUrl` は含まない） | 400 |
+| GET | `/api/v1/link-invites` | Bearer（`requireActiveSession`） | query：`limit`、`cursor` | 200：`{ items: linkInviteSchema[], nextCursor }`（返事待ちのものだけ。作成日時の新しい順。`shareUrl` は含まない） | 400 |
 | POST | `/api/v1/link-invites/{id}/revoke` | Bearer（`requireActiveSession`） | なし | 204（自分の返事待ち・無効化済み・期限切れ） | 404（他人の・存在しない・掃除で消えた）、409 `invalid_state`（返事が来たあと） |
 | POST | `/api/v1/link-invites/lookup` | なし（Origin）。Bearer があれば読む | JSON：`linkInviteLookupRequestSchema` `{ token? }`（省略時は Cookie のトークン） | 200：`linkInviteLookupResponseSchema`（下記。Cookie を発行） | 404 `not_found`、401（Origin 不一致）、429 `rate_limited` |
 | POST | `/api/v1/link-invites/responses` | Bearer＋Origin（`requireActiveSession`） | JSON：`respondLinkInviteRequestSchema` `{ linkInviteId, response }`（下記） | 201：`directInviteSchema`（閲覧者から見て `received`）、`Location: /api/v1/direct-invites/{id}` | 400、404 `not_found`、409 `invalid_state`（自分のリンク、閲覧者の表示名が未設定） |
@@ -269,5 +269,6 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 | 2026-11-29 | 実装に合わせた：状態を実装済みに、決めたこと15 を A に確定、共通の部品の置き場所、マイグレーションの番号（0024。0022 は T-63、0023 は T-48）と掃除のインデックス（`created_at`。`direct_invite_id` も）、送ったあとの共有は同じシートの中身を変える | T-37 実装PR |
 | 2026-11-29 | 返事（`responses`）は、閲覧者と送り手の間にブロックがあれば、表示名・代わりの時間を確かめる前に404にする（409・400 で区別させない）。`lookup` の `details` は、セッションが失効していないときだけ返す | T-37 実装PR のセキュリティの見直し |
 | 2026-11-29 | 先に main に入った T-38（#269）の共通の部品に合わせた：`friendshipEstablishStatements`・`noBlockBetween` は `social/infra/repository.ts` の形（`guard` は `{ sql, values }`、`noBlockBetween` は式を取る文字列）を使い、友達の文は閲覧者側の行から書く順にした（`FriendshipEstablished` を書かない条件は `guard` に入れる）。フラグメントの読み取りは `readAndClearInviteToken`、`lineShareHref` の引数は `lead`。Cookie・回数の上限・掃除の段・プライバシー ポリシーの文は輪のリンクと両方を扱う | T-37 実装PR（main の取り込み） |
+| 2026-11-30 | 一覧（`GET /link-invites`）も `requireActiveSession` を通すことにした（認証の要る経路はすべて。T-48「振る舞い 4.」） | T-48 実装PR（main の取り込み。docs/specs/T-48-prelaunch-holes.md） |
 | 2026-12-02 | 返事のボタンの名前「この時間なら」を「別の時間なら」にした | T-67 実装PR（docs/specs/T-67-first-time-copy.md「1.」） |
 | 2026-12-02 | 未ログインの受け口のログインのボタンの下に「ここ暇って？」を足した | T-67 実装PR（docs/specs/T-67-first-time-copy.md「10.」） |
