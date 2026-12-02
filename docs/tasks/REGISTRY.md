@@ -64,7 +64,7 @@
 | T-45 | インスタのストーリーズ・DM への共有 | 予約 | | #193 |
 | T-46 | 「この時間なら」のカードとフォーカスの輪 | 済み | docs/specs/T-46-countered-card-focus-ring.md | #194・#204 |
 | T-47 | アクセシビリティとトークンの直し | 作業中 | docs/specs/T-47-a11y.md | #195 |
-| T-48 | 公開の前に塞ぐ上限と秘匿の穴 | 作業中 | docs/specs/T-48-prelaunch-holes.md | #196 |
+| T-48 | 公開の前に塞ぐ上限と秘匿の穴 | 作業中 | docs/specs/T-48-prelaunch-holes.md | #196・仕様書 #245・実装 #271 |
 | T-49 | 性能の小さな直し | 済み | docs/specs/T-49-perf-small-fixes.md | #197・#206 |
 | T-50 | CI とマージの関門・この台帳 | 作業中 | docs/tasks/REGISTRY.md | #198 |
 | T-51 | BIMI（通知メールにロゴを出す） | 作業中（旧 T-26） | | #153 |

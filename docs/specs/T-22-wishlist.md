@@ -67,7 +67,7 @@
   - `wishes` は、その友達の見られる行きたいすべて（最大10件）を `created_at` の降順、同じなら `id` の降順で並べる。
 - `GET /friend-wishes` には、Rate Limiting の `RL_USER` を付ける（まとまりの名前 `friend_wishes`。利用者ごとに60秒に20回。決めたこと9）。T-10 の「回数の上限を付ける経路」の表に足す。
 - 置く回数の429の `Retry-After` は、直近24時間の `wish_posts` のうち、いちばん古い行が24時間を過ぎるまでの秒数（切り上げ。T-04 と同じ）。
-- 書き込みの経路（`POST /wishes`・`PUT /wishes/{id}/exclusions`・`DELETE /wishes/{id}`）は、`requireActiveSession` を通す（T-16。冪等キーの処理より前に置く）。
+- すべての経路（読み取りも書き込みも）は、`requireActiveSession` を通す（T-16・T-48「振る舞い 4.」。冪等キーの処理より前に置く）。
 
 ## データ（マイグレーション：その時点の次の空いている番号。今なら `0015_wish.sql`）
 
@@ -132,6 +132,7 @@
 ### 退会（T-16）
 - 入口を止める段（`POST /me/withdrawal` の batch）：本人の `wishes`（CASCADE で `wish_exclusions` と参照も）、本人が見せない相手になっている `wish_exclusions`、本人の `wish_posts` を消す。友達関係も同じ batch で消えるので、相手からはすぐに見えなくなり、後始末の段を待たない。
 - 後始末の段（`UserWithdrew`）では、行きたいについて何もしない。
+- 退会のあとに残ったアクセストークンでは、書き込みも取得（一覧・1件）も401（T-48「振る舞い 4.」）。
 
 ### 画面
 - **ここ暇のタブ**：自分の枠（週の帯）の下に「行きたい」の欄。
@@ -180,7 +181,7 @@
 - [ ] 置いた人の `excludedUsers` に、友達でない人と退会した人が出ない。
 - [ ] 11件目は置けず、1件消すとまた置ける。429 に `Retry-After` が付く。
 - [ ] `POST /wishes` の `Idempotency-Key`：同じキーで同じ答えが返る。409・429 は保存しない。
-- [ ] 退会した人のトークンでは、書き込みが401（`requireActiveSession`）、`GET /wishes/{id}` が404。
+- [ ] 退会した人のトークンでは、書き込みも `GET /wishes/{id}` も401（`requireActiveSession`。T-48）。
 - [ ] ログに、中身・見せない相手の ID が出ない。
 - [ ] 並び順とページング：`friend-wishes` の友達の順と行きたいの順、カーソルで重ならずに続きが読める。
 - [ ] リンク：リンクがあるときだけ `LinkAttached` が書かれ、`linkPreview` が返る。消すと参照も消える。
@@ -224,4 +225,5 @@
 | 2026-11-23 | プライバシー ポリシーの最初の改定（公表日 2026年11月23日・改定日 2026年11月30日）に含め、機能は公表日のデプロイから動かす（docs/specs/T-19-privacy-terms.md 決めたこと16） | 利用者の判断 |
 | 2026-11-23 | 画面の「ここ暇のタブ」に「AIで探す」と、置くシートに候補の値を入れて開く入口を足した | T-29 実装PR（docs/specs/T-29-wish-suggestion.md） |
 | 2026-11-24 | ここ暇のタブの行きたいを横にめくるカードにし、「AIで探す」を欄の頭の「AIでお店を探す」のカードにした | T-55（docs/specs/T-55-availability-week-grid.md） |
+| 2026-11-29 | 退会した人のトークンでの取得も401にした（読み取りの経路にも `requireActiveSession`） | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | 「AIでお店を探す」のカードとシートをなくし、置くシートの欄をひとこと・エリア・お店（「お店をつなぐ」）・見せる相手にした | T-76（docs/specs/T-76-wish-connect-place.md） |

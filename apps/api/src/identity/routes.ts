@@ -193,7 +193,7 @@ export function identityRoutes() {
     return c.json(me);
   });
 
-  app.get("/me", requireAuth, async (c) => {
+  app.get("/me", requireAuth, requireActiveSession, async (c) => {
     const me = await auth.getMe(ctx(c), c.var.viewer.userId);
     if (!me) return problem(c.get("requestId"), 404, "not_found", "Not Found");
     return c.json(me);

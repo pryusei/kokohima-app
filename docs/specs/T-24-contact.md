@@ -122,7 +122,7 @@
 ### 2. outbox から Queues へ（決定事項2）
 - `ContactMessageSubmitted` を、dispatch の「常に流す型」（`apps/api/src/jobs/dispatch.ts` の `CALENDAR_TYPES`）に足す。`NOTIFICATION_START_AT` に左右されない。
 - 今の `dispatchOnce` は outbox の payload をそのまま Queue のメッセージに入れる。Queue のメッセージは再試行の間と退避キューの4日（T-13）に残り、退会で D1 の行を消しても残る。そのため、この型は payload を載せない：
-  - outbox の行から Queue のメッセージを作る関数を1つにする（`toJobMessage(row)`。`dispatchOnce` と E2E の `/__e2e__/outbox/drain` の両方が使う）。`ID_ONLY_TYPES`（今は `ContactMessageSubmitted` だけ）の型は、`payload: "{}"` にする。
+  - outbox の行から Queue のメッセージを作る関数を1つにする（`toJobMessage(row)`。`dispatchOnce` と E2E の `/__e2e__/outbox/drain` の両方が使う）。`ID_ONLY_TYPES`（`ContactMessageSubmitted`。のちに `UserReported`（T-33）・`AvailabilityCancelledByCalendar`（T-48）を足した）の型は、`payload: "{}"` にする。
   - consumer は、この型では Queue のメッセージの payload を使わず、受付番号で D1 の outbox の行を読む（`deliverContactMessage(ctx, outboxId)`）。
 - consumer（`apps/api/src/jobs/consumer.ts` の `handleCalendarSide` の振り分け）で `ContactMessageSubmitted` を `deliverContactMessage(ctx, job.id)` に渡す。`createFromEvent`（通知）は今までどおり空の payload で呼ばれるが、この型の下書きを作らない（`draftsFor` に型がない。実装PRで「お知らせが作られない」ことをテストする）。
 
