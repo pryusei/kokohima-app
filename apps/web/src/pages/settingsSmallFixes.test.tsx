@@ -150,7 +150,8 @@ describe("4. カレンダー連携の説明", () => {
     renderApp();
     const button = await screen.findByRole("button", { name: "Googleカレンダーと連携" });
     const heading = screen.getByRole("heading", { name: "連携すると" });
-    const list = heading.parentElement?.querySelector("ul") as HTMLElement;
+    // 見出しは T-47 で節（section）の中の入れ物に入ったので、節から探す（docs/specs/T-47-a11y.md「4.」）
+    const list = heading.closest("section")?.querySelector("ul") as HTMLElement;
     const items = within(list).getAllByRole("listitem");
     expect(items.map((li) => li.textContent?.split("：")[0])).toEqual(["読むもの", "使うこと", "友達に見えるもの", "やめたとき"]);
     expect(list).toHaveTextContent("予定のタイトル・場所・参加者・説明は読みません");

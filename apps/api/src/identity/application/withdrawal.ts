@@ -10,6 +10,7 @@ import { auditStatement } from "../../shared/audit";
 import { cleanupInvitationsForWithdrawal } from "../../invitation/application/withdrawal";
 import { withdrawalPurgeStatements as notificationPurge } from "../../notification/application/subscriptions";
 import { withdrawalPurgeIdempotencyStatements } from "../../shared/idempotency";
+import { withdrawalPurgeDailyCountsStatements } from "../../shared/dailyCounts";
 import { withdrawalPurgeStatements as socialPurge } from "../../social/application/social";
 import { withdrawalPurgeStatements as wishSuggestionPurge } from "../../wish/application/suggestions";
 import { withdrawalPurgeStatements as wishPurge } from "../../wish/application/wishes";
@@ -71,6 +72,8 @@ export async function withdraw(ctx: Ctx, viewer: Viewer): Promise<WithdrawResult
     ...availabilityPurge(d1, userId),
     ...notificationPurge(d1, userId),
     ...withdrawalPurgeIdempotencyStatements(d1, userId),
+    // 1日の数（アイコンを変えた回数。T-48）
+    ...withdrawalPurgeDailyCountsStatements(d1, userId),
     ...calendarPurge(d1, userId),
   ]);
   logEvent("user_withdrew");

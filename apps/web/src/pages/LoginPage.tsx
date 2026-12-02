@@ -2,9 +2,11 @@ import { withOpenExternalBrowser } from "../line/line";
 import { InAppBrowserNotice } from "../line/InAppBrowserNotice";
 import { LoginButtons } from "../auth/LoginButtons";
 import { LegalLinks } from "./LegalDocument";
+import { useDocumentTitle } from "../ui/documentTitle";
 // ログイン画面（docs/specs/T-01-auth.md、キャンバス「2 ログイン」）
 
 export function LoginPage({ search }: { search: string }) {
+  useDocumentTitle("ログイン");
   const params = new URLSearchParams(search);
   const failed = params.get("error") === "login_failed";
   const withdrawn = params.get("withdrawn") === "1";

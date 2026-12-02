@@ -6,6 +6,7 @@ import { keys } from "../api/keys";
 import { ShareLinkActions } from "../line/ShareLinkActions";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Button, SendButton } from "../ui/Button";
+import { useFocusAfterAction } from "../ui/focus";
 import { Chip, ChipRow, Field, inputClass } from "../ui/form";
 
 // 招待リンクの発行のシート（docs/specs/T-02-friends.md、T-28「LINEで送る」、T-65「4.」）。
@@ -33,6 +34,9 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Settings>(DEFAULTS);
   const settingsId = useId();
+  // 「もう一度作る」「この設定で作り直す」は作れると消えるので、フォーカスを「共有する」へ移す（docs/specs/T-47-a11y.md「5.」の表）
+  const shareButton = useRef<HTMLButtonElement>(null);
+  const focusAfter = useFocusAfterAction(() => shareButton.current);
 
   const refreshList = () => void queryClient.invalidateQueries({ queryKey: keys.inviteLinks.list() });
   const remember = (link: CreatedInviteLink | undefined, settings: Settings) => {
@@ -90,7 +94,7 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
             {current.settings.expiresInDays}日間・{current.settings.maxUses}人まで使えます
           </p>
           <input aria-label="招待リンクのURL" readOnly className={`${inputClass} text-s`} value={current.link.url} />
-          <ShareLinkActions url={current.link.url} />
+          <ShareLinkActions url={current.link.url} shareRef={shareButton} />
           {revoke.isError && (
             <p role="status" className="text-s text-ink-muted">
               前のリンクは「有効な招待リンク」に残っています。
@@ -102,7 +106,14 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
           <p role="status" className="text-s text-ink-muted">
             作れませんでした。時間をおいてもう一度お試しください。
           </p>
-          <SendButton variant="secondary" pending={first.isPending} onClick={() => first.mutate()}>
+          <SendButton
+            variant="secondary"
+            pending={first.isPending}
+            onClick={(e) => {
+              focusAfter(e.currentTarget);
+              first.mutate();
+            }}
+          >
             もう一度作る
           </SendButton>
         </div>
@@ -141,7 +152,15 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
                   ))}
                 </select>
               </Field>
-              <SendButton variant="secondary" block pending={remake.isPending} onClick={() => remake.mutate(draft)}>
+              <SendButton
+                variant="secondary"
+                block
+                pending={remake.isPending}
+                onClick={(e) => {
+                  focusAfter(e.currentTarget);
+                  remake.mutate(draft);
+                }}
+              >
                 この設定で作り直す
               </SendButton>
               {remake.isError && (

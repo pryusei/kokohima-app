@@ -20,6 +20,7 @@ import {
   userPrompt,
 } from "./domain/suggestion";
 import { fallbackParams, webSearchTool } from "./infra/claude";
+import { hmacTag } from "../shared/crypto";
 
 // 行きたいのAI提案（docs/specs/T-29-wish-suggestion.md・docs/specs/T-76-wish-connect-place.md「テスト計画」）。時計は 2026-10-10T00:00:00Z（日本時間の 09:00）
 
@@ -80,6 +81,14 @@ const attempts = async (userId: string) =>
   (
     await env.DB.prepare("SELECT * FROM wish_suggestion_attempts WHERE user_id = ?1 ORDER BY created_at").bind(userId).all<Record<string, unknown>>()
   ).results;
+
+/** 1人の上限を数える鍵（T-48。アプリと同じ作り方：HMAC-SHA256(LIMIT_KEY, provider:sub)） */
+async function subjectKeyOf(userId: string) {
+  const row = await env.DB.prepare("SELECT provider, subject FROM user_identities WHERE user_id = ?1 ORDER BY created_at LIMIT 1")
+    .bind(userId)
+    .first<{ provider: string; subject: string }>();
+  return hmacTag(env.LIMIT_KEY ?? "", `${row?.provider}:${row?.subject}`, 32);
+}
 
 const empty = () => ({ results: [SHOP_A], output: { candidates: [] } });
 
@@ -280,7 +289,7 @@ describe("探す（POST /wish-suggestions）", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ outcome: "found" });
     // 入力の言葉・候補は D1 に書かない（列がない）
-    expect(Object.keys(rows[0]!).sort()).toEqual(["created_at", "finished_at", "id", "outcome", "user_id"]);
+    expect(Object.keys(rows[0]!).sort()).toEqual(["created_at", "finished_at", "id", "outcome", "subject_key", "user_id"]);
   });
 
   it("Claude に渡すのはひとこととエリアと固定の system だけ。利用者の ID・名前・友達は入らない。モデル・ツール・上限・別のモデルは決めたとおり", async () => {
@@ -481,8 +490,10 @@ describe("回数の上限", () => {
 
   it("同じ人が探している間の2つめは409。90秒を過ぎた pending は探せる回数に数えない", async () => {
     const a = await u.user();
-    await env.DB.prepare("INSERT INTO wish_suggestion_attempts (id, user_id, outcome, created_at) VALUES (?1, ?2, 'pending', ?3)")
-      .bind(crypto.randomUUID(), a.id, h.clock.now - 10 * SEC)
+    await env.DB.prepare(
+      "INSERT INTO wish_suggestion_attempts (id, user_id, subject_key, outcome, created_at) VALUES (?1, ?2, ?3, 'pending', ?4)",
+    )
+      .bind(crypto.randomUUID(), a.id, await subjectKeyOf(a.id), h.clock.now - 10 * SEC)
       .run();
     expect((await suggest(a)).status).toBe(409);
     expect(await quota(a)).toEqual({ remaining: 4, limit: 5 });
@@ -548,10 +559,58 @@ describe("掃除と退会", () => {
     expect((await suggest(c)).status).toBe(503);
   });
 
+  it("退会して同じ身元で入り直しても、1人の上限の数は戻らない（POST も quota も）。別の身元の人とは混ざらない（T-48「1.」）", async () => {
+    const sub = `sub-${crypto.randomUUID()}`;
+    const first = await h.login("google", sub);
+    const a = { id: "", token: first.accessToken, refreshToken: first.refreshToken, name: "" };
+    for (let i = 0; i < 5; i++) await resultOf(await suggest(a));
+    expect((await suggest(a)).status).toBe(429);
+    const withdrew = await u.call("POST", "/api/v1/me/withdrawal", {
+      token: a.token,
+      body: { confirm: "withdraw" },
+      cookie: `__Host-kh_rt=${a.refreshToken}`,
+    });
+    expect(withdrew.status).toBe(204);
+    // 同じ Google のアカウントで入り直す（新しい利用者になる）
+    const again = await h.login("google", sub);
+    const a2 = { id: "", token: again.accessToken, refreshToken: again.refreshToken, name: "" };
+    expect(await quota(a2)).toEqual({ remaining: 0, limit: 5 });
+    expect((await suggest(a2)).status).toBe(429);
+    // 別の身元の人は、今までどおり5回
+    const b = await u.user("はる");
+    expect(await quota(b)).toEqual({ remaining: 5, limit: 5 });
+    await resultOf(await suggest(b));
+    // 次の日には戻る
+    await u.advance(DAY, a2);
+    expect(await quota(a2)).toEqual({ remaining: 5, limit: 5 });
+  });
+
+  it("行に入るのはログインの身元の HMAC で、provider・sub そのものは入らない（T-48「1.」）", async () => {
+    const sub = `sub-${crypto.randomUUID()}`;
+    const r = await h.login("google", sub);
+    await resultOf(await suggest({ id: "", token: r.accessToken, refreshToken: r.refreshToken, name: "" }));
+    const row = await env.DB.prepare("SELECT subject_key FROM wish_suggestion_attempts ORDER BY created_at DESC LIMIT 1").first<{ subject_key: string }>();
+    expect(row?.subject_key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(row?.subject_key).not.toContain(sub);
+  });
+
+  it("LIMIT_KEY がなければ POST は503 unavailable、quota は limit 0。数えない（T-48 決めたこと6）", async () => {
+    const a = await u.user();
+    for (const key of ["", "not-a-32-byte-key"]) {
+      h.bindings.LIMIT_KEY = key;
+      const res = await suggest(a);
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as { code: string }).code).toBe("unavailable");
+      expect(await quota(a)).toEqual({ remaining: 0, limit: 0 });
+    }
+    expect(await attempts(a.id)).toHaveLength(0);
+  });
+
   it("退会したあとのアクセストークンでは探せない", async () => {
     const a = await u.user();
     await u.call("POST", "/api/v1/me/withdrawal", { token: a.token, body: { confirm: "withdraw" }, cookie: `__Host-kh_rt=${a.refreshToken}` });
     expect((await suggest(a)).status).toBe(401);
+    expect((await u.call("GET", "/api/v1/wish-suggestions/quota", { token: a.token })).status).toBe(401);
   });
 });
 

@@ -319,6 +319,15 @@ export async function getUserTimezone(env: Bindings, userId: string) {
   return (await repo.findTimezone(repo.db(env.DB), userId)) ?? "Asia/Tokyo";
 }
 
+/**
+ * 行きたいのAI提案向け：ログインの身元（作成の古い1つ）の「provider:sub」。なければ null。
+ * 呼び出し側は、これを秘密の鍵で HMAC にしてから保存する（そのまま保存しない・ログに出さない。T-48「振る舞い 1.」）
+ */
+export async function getLoginSubject(env: Bindings, userId: string): Promise<string | null> {
+  const row = await repo.oldestIdentityOf(env.DB, userId);
+  return row ? `${row.provider}:${row.subject}` : null;
+}
+
 /** 通知向け：メールの宛先。なければ null */
 export async function getNotificationAddress(env: Bindings, userId: string) {
   return repo.findEmail(repo.db(env.DB), userId);
