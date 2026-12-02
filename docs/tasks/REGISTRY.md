@@ -57,7 +57,7 @@
 | T-38 | 輪のリンク | 作業中 | docs/specs/T-38-ring-link.md・docs/tasks/T-38-ring-link.md | #186。仕様書 #258、実装PR #269 |
 | T-39 | LINE グループに貼る募集 | 予約 | | #187 |
 | T-40 | 「今ひま」ワンタップ | 済み | docs/specs/T-40-ima-hima.md | #188 |
-| T-41 | 学生向けの時間帯プリセット | 作業中 | docs/specs/T-41-student-presets.md | #189。仕様書PR |
+| T-41 | 学生向けの時間帯プリセット | 作業中 | docs/specs/T-41-student-presets.md | #189。仕様書 #250・実装 #275 |
 | T-42 | すべての断りに同じ一文 | 予約 | | #190 |
 | T-43 | 成立の演出（思い出カードは別に再検討） | 済み | docs/specs/T-43-meet-moment.md | #191 |
 | T-44 | ログインなしで読める紹介のページ | 作業中 | docs/specs/T-44-landing.md | #192・#199。仕様書 #219、実装PR #222 |
@@ -86,8 +86,8 @@
 | T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 作業中 | docs/specs/T-67-first-time-copy.md | #256。仕様書 #281・実装 #333 |
 | T-68 | グループ（T-38 の輪を続く集まりにする） | 作業中 | docs/specs/T-68-ring-group.md・docs/tasks/T-68-ring-group.md | #178・#260。仕様書PR |
 | T-69 | 会いたいの両想い（おたがい押していたときだけ知らせる） | 作業中 | docs/specs/T-69-mutual-meet-want.md・docs/tasks/T-69-mutual-meet-want.md | #259。仕様書 #268（T-68 から番号を変えた） |
-| T-70 | 募集の outbox の行の ID を UUID の形にそろえる | 作業中 | docs/specs/T-70-outbox-uuid.md・docs/tasks/T-70-outbox-uuid.md | T-64 実装 #263 のレビュー。仕様書PR |
-| T-71 | 掃除の上限の監視とテストの一覧の漏れを直す | 作業中 | docs/specs/T-71-cleanup-monitor-lists.md・docs/tasks/T-71-cleanup-monitor-lists.md | 仕様書PR |
+| T-70 | 募集の outbox の行の ID を UUID の形にそろえる | 作業中 | docs/specs/T-70-outbox-uuid.md・docs/tasks/T-70-outbox-uuid.md | T-64 実装 #263 のレビュー。仕様書 #279・実装 #332 |
+| T-71 | 掃除の上限の監視とテストの一覧の漏れを直す | 作業中 | docs/specs/T-71-cleanup-monitor-lists.md・docs/tasks/T-71-cleanup-monitor-lists.md | 仕様書 #280・実装 #336 |
 | T-72 | iOS アプリの土台（Capacitor・TestFlight・Universal Links） | 作業中 | docs/specs/T-72-ios-app.md・docs/tasks/T-72-ios-app.md | 仕様書 #291・実装PR① |
 | T-73 | iOS アプリのログイン（Sign in with Apple を戻す・Universal Links を有効にする） | 予約 | | #291 で予約 |
 | T-74 | iOS アプリのプッシュ（APNs） | 予約 | | #291 で予約 |

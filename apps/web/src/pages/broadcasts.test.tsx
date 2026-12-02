@@ -16,9 +16,9 @@ const friend = (n: number, name = `友${n}`) => ({
   friendsSince: "2026-10-07T00:00:00.000Z",
 });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const broadcast = (over: Record<string, unknown> = {}) => ({
   id: ID,
@@ -98,9 +98,9 @@ describe("募集の作成", () => {
   it("「昼・夕方・夜」はチップ。押すとそのチップだけが選ばれ、時刻を変えると外れる。終了 24:00 のプリセットも選ばれる", async () => {
     newPage("", [friend(1), friend(2)], {
       "/api/v1/me/presets": json({
-        day: { start: "11:00", end: "15:00" },
-        evening: { start: "16:00", end: "19:00" },
-        night: { start: "20:00", end: "24:00" },
+        day: { start: "11:00", end: "15:00", label: "day" },
+        evening: { start: "16:00", end: "19:00", label: "evening" },
+        night: { start: "20:00", end: "24:00", label: "night" },
       }),
     });
     renderApp();
@@ -284,5 +284,23 @@ describe("募集の詳細の見出し（docs/specs/T-56-motion.md「V-1」）", 
     expect(within(row).getByText("暇な人いる？")).toBeVisible();
     expect(row.parentElement).toBe(name.parentElement);
     expect([...(name.parentElement?.parentElement?.children ?? [])]).not.toContain(badge);
+  });
+});
+
+// 学生の時間帯（docs/specs/T-41-student-presets.md「振る舞い 4.」）
+describe("募集の作成のプリセットのボタン（T-41）", () => {
+  it("ボタンの文字は今の各行の名前で、押すとその行の時刻が入る", async () => {
+    newPage("", [friend(1), friend(2)], {
+      "/api/v1/me/presets": json({
+        day: { start: "11:00", end: "15:00", label: "day" },
+        evening: { start: "15:30", end: "18:00", label: "after_school" },
+        night: { start: "18:30", end: "20:30", label: "after_club" },
+      }),
+    });
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "放課後" }));
+    expect(screen.getByLabelText("開始")).toHaveValue("15:30");
+    expect(screen.getByLabelText("終了")).toHaveValue("18:00");
+    expect(screen.getByRole("button", { name: "部活のあと" })).toBeVisible();
   });
 });

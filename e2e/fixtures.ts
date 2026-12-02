@@ -79,14 +79,15 @@ export function dateLabel(date: string) {
 }
 
 /**
- * ここ暇タブの週の帯のマス（docs/specs/T-55-availability-week-grid.md）。名前は「11/25（水） 夜 …」で始まり、
+ * ここ暇タブの週の帯のマス（docs/specs/T-55-availability-week-grid.md）。名前は「11/25（水） 夜 …」（時間帯の部分は行の今の名前。T-41）で始まり、
  * 続きに状態（ここ暇・くり返しのここ暇・カレンダーで空き）と押すと何が起きるかが入る
  */
-export const availabilityCell = (page: Page, date: string, preset: "昼" | "夕方" | "夜") =>
+export const availabilityCell = (page: Page, date: string, preset: string) =>
   page.getByRole("button", { name: new RegExp(`^${dateLabel(date)} ${preset} `) });
 
 /** ここ暇タブの週の帯で、その日付と時間帯のマスを押して作る（今日から7日より先なら「次の7日」に進む） */
-export async function addAvailability(page: Page, date: string, preset: "昼" | "夕方" | "夜" = "夜") {
+/** preset は行の今の名前（「夜」「4限のあと」など。T-41） */
+export async function addAvailability(page: Page, date: string, preset = "夜") {
   await page.goto("/availability");
   const cell = availabilityCell(page, date, preset);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(new Date());

@@ -1,5 +1,5 @@
 import type { MyAvailability, PresetName, Presets } from "@kokohima/shared";
-import { PRESET_LABELS, PRESET_NAMES, WEEKDAYS } from "./format";
+import { PRESET_NAMES, rowLabel, WEEKDAYS } from "./format";
 import { cellKey, cellState, cellText, hasEnded, isPast, itemsByCell, weekRangeText } from "./week";
 
 // 今見ている7日の自分のここ暇を、画像にして描く（docs/specs/T-79-availability-image.md「3.」）。
@@ -39,7 +39,7 @@ export type ImageCell = { date: string; preset: PresetName; look: "lit" | "empty
 
 /**
  * 7日×昼・夕方・夜のマスの灯り。どのマスに入るかは週の帯と同じ（itemsByCell）。
- * 手動・くり返し・今ひまを区別しない。終わった枠は入れない。灯ったマスの文字は、時間帯どおりなら「暇」、
+ * 手動・くり返し・今ひまを区別しない。終わった枠は入れない。灯ったマスの文字は、時間帯どおり（枠の名前がその行の今の名前と同じ。T-41）なら「暇」、
  * 時刻を指定した枠は開始の時刻、2つ以上は「暇」
  */
 export function imageCells(dates: string[], items: MyAvailability[], presets: Presets, today: string, now: number): ImageCell[] {
@@ -49,7 +49,7 @@ export function imageCells(dates: string[], items: MyAvailability[], presets: Pr
     PRESET_NAMES.map((preset): ImageCell => {
       const cell = { date, preset };
       const state = cellState(byCell.get(cellKey(date, preset)), false, isPast(presets, cell, now));
-      if (state.kind === "one") return { date, preset, look: "lit", text: cellText(cell, state) };
+      if (state.kind === "one") return { date, preset, look: "lit", text: cellText(cell, state, presets) };
       if (state.kind === "many") return { date, preset, look: "lit", text: "暇" };
       return { date, preset, look: state.kind === "past" ? "past" : "empty", text: "" };
     }),
@@ -166,10 +166,19 @@ function text(ctx: DrawContext, value: string, x: number, y: number, size: numbe
   ctx.fillText(value, x, y);
 }
 
-/** 頭の2行（太い主の行と、薄い副の行） */
-function label(ctx: DrawContext, lines: [string, string], x: number, center: number, layout: Layout, align: CanvasTextAlign) {
+/**
+ * 頭の主の行の文字の大きさ。週の帯と同じく、3文字以上の名前（「4限のあと」「バイトのあと」）は1段小さく（0.75倍）し、
+ * それでも頭の幅に収まらなければ収まる大きさ（1文字を1字幅とみなす）まで小さくする（T-41・T-79「3.」）
+ */
+export function headMainSize(value: string, main: number, width: number): number {
+  if (value.length <= 2) return main;
+  return Math.min(main * 0.75, Math.floor(width / value.length));
+}
+
+/** 頭の2行（太い主の行と、薄い副の行）。fit（頭に使える幅）を渡すと、主の行を名前の長さで小さくする（時間帯の頭だけ） */
+function label(ctx: DrawContext, lines: [string, string], x: number, center: number, layout: Layout, align: CanvasTextAlign, fit?: number) {
   const { main, sub } = layout.font;
-  text(ctx, lines[0], x, center - sub * 0.6, main, IMAGE_COLORS.ink, align, true);
+  text(ctx, lines[0], x, center - sub * 0.6, fit === undefined ? main : headMainSize(lines[0], main, fit), IMAGE_COLORS.ink, align, true);
   text(ctx, lines[1], x, center + main * 0.6, sub, IMAGE_COLORS["ink-muted"], align);
 }
 
@@ -179,9 +188,10 @@ function dayLines(date: string): [string, string] {
   return [`${m}/${d}`, WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()] ?? ""];
 }
 
+/** 時間帯の頭：本人の今の名前（「4限のあと」。T-41）と時刻 */
 function presetLines(presets: Presets, preset: PresetName, full: boolean): [string, string] {
   const { start, end } = presets[preset];
-  return [PRESET_LABELS[preset], full ? `${start}〜${end}` : start];
+  return [rowLabel(presets, preset), full ? `${start}〜${end}` : start];
 }
 
 const CELL_FILL: Record<ImageCell["look"], string> = {
@@ -227,12 +237,14 @@ export function drawWeekImage(ctx: DrawContext, input: DrawInput) {
 
   // 列の頭と行の頭
   for (let c = 0; c < columns; c++) {
-    const lines = layout.daysAs === "columns" ? dayLines(days[c] ?? "") : presetLines(input.presets, PRESET_NAMES[c] ?? "day", layout.fullTime);
-    label(ctx, lines, colX(c) + cellW / 2, headCenter, layout, "center");
+    const preset = layout.daysAs !== "columns";
+    const lines = preset ? presetLines(input.presets, PRESET_NAMES[c] ?? "day", layout.fullTime) : dayLines(days[c] ?? "");
+    label(ctx, lines, colX(c) + cellW / 2, headCenter, layout, "center", preset ? cellW : undefined);
   }
   for (let r = 0; r < rows; r++) {
-    const lines = layout.daysAs === "columns" ? presetLines(input.presets, PRESET_NAMES[r] ?? "day", layout.fullTime) : dayLines(days[r] ?? "");
-    label(ctx, lines, sideX, rowY(r) + cellH / 2, layout, "left");
+    const preset = layout.daysAs === "columns";
+    const lines = preset ? presetLines(input.presets, PRESET_NAMES[r] ?? "day", layout.fullTime) : dayLines(days[r] ?? "");
+    label(ctx, lines, sideX, rowY(r) + cellH / 2, layout, "left", preset ? side - gap : undefined);
   }
 
   // マス

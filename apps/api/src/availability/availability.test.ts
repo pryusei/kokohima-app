@@ -61,11 +61,11 @@ describe("時間帯プリセット", () => {
     const a = await u.user();
     const initial = presetsSchema.parse(await (await u.call("GET", "/api/v1/me/presets", { token: a.token })).json());
     expect(initial).toEqual({
-      day: { start: "11:00", end: "15:00" },
-      evening: { start: "16:00", end: "19:00" },
-      night: { start: "19:00", end: "23:00" },
+      day: { start: "11:00", end: "15:00", label: "day" },
+      evening: { start: "16:00", end: "19:00", label: "evening" },
+      night: { start: "19:00", end: "23:00", label: "night" },
     });
-    const next = { ...initial, night: { start: "20:00", end: "24:00" } };
+    const next = { ...initial, night: { start: "20:00", end: "24:00", label: "night" as const } };
     const put = await u.call("PUT", "/api/v1/me/presets", { token: a.token, body: next });
     expect(presetsSchema.parse(await put.json())).toEqual(next);
     for (const night of [
@@ -73,7 +73,10 @@ describe("時間帯プリセット", () => {
       { start: "22:00", end: "22:15" }, // 30分未満
       { start: "23:00", end: "22:00" }, // 日をまたぐ
     ]) {
-      expect((await u.call("PUT", "/api/v1/me/presets", { token: a.token, body: { ...initial, night } })).status).toBe(400);
+      expect(
+        (await u.call("PUT", "/api/v1/me/presets", { token: a.token, body: { ...initial, night: { ...night, label: "night" } } }))
+          .status,
+      ).toBe(400);
     }
   });
 
@@ -408,7 +411,7 @@ describe("みんな", () => {
     await u.befriend(a, b);
     await addPreset(a, "2026-10-11", "night");
     const [item] = (await everyone(b, 7)).items;
-    expect(Object.keys(item ?? {}).sort()).toEqual(["endsAt", "friend", "label", "overlapsMine", "startsAt"]);
+    expect(Object.keys(item ?? {}).sort()).toEqual(["endsAt", "friend", "label", "overlapsMine", "presetLabel", "startsAt"]);
     expect(Object.keys(item?.friend ?? {}).sort()).toEqual(["avatarUrl", "displayName", "id"]);
   });
 
@@ -516,7 +519,9 @@ describe("友達の詳細", () => {
     await u.befriend(a, b);
     await addPreset(a, "2026-10-11", "night");
     const list = slotListSchema.parse(await (await friendSlots(b, a.id)).json());
-    expect(list.items).toEqual([{ startsAt: "2026-10-11T10:00:00.000Z", endsAt: "2026-10-11T14:00:00.000Z", label: "night" }]);
+    expect(list.items).toEqual([
+      { startsAt: "2026-10-11T10:00:00.000Z", endsAt: "2026-10-11T14:00:00.000Z", label: "night", presetLabel: "night" },
+    ]);
   });
 
   it("GET /friends/{friendId}：友達なら表示名と公開設定、友達でない・片方向なら404", async () => {
@@ -574,8 +579,8 @@ describe("ルートの振り分けと他人のID", () => {
       },
     });
     const presetsA = presetsSchema.parse(await (await u.call("GET", "/api/v1/me/presets", { token: a.token })).json());
-    expect(presetsA.night).toEqual({ start: "19:00", end: "23:00" });
-    expect(presetsA.day).toEqual({ start: "11:00", end: "15:00" });
+    expect(presetsA.night).toEqual({ start: "19:00", end: "23:00", label: "night" });
+    expect(presetsA.day).toEqual({ start: "11:00", end: "15:00", label: "day" });
   });
 
   it("認証がなければ401", async () => {
@@ -673,15 +678,16 @@ describe("今ひま（docs/specs/T-40-ima-hima.md）", () => {
     expect((await freeNow(a)).status).toBe(201);
     const page = await everyone(b, 1);
     expect(page.items).toHaveLength(1);
-    expect(Object.keys(page.items[0] ?? {}).sort()).toEqual(["endsAt", "friend", "label", "overlapsMine", "startsAt"]);
+    expect(Object.keys(page.items[0] ?? {}).sort()).toEqual(["endsAt", "friend", "label", "overlapsMine", "presetLabel", "startsAt"]);
     expect(page.items[0]).toMatchObject({
       startsAt: "2026-10-10T00:00:00.000Z",
       endsAt: "2026-10-10T03:00:00.000Z",
       label: null,
+      presetLabel: null,
     });
     const detail = await (await friendSlots(b, a.id, 1)).json();
     expect(detail).toEqual({
-      items: [{ startsAt: "2026-10-10T00:00:00.000Z", endsAt: "2026-10-10T03:00:00.000Z", label: null }],
+      items: [{ startsAt: "2026-10-10T00:00:00.000Z", endsAt: "2026-10-10T03:00:00.000Z", label: null, presetLabel: null }],
       nextCursor: null,
     });
     // 見せない相手には、ここ暇がない相手と同じく何も出ない
@@ -709,5 +715,158 @@ describe("今ひま（docs/specs/T-40-ima-hima.md）", () => {
     const a = await u.user();
     expect((await u.call("POST", "/api/v1/availabilities", { token: a.token, body: { freeNow: false } })).status).toBe(400);
     expect((await u.call("POST", "/api/v1/availabilities", { body: { freeNow: true } })).status).toBe(401);
+  });
+});
+
+describe("学生の時間帯（docs/specs/T-41-student-presets.md）", () => {
+  const UNIVERSITY = {
+    day: { start: "12:00", end: "13:00", label: "lunch_break" },
+    evening: { start: "16:15", end: "19:00", label: "after_4th_period" },
+    night: { start: "19:00", end: "23:00", label: "night" },
+  };
+  const putPresets = (owner: User, body: unknown) => u.call("PUT", "/api/v1/me/presets", { token: owner.token, body });
+  const getPresets = async (owner: User) =>
+    presetsSchema.parse(await (await u.call("GET", "/api/v1/me/presets", { token: owner.token })).json());
+
+  it("名前と時刻を保存して返す", async () => {
+    const a = await u.user();
+    const res = await putPresets(a, UNIVERSITY);
+    expect(res.status).toBe(200);
+    expect(presetsSchema.parse(await res.json())).toEqual(UNIVERSITY);
+    expect(await getPresets(a)).toEqual(UNIVERSITY);
+  });
+
+  it("マイグレーションの前からある行（名前の列を書かずに入れた行）は「昼・夕方・夜」になる", async () => {
+    const a = await u.user();
+    await env.DB.prepare(
+      `INSERT INTO presets (user_id, day_start, day_end, evening_start, evening_end, night_start, night_end, updated_at)
+       VALUES (?, 600, 840, 960, 1140, 1200, 1440, 0)`,
+    )
+      .bind(a.id)
+      .run();
+    expect(await getPresets(a)).toEqual({
+      day: { start: "10:00", end: "14:00", label: "day" },
+      evening: { start: "16:00", end: "19:00", label: "evening" },
+      night: { start: "20:00", end: "24:00", label: "night" },
+    });
+  });
+
+  it("知らない名前・2つの行で同じ名前・余計な項目（外と各行）は400で、保存は変わらない", async () => {
+    const a = await u.user();
+    await putPresets(a, UNIVERSITY);
+    for (const body of [
+      { ...UNIVERSITY, night: { ...UNIVERSITY.night, label: "after_6th_period" } },
+      { ...UNIVERSITY, night: { ...UNIVERSITY.night, label: "4限のあと" } },
+      { ...UNIVERSITY, night: { ...UNIVERSITY.night, label: "after_4th_period" } },
+      { ...UNIVERSITY, group: "university" },
+      { ...UNIVERSITY, userId: crypto.randomUUID() },
+      { ...UNIVERSITY, evening: { ...UNIVERSITY.evening, school: "university" } },
+      // 省いた行の保存してある名前（lunch_break）と重なる
+      { day: { start: "12:00", end: "13:00" }, evening: { start: "16:00", end: "19:00", label: "lunch_break" }, night: UNIVERSITY.night },
+    ]) {
+      const res = await putPresets(a, body);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { code: string }).code).toBe("validation_failed");
+    }
+    expect(await getPresets(a)).toEqual(UNIVERSITY);
+  });
+
+  it("label を省いた行は保存してある名前のまま。今の時刻の検証はそのまま", async () => {
+    const a = await u.user();
+    await putPresets(a, UNIVERSITY);
+    const res = await putPresets(a, {
+      day: { start: "11:30", end: "13:00" },
+      evening: { start: "16:15", end: "19:00" },
+      night: { start: "19:00", end: "23:00", label: "after_part_time_job" },
+    });
+    expect(res.status).toBe(200);
+    expect(await getPresets(a)).toEqual({
+      day: { start: "11:30", end: "13:00", label: "lunch_break" },
+      evening: { start: "16:15", end: "19:00", label: "after_4th_period" },
+      night: { start: "19:00", end: "23:00", label: "after_part_time_job" },
+    });
+    expect((await putPresets(a, { ...UNIVERSITY, day: { start: "12:10", end: "13:00", label: "lunch_break" } })).status).toBe(400);
+  });
+
+  it("ここ暇とくり返しは、その行の今の時刻と名前で作る。名前を変えても、すでにある枠とルールは変わらない", async () => {
+    const a = await u.user();
+    await putPresets(a, { ...UNIVERSITY, day: { start: "11:00", end: "15:00", label: "day" } });
+    // 1行めは昼のまま、2行めは4限のあと
+    const created = await addPreset(a, "2026-10-12", "evening");
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({
+      startsAt: "2026-10-12T07:15:00.000Z",
+      endsAt: "2026-10-12T10:00:00.000Z",
+      label: null,
+      presetLabel: "after_4th_period",
+    });
+    expect(await (await addPreset(a, "2026-10-12", "day")).json()).toMatchObject({ label: "day", presetLabel: "day" });
+    const rule = await u.call("POST", "/api/v1/recurrence-rules", { token: a.token, body: { weekday: 5, preset: "evening" } });
+    expect(await rule.json()).toMatchObject({ start: "16:15", end: "19:00", label: null, presetLabel: "after_4th_period" });
+
+    // 名前と時刻を変えても、すでにある枠とルールは作ったときのまま
+    await putPresets(a, {
+      day: { start: "11:00", end: "15:00", label: "day" },
+      evening: { start: "15:30", end: "18:00", label: "after_school" },
+      night: { start: "18:30", end: "20:30", label: "after_club" },
+    });
+    const items = await mine(a, 7);
+    expect(items.map((i) => [i.source, i.startsAt, i.label, i.presetLabel])).toEqual([
+      ["manual", "2026-10-12T02:00:00.000Z", "day", "day"],
+      ["manual", "2026-10-12T07:15:00.000Z", null, "after_4th_period"],
+      ["recurrence", "2026-10-16T07:15:00.000Z", null, "after_4th_period"],
+    ]);
+    const rules = recurrenceRuleListSchema.parse(await (await u.call("GET", "/api/v1/recurrence-rules", { token: a.token })).json());
+    expect(rules.items[0]).toMatchObject({ start: "16:15", end: "19:00", label: null, presetLabel: "after_4th_period" });
+  });
+
+  it("友達の枠（みんな・友達の詳細）に学生の名前の presetLabel が出て、label は null。まとめた枠の名前が違えば null", async () => {
+    const a = await u.user();
+    const b = await u.user();
+    await u.befriend(a, b);
+    await putPresets(a, UNIVERSITY);
+    await addPreset(a, "2026-10-11", "evening"); // 4限のあと 07:15〜10:00Z
+    await addPreset(a, "2026-10-11", "night"); // 夜 10:00〜14:00Z（接するのでまとまる）
+    await addPreset(a, "2026-10-12", "evening");
+    const items = (await everyone(b, 7)).items;
+    expect(items.map((i) => [i.startsAt, i.endsAt, i.label, i.presetLabel])).toEqual([
+      ["2026-10-11T07:15:00.000Z", "2026-10-11T14:00:00.000Z", null, null],
+      ["2026-10-12T07:15:00.000Z", "2026-10-12T10:00:00.000Z", null, "after_4th_period"],
+    ]);
+    const detail = slotListSchema.parse(await (await friendSlots(b, a.id)).json());
+    expect(detail.items.at(-1)).toEqual({
+      startsAt: "2026-10-12T07:15:00.000Z",
+      endsAt: "2026-10-12T10:00:00.000Z",
+      label: null,
+      presetLabel: "after_4th_period",
+    });
+  });
+
+  it("他人のIDでは取得・更新できない。見せていない学生の名前の枠は、Aのどの一覧にも出ない", async () => {
+    const a = await u.user();
+    const b = await u.user();
+    await u.befriend(a, b);
+    await putPresets(b, UNIVERSITY);
+    // Aのトークンの PUT はAの行だけを変え、Bを指す項目は400
+    expect((await putPresets(a, { ...UNIVERSITY, userId: b.id })).status).toBe(400);
+    const own = await putPresets(a, {
+      day: { start: "15:30", end: "18:00", label: "after_school" },
+      evening: { start: "18:30", end: "20:30", label: "after_club" },
+      night: { start: "21:00", end: "23:30", label: "after_part_time_job" },
+    });
+    expect(own.status).toBe(200);
+    expect(await getPresets(b)).toEqual(UNIVERSITY);
+    expect((await getPresets(a)).day.label).toBe("after_school");
+
+    await addPreset(b, "2026-10-11", "evening");
+    await u.call("POST", "/api/v1/recurrence-rules", { token: b.token, body: { weekday: 1, preset: "day" } });
+    await hide(b, a);
+    expect((await everyone(a, 14)).items).toHaveLength(0);
+    expect(slotListSchema.parse(await (await friendSlots(a, b.id)).json()).items).toHaveLength(0);
+    expect(await mine(a, 14)).toHaveLength(0);
+    // 見せない相手は、ここ暇がない相手と同じ応答
+    const c = await u.user();
+    await u.befriend(c, a);
+    expect(await (await friendSlots(a, b.id)).text()).toBe(await (await friendSlots(a, c.id)).text());
   });
 });

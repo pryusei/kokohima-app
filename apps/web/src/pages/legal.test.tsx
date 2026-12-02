@@ -608,6 +608,16 @@ describe("リンクの置き場所", () => {
     expect(document.body.textContent).toContain(`うまくいかなかったときは、退会から${RETENTION.withdrawalCalendarRetryHours}時間までやり直します`);
   });
 
+  it("プライバシー ポリシー：友達には時刻の範囲と時間帯の名前が見えると書く（T-41 決めたこと9）", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const fourth = clause("4. ほかの利用者に見えるもの").textContent;
+    expect(fourth).toContain("「ここ暇」（時刻の範囲と、「夜」「4限のあと」などの時間帯の名前）が見えます");
+    expect(fourth).not.toContain("時刻の範囲だけ");
+  });
+
   it("招待リンクの受け口：lookup が終わってからリンクを出し、開いて戻っても招待を続けられる", async () => {
     window.history.replaceState(null, "", "/invite#t=secret-invite-token");
     let release: () => void = () => {};

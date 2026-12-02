@@ -13,13 +13,14 @@ import { Link } from "../ui/Link";
 import { useOnline } from "../ui/online";
 import { useResultBand, type BandMessage } from "../ui/ResultBand";
 import { MotionRow, useRowExits } from "../ui/RowMotion";
-import { formatDate, localDateOf, PRESET_LABELS, PRESET_NAMES, WEEKDAYS } from "./format";
+import { formatDate, localDateOf, PRESET_NAMES, rowLabel, WEEKDAYS } from "./format";
 import { showShareImageEntry } from "./imageExport";
 import { mineQuery, presetsQuery, rulesQuery, today as todayOf } from "./queries";
 import { RecurrenceSheet, ruleSummary } from "./RecurrenceSheet";
 import { createErrorText, TimeRangeSheet } from "./TimeRangeSheet";
 import {
   cellKey,
+  cellLabel,
   cellName,
   cellOf,
   cellState,
@@ -72,8 +73,6 @@ type Change =
   | { kind: "unexcept"; cell: Cell; item: MyAvailability };
 
 const FAILED_TEXT = "変更できませんでした。もう一度お試しください。";
-
-const cellLabel = (cell: Cell) => `${formatDate(cell.date)} ${PRESET_LABELS[cell.preset]}`;
 
 /** マスの操作の useMutation の目印。送っている操作が残っている間は、読み直さない */
 const WEEK_CHANGE_KEY = ["availability", "week-change"] as const;
@@ -166,7 +165,7 @@ function useWeekChanges(date: string, presets: Presets, showToast: (m: BandMessa
         const replaced = itemKey(context.added);
         queryClient.setQueryData<MyList>(mineKey, (list) => list && { ...list, items: list.items.map((i) => (itemKey(i) === replaced ? result : i)) });
       }
-      const label = cellLabel(c.cell);
+      const label = cellLabel(c.cell, presets);
       switch (c.kind) {
         case "create":
           if (result) showToast({ text: `${label}をここ暇にしました`, undo: () => change.mutate({ kind: "cancel", cell: c.cell, item: result, undo: true }) });
@@ -263,7 +262,7 @@ const CellButton = memo(function CellButton({
         recurring ? "border-dashed" : ""
       } ${pop && on ? "motion-safe:animate-kh-pop" : ""}`}
     >
-      <span aria-hidden="true">{cellText(cell, state)}</span>
+      <span aria-hidden="true">{cellText(cell, state, presets)}</span>
       {state.kind === "empty" && state.free && <span aria-hidden="true" className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-meet" />}
     </button>
   );
@@ -273,11 +272,13 @@ const CellButton = memo(function CellButton({
 function CellSheet({
   cell,
   items,
+  presets,
   onChange,
   onClose,
 }: {
   cell: Cell;
   items: MyAvailability[];
+  presets: Presets;
   onChange: (c: Change, options?: { onError?: () => void }) => void;
   onClose: () => void;
 }) {
@@ -286,7 +287,7 @@ function CellSheet({
   // 押した行が閉じてフォーカスが外れたら、次の行の同じボタン（なければシートの見出し）へ（docs/specs/T-47-a11y.md「5.」）
   const focusNextRow = useFocusNextRow();
   return (
-    <BottomSheet title={cellLabel(cell)} label={cellLabel(cell)} onClose={onClose}>
+    <BottomSheet title={cellLabel(cell, presets)} label={cellLabel(cell, presets)} onClose={onClose}>
       <ul aria-label="このマスのここ暇" className="rounded-l border border-line px-4">
         {exits.rows.map((row) => {
           const item = row.item;
@@ -394,7 +395,10 @@ const WeekGrid = memo(function WeekGrid({
         {PRESET_NAMES.map((preset: PresetName, row) => (
           <tr key={preset}>
             <th scope="row" className="text-left text-xs font-normal text-ink-muted">
-              <span className="block text-s font-bold text-ink">{PRESET_LABELS[preset]}</span>
+              {/* 本人の今の名前。3文字以上（「4限のあと」「バイトのあと」）は小さくして2行に折り返し、見出しの幅を変えない（T-41） */}
+              <span className={`block font-bold leading-tight text-ink ${rowLabel(presets, preset).length > 2 ? "text-xs" : "text-s"}`}>
+                {rowLabel(presets, preset)}
+              </span>
               {/* 名前の下に開始と終了の2行。それぞれ折り返さない（docs/specs/T-67-first-time-copy.md「2.」） */}
               <span aria-hidden="true" className="block whitespace-nowrap tabular-nums">
                 {presets[preset].start}
@@ -603,6 +607,7 @@ export function WeekPlanner() {
         <CellSheet
           cell={openCell}
           items={openCellItems}
+          presets={presets}
           onChange={mutate}
           onClose={() => setOpen(null)}
         />

@@ -13,9 +13,9 @@ const RULE_ID = "44444444-4444-4444-8444-444444444444";
 const NEW_ID = "55555555-5555-4555-8555-555555555555";
 const empty = json({ items: [], nextCursor: null });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const manual = {
   source: "manual",
@@ -541,5 +541,94 @@ describe("初めての人の案内と行の時刻（T-67）", () => {
     expect(within(sheet).getByText("時間を決めてここ暇にする")).toBeVisible();
     expect(within(sheet).getByRole("button", { name: "ここ暇にする" })).toBeVisible();
     expect(screen.queryByText(/時間を細かく決めて入れる/)).toBeNull();
+  });
+});
+
+// 学生の時間帯（docs/specs/T-41-student-presets.md「振る舞い 3.」）
+describe("時間帯の名前（T-41）", () => {
+  const student = json({
+    day: { start: "12:00", end: "13:00", label: "lunch_break" },
+    evening: { start: "16:15", end: "19:00", label: "after_4th_period" },
+    night: { start: "21:00", end: "23:30", label: "after_part_time_job" },
+  });
+
+  it("行の見出しに今の名前。いちばん長い「バイトのあと」でも21マスのまま", async () => {
+    tab({ "/api/v1/me/presets": student, "/api/v1/availabilities": empty });
+    renderApp();
+    const table = await screen.findByRole("table", { name: /ここ暇の週の帯/ });
+    await waitFor(() =>
+      expect(within(table).getAllByRole("rowheader").map((h) => h.textContent)).toEqual([
+        "昼休み12:00〜13:0012:00〜13:00",
+        "4限のあと16:15〜19:0016:15〜19:00",
+        "バイトのあと21:00〜23:3021:00〜23:30",
+      ]),
+    );
+    // 見出しの幅は T-67 の w-12 のまま（終了の時刻が入る幅。docs/specs/T-67-first-time-copy.md「2.」）。長い名前は小さくして折り返す
+    expect(within(table).getAllByRole("columnheader")[0]?.className).toMatch(/\bw-12\b/);
+    expect(within(table).getAllByRole("rowheader")[2]?.firstElementChild?.className).toMatch(/\btext-xs\b/);
+    expect(within(table).getAllByRole("button")).toHaveLength(21);
+    expect(await cell("10/14（水） 4限のあと")).toHaveAccessibleName("10/14（水） 4限のあと 16:15〜19:00。押すとここ暇にする");
+  });
+
+  it("マスを押すと、その行で作り、下の一文に今の名前を出す", async () => {
+    const created = {
+      source: "manual",
+      id: NEW_ID,
+      date: null,
+      startsAt: "2026-10-14T07:15:00.000Z",
+      endsAt: "2026-10-14T10:00:00.000Z",
+      label: null,
+      presetLabel: "after_4th_period",
+      freeNow: false,
+    };
+    const { calls } = tab({
+      "/api/v1/me/presets": student,
+      "/api/v1/availabilities": ({ init }) =>
+        init.method === "POST" ? json(created, 201)() : json({ items: [], nextCursor: null })(),
+    });
+    renderApp();
+    await userEvent.click(await cell("10/14（水） 4限のあと"));
+    expect(await screen.findByText("10/14（水） 4限のあとをここ暇にしました")).toBeVisible();
+    const post = sent(calls, "POST", "/api/v1/availabilities")[0];
+    expect(JSON.parse(String(post?.init.body))).toEqual({ date: "2026-10-14", preset: "evening" });
+  });
+});
+
+describe("くり返しのシートの名前（T-41）", () => {
+  it("一覧・要約は作ったときの名前、追加の選択肢は今の各行の名前", async () => {
+    const rule = {
+      id: RULE_ID,
+      weekday: 5,
+      start: "16:15",
+      end: "19:00",
+      label: null,
+      presetLabel: "after_4th_period",
+      timezone: "Asia/Tokyo",
+      exceptions: [],
+      createdAt: "2026-10-01T00:00:00.000Z",
+    };
+    tab({
+      "/api/v1/me/presets": json({
+        day: { start: "12:00", end: "13:00", label: "lunch_break" },
+        evening: { start: "16:15", end: "19:00", label: "after_4th_period" },
+        night: { start: "19:00", end: "23:00", label: "night" },
+      }),
+      "/api/v1/availabilities": empty,
+      "/api/v1/recurrence-rules": json({ items: [rule], nextCursor: null }),
+    });
+    renderApp();
+    const link = await screen.findByRole("button", { name: /^くり返し/ });
+    await waitFor(() => expect(link).toHaveTextContent("くり返し毎週金 4限のあと1つ ›"));
+    await userEvent.click(link);
+    const sheet = screen.getByRole("dialog", { name: "くり返し" });
+    expect(await within(sheet).findByText("毎週金曜 4限のあと 16:15〜19:00")).toBeVisible();
+    await userEvent.click(within(sheet).getByRole("button", { name: "＋ くり返しを追加する" }));
+    const add = screen.getByRole("dialog", { name: "くり返しを追加" });
+    expect(within(within(add).getByLabelText("時間帯")).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "昼休み",
+      "4限のあと",
+      "夜",
+      "時刻を指定",
+    ]);
   });
 });

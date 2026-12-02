@@ -1,8 +1,8 @@
-import { DEFAULT_PRESETS, type FreeSlot, type MyAvailability, type PresetName, type Presets } from "@kokohima/shared";
-import { addDays, formatDate, formatSlot, formatTime, localDateOf, localInstant, PRESET_LABELS, PRESET_NAMES, startOfLocalDay } from "./format";
+import { DEFAULT_PRESETS, legacyLabelOf, type FreeSlot, type MyAvailability, type PresetName, type Presets } from "@kokohima/shared";
+import { addDays, formatDate, formatSlot, formatTime, localDateOf, localInstant, PRESET_NAMES, rowLabel, slotLabelOf, startOfLocalDay } from "./format";
 
 // ここ暇タブの週の帯（docs/specs/T-55-availability-week-grid.md「振る舞い」）。画面に依らない計算だけを置く
-// マス＝日付×時間帯（昼・夕方・夜）。自分のここ暇を、どのマスに入れるかを決める
+// マス＝日付×時間帯（1・2・3行め。名前は本人の今の各行の名前。T-41）。自分のここ暇を、どのマスに入れるかを決める
 
 /** 1枚に出す日数と、見られる週の数（今日から14日。自分のここ暇の一覧の範囲と同じ） */
 export const WEEK_DAYS = 7;
@@ -32,17 +32,27 @@ export const presetRange = (presets: Presets, date: string, preset: PresetName) 
 /** 「19:00〜23:00」 */
 export const presetTime = (presets: Presets, preset: PresetName) => `${presets[preset].start}〜${presets[preset].end}`;
 
+type Labeled = Pick<MyAvailability, "label"> & Partial<Pick<MyAvailability, "presetLabel">>;
+
+/** 枠の名前と同じ名前の、今の行（なければ null。docs/specs/T-41-student-presets.md「振る舞い 3.」） */
+export function rowOfLabel(item: Labeled, presets: Presets): PresetName | null {
+  const label = slotLabelOf(item);
+  if (!label) return null;
+  return PRESET_NAMES.find((row) => presets[row].label === label) ?? null;
+}
+
 /**
  * ここ暇がどのマスに入るか。
  * - 日付は開始の日付。今日より前に始まった枠（今から暇）は今日に入れる
- * - プリセットの名前（label）があれば、その時間帯
- * - なければ（時刻を指定して作った枠）、その日の今のプリセットのうち重なりの一番長い時間帯。重ならなければ一番近い時間帯。
- *   同じなら早い時間帯
+ * - 枠の名前（presetLabel）が今のどれかの行の名前と同じなら、その行
+ * - 同じ行がなければ（時刻を指定して作った枠・名前を変えたあとの枠）、その日の今のプリセットのうち重なりの一番長い時間帯。
+ *   重ならなければ一番近い時間帯。同じなら早い時間帯
  */
-export function cellOf(item: Pick<MyAvailability, "startsAt" | "endsAt" | "label">, presets: Presets, today: string): Cell {
+export function cellOf(item: Pick<MyAvailability, "startsAt" | "endsAt"> & Labeled, presets: Presets, today: string): Cell {
   const startDate = localDateOf(item.startsAt);
   const date = startDate < today ? today : startDate;
-  if (item.label) return { date, preset: item.label };
+  const row = rowOfLabel(item, presets);
+  if (row) return { date, preset: row };
   const start = Math.max(Date.parse(item.startsAt), startOfLocalDay(date));
   const end = Date.parse(item.endsAt);
   let best: PresetName = "day";
@@ -80,7 +90,7 @@ export const isPast = (presets: Presets, cell: Cell, now: number) => presetRange
 export const hasEnded = (item: Pick<MyAvailability, "endsAt">, now = Date.now()) => Date.parse(item.endsAt) <= now;
 
 /** 枠の時刻だけ（「20:30〜23:30」） */
-export const itemTime = (item: Pick<MyAvailability, "startsAt" | "endsAt">) => formatSlot({ ...item, label: null });
+export const itemTime = (item: Pick<MyAvailability, "startsAt" | "endsAt">) => formatSlot({ startsAt: item.startsAt, endsAt: item.endsAt });
 
 /** 枠の開始の時刻（「20:30」） */
 export const itemStart = (item: Pick<MyAvailability, "startsAt">) => formatTime(item.startsAt);
@@ -97,9 +107,12 @@ export function cellState(items: MyAvailability[] | undefined, free: boolean, pa
   return { kind: "many", items };
 }
 
+/** マスの日付と時間帯の名前（「11/25（水） 4限のあと」）。シートの題・下に出す一文にも使う */
+export const cellLabel = (cell: Cell, presets: Presets = DEFAULT_PRESETS) => `${formatDate(cell.date)} ${rowLabel(presets, cell.preset)}`;
+
 /** マスの読み上げの名前。日付・時間帯・状態・押すと何が起きるか */
 export function cellName(cell: Cell, state: CellState, presets: Presets = DEFAULT_PRESETS) {
-  const base = `${formatDate(cell.date)} ${PRESET_LABELS[cell.preset]}`;
+  const base = cellLabel(cell, presets);
   switch (state.kind) {
     case "past":
       return `${base} 過ぎた時間帯`;
@@ -114,22 +127,23 @@ export function cellName(cell: Cell, state: CellState, presets: Presets = DEFAUL
   }
 }
 
-/** マスの中に出す短い文字。時間帯に合う枠は「暇」、時刻を指定した枠は開始の時刻、2つ以上は数 */
-export function cellText(cell: Cell, state: CellState) {
-  if (state.kind === "one") return state.item.label === cell.preset ? "暇" : itemStart(state.item);
+/** マスの中に出す短い文字。枠の名前がその行の名前と同じなら「暇」、違えば開始の時刻、2つ以上は数 */
+export function cellText(cell: Cell, state: CellState, presets: Presets = DEFAULT_PRESETS) {
+  if (state.kind === "one") return slotLabelOf(state.item) === presets[cell.preset].label ? "暇" : itemStart(state.item);
   if (state.kind === "many") return `${state.items.length}つ`;
   return "";
 }
 
 /**
- * 取り消したここ暇を戻すときに送る本文。プリセットの名前があり、時刻が今のプリセットと同じなら日付とプリセット
+ * 取り消したここ暇を戻すときに送る本文。枠の名前が今のある行の名前と同じで、時刻もその行と同じなら日付とその行
  * （名前を残す）。違えば開始・終了の時刻
  */
 export function restoreBody(item: MyAvailability, presets: Presets) {
-  if (item.label) {
+  const row = rowOfLabel(item, presets);
+  if (row) {
     const date = localDateOf(item.startsAt);
-    const range = presetRange(presets, date, item.label);
-    if (range.start === Date.parse(item.startsAt) && range.end === Date.parse(item.endsAt)) return { date, preset: item.label };
+    const range = presetRange(presets, date, row);
+    if (range.start === Date.parse(item.startsAt) && range.end === Date.parse(item.endsAt)) return { date, preset: row };
   }
   return { startsAt: item.startsAt, endsAt: item.endsAt };
 }
@@ -143,7 +157,8 @@ export function draftItem(presets: Presets, cell: Cell): MyAvailability {
     date: null,
     startsAt: new Date(range.start).toISOString(),
     endsAt: new Date(range.end).toISOString(),
-    label: cell.preset,
+    label: legacyLabelOf(presets[cell.preset].label),
+    presetLabel: presets[cell.preset].label,
     freeNow: false,
   };
 }
