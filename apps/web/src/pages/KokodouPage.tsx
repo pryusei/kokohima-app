@@ -12,11 +12,11 @@ import { displayNameOf, meGateQuery } from "../account/me";
 import { ApiError, apiFetch, apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { useAuth } from "../auth/AuthProvider";
-import { LoginButtons } from "../auth/LoginButtons";
+import { GuestLoginPrompt } from "../guest/GuestLoginPrompt";
+import { GuestSample } from "../guest/GuestSample";
 import { counterRange, CounterTimeFields, useCounterTime } from "../invitations/CounterTimeFields";
 import { formatRange, KIND_LABELS, linkLabel } from "../invitations/format";
 import { withOpenExternalBrowser } from "../line/line";
-import { InAppBrowserNotice } from "../line/InAppBrowserNotice";
 import { navigate, useLocation } from "../router";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
@@ -27,7 +27,7 @@ import { ResponseButtons } from "../ui/HeadCount";
 import { LegalLinks } from "./LegalDocument";
 
 // 誘いのリンクの受け口（docs/specs/T-37-invite-from-invitation.md「6.」）。/invite と同じく、ログインの振り分けと名前の画面より前に描く。
-// ログインの前は送り手の名前・アイコン・「ここどう？」・日時・3つの返事だけ。エリア・ひとこと・リンクはログインのあとにだけ見せる
+// エリア・ひとこと・リンクはログインのあとにだけ見せる。ゲストページの見本は作り物のデータ（T-80）。
 
 type Reply = "accept" | "decline" | "counter";
 const REPLIES: { value: Reply; label: string }[] = [
@@ -72,7 +72,7 @@ function Heading({ invite }: { invite: LinkInviteLookupResponse }) {
 }
 
 /** ログインの前：返事を押すとログインのボタンが出る。returnTo は返事の種類だけ（秘密ではない） */
-function BeforeLogin({ token }: { token: string | null }) {
+function BeforeLogin({ token, inviterName }: { token: string | null; inviterName: string }) {
   const [reply, setReply] = useState<Reply | null>(null);
   return (
     <>
@@ -85,14 +85,21 @@ function BeforeLogin({ token }: { token: string | null }) {
       </ResponseButtons>
       {reply && (
         <div className="flex flex-col gap-3">
-          {/* トークンがあるときだけ（ないと、開き直した先でリンクの Cookie がなく使えないリンクになる。T-28） */}
-          {token && (
-            <InAppBrowserNotice reopenHref={withOpenExternalBrowser(`/kokodou#${new URLSearchParams({ t: token })}`)} />
+          <GuestLoginPrompt
+            key={reply}
+            lead="返事をするにはログインしてください"
+            returnTo={`/kokodou?reply=${reply}`}
+            lineReopenHref={token ? withOpenExternalBrowser(`/kokodou#${new URLSearchParams({ t: token })}`) : null}
+          />
+          {reply === "decline" && (
+            <p className="text-s text-ink-muted">
+              ログインしないで閉じても、{inviterName}さんには何も届きません。期限が来ると静かに終わります。
+            </p>
           )}
-          <p className="text-ink-muted">返事をするにはログインしてください</p>
-          <LoginButtons returnTo={`/kokodou?reply=${reply}`} />
         </div>
       )}
+      <GuestSample />
+      <LegalLinks consent={reply !== null} />
     </>
   );
 }
@@ -238,7 +245,7 @@ export function KokodouPage() {
     else setState({ kind: result.kind === "network" ? "lookupNetwork" : result.kind });
   });
 
-  const canLogIn = state.kind === "ready" && status !== "authenticated" && status !== "checking";
+  const showGuestPreview = state.kind === "ready" && status !== "authenticated" && status !== "checking";
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-6 py-12">
@@ -262,12 +269,11 @@ export function KokodouPage() {
           ) : status === "checking" ? (
             <Loading />
           ) : (
-            <BeforeLogin token={token} />
+            <BeforeLogin token={token} inviterName={displayNameOf(state.invite.inviter.displayName)} />
           )}
         </>
       )}
-      {/* 同意の1行は、ログインのボタンを出せるとき（使えるリンクで、未ログイン）だけ。ほかはリンクだけ（T-19「4.」） */}
-      {state.kind !== "loading" && <LegalLinks consent={canLogIn} />}
+      {state.kind !== "loading" && !showGuestPreview && <LegalLinks consent={false} />}
     </main>
   );
 }

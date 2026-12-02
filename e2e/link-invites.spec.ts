@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { expect, friendList, loginAs, newUser, sheet, test, uniqueName, type E2EUser } from "./fixtures";
+import { expect, friendList, loginAs, newPage, newUser, sheet, test, uniqueName, type E2EUser } from "./fixtures";
 
 // T-37 誘いから始まる招待（docs/specs/T-37-invite-from-invitation.md「E2Eテスト」）。WebKit（@iphone）では回さない
 // 日付は明日（Asia/Tokyo）を使う
@@ -33,12 +33,27 @@ async function createLinkInvite(a: E2EUser, message = "ここのカレーどう�
 /** ログインしていない別のブラウザで開く */
 async function openAnonymously(browser: Browser, url: string) {
   const context = await browser.newContext();
-  const page = await context.newPage();
+  const page = await newPage(context);
   await page.goto(url);
   return { context, page };
 }
 
 const sentLinks = (page: Page) => page.getByRole("list", { name: "リンクで送った誘い" });
+
+test("未ログインで見本を見て「今回は難しい」を押し、閉じると送り手には返事待ちのまま", async ({ browser }) => {
+  const a = await newUser(browser, "A");
+  const url = await createLinkInvite(a);
+  const b = await openAnonymously(browser, url);
+  await expect(b.page.getByRole("region", { name: "ここ暇の見本" })).toBeVisible();
+  await expect(b.page.getByRole("link", { name: /でログイン$/ })).toHaveCount(0);
+  await b.page.getByRole("button", { name: "今回は難しい" }).click();
+  await expect(b.page.getByRole("link", { name: "LINEでログイン" })).toBeVisible();
+  await expect(b.page.getByText(`ログインしないで閉じても、${a.displayName}さんには何も届きません。期限が来ると静かに終わります。`)).toBeVisible();
+  await b.context.close();
+
+  await a.page.goto("/invites?tab=sent");
+  await expect(sentLinks(a.page).getByText("返事待ち")).toBeVisible();
+});
 
 test("A が誘いのリンクを作り、未ログインの B が開いて「行く」→ ログインして名前を決めて返事 → 決まって友達になる", async ({ browser }) => {
   const a = await newUser(browser, "A");
@@ -133,7 +148,7 @@ test("LINEのアプリ内ブラウザで誘いのリンクを開くと、返事�
   const context = await browser.newContext({
     userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/15.2.0",
   });
-  const page = await context.newPage();
+  const page = await newPage(context);
   await page.goto(url);
   await expect(page.getByText(`${a.displayName}さんから`)).toBeVisible();
   await page.getByRole("button", { name: "行く" }).click();

@@ -212,7 +212,10 @@ export function invitationRoutes() {
     rateLimit({ group: "link_invite_lookup", limiter: "RL_PUBLIC", by: "ip" }),
     async (c) => {
       const body = linkInviteLookupRequestSchema.safeParse((await json(c)) ?? {});
-      // 形の正しくない本文も、使えないリンクと同じ404（長すぎるトークンも）
+      // 余分な項目はリンクを引く前に400（T-80）。長すぎるトークンなどは使えないリンクと同じ404
+      if (!body.success && body.error.issues.some((issue) => issue.code === "unrecognized_keys")) {
+        return validationFailed(c, body.error);
+      }
       const token = body.success ? (body.data.token ?? getLinkInviteCookie(c)) : undefined;
       const found = await linkInvites.lookupLinkInvite(ctx(c), token, await optionalActiveViewerId(c));
       if (!found || !token) {

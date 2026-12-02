@@ -54,7 +54,7 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 | POST | `/api/v1/link-invites` | Bearer（`requireActiveSession`） | JSON：`createLinkInviteRequestSchema` `{ startsAt, endsAt, area, message, url, expiresIn }` | 201：`createdLinkInviteSchema` `{ id, shareUrl, startsAt, endsAt, area, message, url, expiresAt, createdAt }` | 400、409 `invalid_state`（表示名が未設定）、429 `rate_limited`（`Retry-After`） |
 | GET | `/api/v1/link-invites` | Bearer | query：`limit`、`cursor` | 200：`{ items: linkInviteSchema[], nextCursor }`（返事待ちのものだけ。作成日時の新しい順。`shareUrl` は含まない） | 400 |
 | POST | `/api/v1/link-invites/{id}/revoke` | Bearer（`requireActiveSession`） | なし | 204（自分の返事待ち・無効化済み・期限切れ） | 404（他人の・存在しない・掃除で消えた）、409 `invalid_state`（返事が来たあと） |
-| POST | `/api/v1/link-invites/lookup` | なし（Origin）。Bearer があれば読む | JSON：`linkInviteLookupRequestSchema` `{ token? }`（省略時は Cookie のトークン） | 200：`linkInviteLookupResponseSchema`（下記。Cookie を発行） | 404 `not_found`、401（Origin 不一致）、429 `rate_limited` |
+| POST | `/api/v1/link-invites/lookup` | なし（Origin）。Bearer があれば読む | JSON：`linkInviteLookupRequestSchema` `{ token? }`（strict。省略時は Cookie のトークン） | 200：`linkInviteLookupResponseSchema`（下記。Cookie を発行） | 400（余分な項目。T-80）、404 `not_found`、401（Origin 不一致）、429 `rate_limited` |
 | POST | `/api/v1/link-invites/responses` | Bearer＋Origin（`requireActiveSession`） | JSON：`respondLinkInviteRequestSchema` `{ linkInviteId, response }`（下記） | 201：`directInviteSchema`（閲覧者から見て `received`）、`Location: /api/v1/direct-invites/{id}` | 400、404 `not_found`、409 `invalid_state`（自分のリンク、閲覧者の表示名が未設定） |
 
 ### 入力
@@ -148,9 +148,11 @@ issue #185 の持ち主の案（1〜5）、#178 の持ち主の決定（14）と
 - 使えないリンク（404）：「このリンクは使えません」と「送った人に新しいリンクをもらってください」の1種類（赤を使わない）。429 と通信エラーは `/invite` と同じ文言。
 - ログインの前（決めたこと2・6）：
   - 送り手のアイコンと名前（未設定はない。作るときに名前が要るため）、「ここどう？」、日時（「11/30（土） 19:00〜23:00」）。
-  - 返事のボタン3つ：「行く」「今回は難しい」「この時間なら」。押すと、ボタンの下にログインのボタン（`LoginButtons`。LINE が最初。T-32）と1行「返事をするにはログインしてください」。`returnTo` は `/kokodou?reply=<accept|decline|counter>`（返事の種類だけ。秘密ではない）。
+  - 返事のボタン3つ：「行く」「今回は難しい」「この時間なら」。押すと、1行「返事をするにはログインしてください」にフォーカスが移り、ログインのボタンが出る（`GuestLoginPrompt`。LINE が最初。T-32）。`returnTo` は `/kokodou?reply=<accept|decline|counter>`（返事の種類だけ。秘密ではない）。
   - LINE の中のブラウザの帯は T-28・T-32 と同じ条件で、返事を押して出るログインのボタンの上に出す（「ブラウザで開き直す」は `/kokodou?openExternalBrowser=1#t=<トークン>`）。
-  - 画面の下に利用規約とプライバシー ポリシーへのリンクと同意の1行（T-19「4.」。ログイン画面と同じ）。
+  - 「今回は難しい」を選んだときだけ、ログインのボタンの下に「ログインしないで閉じても、〇〇さんには何も届きません。期限が来ると静かに終わります。」を出す。〇〇は送り手の表示名。「行く」「この時間なら」に選び直すと消す（T-80 決めたこと7）。
+  - 返事のボタンとログインの案内のあとに、見本「ここ暇って？」を出す。見本は作り物のデータで、API は呼ばない（T-80「6.」）。
+  - 見本の下に利用規約とプライバシー ポリシーへのリンクを置く。同意の1行は、返事を押してログインのボタンを出しているときだけ表示する（T-19「4.」、T-80「2.」）。
 - ログインのあと（`reply` があってもなくても）：返事を確かめる画面。
   - 送り手のアイコンと名前、日時、エリア・ひとこと・リンクのドメイン（`details`。決めたこと7）。
   - 返事の3つ（`reply` のものを選んだ状態。変えられる）。「この時間なら」は代わりの開始・終了を選ぶ（T-04 の詳細と同じ部品）。
