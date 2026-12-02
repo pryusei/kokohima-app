@@ -129,8 +129,9 @@ export async function countWithinLimit(
 
 /**
  * お知らせごとに1回だけ、1日の数（user_id が key の counter の行。day は UTC の日付）を1つ増やし、上限に収まったかを返す。
- * limit が null なら上限なしで数える。'n:<id>' の印の行（channel は claim）があれば、すでに数えた（再試行）として true。
- * 上限で止まったときは印を消すので、同じ日のうちの再試行でも、もう一度上限で確かめる
+ * limit が null なら上限なしで数える。'n:<id>' の印の行（channel は claim）は、数えられたときだけ同じ batch（1つのトランザクション）で入れる。
+ * 印があれば、すでに数えた（再試行・重複の配信）として true。上限で止まったときは印を残さないので、再試行でももう一度上限で確かめる。
+ * 印を先に入れて上限で止まったら消す形だと、消す前に重複の配信が「印がある＝数えた」と見て送ってしまう（Codex のレビュー #271）
  */
 async function claimOncePerNotification(
   d1: D1Database,
@@ -138,27 +139,28 @@ async function claimOncePerNotification(
   day: string,
   c: { claim: string; key: string; counter: string; limit: number | null },
 ): Promise<boolean> {
-  const [claimed, counted] = await d1.batch([
-    d1
-      .prepare("INSERT OR IGNORE INTO notification_daily_counts (user_id, day, channel, count) VALUES (?1, ?2, ?3, 1)")
-      .bind(`n:${id}`, day, c.claim),
+  const marker = `n:${id}`;
+  const [, claimed] = await d1.batch([
     d1
       .prepare(
         `INSERT INTO notification_daily_counts (user_id, day, channel, count)
-         SELECT ?3, ?1, ?4, 1 WHERE changes() = 1
+         SELECT ?3, ?1, ?4, 1
+         WHERE NOT EXISTS (SELECT 1 FROM notification_daily_counts WHERE user_id = ?5 AND day = ?1 AND channel = ?6)
          ON CONFLICT (user_id, day, channel) DO UPDATE SET count = count + 1 WHERE ?2 IS NULL OR count < ?2`,
       )
-      .bind(day, c.limit, c.key, c.counter),
+      .bind(day, c.limit, c.key, c.counter, marker, c.claim),
+    // 直前の文で数えられたときだけ印を入れる
+    d1
+      .prepare("INSERT OR IGNORE INTO notification_daily_counts (user_id, day, channel, count) SELECT ?1, ?2, ?3, 1 WHERE changes() = 1")
+      .bind(marker, day, c.claim),
   ]);
-  // すでに数えていれば（claim が0行）、上限の中として扱う
-  if (claimed?.meta.changes !== 1) return true;
-  if (counted?.meta.changes === 1) return true;
-  // 上限で止まった：印を消し、再試行でも同じく上限で確かめる
-  await d1
-    .prepare("DELETE FROM notification_daily_counts WHERE user_id = ?1 AND day = ?2 AND channel = ?3")
-    .bind(`n:${id}`, day, c.claim)
-    .run();
-  return false;
+  if (claimed?.meta.changes === 1) return true;
+  // 数えられなかった：すでに印があれば（前に数えた）上限の中、なければ上限で止まった
+  const mark = await d1
+    .prepare("SELECT 1 AS found FROM notification_daily_counts WHERE user_id = ?1 AND day = ?2 AND channel = ?3")
+    .bind(marker, day, c.claim)
+    .first<{ found: number }>();
+  return mark !== null;
 }
 
 /**

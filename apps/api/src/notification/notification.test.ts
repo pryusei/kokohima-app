@@ -1255,6 +1255,33 @@ describe("上限の組（決定事項8）", () => {
     expect(await claimActorEmailCount(env.DB, other, actorId, "2026-10-11", 10)).toBe(true);
   });
 
+  it("上限のときに同じお知らせが同時に2回来ても、どちらも上限で止まり、印は残らない（数えたときだけ印を入れる）", async () => {
+    const actorId = crypto.randomUUID();
+    const id = crypto.randomUUID();
+    await setCount(actorId, "email_actor", 10);
+    const results = await Promise.all([
+      claimActorEmailCount(env.DB, id, actorId, "2026-10-10", 10),
+      claimActorEmailCount(env.DB, id, actorId, "2026-10-10", 10),
+      claimActorEmailCount(env.DB, id, actorId, "2026-10-10", 10),
+    ]);
+    expect(results).toEqual([false, false, false]);
+    const mark = await env.DB.prepare("SELECT 1 AS found FROM notification_daily_counts WHERE user_id = ?1 AND channel = 'email_actor_claim'")
+      .bind(`n:${id}`)
+      .first();
+    expect(mark).toBeNull();
+  });
+
+  it("上限の中で同じお知らせが同時に何回来ても、送り手の数は1つだけ増え、どれも上限の中になる", async () => {
+    const actorId = crypto.randomUUID();
+    const id = crypto.randomUUID();
+    const results = await Promise.all(Array.from({ length: 4 }, () => claimActorEmailCount(env.DB, id, actorId, "2026-10-10", 10)));
+    expect(results).toEqual([true, true, true, true]);
+    const row = await env.DB.prepare("SELECT count FROM notification_daily_counts WHERE user_id = ?1 AND channel = 'email_actor'")
+      .bind(actorId)
+      .first<{ count: number }>();
+    expect(row?.count).toBe(1);
+  });
+
   it("MAIL_DAILY_LIMIT が正の整数でなければ90として扱う（誘いは70通で止まる）", async () => {
     const { a, b } = await pair();
     const broken = { env: { ...h.bindings, MAIL_DAILY_LIMIT: "abc" }, deps: h.deps };
