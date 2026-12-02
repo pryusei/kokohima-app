@@ -579,6 +579,8 @@ describe("リンクの置き場所", () => {
     expect(clause("2. 預かる情報").textContent).not.toContain("アイコンの画像は持ちません");
     expect(clause("4. ほかの利用者に見えるもの").textContent).toContain("リンクを発行した人の表示名とアイコンの画像が見えます");
     expect(clause("8. 保存する期間").textContent).toContain(`アイコンの画像：変えた・外した・退会したときから${RETENTION.avatarImageGraceHours}時間で消します`);
+    // 退会の後始末のカレンダーをやり直す上限（T-16 決定事項12）
+    expect(document.body.textContent).toContain(`うまくいかなかったときは、退会から${RETENTION.withdrawalCalendarRetryHours}時間までやり直します`);
   });
 
   it("招待リンクの受け口：lookup が終わってからリンクを出し、開いて戻っても招待を続けられる", async () => {
@@ -835,7 +837,7 @@ describe("登録までの間の数の本文（T-85）", () => {
       "登録した人の数（招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。誰が開いたか",
     );
     // 予告なし（T-19 決めたこと17）。改定日はマージしてデプロイする日
-    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月1日");
+    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月2日");
     expect(REVISION_NOTICE_LINE).toBeNull();
   });
 });
