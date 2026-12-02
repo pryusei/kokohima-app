@@ -9,9 +9,9 @@ import { parseSseChunk } from "../wish/suggest";
 
 const empty = json({ items: [], nextCursor: null });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const candidate = (n: number, over: { kind?: string | null; area?: string | null } = {}) => ({
   placeName: `店${n}`,
@@ -380,5 +380,97 @@ describe("お店をつなぐ", () => {
     expect(await within(dialog).findByText("お店をつなぐ")).toBeVisible();
     expect(within(dialog).queryByText("お店を探しています")).toBeNull();
     expect(within(dialog).getByRole("button", { name: "URLを貼る" })).toBeVisible();
+  });
+});
+
+// T-47 の決まり（docs/specs/T-47-a11y.md「1.」「2.」「4.」「5.」）を、T-76 のお店の欄に当てる
+describe("お店の欄のアクセシビリティ（T-47）", () => {
+  it("候補のボタンの名前は見えている店名・ジャンル・エリアを含み、名前に入らないドメインは説明として読む。「開く」と店名のリンクは44px、「開く」は text-link", async () => {
+    availabilityTab();
+    const dialog = await openSheet();
+    await searchFor(dialog);
+    const list = await within(dialog).findByRole("list", { name: "どのお店？" });
+    const button = within(list).getByRole("button", { name: "店2をつなぐ（カフェ・代官山）" });
+    expect(button).toHaveAccessibleDescription("shop2.example");
+    expect(within(list).getByRole("button", { name: "店3をつなぐ" })).toHaveAccessibleDescription("shop3.example");
+    // 見えている店名・ジャンルとエリア・ドメインはそのまま出す
+    expect(within(button).getByText("店2")).toBeVisible();
+    expect(within(button).getByText("shop2.example")).toBeVisible();
+    expect(within(button).getByText("カフェ・代官山")).toBeVisible();
+    const open = within(list).getByRole("link", { name: "店2のページを開く" });
+    expect(open.className).toMatch(/\bmin-h-11\b/);
+    expect(open.className).toMatch(/\bmin-w-11\b/);
+    expect(open.className).toMatch(/\btext-link\b/);
+
+    await userEvent.click(button);
+    const picked = within(dialog).getByRole("link", { name: "店2" });
+    expect(picked.className).toMatch(/\bmin-h-11\b/);
+    expect(picked.className).toMatch(/\bmin-w-11\b/);
+  });
+
+  it("押したボタンが消えたら、次の部品へフォーカスを移す（探す → やめる → 最初の候補 → 店名 → 選び直す → どれでもない → 探す）", async () => {
+    let release = () => {};
+    availabilityTab({
+      "/api/v1/wish-suggestions": () => {
+        const hold = new Promise<void>((r) => (release = r));
+        const encoder = new TextEncoder();
+        const body = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            await hold;
+            controller.enqueue(encoder.encode(ev("result", { candidates: [candidate(1), candidate(2)] })));
+            controller.close();
+          },
+        });
+        return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8" } });
+      },
+    });
+    const dialog = await openSheet();
+    await searchFor(dialog);
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "やめる" })).toHaveFocus());
+    // 探し終えて「やめる」が消えたら、最初の候補へ
+    release();
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "店1をつなぐ（カフェ）" })).toHaveFocus());
+    await userEvent.click(within(dialog).getByRole("button", { name: "店2をつなぐ（カフェ・代官山）" }));
+    expect(within(dialog).getByRole("link", { name: "店2" })).toHaveFocus();
+    await userEvent.click(within(dialog).getByRole("button", { name: "選び直す" }));
+    expect(within(dialog).getByRole("button", { name: "店1をつなぐ（カフェ）" })).toHaveFocus();
+    await userEvent.click(within(dialog).getByRole("button", { name: "どれでもない" }));
+    expect(within(dialog).getByRole("button", { name: "探す" })).toHaveFocus();
+  });
+
+  it("「やめる」「外す」のあとは「探す」、「URLを貼る」のあとはリンクの入力欄へ移す", async () => {
+    let calls = 0;
+    availabilityTab({
+      "/api/v1/wish-suggestions": () => {
+        calls += 1;
+        return calls === 1 ? new Promise<Response>(() => {}) : three();
+      },
+    });
+    const dialog = await openSheet();
+    await searchFor(dialog);
+    await userEvent.click(await within(dialog).findByRole("button", { name: "やめる" }));
+    expect(within(dialog).getByRole("button", { name: "探す" })).toHaveFocus();
+    await userEvent.click(within(dialog).getByRole("button", { name: "探す" }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "店1をつなぐ（カフェ）" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "外す" }));
+    expect(within(dialog).getByRole("button", { name: "探す" })).toHaveFocus();
+    await userEvent.click(within(dialog).getByRole("button", { name: "URLを貼る" }));
+    expect(within(dialog).getByLabelText("リンク（任意）")).toHaveFocus();
+  });
+
+  it("探し終えて見つからなかったら「もう一度探す」へ移す（「やめる」にフォーカスがあったとき）", async () => {
+    availabilityTab({ "/api/v1/wish-suggestions": sseResponse([ev("result", { candidates: [] })]) });
+    const dialog = await openSheet();
+    await searchFor(dialog);
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "もう一度探す" })).toHaveFocus());
+  });
+
+  it("429 のあとは、押せない「探す」ではなくリンクの入力欄へ移す", async () => {
+    availabilityTab({
+      "/api/v1/wish-suggestions": json({ type: "about:blank", title: "x", status: 429, code: "rate_limited", requestId: "r" }, 429),
+    });
+    const dialog = await openSheet();
+    await searchFor(dialog);
+    await waitFor(() => expect(within(dialog).getByLabelText("リンク（任意）")).toHaveFocus());
   });
 });

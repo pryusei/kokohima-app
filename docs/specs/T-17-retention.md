@@ -189,7 +189,7 @@
 - 退会した人の連携は、今のとおり扱わない（T-16）。
 
 ### 9. 掃除の書き方とログ
-- 毎分の掃除：`apps/api/src/jobs/dispatch.ts` の `cleanupExpired` に足す。ほかの掃除と同じく `runStep` で1つずつ独立させる（T-12 データの増加）。step の名前：`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`（T-37 で `cleanup_link_invites` を足した）。監査ログ（T-63）は `cleanup_audit_events`。開いた数と登録した数（T-83）は `cleanup_landing_counts`（`runStep`。上限なし）。お知らせは今の `cleanup_notifications` の期間を変え、上限を付ける（「3.」）。
+- 毎分の掃除：`apps/api/src/jobs/dispatch.ts` の `cleanupExpired` に足す。ほかの掃除と同じく `runStep` で1つずつ独立させる（T-12 データの増加）。step の名前：`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`（T-37 で `cleanup_link_invites` を足した）。行きたいを置いた記録（T-22）は `cleanup_wish_posts`、行きたいのAI提案の回数の記録（T-29）は `cleanup_wish_suggestion_attempts`。監査ログ（T-63）は `cleanup_audit_events`。開いた数と登録した数（T-83）は `cleanup_landing_counts`（`runStep`。上限なし）。お知らせは今の `cleanup_notifications` の期間を変え、上限を付ける（「3.」）。
 - 15分ごと：`apps/api/src/worker.ts` の `runScheduled` の `CRON_CALENDAR_SYNC`（`*/15 * * * *`）の分岐で、`assign_syncs` の前に、`runStep` で次を足す（休眠にした行を、同じ実行で割り当てないように）。
   - `mark_dormant_connections`：休眠にする（「8.」。100行）
   - `wake_dormant_connections`：取りこぼしを戻す（「8.」。100行）
@@ -199,9 +199,9 @@
 - 上限いっぱいまで処理した（残っている見込み）ときは、どの step も `{ event: "cleanup_capped", step, count }` を出す（`count` は、その実行で消した行、または休眠にした・戻した行の数。件数だけで、ID は出さない。T-13 のログの一覧に足す）。
   - 対象は、この仕様書で足した・変えた step（毎分の5つと `cleanup_notifications`、15分ごとの3つ）。T-12 の `cleanup_outbox`・`cleanup_availabilities` などには付けない（ログの形を変えない）。共通の道具は `apps/api/src/jobs/dispatch.ts` の `runCappedStep`。
   - T-13 の「気づけばよい」の一覧に、モニターを2つに分けて足す（Monitors は絞った行の合計の件数で数えるので、実行の間隔が違う step を1つにまとめると、15分ごとの step は閾値に届かない）。
-    - `cleanup_capped_minutely`：毎分の step（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_rings`（T-38）・`cleanup_link_invites`（T-37）・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`cleanup_audit_events`（T-63）・`cleanup_daily_counts`（T-48））。1時間に30件以上。毎分の step の合計で数える。1つの step が上限に届き続けると1時間に60件になるので、半分以上の実行で上限に届く（詰まり続けている）と鳴る。
-    - `cleanup_capped_15min`：15分ごとの step（`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`）。1時間に3件以上（1つの step なら、1時間の4回の実行のうち3回で上限に届く）。
-    - どちらも本文の `"event":"cleanup_capped"` と、`"step":"<名前>"` のどれかを含むことで絞る（手順書の既存の「かつ」「／」の書き方。「含まない」で除く書き方は手順書で確かめていないので使わず、毎分の step も名前を並べる）。step を足したら、どちらかのモニターの並びに足す。
+    - `cleanup_capped_minutely`：`runCappedStep` で動く毎分の段（`cleanupExpired`）。並びは手順書（docs/runbooks/monitoring.md「1-3.」）を正とし、単体テスト（`apps/api/src/jobs/cleanupCappedMonitors.test.ts`）でコードと突き合わせる（T-71）。1時間に30件以上。毎分の step の合計で数える。1つの step が上限に届き続けると1時間に60件になるので、半分以上の実行で上限に届く（詰まり続けている）と鳴る。
+    - `cleanup_capped_15min`：`runCappedStep` で動く15分ごとの段（`runScheduled` の `CRON_CALENDAR_SYNC` の分岐）。並びは手順書「1-3.」を正とし、同じ単体テストでコードと突き合わせる（T-71）。1時間に3件以上（1つの step なら、1時間の4回の実行のうち3回で上限に届く）。
+    - どちらも本文の `"event":"cleanup_capped"` と、`"step":"<名前>"` のどれかを含むことで絞る（手順書の既存の「かつ」「／」の書き方。「含まない」で除く書き方は手順書で確かめていないので使わず、毎分の step も名前を並べる）。`runCappedStep` で動く段を足したら、手順書の並びに足す（足さないと単体テストが落ちる）。
     - お知らせを30日に変えた直後などは、毎分のほうが一時的に鳴る。
 
 ## 認可と秘匿
@@ -286,4 +286,5 @@
 | 2026-11-29 | 「カレンダーの連携の行」を、退会のとき（一時的な失敗が続くときは72時間を過ぎた次の試行）にした | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |
 | 2026-11-30 | 保持期間の一覧に、開いた数と登録した数（400日）を足し、毎分の step に `cleanup_landing_counts` を足した | T-83 実装PR（docs/specs/T-83-landing-source-count.md「振る舞い 5.」） |
 | 2026-12-01 | 保持期間の一覧の開いた数の行に、`login_funnel_daily_counts`（400日。同じ step `cleanup_landing_counts` で消す）を足した | T-85 実装PR（docs/specs/T-85-signup-funnel.md 決めたこと4） |
+| 2026-12-02 | 2つのモニターの step の並びを手順書「1-3.」への参照にし、毎分の step の名前に `cleanup_wish_posts`・`cleanup_wish_suggestion_attempts` を足した | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 2.」「6.」） |
 | 2026-12-02 | 輪の行に、輪の中の解除の記録（`ring_unfriended_pairs`。輪と一緒に CASCADE で消える）を足した | T-89 実装PR（docs/specs/T-89-ring-rejoin-session.md） |

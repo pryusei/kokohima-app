@@ -1,3 +1,4 @@
+import type { Presets } from "@kokohima/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
@@ -25,9 +26,9 @@ const friend = (n: number, displayName: string) => ({
   friendsSince: "2026-10-07T00:00:00.000Z",
 });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 
 /** PC の幅（matchMedia の差し替え） */
@@ -115,10 +116,10 @@ describe("みんな（U-08・U-10・U-15）", () => {
     const [link] = await screen.findAllByRole("link", { name: "この時間に誘う" });
     expect(link).toHaveAttribute("href", expect.stringMatching(/^\/invites\/new\?friend=/));
     expect(link?.className).toMatch(/\bborder-line-strong\b/);
-    expect(link?.className).toMatch(/\bmin-h-9\b/);
+    // size="s" は見た目ごと高さ44px（docs/specs/T-47-a11y.md「1.」）。疑似要素で当たり領域を広げない
+    expect(link?.className).toMatch(/\bmin-h-11\b/);
     expect(link?.className).not.toMatch(/\btext-action\b/);
-    // 当たり領域は上下に4pxずつ広げて44px
-    expect(link?.className).toMatch(/before:-inset-y-1/);
+    expect(link?.className).not.toMatch(/before:/);
   });
 
   it("押す前の「今ひま」に消えている窓の絵を出し、読み上げには出さない", async () => {
@@ -132,22 +133,24 @@ describe("みんな（U-08・U-10・U-15）", () => {
 });
 
 describe("U-01 時間帯プリセット", () => {
-  it("時間帯ごとに名前の段と時刻の段の2段で描き、入力欄の名前は今のまま", () => {
-    const initial = {
-      day: { start: "11:00", end: "15:00" },
-      evening: { start: "16:00", end: "19:00" },
-      night: { start: "19:00", end: "23:00" },
+  it("時間帯ごとに名前の段と時刻の段の2段で描き、入力欄の名前は行の順（T-41 で名前を選べるようにした）", () => {
+    const initial: Presets = {
+      day: { start: "11:00", end: "15:00", label: "day" },
+      evening: { start: "16:00", end: "19:00", label: "evening" },
+      night: { start: "19:00", end: "23:00", label: "night" },
     };
     withClient(<PresetForm initial={initial} />);
     const rows = screen.getAllByTestId("preset-times");
     expect(rows).toHaveLength(3);
-    for (const [i, name] of ["昼", "夕方", "夜"].entries()) {
+    for (const [i, [ordinal, name]] of [["1つめ", "昼"], ["2つめ", "夕方"], ["3つめ", "夜"]].entries()) {
       const row = rows[i] as HTMLElement;
       expect(row.className).toMatch(/grid-cols-\[minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/);
-      expect(within(row).getByLabelText(`${name}の開始`)).toBeInTheDocument();
-      expect(within(row).getByLabelText(`${name}の終了`)).toBeInTheDocument();
-      // 名前は時刻の段の外（上の段）
-      expect(row.parentElement?.querySelector(":scope > span.whitespace-nowrap")?.textContent).toBe(name);
+      expect(within(row).getByLabelText(`${ordinal}の時間帯の開始`)).toBeInTheDocument();
+      expect(within(row).getByLabelText(`${ordinal}の時間帯の終了`)).toBeInTheDocument();
+      // 名前は時刻の段の外（上の段）の選択肢
+      const select = row.parentElement?.querySelector(":scope > select") as HTMLSelectElement;
+      expect(select).toHaveAccessibleName(`${ordinal}の時間帯の名前`);
+      expect(select.selectedOptions[0]?.textContent).toBe(name);
     }
   });
 });

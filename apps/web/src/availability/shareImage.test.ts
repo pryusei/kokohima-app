@@ -13,6 +13,7 @@ import {
 import { renderToCanvas } from "./imageCanvas";
 import {
   drawWeekImage,
+  headMainSize,
   IMAGE_COLORS,
   IMAGE_FONT_FAMILY,
   IMAGE_SIZES,
@@ -29,15 +30,16 @@ import { weekDates } from "./week";
 // jsdom には canvas がないので、描いた命令を記録する偽の context で確かめる。今日は 10/10（土）
 
 const presets: Presets = {
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 };
 const TODAY = "2026-10-10";
 /** 東京の 09:00 */
 const NOW = Date.parse("2026-10-10T00:00:00Z");
 const dates = weekDates(TODAY, 0);
 
+/** presetLabel は省けば label と同じ（T-41） */
 const slot = (over: Partial<MyAvailability>): MyAvailability => ({
   source: "manual",
   id: "33333333-3333-4333-8333-333333333333",
@@ -45,6 +47,7 @@ const slot = (over: Partial<MyAvailability>): MyAvailability => ({
   startsAt: "2026-10-10T10:00:00.000Z",
   endsAt: "2026-10-10T14:00:00.000Z",
   label: "night",
+  presetLabel: over.label === undefined ? "night" : over.label,
   freeNow: false,
   ...over,
 });
@@ -135,6 +138,14 @@ describe("マスの灯り", () => {
     expect(litCount(cells)).toBe(4);
   });
 
+  it("名前を変えた行（4限のあと）でも、枠の名前がその行の今の名前と同じなら「暇」（T-41）", () => {
+    const student: Presets = { ...presets, evening: { start: "16:15", end: "19:00", label: "after_4th_period" } };
+    // 10/11 16:15〜19:00 の「4限のあと」
+    const after4th = slot({ date: null, startsAt: "2026-10-11T07:15:00.000Z", endsAt: "2026-10-11T10:00:00.000Z", label: null, presetLabel: "after_4th_period" });
+    const lit = imageCells(dates, [after4th], student, TODAY, NOW);
+    expect(lit.find((c) => c.date === "2026-10-11" && c.preset === "evening")).toMatchObject({ look: "lit", text: "暇" });
+  });
+
   it("終わった枠は入れない", () => {
     // 06:00〜08:00 の枠は一番近い昼のマスに入るが、もう終わったので灯らない
     expect(at("2026-10-10", "day")).toMatchObject({ look: "empty", text: "" });
@@ -217,6 +228,31 @@ describe("描画", () => {
     expect(xTexts).toContain("11:00");
     expect(xTexts).not.toContain("11:00〜15:00");
     expect([...xTexts].some((t) => t.includes("今日"))).toBe(false);
+  });
+
+  it.each(["story", "x"] as const)("%s：「大学」の組なら時間帯の頭は本人の今の名前で、3文字以上は小さく描く（T-41）", (format) => {
+    const university: Presets = {
+      day: { start: "12:00", end: "13:00", label: "lunch_break" },
+      evening: { start: "16:15", end: "19:00", label: "after_4th_period" },
+      night: { start: "19:00", end: "23:00", label: "night" },
+    };
+    const fake = fakeContext();
+    drawWeekImage(fake.ctx, { ...input(format, imageCells(dates, [], university, TODAY, NOW)), presets: university });
+    const names = fake.texts.map((t) => t.text);
+    expect(names).toEqual(expect.arrayContaining(["昼休み", "4限のあと", "夜"]));
+    expect(names).not.toContain("昼");
+    expect(names).not.toContain("夕方");
+    const sizeOf = (value: string) => Number(/(\d+(?:\.\d+)?)px/.exec(fake.texts.find((t) => t.text === value)?.font ?? "")?.[1]);
+    expect(sizeOf("4限のあと")).toBeLessThan(sizeOf("夜"));
+    expect(sizeOf("昼休み")).toBeLessThan(sizeOf("夜"));
+  });
+
+  it("頭の名前の大きさ：2文字までは今のまま、3文字以上は 0.75 倍で、頭の幅に収まらなければ収まるまで小さくする", () => {
+    expect(headMainSize("夕方", 40, 100)).toBe(40);
+    expect(headMainSize("昼休み", 40, 300)).toBe(30);
+    // 横長の行の頭（幅 122）に「バイトのあと」（6文字）
+    expect(headMainSize("バイトのあと", 30, 122)).toBe(20);
+    expect(headMainSize("バイトのあと", 30, 122) * 6).toBeLessThanOrEqual(122);
   });
 
   it("灯りがなければ灯りの面を描かない", () => {

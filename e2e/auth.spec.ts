@@ -82,6 +82,7 @@ for (const name of ["プライバシー ポリシー", "利用規約"]) {
     await page.getByRole("button", { name: "戻る" }).click();
     await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page).toHaveTitle("ここ暇");
+    // 前の画面（ログイン）の題に戻る（docs/specs/T-47-a11y.md「4.」）
+    await expect(page).toHaveTitle("ログイン｜ここ暇");
   });
 }

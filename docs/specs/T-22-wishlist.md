@@ -127,7 +127,7 @@
 ### 期限と保存期間
 - 期限はない。本人が消すまで残る。
 - 友達でなくなった相手の `wish_exclusions` の行は残す（友達に戻ったときも外したままにする）。
-- `wish_posts` は作ってから2日で消す（毎分の掃除。T-17 の保持期間の表に足す）。
+- `wish_posts` は作ってから2日で消す（毎分の掃除。T-17 の保持期間の表に足す）。step の名前は `cleanup_wish_posts`（1回に1000行）。上限いっぱいまで消したら `cleanup_capped` を出す（T-17「9.」。モニターは手順書「1-3.」の `cleanup_capped_minutely`）。
 
 ### 退会（T-16）
 - 入口を止める段（`POST /me/withdrawal` の batch）：本人の `wishes`（CASCADE で `wish_exclusions` と参照も）、本人が見せない相手になっている `wish_exclusions`、本人の `wish_posts` を消す。友達関係も同じ batch で消えるので、相手からはすぐに見えなくなり、後始末の段を待たない。
@@ -227,3 +227,4 @@
 | 2026-11-24 | ここ暇のタブの行きたいを横にめくるカードにし、「AIで探す」を欄の頭の「AIでお店を探す」のカードにした | T-55（docs/specs/T-55-availability-week-grid.md） |
 | 2026-11-29 | 退会した人のトークンでの取得も401にした（読み取りの経路にも `requireActiveSession`） | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | 「AIでお店を探す」のカードとシートをなくし、置くシートの欄をひとこと・エリア・お店（「お店をつなぐ」）・見せる相手にした | T-76（docs/specs/T-76-wish-connect-place.md） |
+| 2026-12-02 | 置いた記録の掃除の step の名前（`cleanup_wish_posts`）と、上限いっぱいで `cleanup_capped` を出すことを書いた | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 6.」） |

@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 import { meQuery } from "../account/me";
 import { unreadCountQuery } from "../notifications/queries";
 import { Avatar } from "./Avatar";
 import { goBack, useLocation } from "../router";
+import { useDocumentTitle } from "./documentTitle";
 import { Loading, OfflineBanner } from "./feedback";
 import { Link } from "./Link";
 import { MOTION_MS, prefersReducedMotion, useExitAnimation } from "./motion";
@@ -60,6 +61,8 @@ export const TABS = [
   {
     to: "/availability",
     label: "ここ暇",
+    // 画面の題（docs/specs/T-47-a11y.md「4.」）。見出しは「ここ暇」のまま、題は「ここ暇｜ここ暇」にならないよう名前を変える
+    docTitle: "自分のここ暇",
     icon: (
       // 窓の絵（紹介のページの窓と同じ形。docs/specs/T-62-ui-polish.md「U-16」）
       <Icon>
@@ -352,17 +355,54 @@ const FRAME = "mx-auto flex min-h-dvh max-w-md flex-col lg:max-w-3xl";
  * タブの画面の置き方（ヘッダー・オフラインの帯・中身・下のタブ）。TabScreen と、ログインの確認中の殻（TabShell）が同じ置き方で描く
  * （確認中と確認後で、ヘッダーと下のタブの位置が動かない。docs/specs/T-56-motion.md「M-05」）
  */
-function TabLayout({ title, nav, bell, me, children }: { title: string; nav: ReactNode; bell: ReactNode; me: ReactNode; children: ReactNode }) {
+/** 8px より下へスクロールしているか（スマホのヘッダーを小さくする。docs/specs/T-66-invites-and-form.md「9.」） */
+function useScrolledPast(px: number) {
+  const [past, setPast] = useState(() => typeof window !== "undefined" && window.scrollY > px);
+  useEffect(() => {
+    const onScroll = () => setPast(window.scrollY > px);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [px]);
+  return past;
+}
+
+function TabLayout({
+  title,
+  docTitle,
+  nav,
+  bell,
+  me,
+  children,
+}: {
+  title: string;
+  docTitle?: string;
+  nav: ReactNode;
+  bell: ReactNode;
+  me: ReactNode;
+  children: ReactNode;
+}) {
   const desktop = useDesktop();
+  useDocumentTitle(docTitle ?? title);
+  const scrolled = useScrolledPast(8);
+  const compact = scrolled && !desktop;
   return (
     <div className="lg:pl-60">
       {/* PC では左のナビを中身の前に置き、Tab でナビに先に着くようにする。スマホは今のまま中身のあと。
           どちらも同じ並びの位置に描くので、幅が変わっても中身は作り直さない */}
       {desktop && nav}
       <div className={FRAME}>
-        {/* 高さ68px＝鐘（44px）＋上下の余白。PC で鐘を出さなくても、ヘッダーの高さを変えない */}
-        <header className="flex min-h-[68px] items-center justify-between px-4 py-3 lg:px-6">
-          <h1 className="text-xl font-bold">{title}</h1>
+        {/* 高さ68px＝鐘（44px）＋上下の余白。PC で鐘を出さなくても、ヘッダーの高さを変えない。
+            スマホでは上に貼り付き、8px より下へスクロールしたら52pxに小さくして下に線を出す（docs/specs/T-66-invites-and-form.md「9.」） */}
+        <header
+          data-compact={compact || undefined}
+          // 小さくした分（16px）は下の余白で埋め、ページの高さを変えない（スクロールの位置を覚えて戻す M-07 がずれないように）
+          className={`sticky top-0 z-[5] flex items-center justify-between bg-bg px-4 transition-[min-height,padding,margin,border-color] duration-(--duration-fast) ease-out lg:static lg:mb-0 lg:min-h-[68px] lg:border-b-0 lg:px-6 lg:py-3 ${
+            compact ? "mb-4 min-h-[52px] border-b border-line py-1" : "mb-0 min-h-[68px] border-b border-transparent py-3"
+          }`}
+        >
+          {/* 画面を移ったら、ここにフォーカスを移す（router.ts の useNavigationScroll。docs/specs/T-47-a11y.md「5.」） */}
+          <h1 tabIndex={-1} className={`font-bold transition-[font-size] duration-(--duration-fast) ease-out lg:text-xl ${compact ? "text-l" : "text-xl"}`}>{title}</h1>
           {/* スマホだけ、鐘の左に自分のアイコン（設定の入口）。PC は左のナビの「設定」 */}
           {!desktop && (
             <span className="flex items-center gap-1">
@@ -382,10 +422,13 @@ function TabLayout({ title, nav, bell, me, children }: { title: string; nav: Rea
   );
 }
 
-/** タブの画面：ヘッダー（名前と鐘）・オフラインの帯・中身・下のタブ（PC では左のナビ。鐘はナビのお知らせに移す） */
-export function TabScreen({ title, children }: { title: string; children: ReactNode }) {
+/**
+ * タブの画面：ヘッダー（名前と鐘）・オフラインの帯・中身・下のタブ（PC では左のナビ。鐘はナビのお知らせに移す）。
+ * docTitle は画面の題（document.title）の名前。なければ title（docs/specs/T-47-a11y.md「4.」）
+ */
+export function TabScreen({ title, docTitle, children }: { title: string; docTitle?: string; children: ReactNode }) {
   return (
-    <TabLayout title={title} nav={<TabBar />} bell={<Bell />} me={<MeLink />}>
+    <TabLayout title={title} docTitle={docTitle} nav={<TabBar />} bell={<Bell />} me={<MeLink />}>
       {children}
     </TabLayout>
   );
@@ -399,10 +442,12 @@ const SHELL_SKELETON: Record<TabPath, "card" | "list" | "chips"> = { "/": "chips
  * 未読の数・個人の情報は読まない・出さない
  */
 export function TabShell({ tab }: { tab: TabPath }) {
-  const title = TABS.find((t) => t.to === tab)?.label ?? "";
+  const entry = TABS.find((t) => t.to === tab);
+  const title = entry?.label ?? "";
   return (
     <TabLayout
       title={title}
+      docTitle={entry && "docTitle" in entry ? entry.docTitle : undefined}
       nav={<NavFrame pathname={tab} inert extras={<DesktopExtras pathname={tab} count={0} label="お知らせ" />} />}
       bell={<BellMark />}
       me={<MeMark />}
@@ -414,6 +459,7 @@ export function TabShell({ tab }: { tab: TabPath }) {
 
 /** 設定・お知らせの画面：左上の「戻る」と名前。下のタブは出さない（PC では左のナビを出す） */
 function SubFrame({ title, back, nav, children }: { title: string; back: string; nav: ReactNode; children: ReactNode }) {
+  useDocumentTitle(title);
   return (
     <div className={nav ? "lg:pl-60" : undefined}>
       {/* PC では左のナビを中身の前に置く（TabScreen と同じ） */}
@@ -425,7 +471,9 @@ function SubFrame({ title, back, nav, children }: { title: string; back: string;
               <path d="m15 6-6 6 6 6" />
             </Icon>
           </button>
-          <h1 className="text-xl font-bold">{title}</h1>
+          <h1 tabIndex={-1} className="text-xl font-bold">
+            {title}
+          </h1>
         </header>
         <main className="flex flex-1 flex-col gap-4 px-4 pb-10 [view-transition-name:kh-content] lg:px-6">
           <OfflineBanner />
@@ -457,24 +505,30 @@ export function PublicSubScreen({ title, back, children }: { title: string; back
   );
 }
 
-/** 一覧の節の見出し */
+/** 一覧の節の見出し。<h2> には題だけを入れ、件数・ボタン（aside）は横に並べる（docs/specs/T-47-a11y.md「4.」） */
 export function Section({
   title,
   aside,
   children,
   ref,
+  headingRef,
 }: {
   title: string;
   aside?: ReactNode;
   children: ReactNode;
   ref?: Ref<HTMLElement>;
+  /** 見出し（tabIndex={-1}）。操作のあとにフォーカスを移す先にするとき（docs/specs/T-47-a11y.md「5.」） */
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
+  const headingId = useId();
   return (
-    <section ref={ref} className="flex flex-col gap-2">
-      <h2 className="flex items-baseline justify-between gap-2 text-l font-bold">
-        {title}
-        {aside && <span className="text-s font-normal text-ink-muted">{aside}</span>}
-      </h2>
+    <section ref={ref} aria-labelledby={headingId} className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 ref={headingRef} id={headingId} tabIndex={-1} className="text-l font-bold">
+          {title}
+        </h2>
+        {aside && <span className="text-s text-ink-muted">{aside}</span>}
+      </div>
       {children}
     </section>
   );

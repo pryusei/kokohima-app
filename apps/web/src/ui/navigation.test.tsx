@@ -47,7 +47,7 @@ const tabs = {
   "/api/v1/friend-availabilities": empty,
   "/api/v1/availabilities": empty,
   "/api/v1/recurrence-rules": empty,
-  "/api/v1/me/presets": json({ day: { start: "11:00", end: "15:00" }, evening: { start: "16:00", end: "19:00" }, night: { start: "19:00", end: "23:00" } }),
+  "/api/v1/me/presets": json({ day: { start: "11:00", end: "15:00", label: "day" }, evening: { start: "16:00", end: "19:00", label: "evening" }, night: { start: "19:00", end: "23:00", label: "night" } }),
   "/api/v1/calendar/connections": json({ google: { status: "none", connectedAt: null } }),
   "/api/v1/direct-invites": empty,
   "/api/v1/friends": empty,

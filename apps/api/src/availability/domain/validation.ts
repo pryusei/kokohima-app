@@ -33,6 +33,11 @@ export function checkLocalRange(startMinute: number, endMinute: number): boolean
   );
 }
 
+/** 3つの時間帯の名前が重ならないか（どのマスに入るかを名前で決めるため。docs/specs/T-41-student-presets.md「決めたこと4」） */
+export function labelsAreDistinct(labels: readonly string[]): boolean {
+  return new Set(labels).size === labels.length;
+}
+
 // ---- 今ひま（docs/specs/T-40-ima-hima.md） ----
 
 /** 今ひまの長さ。日付をまたいでも切らない（22:10 に押すと 22:15〜翌 1:15） */

@@ -36,7 +36,7 @@ export function FriendDetailPage({ friendId }: { friendId: string }) {
 
   if (!acting && friend.error instanceof ApiError && friend.error.status === 404) {
     return (
-      <SheetScreen title="友達" label="友達" parent="/friends">
+      <SheetScreen docTitle="友達" title="友達" label="友達" parent="/friends">
         <p role="status">この友達は見つかりませんでした。</p>
         <ButtonLink to="/friends">友達一覧へ</ButtonLink>
       </SheetScreen>
@@ -46,12 +46,13 @@ export function FriendDetailPage({ friendId }: { friendId: string }) {
 
   return (
     <SheetScreen
+      docTitle="友達"
       label={name}
       parent="/friends"
       title={
         <div className="flex items-center gap-4">
           {shown && <Avatar name={shown.displayName} src={shown.avatarUrl} size="l" />}
-          <h2 className="min-w-0 flex-1 truncate text-xl font-bold">{name}</h2>
+          <h2 tabIndex={-1} className="min-w-0 flex-1 truncate text-xl font-bold">{name}</h2>
           {friend.data && !acting && (
             <MoreButton
               ref={moreRef}

@@ -138,7 +138,7 @@ describe.each(pages)("$path", ({ path, title, section, sections }) => {
     expect(calls.map((c) => c.url)).toEqual(["/api/v1/auth/refresh"]);
   });
 
-  it("タブの題を変え、離れたら「ここ暇」に戻す", async () => {
+  it("タブの題を変え、離れたら前の画面（ログイン）の題に戻す", async () => {
     window.history.replaceState(null, "", "/login");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
@@ -149,7 +149,7 @@ describe.each(pages)("$path", ({ path, title, section, sections }) => {
     await userEvent.click(screen.getByRole("button", { name: "戻る" }));
     expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
     expect(window.location.pathname).toBe("/login");
-    expect(document.title).toBe("ここ暇");
+    expect(document.title).toBe("ログイン｜ここ暇");
   });
 
   it("外から直接開いた「戻る」は / に移る（ログインしていなければログインの画面）", async () => {
@@ -592,6 +592,16 @@ describe("リンクの置き場所", () => {
     );
     // 退会の後始末のカレンダーをやり直す上限（T-16 決定事項12）
     expect(document.body.textContent).toContain(`うまくいかなかったときは、退会から${RETENTION.withdrawalCalendarRetryHours}時間までやり直します`);
+  });
+
+  it("プライバシー ポリシー：友達には時刻の範囲と時間帯の名前が見えると書く（T-41 決めたこと9）", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const fourth = clause("4. ほかの利用者に見えるもの").textContent;
+    expect(fourth).toContain("「ここ暇」（時刻の範囲と、「夜」「4限のあと」などの時間帯の名前）が見えます");
+    expect(fourth).not.toContain("時刻の範囲だけ");
   });
 
   it("招待リンクの受け口：lookup が終わってからリンクを出し、開いて戻っても招待を続けられる", async () => {
