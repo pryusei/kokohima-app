@@ -36,7 +36,11 @@ export async function optionalActiveViewerId(c: Context<AppEnv>): Promise<string
   return (await isSessionActive({ env: c.env, deps: c.var.deps }, viewer)) ? viewer.userId : null;
 }
 
-/** 重要な操作用：requireAuth に加えて、セッションが失効していないことをD1で毎回確認する */
+/**
+ * 認証の要る経路すべて（どのメソッドでも）：requireAuth のあとに置き、セッションが失効していないことを D1 で毎回確かめる
+ * （docs/specs/T-48-prelaunch-holes.md「振る舞い 4.」）。ログアウト・退会のあとに残ったアクセストークンでは読み書きできない。
+ * 冪等キーの処理より前に置く。requireAuth のある経路にこれもあることは identity/activeSession.test.ts がソースから確かめる
+ */
 export const requireActiveSession = createMiddleware<AppEnv>(async (c, next) => {
   const active = await isSessionActive({ env: c.env, deps: c.var.deps }, c.var.viewer);
   if (!active) return unauthenticated(c.get("requestId"));
@@ -46,17 +50,5 @@ export const requireActiveSession = createMiddleware<AppEnv>(async (c, next) => 
 /** 自サイト以外からのCookie付きリクエストを拒否する（Originが無い場合も拒否） */
 export const requireSameOrigin = createMiddleware<AppEnv>(async (c, next) => {
   if (c.req.header("Origin") !== c.env.APP_ORIGIN) return unauthenticated(c.get("requestId"));
-  await next();
-});
-
-/**
- * 書き込みの経路用（T-16）：GET・HEAD 以外では requireActiveSession と同じ確認をする。
- * 退会・ログアウトのあとに残ったアクセストークンでは書き込めない。冪等キーの処理より前に置く
- */
-export const requireActiveSessionForWrites = createMiddleware<AppEnv>(async (c, next) => {
-  if (c.req.method !== "GET" && c.req.method !== "HEAD") {
-    const active = await isSessionActive({ env: c.env, deps: c.var.deps }, c.var.viewer);
-    if (!active) return unauthenticated(c.get("requestId"));
-  }
   await next();
 });

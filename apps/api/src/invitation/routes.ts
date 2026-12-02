@@ -18,7 +18,6 @@ import { validationFailed } from "../http/validation";
 import {
   optionalActiveViewerId,
   requireActiveSession,
-  requireActiveSessionForWrites,
   requireAuth,
   requireSameOrigin,
 } from "../identity/middleware";
@@ -65,12 +64,12 @@ function transition(c: Context<AppEnv>, result: invites.TransitionResult) {
 
 export function invitationRoutes() {
   const app = new Hono<AppEnv>();
-  app.use("/direct-invites", requireAuth, requireActiveSessionForWrites);
-  app.use("/direct-invites/*", requireAuth, requireActiveSessionForWrites);
-  app.use("/broadcasts", requireAuth, requireActiveSessionForWrites);
-  app.use("/broadcasts/*", requireAuth, requireActiveSessionForWrites);
-  app.use("/meetups", requireAuth, requireActiveSessionForWrites);
-  app.use("/meetups/*", requireAuth, requireActiveSessionForWrites);
+  app.use("/direct-invites", requireAuth, requireActiveSession);
+  app.use("/direct-invites/*", requireAuth, requireActiveSession);
+  app.use("/broadcasts", requireAuth, requireActiveSession);
+  app.use("/broadcasts/*", requireAuth, requireActiveSession);
+  app.use("/meetups", requireAuth, requireActiveSession);
+  app.use("/meetups/*", requireAuth, requireActiveSession);
 
   app.post("/direct-invites", idempotent, async (c) => {
     const body = createDirectInviteRequestSchema.safeParse(await json(c));
@@ -199,7 +198,7 @@ export function invitationRoutes() {
     return c.json(result.link, 201);
   });
 
-  app.get("/link-invites", requireAuth, async (c) => {
+  app.get("/link-invites", requireAuth, requireActiveSession, async (c) => {
     const list = parseList(c);
     if (list.error !== undefined) return validationFailed(c, list.error);
     return c.json(page(await linkInvites.listLinkInvites(ctx(c), c.var.viewer.userId, list.limit, list.cursor)));

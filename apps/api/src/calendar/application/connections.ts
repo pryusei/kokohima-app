@@ -1,10 +1,10 @@
-import type { CalendarConnections } from "@kokohima/shared";
+import { RETENTION, type CalendarConnections } from "@kokohima/shared";
 import type { AppDeps, Bindings, Viewer } from "../../env";
 import { decryptSecret, encryptSecret, pkceChallenge, randomToken, secretKid, sha256, timingSafeEqual } from "../../shared/crypto";
 import { ProviderUnavailable, ReauthRequired, type CalendarProvider } from "../domain/provider";
 import { GOOGLE_SCOPES, googleProvider } from "../infra/google/provider";
 import * as repo from "../infra/repository";
-import type { CalendarConnectFailure } from "../../shared/log/events";
+import type { CalendarConnectFailure, WithdrawalCalendarFailure } from "../../shared/log/events";
 import { logEvent } from "../../shared/log/log";
 
 // カレンダー連携の開始・コールバック・状態・解除（docs/specs/T-06-calendar.md「振る舞い」）
@@ -234,34 +234,90 @@ export async function accessTokenFor(ctx: Ctx, row: repo.ConnectionRow): Promise
 /** 退会（T-16）：本人の .ics の鍵と連携の途中の state を消す文。identity の退会の batch に入れる */
 export const withdrawalPurgeStatements = (d1: D1Database, userId: string) => repo.withdrawalPurgeStatements(d1, userId);
 
+/** 退会の後始末で、カレンダーの一時的な失敗が続いても、退会からこの時間を過ぎたら諦める（T-16 決定事項12） */
+export const WITHDRAWAL_CALENDAR_GIVE_UP_MS = RETENTION.withdrawalCalendarRetryHours * 60 * 60 * 1000;
+
+/** 退会の後始末のカレンダーの手順のうち、一時的な失敗で止まったもの（ログの step） */
+export type WithdrawalCalendarStep = "decrypt" | "access_token" | "delete_calendar" | "revoke";
+
+/** 退会の後始末のカレンダーが一時的な失敗で終わらなかった。連携の行は残してあり、再試行と毎分の掃除に任せる */
+export class WithdrawalCalendarPending extends Error {
+  override name = "WithdrawalCalendarPending";
+  constructor(readonly step: WithdrawalCalendarStep) {
+    super(step);
+  }
+}
+
+type CalendarFailure = { step: WithdrawalCalendarStep; reason: WithdrawalCalendarFailure; kid?: string | null };
+
+const PROVIDER_FAILURES = ["unreachable", "token_endpoint_error", "calendar_delete_error"] as const;
+/** 一時的な失敗の理由をログの値にする（知らない理由は unexpected） */
+function failureReason(e: unknown): WithdrawalCalendarFailure {
+  const reason = e instanceof ProviderUnavailable ? e.reason : null;
+  return PROVIDER_FAILURES.find((r) => r === reason) ?? "unexpected";
+}
+
+/**
+ * Google 側の後始末。カレンダーの削除（calendar_id を持つ連携だけ）→ revoke の順。
+ * やり直しても結果が変わらない失敗は続け、一時的な失敗は止まった手順を返す（docs/specs/T-16-withdrawal.md「カレンダーの失敗の分け方」）。
+ * 諦める回（giveUp）は、アクセストークンの取得・カレンダーの削除の一時的な失敗も続ける側として扱い、revoke まで進める
+ * （トークンがあるうちに許可だけでも取り消す）。返すのは最初に止まった手順
+ */
+async function releaseGoogleForWithdrawal(
+  ctx: Ctx,
+  userId: string,
+  conn: repo.ConnectionRow,
+  giveUp: boolean,
+): Promise<CalendarFailure | null> {
+  const enc = conn.refresh_token_enc;
+  if (!enc) return null;
+  let refreshToken: string;
+  try {
+    refreshToken = await decryptSecret(enc, ctx.env.CALENDAR_TOKEN_KEYS, aadFor(userId, "google"));
+  } catch {
+    logEvent("calendar_decrypt_failed", { kid: secretKid(enc) });
+    return { step: "decrypt", reason: "decrypt_failed", kid: secretKid(enc) };
+  }
+  const provider = providerFor(ctx);
+  let calendarFailure: CalendarFailure | null = null;
+  if (conn.calendar_id) {
+    try {
+      const accessToken = await provider.accessToken(refreshToken);
+      try {
+        await provider.deleteCalendar(accessToken, conn.calendar_id);
+      } catch (e) {
+        calendarFailure = { step: "delete_calendar", reason: failureReason(e) };
+      }
+    } catch (e) {
+      // 本人がもう許可を取り消した：カレンダーの削除も revoke もできないので飛ばす（needs_reauth にはしない）
+      if (e instanceof ReauthRequired) return null;
+      calendarFailure = { step: "access_token", reason: failureReason(e) };
+    }
+    // revoke のあとはカレンダーを消せないので、諦める回でなければ revoke せずに止まる
+    if (calendarFailure && !giveUp) return calendarFailure;
+  }
+  if ((await provider.revoke(refreshToken)) === "unavailable") {
+    return calendarFailure ?? { step: "revoke", reason: "revoke_unavailable" };
+  }
+  return calendarFailure;
+}
+
 /**
  * 退会（T-16 後始末の段）：「ここ暇」カレンダーを消し、更新用トークンを revoke し、連携の行を消す。
- * カレンダーの削除と revoke は失敗しても続ける（行は必ず消す）。何度呼んでも同じ結果になる
+ * 一時的な失敗では行を残して WithdrawalCalendarPending を投げる。退会（withdrawnAt）から72時間を過ぎたら諦めて行を消す。
+ * 何度呼んでも同じ結果になる
  */
-export async function purgeCalendarForWithdrawal(ctx: Ctx, userId: string) {
+export async function purgeCalendarForWithdrawal(ctx: Ctx, userId: string, withdrawnAt: number) {
   const conn = await repo.findConnection(ctx.env.DB, userId, "google");
-  if (conn?.refresh_token_enc) {
-    const provider = providerFor(ctx);
-    let refreshToken: string | null = null;
-    try {
-      refreshToken = await decryptSecret(conn.refresh_token_enc, ctx.env.CALENDAR_TOKEN_KEYS, aadFor(userId, "google"));
-    } catch {
-      logEvent("calendar_decrypt_failed", { kid: secretKid(conn.refresh_token_enc) });
-    }
-    if (refreshToken) {
-      if (conn.calendar_id) {
-        try {
-          await provider.deleteCalendar(await provider.accessToken(refreshToken), conn.calendar_id);
-        } catch {
-          logEvent("calendar_delete_skipped");
-        }
-      }
-      try {
-        await provider.revoke(refreshToken);
-      } catch {
-        logEvent("calendar_revoke_skipped", { kid: secretKid(conn.refresh_token_enc) });
-      }
-    }
+  const giveUp = ctx.deps.now() - withdrawnAt > WITHDRAWAL_CALENDAR_GIVE_UP_MS;
+  const failure = conn ? await releaseGoogleForWithdrawal(ctx, userId, conn, giveUp) : null;
+  if (failure) {
+    if (!giveUp) throw new WithdrawalCalendarPending(failure.step);
+    logEvent("withdrawal_calendar_abandoned", {
+      step: failure.step,
+      reason: failure.reason,
+      ...(failure.kid !== undefined ? { kid: failure.kid } : {}),
+    });
   }
   await repo.deleteConnectionsOf(ctx.env.DB, userId);
 }

@@ -6,7 +6,7 @@ import { createHarness } from "../../test/identity-harness";
 import { makeUsers, type User } from "../../test/users";
 import { handleBatch, handleJob } from "../jobs/consumer";
 import { dispatchOutbox } from "../jobs/dispatch";
-import { countWithinLimit } from "./infra/repository";
+import { claimActorEmailCount, countWithinLimit } from "./infra/repository";
 import { runScheduled } from "../worker";
 import type { OutboxType } from "../shared/outbox/types";
 
@@ -436,7 +436,8 @@ describe("重複と再試行", () => {
     await u.advance(0, a, b);
     const payload = { userId: b.id, ranges: [{ startsAt: T("02:00"), endsAt: T("03:00") }], occurredAt };
     const late = { env: { ...h.bindings, NOTIFICATION_START_AT: String(h.clock.now + DAY) }, deps: h.deps };
-    await handleJob(late, { kind: "outbox", id: crypto.randomUUID(), type: "AvailabilityCancelledByCalendar", payload: JSON.stringify(payload) });
+    // consumer は outbox の行から payload を読む（T-48「5.」）。Queue のメッセージの payload は空
+    await handleJob(late, { kind: "outbox", id: await cancelledRow(payload), type: "AvailabilityCancelledByCalendar", payload: "{}" });
     expect((await rowsOf(b)).some((r) => r.kind === "availability_cancelled")).toBe(false);
     const status = ((await (await u.call("GET", `/api/v1/direct-invites/${id}`, { token: a.token })).json()) as { status: string }).status;
     expect(status).toBe("declined");
@@ -444,12 +445,75 @@ describe("重複と再試行", () => {
     await expect(
       handleJob(h.ctx, {
         kind: "outbox",
-        id: crypto.randomUUID(),
+        id: await cancelledRow({ userId: b.id, ranges: "broken", occurredAt }),
         type: "AvailabilityCancelledByCalendar",
-        payload: JSON.stringify({ userId: b.id, ranges: "broken", occurredAt }),
+        payload: "{}",
       }),
     ).rejects.toThrow();
     expect((await rowsOf(b)).some((r) => r.kind === "availability_cancelled")).toBe(true);
+  });
+});
+
+/** 自動取り消しの outbox の行を書き、その ID を返す */
+async function cancelledRow(payload: unknown) {
+  const id = crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO outbox (id, type, payload, created_at) VALUES (?1, 'AvailabilityCancelledByCalendar', ?2, ?3)")
+    .bind(id, JSON.stringify(payload), h.clock.now)
+    .run();
+  return id;
+}
+
+describe("自動取り消しの Queue のメッセージ（T-48「5.」）", () => {
+  it("Queue に送るメッセージに ranges を載せない（ID と型だけ）", async () => {
+    const a = await person("あき");
+    const id = await cancelledRow({ userId: a.id, ranges: [{ startsAt: T("02:00"), endsAt: T("03:00") }], occurredAt: new Date(h.clock.now).toISOString() });
+    h.jobs.length = 0;
+    await dispatchOutbox(h.ctx);
+    const sent = h.jobs.filter((j) => j.kind === "outbox" && j.id === id);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ kind: "outbox", type: "AvailabilityCancelledByCalendar", payload: "{}" });
+    expect(JSON.stringify(sent[0])).not.toContain("ranges");
+    expect(JSON.stringify(sent[0])).not.toContain(T("02:00"));
+    expect(JSON.stringify(sent[0])).not.toContain(a.id);
+  });
+
+  it("consumer は outbox の行から読んで、お知らせ（件数は ranges の数）を作り、誘いを「今回は難しい」にする", async () => {
+    const { a, b } = await pair();
+    const inviteId = await invite(a, b);
+    await flush(inviteId);
+    h.clock.now += MIN;
+    const id = await cancelledRow({
+      userId: b.id,
+      ranges: [
+        { startsAt: T("02:00"), endsAt: T("03:00") },
+        { startsAt: T("08:00"), endsAt: T("09:00") },
+      ],
+      occurredAt: new Date(h.clock.now).toISOString(),
+    });
+    h.clock.now += MIN;
+    await handleJob(h.ctx, { kind: "outbox", id, type: "AvailabilityCancelledByCalendar", payload: "{}" });
+    await drain();
+    expect((await rowsOf(b)).filter((r) => r.kind === "availability_cancelled")).toHaveLength(1);
+    await u.advance(0, a, b);
+    expect((await list(b)).find((n) => n.kind === "availability_cancelled")?.count).toBe(2);
+    const status = ((await (await u.call("GET", `/api/v1/direct-invites/${inviteId}`, { token: a.token })).json()) as { status: string }).status;
+    expect(status).toBe("declined");
+  });
+
+  it("行がない（掃除や退会で消えた）ときは、お知らせも「今回は難しい」もしない", async () => {
+    const { a, b } = await pair();
+    const inviteId = await invite(a, b);
+    await flush(inviteId);
+    h.clock.now += MIN;
+    const id = await cancelledRow({ userId: b.id, ranges: [{ startsAt: T("02:00"), endsAt: T("03:00") }], occurredAt: new Date(h.clock.now).toISOString() });
+    await env.DB.prepare("DELETE FROM outbox WHERE id = ?1").bind(id).run();
+    h.clock.now += MIN;
+    await expect(handleJob(h.ctx, { kind: "outbox", id, type: "AvailabilityCancelledByCalendar", payload: "{}" })).resolves.toBeUndefined();
+    await drain();
+    expect((await rowsOf(b)).some((r) => r.kind === "availability_cancelled")).toBe(false);
+    await u.advance(0, a, b);
+    const status = ((await (await u.call("GET", `/api/v1/direct-invites/${inviteId}`, { token: a.token })).json()) as { status: string }).status;
+    expect(status).toBe("pending");
   });
 });
 
@@ -1068,6 +1132,154 @@ describe("上限の組（決定事項8）", () => {
     expect(lines.map((l) => JSON.parse(l))).toEqual([{ event: "notification_mail_global_limit", kind: "invite_received" }]);
     expect(lines.join("\n")).not.toContain(b.id);
     log.mockRestore();
+  });
+
+  it("1人のきっかけのメールは1日10通まで。11通めは送らず limited、別の人のきっかけのメールは送れる（T-48「2.」）", async () => {
+    const log = vi.spyOn(console, "log");
+    const { a, b } = await pair();
+    const c = await person("ちさ");
+    await u.befriend(c, b);
+    await flush(c.id, ["FriendshipEstablished"]);
+    h.delivery.state.mails.length = 0;
+    // a のきっかけで、もう9通送った（受け取る人の数は残っている）
+    await setCount(a.id, "email_actor", 9);
+    await flush(await invite(a, b));
+    expect((await rowsOf(b)).at(-1)).toMatchObject({ kind: "invite_received", channel: "email", outcome: "sent" });
+    log.mockClear();
+    await flush(await invite(a, b, T("04:00"), T("05:00")));
+    expect((await rowsOf(b)).at(-1)).toMatchObject({ kind: "invite_received", channel: "email", outcome: "limited" });
+    expect(mailsTo(b)).toHaveLength(1);
+    // お知らせ一覧には届く
+    expect((await list(b)).filter((n) => n.kind === "invite_received")).toHaveLength(2);
+    // ログは種類だけ（宛先・きっかけの人・受け取る人の ID は出さない）
+    const lines = log.mock.calls.flat().map(String).filter((l) => l.includes("notification_mail_actor_limit"));
+    expect(lines.map((l) => JSON.parse(l))).toEqual([{ event: "notification_mail_actor_limit", kind: "invite_received" }]);
+    for (const id of [a.id, b.id]) expect(lines.join("\n")).not.toContain(id);
+    // 別の人（c）のきっかけのメールは送れる
+    await flush(await invite(c, b, T("06:00"), T("07:00")));
+    expect((await rowsOf(b)).at(-1)).toMatchObject({ kind: "invite_received", outcome: "sent" });
+    log.mockRestore();
+  });
+
+  it("予定（broadcast_decided・meetup_confirmed）・カレンダー・新しい端末でのログインは、きっかけの人の数に数えない（T-48「2.」）", async () => {
+    const { a, b } = await pair();
+    await setCount(b.id, "email_actor", 10);
+    await setCount(a.id, "email_actor", 10);
+    // 成立の知らせ（予定の組）は、きっかけの人が上限でも送る
+    const id = await invite(a, b);
+    await respond(b, id, { response: "accept" });
+    await flush(id);
+    expect((await rowsOf(a)).find((r) => r.kind === "meetup_confirmed")).toMatchObject({ channel: "email", outcome: "sent" });
+    await secondLogin(b);
+    expect((await rowsOf(b)).find((r) => r.kind === "new_login")).toMatchObject({ outcome: "sent" });
+    const actor = await env.DB.prepare("SELECT count FROM notification_daily_counts WHERE user_id = ?1 AND channel = 'email_actor'")
+      .bind(b.id)
+      .first<{ count: number }>();
+    expect(actor?.count).toBe(10);
+  });
+
+  it("返事のメールはきっかけの人（返事をした人）の数に数えない。誘いを重ねて返事をさせても、返事をした人の誘いのメールは送れる（T-48「2.」）", async () => {
+    const { a, b } = await pair();
+    const c = await person("ちさ");
+    await u.befriend(c, b);
+    await flush(c.id, ["FriendshipEstablished"]);
+    // b はもう9通、自分のきっかけでメールを送っている
+    await setCount(b.id, "email_actor", 9);
+    // a が b に誘いを2件送り、b がどちらにも代わりの時間を出す（断り・見送りはもともとメールを送らない。T-35）。
+    // a あての返事のメールは届き、b の数は増えない
+    for (const [start, end, cs, ce] of [
+      ["04:00", "05:00", "05:00", "06:00"],
+      ["08:00", "09:00", "09:00", "10:00"],
+    ] as const) {
+      const id = await invite(a, b, T(start), T(end));
+      await flush(id);
+      await respond(b, id, { response: "counter", startsAt: T(cs), endsAt: T(ce) });
+      await flush(id);
+    }
+    expect((await rowsOf(a)).filter((r) => r.kind === "invite_countered" && r.channel === "email").map((r) => r.outcome)).toEqual([
+      "sent",
+      "sent",
+    ]);
+    const count = await env.DB.prepare("SELECT count FROM notification_daily_counts WHERE user_id = ?1 AND channel = 'email_actor'")
+      .bind(b.id)
+      .first<{ count: number }>();
+    expect(count?.count).toBe(9);
+    // b が c に送る誘いのメールは送れる
+    await flush(await invite(b, c, T("12:00"), T("13:00")));
+    expect((await rowsOf(c)).at(-1)).toMatchObject({ kind: "invite_received", channel: "email", outcome: "sent" });
+  });
+
+  it("数える順番：送り手の上限に当たったら全体の数は増えない。全体の上限に当たっても送り手の数は戻らない（T-48「2.」）", async () => {
+    const { a, b } = await pair();
+    const total = async () =>
+      (await env.DB.prepare("SELECT count FROM notification_daily_counts WHERE user_id = '' AND channel = 'email'").first<{ count: number }>())
+        ?.count ?? 0;
+    const actorCount = async () =>
+      (
+        await env.DB.prepare("SELECT count FROM notification_daily_counts WHERE user_id = ?1 AND channel = 'email_actor'")
+          .bind(a.id)
+          .first<{ count: number }>()
+      )?.count ?? 0;
+    await setCount(a.id, "email_actor", 10);
+    await setCount("", "email", 5);
+    await flush(await invite(a, b));
+    expect((await rowsOf(b)).at(-1)).toMatchObject({ outcome: "limited" });
+    expect(await total()).toBe(5);
+
+    await setCount(a.id, "email_actor", 3);
+    await setCount("", "email", 70);
+    await flush(await invite(a, b, T("04:00"), T("05:00")));
+    expect((await rowsOf(b)).at(-1)).toMatchObject({ outcome: "limited" });
+    expect(await actorCount()).toBe(4);
+    expect(await total()).toBe(70);
+  });
+
+  it("同じお知らせの再試行では、送り手の数は増えない。上限で止まった分は再試行でもう一度確かめる（T-48「2.」）", async () => {
+    const actorId = crypto.randomUUID();
+    const id = crypto.randomUUID();
+    const read = async () =>
+      (
+        await env.DB.prepare("SELECT count FROM notification_daily_counts WHERE user_id = ?1 AND channel = 'email_actor'")
+          .bind(actorId)
+          .first<{ count: number }>()
+      )?.count ?? 0;
+    expect(await claimActorEmailCount(env.DB, id, actorId, "2026-10-10", 10)).toBe(true);
+    expect(await claimActorEmailCount(env.DB, id, actorId, "2026-10-10", 10)).toBe(true);
+    expect(await read()).toBe(1);
+    await setCount(actorId, "email_actor", 10);
+    const other = crypto.randomUUID();
+    expect(await claimActorEmailCount(env.DB, other, actorId, "2026-10-10", 10)).toBe(false);
+    expect(await claimActorEmailCount(env.DB, other, actorId, "2026-10-10", 10)).toBe(false);
+    expect(await read()).toBe(10);
+    // 日が変われば戻る
+    expect(await claimActorEmailCount(env.DB, other, actorId, "2026-10-11", 10)).toBe(true);
+  });
+
+  it("上限のときに同じお知らせが同時に2回来ても、どちらも上限で止まり、印は残らない（数えたときだけ印を入れる）", async () => {
+    const actorId = crypto.randomUUID();
+    const id = crypto.randomUUID();
+    await setCount(actorId, "email_actor", 10);
+    const results = await Promise.all([
+      claimActorEmailCount(env.DB, id, actorId, "2026-10-10", 10),
+      claimActorEmailCount(env.DB, id, actorId, "2026-10-10", 10),
+      claimActorEmailCount(env.DB, id, actorId, "2026-10-10", 10),
+    ]);
+    expect(results).toEqual([false, false, false]);
+    const mark = await env.DB.prepare("SELECT 1 AS found FROM notification_daily_counts WHERE user_id = ?1 AND channel = 'email_actor_claim'")
+      .bind(`n:${id}`)
+      .first();
+    expect(mark).toBeNull();
+  });
+
+  it("上限の中で同じお知らせが同時に何回来ても、送り手の数は1つだけ増え、どれも上限の中になる", async () => {
+    const actorId = crypto.randomUUID();
+    const id = crypto.randomUUID();
+    const results = await Promise.all(Array.from({ length: 4 }, () => claimActorEmailCount(env.DB, id, actorId, "2026-10-10", 10)));
+    expect(results).toEqual([true, true, true, true]);
+    const row = await env.DB.prepare("SELECT count FROM notification_daily_counts WHERE user_id = ?1 AND channel = 'email_actor'")
+      .bind(actorId)
+      .first<{ count: number }>();
+    expect(row?.count).toBe(1);
   });
 
   it("MAIL_DAILY_LIMIT が正の整数でなければ90として扱う（誘いは70通で止まる）", async () => {
