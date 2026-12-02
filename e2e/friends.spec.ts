@@ -3,13 +3,14 @@ import { createInviteUrl, expect, friendList, loginAs, newPage, newUser, sheet, 
 // T-02 友達と招待リンク（docs/specs/T-02-friends.md「E2Eテスト」）
 // 相手を見分けるため、テスト用ユーザーに一意な表示名を付ける
 
-test("友達が0人なら「みんな」は「友達を招待する」の1つのボタンだけで、押すと招待リンクの発行のシートが開く", async ({ browser }) => {
+test("友達が0人なら「みんな」は「友達を招待する」と「ここどう？とリンクで誘う」（T-37）だけで、招待を押すと招待リンクの発行のシートが開く", async ({ browser }) => {
   // docs/specs/T-34-kokodou-entry.md「E2Eテスト」。招待リンクを作れるよう、表示名つきのユーザーにする
   const { page } = await newUser(browser, "A");
   await page.goto("/");
   await expect(page.getByText("まだ友達はいません")).toBeVisible();
   await expect(page.getByRole("link", { name: "暇な人いる？と募る" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "誰を誘う？" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "ここどう？とリンクで誘う" })).toHaveAttribute("href", "/invites/new?link=1");
   await page.getByRole("button", { name: "友達を招待する" }).click();
   // 開くと既定で1本作り、すぐ送れる（docs/specs/T-65-review-small-fixes.md「4.」）
   const dialog = sheet(page, "招待リンクを作る");

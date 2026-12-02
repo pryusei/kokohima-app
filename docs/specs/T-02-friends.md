@@ -18,7 +18,7 @@
   - 他人の表示名とアイコンは、`identity` の `getPublicProfiles(ids)` で取る。この関数は閲覧者の条件を持たないので、閲覧者で絞ったSQLの結果のID（友達一覧の相手、招待リンクの発行者）だけを渡す。パスやbodyのIDをそのまま渡さない（「データ取得は閲覧者IDを引数に取る」の例外。users を読むのは identity だけにするため）
   - 友達関係の確認は、閲覧者側の行（`user_id = 閲覧者`）で行う。両方向の行は `accept` の1つのバッチで一緒に書かれ、解除も1つのバッチで一緒に消すので、片方向の行は残らない。それでもT-03で「ここ暇を見せてよいか」を判定するときは、防御として両方向の行がそろっていることを条件にする
 - 認証は T-01 の `requireAuth` を使い、閲覧者IDは `c.var.viewer.userId` からだけ得る
-- 他人の情報は公開プロフィール（`id`、`displayName`、`avatarUrl`）だけを返す（api-conventions）。`avatarUrl` は署名つきの URL で、閲覧者自身・友達・招待リンクの発行者（`lookup`・`accept`）にだけ入り、それ以外は `null`（T-27）。そのため `getPublicProfiles`・`getHistoryProfiles` は閲覧者 ID を取り、招待の受け口は `getInviterProfile` を使う。履歴の相手（誘い・募集・予定・お知らせ）には、退会したかの `withdrawn` を足した `historyProfileSchema` を使う（T-16）。友達に関わる応答には `withdrawn` を出さない
+- 他人の情報は公開プロフィール（`id`、`displayName`、`avatarUrl`）だけを返す（api-conventions）。`avatarUrl` は署名つきの URL で、閲覧者自身・友達・招待リンクの発行者（`lookup`・`accept`）・誘いのリンクの送り手（`lookup`。T-37）にだけ入り、それ以外は `null`（T-27）。そのため `getPublicProfiles`・`getHistoryProfiles` は閲覧者 ID を取り、招待の受け口は `getInviterProfile` を使う。履歴の相手（誘い・募集・予定・お知らせ）には、退会したかの `withdrawn` を足した `historyProfileSchema` を使う（T-16）。友達に関わる応答には `withdrawn` を出さない
 
 ## API
 `api-conventions` スキルに従う。例外は「例外」の欄に書く。
@@ -78,7 +78,7 @@
 - トークンはブラウザのストレージ（localStorage・sessionStorage）に置かない。ログインをはさんでも失わないよう、`lookup` が有効なリンクのときに、サーバーが招待Cookieを発行する（決定事項2）
   - `__Host-kh_invite=<トークン>`、HttpOnly、Secure、`SameSite=Lax`、Path=/、Max-Age=3600
   - `accept` はこのCookieのトークンを使い、201・200・404・409（自分のリンク）のときにCookieを消す。ただし、本文の `linkId` が招待Cookieのリンクと違う404（手順2）と、閲覧者の表示名が未設定の409（手順3。T-31）では消さない。401（アクセストークンの失効・Originの不一致）では消さない（APIクライアントが更新して再送するため）。`lookup` が404のときも消す
-  - T-01の `logout`・`logout-all` も招待Cookieを消す（共有の端末で、次の人に前の人の招待を引き継がないため）
+  - T-01の `logout`・`logout-all` も招待Cookieを消す（共有の端末で、次の人に前の人の招待を引き継がないため）。誘いのリンクの Cookie（`__Host-kh_link_invite`。T-37）も同じに消す。Cookie の作りは共通の部品（`apps/api/src/http/inviteCookie.ts`）で、名前だけが違う
   - `lookup`・`accept` はCookieを扱うので、T-01と同じく `Origin` が `APP_ORIGIN` と一致しなければ401
 - 未ログインなら、発行者の下に「友達になる」と見本「ここ暇って？」を出す（ゲストページ。docs/specs/T-80-guest-preview.md「2.」「3.」「6.」）。ログインのボタンは「友達になる」を押してから、その下の1行「友達になるには、ログインしてください。」と一緒に出す（`returnTo=/invite`。押しても何も送らず、押したことはどこにも保存しない）。ログイン後に `/invite` に戻ったら（フラグメントはない）、本文なしの `lookup` で招待Cookieから発行者を引き、表示名とアイコンを表示してから「友達になる」を出す。誰と友達になるのかを見せずに確定させない
 - LINEのアプリ内ブラウザ（UA に「 Line/」）で、発行者が出ていて（`lookup` が成功）、未ログインでトークンを読めたときは、「友達になる」を押したあと、ログインのボタンの上に「ブラウザで開き直す」の案内の帯を出す。行き先は `/invite?openExternalBrowser=1#t=<トークン>`（トークンは画面のメモリにだけ持つ。docs/specs/T-28-line-share.md）
@@ -101,10 +101,11 @@
    2. 閲覧者→発行者の行を書く（直前の文が1行を書いたとき＝`changes() = 1` のときだけ）
    3. 4. `FriendshipEstablished` を発行者あて・参加者あてに書く（同じく `changes() = 1` のときだけ）
    5. 発行者→閲覧者の行を `INSERT OR IGNORE` で書く（同じく `changes() = 1` のときだけ）
+   - 2〜5 は、輪のリンク（T-38）・誘いのリンク（T-37）と共通の `friendshipEstablishStatements`（`social/infra/repository.ts`。各文の条件 `guard` を引数に取る）で作る。招待リンクの `accept` は `guard` に `changes() = 1` を渡す。誘いのリンクは `changes()` を使わず、使い切った返事の `claim_id` の `EXISTS` を渡す
    - 1が1行を書いたら201。0行なら、閲覧者→発行者の行があれば200（すでに友達。人数は消費しない）、なければ404（同時に使われて上限に達した、無効化された）
 - `FriendshipEstablished` のペイロード：`{ userId（通知の受け取り手）, friendId, occurredAt }`。メールアドレスや表示名は入れない。通知と「公開をオフにする」導線は通知タスクで作る
 - 解除した相手が同じリンクを再び開いた場合も、通常どおり人数を1消費して友達に戻る（F-09）
-- どちらかがもう一方をブロックしている間は、手順4の1の `UPDATE` の条件に「どちらの向きの `blocks` の行もない」を足すので0行になり、ほかの使えないリンクと同じ404（招待Cookieも消す）。`lookup` も、Bearer があって正しければ閲覧者として読み、ブロックがあれば使えないリンクと同じ404にする（未ログインでは確かめられないので、発行者が出る）。受け口は、ログインの確かめが終わってから、ログインしていればアクセストークンを付けて `lookup` を送る（docs/specs/T-33-block-report.md「振る舞い 2.」）
+- どちらかがもう一方をブロックしている間は、手順4の1の `UPDATE` の条件に「どちらの向きの `blocks` の行もない」（social の SQL の部品 `noBlockBetween`。`lookup` の `isBlockedEitherWay` も同じ部品を使う。輪のリンク・誘いのリンクと共通。T-38 が作った）を足すので0行になり、ほかの使えないリンクと同じ404（招待Cookieも消す）。`lookup` も、Bearer があって正しければ閲覧者として読み、ブロックがあれば使えないリンクと同じ404にする（未ログインでは確かめられないので、発行者が出る）。受け口は、ログインの確かめが終わってから、ログインしていればアクセストークンを付けて `lookup` を送る（docs/specs/T-33-block-report.md「振る舞い 2.」）
 
 ### 友達の解除
 - `DELETE /friends/{friendId}`：両方向の `friendships` を1つのバッチで消す。相手には通知しない。outboxにも何も書かない
@@ -135,8 +136,8 @@
 - 解除は確認を1回だけはさむ（「解除しても相手には通知されません」）。T-33 で、友達の詳細の「…」のシートに移し、上の1行「どれを選んでも〇〇さんには知らせません。」で知らせる（docs/specs/T-33-block-report.md「振る舞い 1.」）
 
 ## 認可と秘匿
-- 友達になる経路は、招待リンクと輪のリンク（docs/specs/T-38-ring-link.md）の2つ。「友達になる」の文（閲覧者側の行・`FriendshipEstablished` 2件・相手側の行）は `friendshipEstablishStatements`、ブロックの条件は `noBlockBetween` で共通にした（`social/infra/repository.ts`）
-- 友達関係を作る・変える経路（`POST /invite-links`、`POST /invite-links/accept`、`PATCH /friends/:friendId`）は `requireActiveSession` を付け、失効したセッションのアクセストークン（最長10分）では使えない。全端末ログアウト（`POST /auth/logout-all`）は、セッションの失効のあと、その人の未使用の招待リンクと、作った輪のリンク（T-38）もすべて無効にする。`logout`・`logout-all`・退会は、招待 Cookie と輪の Cookie（`__Host-kh_ring`）を両方消す
+- 友達になる経路は、招待リンク・輪のリンク（docs/specs/T-38-ring-link.md）・誘いのリンク（docs/specs/T-37-invite-from-invitation.md）の3つ。「友達になる」の文（閲覧者側の行・`FriendshipEstablished` 2件・相手側の行）は `friendshipEstablishStatements`、ブロックの条件は `noBlockBetween` で共通にした（`social/infra/repository.ts`）
+- 友達関係を作る・変える経路（`POST /invite-links`、`POST /invite-links/accept`、`PATCH /friends/:friendId`）は `requireActiveSession` を付け、失効したセッションのアクセストークン（最長10分）では使えない。全端末ログアウト（`POST /auth/logout-all`）は、セッションの失効のあと、その人の未使用の招待リンクと、作った輪のリンク（T-38）と返事待ちの誘いのリンク（T-37 決めたこと15）もすべて無効にする。`logout`・`logout-all`・退会は、招待 Cookie・輪の Cookie（`__Host-kh_ring`）・誘いのリンクの Cookie（`__Host-kh_link_invite`）をすべて消す
 - 閲覧者IDの使い方：すべて `requireAuth` の閲覧者IDだけを使う。パスの `friendId`・`id` は「閲覧者の持ち物の中から探すキー」としてだけ使う
   - 招待リンクの無効化：`WHERE id = :id AND owner_id = :viewerId`
   - 友達一覧：`WHERE user_id = :viewerId`
@@ -233,6 +234,7 @@
 | 2026-11-23 | 表示名が未設定の閲覧者の `accept` を409にし、受け口で表示名の入力と「これで友達になる」を1つにした。友達タブの表示名の入力をなくした | T-31（docs/specs/T-31-display-name-first-step.md） |
 | 2026-11-24 | 招待リンクの `lookup`・`accept` で、どちらかの向きのブロックを使えないリンクと同じ404にすることと、受け口の `lookup` にアクセストークンを付けることを足した。友達の詳細の解除は「…」のシートに移した | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-28 | 友達一覧を1人1行にし、スイッチの読み上げの名前に表示名を入れた | T-62 実装PR（docs/specs/T-62-ui-polish.md「U-13」） |
+| 2026-11-29 | 友達になる経路に誘いのリンクを足し、T-38 が作った `friendshipEstablishStatements` と `noBlockBetween` を誘いのリンクでも使うことにした。アイコンの URL が入る相手に誘いのリンクの送り手を足し、ログアウトで誘いのリンクの Cookie も消す・`logout-all` で誘いのリンクも止めることを足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 「画面」の招待リンクの発行を、開いたときに既定で作る形と「設定を変える」に直した | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「4.」） |
 | 2026-11-29 | 友達になる経路に輪のリンクを足し、作る回数を輪のリンクとあわせて数えるようにした。解除で `ring_connections` を消す、ログアウトで輪の Cookie も消す・`logout-all` で輪のリンクも止める、友達タブの「輪のリンクを作る」と節「輪」を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-30 | `lookup` の本文を strict にし（`token` 以外は400）、招待リンクの受け口の未ログインを、ゲストページにした（「友達になる」を押してからログインのボタン・LINE の帯・同意の1行を出し、見本「ここ暇って？」を出す） | T-80 実装PR①a（docs/specs/T-80-guest-preview.md） |

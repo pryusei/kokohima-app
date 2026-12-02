@@ -33,6 +33,7 @@
 - 押すと、新しいタブ（`target="_blank"`、`rel="noopener noreferrer"`）で次を開く。`<a href>` で作り、JS で画面遷移しない。
   - `https://line.me/R/share?text=<encodeURIComponent(本文)>`
   - 本文：`ここ暇で友達になろう\n<LINE用の招待リンク>`。名前・ひとことは入れない（送る本人がトークで書ける）。
+  - 誘いのリンク（T-37 決めたこと13）は、同じ `lineShareHref(url, lead)` に本文の固定の文「ここどう？」を渡す（名前・日時・ひとことは入れない）。招待リンクは引数を省き、今の文のまま。「共有する」「LINEで送る」と「このURLはこの画面でしか表示できません」は、招待リンクと誘いのリンクで共通の部品（`apps/web/src/line/ShareLinkActions.tsx`）
 - LINE用の招待リンク：API の応答の `url`（`${APP_ORIGIN}/invite#t=<トークン>`）の、`#` の前に `?openExternalBrowser=1` を入れたもの。フロントで作る（`withOpenExternalBrowser(url)`。`URL` で解析し、`searchParams.set("openExternalBrowser", "1")` を足す。`hash` はそのまま。共有の行き先は `lineShareHref(url)`。どちらも `apps/web/src/line/line.ts`。開き直しのリンクにも `withOpenExternalBrowser` を使う）。API の `url` の形は変えない。
 - 「共有する」（Web Share API）と「このURLはこの画面でしか表示できません」の文は今のまま。
 - 輪のリンクのシート（T-38）も同じ形で「LINEで送る」を出す。本文は `ここ暇の輪に入ってね\n<LINE用の輪のリンク>`（`lineShareHref(url, "ここ暇の輪に入ってね")`）。受け口 `/ring` の「ブラウザで開き直す」は `/ring?openExternalBrowser=1#t=<トークン>`。
@@ -95,7 +96,7 @@
 - LINEの公式アカウントからお知らせを受け取ること（T-28b）
 - LINEでのログイン、LINEのAPI、LIFF、リッチメニュー
 - 誘い・募集・予定のURLをLINEで送るボタン（宛先はアプリの友達で、お知らせで届くため）
-- LINE以外のアプリ内ブラウザ（Instagram・X など）の見分けと帯
+- LINE以外のアプリ内ブラウザ（Instagram・X など）の見分けと帯（T-82 で、X・Instagram・TikTok・Facebook に広げた。docs/specs/T-82-landing-3sec.md「振る舞い 4.」）
 
 ## 確認事項（合意前に解消する）
 1. **（解消。iPhone で残ることを確かめた）開き直したときにトークンが消える場合**：実機の確認でフラグメントが消えるとわかったら、どうするか。案は、`openExternalBrowser=1` を付けるのをやめ、案内の帯（右上のメニューから開き直す）だけにする。LINE用のURLだけトークンをクエリに入れる案は、T-02 の「サーバーのログやRefererに残さない」に反するので取らない。
@@ -108,6 +109,8 @@
 | 2026-11-23 | 「LINEで送る」だけに絞った。LINEで受け取るは T-28b として需要が見えてから。実機の確認を実装の前に置き、LINEのアプリ内ブラウザ向けの案内の帯を足した | 設計の見直しの議論（利用者の回答） |
 | 2026-11-23 | 実装した。iPhone の実機でトークンが残ることを確かめた。受け口の帯は、トークンを読めたときだけ出すことにした。Android の確認はマージのあとに回した。プライバシー ポリシーは変えない。帯の文言は端末で分けない。共有と見分けの関数は `apps/web/src/line/line.ts`、帯は `apps/web/src/line/LineBrowserNotice.tsx` | 実装PR |
 | 2026-11-24 | LINE ログインを足したので、帯の文を直し、「ブラウザで開き直す」を副ボタンにした | T-32 実装PR（docs/specs/T-32-line-login.md 決めたこと9） |
+| 2026-11-29 | `lineShareHref` に本文の固定の文を渡す引数を足し（誘いのリンクは「ここどう？」）、共有の部品を招待リンクと誘いのリンクで共通にした | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 「LINEで送る」は、シートを開いたときに作るリンクですぐ押せることを書き足した | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「4.」） |
 | 2026-11-29 | 輪のリンクの共有の本文と、`/ring` の開き直しのリンクを足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-30 | 招待の受け口の帯は「友達になる」を押したあとに出すことにした | T-80 実装PR①a（docs/specs/T-80-guest-preview.md「2.」） |
+| 2026-12-01 | 見分けを `packages/shared` の `inAppBrowserOf` に移し（`isLineInAppBrowser` はそれを使う）、帯を出す場所で X・Instagram・TikTok・Facebook の帯も出すようにした | T-82 実装PR（docs/specs/T-82-landing-3sec.md 決めたこと4） |
