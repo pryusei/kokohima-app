@@ -60,14 +60,14 @@
 
 ### 振り分け（`apps/api/src/worker.ts`）
 - wrangler の `assets` は prod の環境と、デプロイしないローカル専用の `assets` の環境（本番と同じ形の E2E 用）にだけ書く（ローカルの開発と E2E は、今までどおり vite が画面を出し、`/api` を wrangler dev へ中継する）。
-  - `directory`：`../web/dist`、`binding`：`ASSETS`、`not_found_handling`：`single-page-application`、`run_worker_first`：`true`。
+  - `directory`：`../web/dist`、`binding`：`ASSETS`、`not_found_handling`：`none`（T-87 で `single-page-application` から変えた。docs/specs/T-87-seo-basics.md 決めたこと3）、`run_worker_first`：`true`。
 - Worker の `fetch` は次のとおりに振り分ける。振り分けとヘッダーの選び方は、同じ関数（`isApiPath(pathname)`：`URL.pathname` がデコードせずに `/api/` で始まるか）で決める。
   - パスが `/api/` で始まる：今までどおり Hono のアプリ。Hono が404を返しても、画面の `index.html` には置き換えない。
-  - `/api`（末尾のスラッシュなし）・`/apix`・`//api/...`・`/%61pi/...`・`/API/...` は `/api/` で始まらないので、画面の側に回る（GET は `index.html`、ほかのメソッドは405）。Hono は `%` を含むパスをデコードしてから照合するが、Worker の判定はデコードしない値で行うので、安全な側（画面）に倒れる。
-  - それ以外で、`ASSETS` のバインディングがある：`GET`・`HEAD` は `ASSETS.fetch(request)` の応答を返す。ほかのメソッドは405（本文なし、`Allow: GET, HEAD`）。
+  - `/api`（末尾のスラッシュなし）・`/apix`・`//api/...`・`/%61pi/...`・`/API/...` は `/api/` で始まらないので、画面の側に回る（GET・HEAD は 404 の案内のページ（docs/specs/T-87-seo-basics.md）、ほかのメソッドは405）。Hono は `%` を含むパスをデコードしてから照合するが、Worker の判定はデコードしない値で行うので、安全な側（画面）に倒れる。
+  - それ以外で、`ASSETS` のバインディングがある：`GET`・`HEAD` は、SPA の経路の表（`packages/shared/src/spaRoutes.ts`）にあるパスなら `/` に置き換えて `index.html`、ほかは `ASSETS.fetch(request)` の応答を返し、それが 404 なら `/notfound` の中身を 404 で返す（docs/specs/T-87-seo-basics.md 決めたこと3・4）。ほかのメソッドは405（本文なし、`Allow: GET, HEAD`）。
   - `ASSETS` のバインディングがない（ローカル・E2E・単体テスト）：今までどおり Hono のアプリ（404 などは今と同じ）。
   - E2E のエントリ（`src/e2e/entry.ts`）の `/__e2e__/*` は、今までどおり E2E のアプリで受ける（`ASSETS` は E2E の環境にないので、振り分けは変わらない）。
-- 画面の経路（`/invites/xxx` など）は、`not_found_handling: single-page-application` で `index.html` が返る。
+- 画面の経路（`/invites/xxx` など）は、Worker が SPA の経路の表（`packages/shared/src/spaRoutes.ts`）で決めて `index.html` を返す。表にも静的なファイルにもないパスは 404（docs/specs/T-87-seo-basics.md）。
 - `GET`・`HEAD` の `/` だけは、更新用トークンの Cookie（`__Host-kh_rt`）の有無で分ける：あれば `index.html`（SPA）、なければ紹介のページ（`/landing` ＝ `landing.html`。JavaScript なし）。どちらも `Vary` に `Cookie` を追加する（docs/specs/T-44-landing.md「1.」）。紹介のページを `GET` で 200 で返したときだけ、来た元ごと・日ごとの数を返事のあとで1つ足す（docs/specs/T-83-landing-source-count.md「振る舞い 1.」）。
 - `GET`・`HEAD` の `/gacha/r`（末尾のスラッシュなし）と `/gacha/r/` で始まる要求（暇つぶしガチャの結果のページ。docs/specs/T-84-gacha.md「振る舞い 5.」）は、`/gacha/r/` のあとがデコードせずに `^[1-9][0-9]{0,4}$` に合い、`packages/shared/src/gacha/items.json` にある番号のときだけ `ASSETS` に渡す（`gacha/r/<id>.html`）。ほかは `gacha/404.html` の中身を 404 で返す（SPA の `index.html` に落とさない）。404 のページは条件付きでない `GET`・`HEAD` で取り（クエリを渡さない）、304 にしない。`/gacha` そのもの（`gacha.html`）と OGP の画像（`/gacha/og/*`）は、ほかの画面のファイルと同じく `ASSETS`。`/gacha`（完全一致）と番号の正しい `/gacha/r/<番号>` を `GET` で 200 で返したときだけ、ログインの Cookie によらず `page='gacha'` で数える（404・HEAD は数えない。docs/specs/T-83-landing-source-count.md 決めたこと9）。
 - `run_worker_first: true` なので、画面のファイルの要求も Worker の呼び出しに数える（料金は確かめていないが、友達だけの規模では小さいとみて受け入れる。ヘッダーをコードで付けて、テストで確かめられることを優先する）。
@@ -128,9 +128,10 @@
   - `apps/web/dist` に `Appleでログイン` と、Apple のボタンの目印 `data-provider="apple-login"` がないこと（本番のビルドで Apple のボタンが出ない。文言が変わっても目印で見つける。URL は実行時に組み立てるので、`auth/apple/start` の文字列では見つからない）。
   - `apps/web/dist` に `_headers`・`_redirects` がないこと（ヘッダーと振り分けはコードだけで決める）。
   - `apps/web/dist/index.html` にインラインの script・style（`style=` の属性を含む）がないこと。
-  - `apps/web/dist/landing.html` があり、script・インラインの style・外のオリジンのものがなく、題と見出しが「ここ暇」で、`/privacy`・`/terms`・`/login` へのリンクがあること（`apps/api/scripts/lib/landing.mjs`。docs/specs/T-44-landing.md「5.」）。
-  - 暇つぶしガチャ（`apps/api/scripts/lib/gacha.mjs`。docs/specs/T-84-gacha.md「振る舞い 3.」）：`gacha.html`・`gacha/404.html` と、`items.json` のすべての番号の `gacha/r/<id>.html` があり、データにない番号のページがないこと。どのページも script は同じオリジンの `src` かデータの JSON（`type="application/json"`）だけで（404 は script なし）、style 要素・style 属性・HTML のコメント・外のオリジンを指す `src`・`href` がないこと。`gacha.html` が読む JavaScript が gzip で 20KB 以内であること。
-  - wrangler の設定：prod の `assets.run_worker_first` が `true`・`not_found_handling` が `single-page-application`・`binding` が `ASSETS`、トップレベルと prod の `workers_dev`・`preview_urls` が `false`、prod の `routes` が `kokohima.app`（`custom_domain`）だけ、prod の `APPLE_LOGIN_ENABLED` が `"0"` で `E2E_MODE` がない、トップレベルと prod の `main` が `src/index.ts`、どの環境も `workers_dev`・`preview_urls` を `true` にしない、prod 以外の環境とトップレベルに `routes` がない（設定が変わってヘッダーが付かなくなるのを CI で気づくため）。
+  - `apps/web/dist/landing.html` があり、script・インラインの style・外のオリジンのもの（本番のオリジン `https://kokohima.app/` の canonical は外とみない。T-87）がなく、題と見出しが「ここ暇」で、`/privacy`・`/terms`・`/login` へのリンクがあること（`apps/api/scripts/lib/landing.mjs`。docs/specs/T-44-landing.md「5.」）。
+  - 暇つぶしガチャ（`apps/api/scripts/lib/gacha.mjs`。docs/specs/T-84-gacha.md「振る舞い 3.」）：`gacha.html`・`gacha/404.html` と、`items.json` のすべての番号の `gacha/r/<id>.html` があり、データにない番号のページがないこと。どのページも script は同じオリジンの `src` かデータの JSON（`type="application/json"`）だけで（404 は script なし）、style 要素・style 属性・HTML のコメント・外のオリジンを指す `src`・`href` がないこと。`gacha.html` が読む JavaScript が gzip で 20KB 以内であること（404 のページは T-86 でやめた。本番のオリジンの canonical は外とみない。T-87）。
+  - `robots.txt`・`sitemap.xml`（外した結果を除くガチャの番号がすべてある）・`notfound.html`（script なし・`noindex`）があること（`apps/api/scripts/lib/seo.mjs`。docs/specs/T-87-seo-basics.md）。
+  - wrangler の設定：prod の `assets.run_worker_first` が `true`・`not_found_handling` が `none`（T-87）・`binding` が `ASSETS`、トップレベルと prod の `workers_dev`・`preview_urls` が `false`、prod の `routes` が `kokohima.app`（`custom_domain`）だけ、prod の `APPLE_LOGIN_ENABLED` が `"0"` で `E2E_MODE` がない、トップレベルと prod の `main` が `src/index.ts`、どの環境も `workers_dev`・`preview_urls` を `true` にしない、prod 以外の環境とトップレベルに `routes` がない（設定が変わってヘッダーが付かなくなるのを CI で気づくため）。
 - `pnpm --filter api deploy:prod`（新しく足す）：`apps/web` をビルドし、CI と同じ検査（画面のビルド・wrangler の設定・`--dry-run` で作った API のビルドに E2E 用の経路がないこと。`apps/api/scripts/check-*.mjs`）を通してから `wrangler deploy --env prod`。手元の `.env.local` などが本番のビルドに入り込んでも、ここで止まる。人だけが実行する（Claude は実行しない）。
   - `deploy:prod` だけ、転記を忘れた値も検査する（`check-wrangler-config.mjs --deploy`）：prod の `vars.GOOGLE_CLIENT_ID`・`vars.VAPID_PUBLIC_KEY` が空、または prod の D1 の `database_id`・KV の `id` がすべて0の仮の値なら止まる。CI の `build:prod` は TODO のままの設定でビルドするので、この検査を付けない。
   - `deploy:prod` だけ、プライバシー ポリシーと利用規約の制定日が決まっているかも検査する（`check-web-dist.mjs --deploy`。「制定日：YYYY年M月D日」でなければ止まる。T-19「5.」）。「制定日：」が `dist` にちょうど1回あることは、CI の `build:prod` でも毎回確かめる。
