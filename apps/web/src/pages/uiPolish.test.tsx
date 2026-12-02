@@ -115,10 +115,10 @@ describe("みんな（U-08・U-10・U-15）", () => {
     const [link] = await screen.findAllByRole("link", { name: "この時間に誘う" });
     expect(link).toHaveAttribute("href", expect.stringMatching(/^\/invites\/new\?friend=/));
     expect(link?.className).toMatch(/\bborder-line-strong\b/);
-    expect(link?.className).toMatch(/\bmin-h-9\b/);
+    // size="s" は見た目ごと高さ44px（docs/specs/T-47-a11y.md「1.」）。疑似要素で当たり領域を広げない
+    expect(link?.className).toMatch(/\bmin-h-11\b/);
     expect(link?.className).not.toMatch(/\btext-action\b/);
-    // 当たり領域は上下に4pxずつ広げて44px
-    expect(link?.className).toMatch(/before:-inset-y-1/);
+    expect(link?.className).not.toMatch(/before:/);
   });
 
   it("押す前の「今ひま」に消えている窓の絵を出し、読み上げには出さない", async () => {

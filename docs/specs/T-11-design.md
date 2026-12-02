@@ -16,7 +16,7 @@
 - 灯りの黄色（`lamp`）は、自分と重なるここ暇の枠・ここ暇を作るボタン・未読の印にだけ使う（例外：紹介のページの主のボタンと灯りの絵。docs/specs/T-61-landing-lamps.md 決めたこと1）。成立は緑（`meet`）だけ。主な操作（`action`）は墨色にする（ライト #23221e・ダーク #f2f1f0。フォーカスの輪の `focus` は青のまま。docs/specs/T-62-ui-polish.md「U-07」）。
 - 断り・期限切れ・見送り・締め切り・やっぱり難しい・失敗は、`quiet-bg`・`quiet-ink` の静かな表示にする。赤やエラー色、警告の印、取り消し線を使わない。
 - 書体は端末の標準の書体（system-ui、ヒラギノ角ゴ、Noto Sans JP）。Web フォントは読み込まない。
-- 押せる部品は44px以上。フォーカスは2pxの隙間（`outline-offset: 2px`）の外に `focus` の2pxの輪（`outline: 2px solid`）。影のクラスに上書きされず、強制カラーのモードでも出るよう、`box-shadow` ではなく `outline` で描く（T-46。docs/specs/T-46-countered-card-focus-ring.md）。`prefers-reduced-motion` では動きを止める。
+- 押せる部品は44px以上（小さいボタン `size="s"` も高さ44px。文字と左右の余白だけ小さい。文の中のリンクは除く。docs/specs/T-47-a11y.md「1.」）。文字は地の上で 4.5:1、枠・つまみ・輪は 3:1 以上（T-47「2.」「3.」）。フォーカスは2pxの隙間（`outline-offset: 2px`）の外に `focus` の2pxの輪（`outline: 2px solid`）。影のクラスに上書きされず、強制カラーのモードでも出るよう、`box-shadow` ではなく `outline` で描く（T-46。docs/specs/T-46-countered-card-focus-ring.md）。`prefers-reduced-motion` では動きを止める。
 
 ### コンテキストの分担
 - `apps/web` だけを変える。`apps/api`・`packages/shared` は変えない。
@@ -42,6 +42,7 @@
   - ライトの値を `:root` に置く。
   - 夜の値を `@media (prefers-color-scheme: dark)` の中に置く。
 - Tailwind v4 の `@theme` で、CSS 変数を Tailwind の名前に結ぶ（`bg-surface`、`text-ink-muted`、`rounded-l` など）。
+- 文字のリンクは `text-link underline`（`--kh-link`。ライトは `action-hover` と同じ `#006bb3`、ダークは `action` と同じ）。ボタン・フォーカスの輪・スイッチのオンは `action` のまま（T-47「2.」）。
 - Tailwind の既定の色の名前（`slate`・`gray`・`zinc`・`neutral`・`stone`・`red`・`orange`・`amber`・`yellow`・`lime`・`green`・`emerald`・`teal`・`cyan`・`sky`・`blue`・`indigo`・`violet`・`purple`・`fuchsia`・`pink`・`rose`）は使わない。lint で禁止はせず、単体テストでソースを検査する（テスト計画）。
 - テーマを手で切り替える設定は作らない（スコープ外）。
 
@@ -96,8 +97,9 @@
 - 誘い・募集の作成の送信中にシートを閉じたら、成功しても詳細へ移らない。
 - - 「アプリの中から開いた」の判定：`apps/web/src/router.ts` の `navigate` が `pushState` するときに `history.state` に印（`{ inApp: true }`）を付け、シートを閉じるときにその印があるかを見る。`history.length` は使わない（タブ全体の履歴を数えるので、外から直接開いたときも「1つ前がある」になり、`history.back()` でアプリの外へ出てしまう）。
   - 閉じるときに確認のダイアログは出さない。
-- シートを開いている間は、シートの中にフォーカスを閉じ込める。閉じたら、開いたボタンにフォーカスを戻す。
+- シートを開いている間は、シートの中にフォーカスを閉じ込める。閉じたら、開いたボタンにフォーカスを戻す。開いたボタンがもうないときは、後ろの画面の `<h1>` へ移す（T-47「5.」）。
   - 開いたボタンは、シートを最初に描くときに覚える。後ろのタブが `inert` になると、ブラウザがそのボタンからフォーカスを外すため、描いたあとでは開いたボタンがわからない。
+- 画面の題（`document.title`）は「<名前>｜ここ暇」。URL を持つシートの題はシートの名前（友達の名前は入れない）で、閉じたら後ろの画面の題に戻る。アプリの中で画面を移ったら、新しい画面の `<h1>` にフォーカスを移す（シートが関わる移動・`?tab=` だけの変更・最初の読み込みは移さない）。操作のあとに押したボタンが消えたら、決めた次の場所へ移す（docs/specs/T-47-a11y.md「4.」「5.」）。
 - シートの中の入力欄は、シートの幅をはみ出さない。iPhone の Safari の日付・時刻の入力欄は、中身の幅で広がって右にはみ出すので、幅をシートに合わせる（横にスクロールさせない）。
 - 幅1024px以上（PC）では、下のタブを左のナビにし、シートを中央のダイアログにする（docs/specs/T-20-desktop-layout.md）。
 - 設定は、スマホの幅ではタブの画面のヘッダーの自分のアイコン（鐘の左）から開く。PC の幅では左のナビの「設定」から開く（T-62 で友達タブの「アカウント」の節から移した。docs/specs/T-62-ui-polish.md「U-13」）。
@@ -251,5 +253,6 @@
 | 2026-11-24 | `Button` の variant `saved` の色を操作の青にし、`meet` を足した。`Toast` をやめて結果の帯（`ResultBand`）に、T-55 の `UndoToast` を結果の帯に一本化した | T-56 の実装PR②（docs/specs/T-56-motion.md「M-03」「M-04」「M-09」） |
 | 2026-11-24 | 「画面のつながり」に、未ログインの `/` は紹介のページであることを足した | T-44 実装PR（docs/specs/T-44-landing.md） |
 | 2026-11-28 | 灯りの黄色の使い道に、紹介のページの例外（T-61）を書いた | T-61 実装PR |
+| 2026-11-28 | 小さいボタンも44px、コントラストの基準、文字のリンクの `text-link`、画面の題とフォーカスの決まりを足した | T-47 実装PR（docs/specs/T-47-a11y.md） |
 | 2026-11-28 | 主な操作を墨色にし、設定の入口をヘッダーの自分のアイコンに移した | T-62 実装PR（docs/specs/T-62-ui-polish.md「U-07」「U-13」） |
 | 2026-11-29 | 画面の文言を引いているところを「決まった」「決まった予定を見る」に合わせた（画面の「成立」を「決まった」にした） | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「7.」） |

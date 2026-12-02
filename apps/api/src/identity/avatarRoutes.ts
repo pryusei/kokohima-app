@@ -60,6 +60,12 @@ export function avatarRoutes() {
       if (!body) return invalid(requestId, "too_large");
       const result = await uploadAvatar(ctx(c), c.var.viewer.userId, body);
       if (result.kind === "invalid") return invalid(requestId, result.error);
+      // 1人1日の回数（docs/specs/T-48-prelaunch-holes.md「振る舞い 3.」）。Retry-After は次の UTC の0時まで
+      if (result.kind === "rate_limited") {
+        const res = problem(requestId, 429, "rate_limited", "Too Many Requests");
+        res.headers.set("Retry-After", String(result.retryAfterSeconds));
+        return res;
+      }
       const me = result.kind === "ok" ? await auth.getMe(ctx(c), c.var.viewer.userId) : null;
       if (!me) return problem(requestId, 404, "not_found", "Not Found");
       return c.json(me);

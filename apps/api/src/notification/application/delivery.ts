@@ -12,7 +12,9 @@ import { decryptSecret, fromBase64Url } from "../../shared/crypto";
 import { localDay } from "../domain/day";
 import { draftsFor, type Lookups } from "../domain/events";
 import {
+  ACTOR_EMAIL_DAILY_LIMIT,
   CATEGORY_OF,
+  countsTowardActorLimit,
   globalEmailLimitFor,
   isQuietHours,
   limitsFor,
@@ -175,9 +177,20 @@ async function sendByEmail(
   if (!(await repo.countWithinLimit(ctx.env.DB, user, "email", limits.email.counter, day, limits.email.limit, now))) {
     return "limited";
   }
+  const utcDay = new Date(now).toISOString().slice(0, 10);
+  // きっかけの人ごとの1日のメール数（UTC の日付。誘い・募集・友達の組だけ。docs/specs/T-48-prelaunch-holes.md「振る舞い 2.」）。
+  // 当たったら全体の数は取らない。全体の上限に当たっても、ここで数えた分は戻さない（多めに数えるほうに倒す）
+  if (
+    n.actor_id &&
+    countsTowardActorLimit(n.kind) &&
+    !(await repo.claimActorEmailCount(ctx.env.DB, n.id, n.actor_id, utcDay, ACTOR_EMAIL_DAILY_LIMIT))
+  ) {
+    // 種類だけを出す（宛先・きっかけの人の ID は出さない）
+    logEvent("notification_mail_actor_limit", { kind: n.kind });
+    return "limited";
+  }
   // サービス全体の1日のメール数（UTC の日付）。組ごとに使える上限が違い、新端末のログインは超えていても送る
   const globalLimit = globalEmailLimitFor(limits.tier, parseMailDailyLimit(ctx.env.MAIL_DAILY_LIMIT));
-  const utcDay = new Date(now).toISOString().slice(0, 10);
   if (!(await repo.claimGlobalEmailCount(ctx.env.DB, n.id, utcDay, globalLimit))) {
     // サービス全体の上限で送らなかった。種類だけを出す（宛先・利用者IDは出さない。docs/specs/T-13-monitoring.md「3.」）
     logEvent("notification_mail_global_limit", { kind: n.kind });

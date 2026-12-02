@@ -13,6 +13,8 @@ export const users = sqliteTable("users", {
   /** 退会した時刻（T-16）。NULL なら利用中 */
   withdrawnAt: integer("withdrawn_at"),
   withdrawalCompletedAt: integer("withdrawal_completed_at"),
+  /** 毎分の掃除が後始末を最後に呼び直した時刻（T-16 決定事項12）。NULL なら呼び直していない */
+  withdrawalRetriedAt: integer("withdrawal_retried_at"),
 });
 
 export const userIdentities = sqliteTable("user_identities", {

@@ -21,6 +21,7 @@ import { navigate, useLocation } from "../router";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { Button, SendButton } from "../ui/Button";
+import { useDocumentTitle } from "../ui/documentTitle";
 import { Loading, Note } from "../ui/feedback";
 import { Field, inputClass } from "../ui/form";
 import { ResponseButtons } from "../ui/HeadCount";
@@ -229,6 +230,8 @@ function Confirm({
 }
 
 export function KokodouPage() {
+  // 題に送り手の名前を入れない（docs/specs/T-47-a11y.md「4.」決めたこと4）
+  useDocumentTitle("誘い");
   const { status } = useAuth();
   const { search } = useLocation();
   const requested = new URLSearchParams(search).get("reply");
@@ -251,7 +254,7 @@ export function KokodouPage() {
       {state.kind === "lookupNetwork" && <Quiet>通信できませんでした。通信状態を確認して、リンクをもう一度開いてください。</Quiet>}
       {state.kind === "network" && (
         <Quiet>
-          通信できませんでした。返事できたか、<a className="text-action underline" href="/invites?tab=received">誘いタブ</a>で確かめてください。
+          通信できませんでした。返事できたか、<a className="text-link underline" href="/invites?tab=received">誘いタブ</a>で確かめてください。
         </Quiet>
       )}
       {state.kind === "ready" && (

@@ -32,7 +32,7 @@ export function FriendWishes() {
           <li key={group.friend.id} className="flex gap-2 border-b border-line py-3 last:border-b-0">
             <Avatar name={group.friend.displayName} src={group.friend.avatarUrl} />
             <div className="flex min-w-0 flex-1 flex-col">
-              <Link to={`/friends/${group.friend.id}`} className="font-bold text-ink no-underline">
+              <Link to={`/friends/${group.friend.id}`} className="inline-flex min-h-11 min-w-11 items-center self-start font-bold text-ink no-underline">
                 {displayNameOf(group.friend.displayName)}
               </Link>
               {group.wishes.map((wish) => (

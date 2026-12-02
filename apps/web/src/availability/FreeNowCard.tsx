@@ -1,10 +1,11 @@
 import { myAvailabilitySchema, type MyAvailability } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
 import { SendButton } from "../ui/Button";
+import { screenHeading, useFocusAfterAction } from "../ui/focus";
 import { MOTION_MS, useExitAnimation } from "../ui/motion";
 import { useOnline } from "../ui/online";
 import { formatTime, formatUntil, freeNowRange, isNightTime } from "./format";
@@ -79,6 +80,20 @@ export function FreeNowCard() {
     },
   });
 
+  // 「やめる」「元に戻す」を押してボタンが消え、フォーカスが外れたら、次に押すボタンへ移す（docs/specs/T-47-a11y.md「5.」）：
+  // やめたら「元に戻す」、戻したら灯った今ひまの「やめる」（戻せなかった・「元に戻す」が消えたら今ひまのボタン。
+  // 夜中は今ひまのボタンを出さないので、画面の見出し。T-65「3.」）。
+  // 押したとき（と、フォーカスのある「元に戻す」が消えるとき）に1回だけ予約する。30秒ごとの描き直しや読み直しではフォーカスを動かさない
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const lampButton = useRef<HTMLButtonElement>(null);
+  const focusAfter = useFocusAfterAction(() => stopButton.current ?? undoButton.current ?? lampButton.current ?? screenHeading());
+  /** フォーカスのある「元に戻す」が、押さずに消えるとき（やめられなかった・数秒たった） */
+  const keepFocusFromUndo = useCallback(() => {
+    const undo = undoButton.current;
+    if (undo && document.activeElement === undo) focusAfter(undo);
+  }, [focusAfter]);
+
   // やめる：押したらすぐ消し（楽観的更新）、数秒「元に戻す」を出す。失敗したら元に戻して静かな文言
   const stop = useMutation({
     mutationFn: (item: MyAvailability) => apiSend("DELETE", `${PATH}/${item.id}`, undefined),
@@ -91,6 +106,7 @@ export function FreeNowCard() {
     },
     onError: (_error, _item, context) => {
       if (context?.previous) queryClient.setQueryData(mineKey, context.previous);
+      keepFocusFromUndo();
       setNotice({ kind: "message", text: "やめられませんでした。もう一度お試しください" });
     },
     onSettled: refresh,
@@ -140,12 +156,19 @@ export function FreeNowCard() {
   useEffect(() => {
     if (noticeKind !== "stopped" && noticeKind !== "ended") return;
     if (restoring) return;
-    const id = setTimeout(() => startFade(() => setNotice(null)), FREE_NOW_NOTICE_MS);
+    const id = setTimeout(
+      () =>
+        startFade(() => {
+          keepFocusFromUndo();
+          setNotice(null);
+        }),
+      FREE_NOW_NOTICE_MS,
+    );
     return () => {
       clearTimeout(id);
       cancelFade();
     };
-  }, [notice, noticeKind, restoring, startFade, cancelFade]);
+  }, [notice, noticeKind, restoring, startFade, cancelFade, keepFocusFromUndo]);
 
   const message = notice?.kind === "message" && (
     <p role="status" className="text-s text-ink-muted">
@@ -162,7 +185,11 @@ export function FreeNowCard() {
             <p className="font-bold tabular-nums">今ひま 〜{formatUntil(now, active.endsAt)}まで</p>
             <p className="text-s text-ink-muted">見せている友達に、時刻だけ出ています。通知はしていません</p>
           </div>
-          <SendButton size="s" pending={stop.isPending} onClick={() => stop.mutate(active)}>
+          <SendButton ref={stopButton} size="s" pending={stop.isPending} onClick={(e) => {
+              focusAfter(e.currentTarget);
+              stop.mutate(active);
+            }}
+          >
             やめる
           </SendButton>
         </div>
@@ -184,10 +211,14 @@ export function FreeNowCard() {
         </p>
         {notice.kind === "stopped" && (
           <SendButton
+            ref={undoButton}
             variant="ghost"
             size="s"
             pending={stop.isPending || restore.isPending}
-            onClick={() => restore.mutate(notice.startsAt)}
+            onClick={(e) => {
+              focusAfter(e.currentTarget);
+              restore.mutate(notice.startsAt);
+            }}
           >
             元に戻す
           </SendButton>
@@ -204,6 +235,7 @@ export function FreeNowCard() {
   return (
     <section aria-label="今ひま" className="flex flex-col gap-2">
       <button
+        ref={lampButton}
         type="button"
         disabled={light.isPending || stop.isPending || restore.isPending || mine.isPending || !online}
         onClick={() => light.mutate()}

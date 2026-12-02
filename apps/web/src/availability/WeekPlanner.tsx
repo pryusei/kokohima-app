@@ -5,6 +5,7 @@ import { ApiError, apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKeys } from "../api/idempotency";
 import { keys } from "../api/keys";
 import { connectionsQuery, freeSlotsQuery } from "../calendar/queries";
+import { useFocusNextRow } from "../ui/focus";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Button, SendButton } from "../ui/Button";
 import { LoadError, Note } from "../ui/feedback";
@@ -282,6 +283,8 @@ function CellSheet({
 }) {
   // 取り消した・外した行は閉じて消え、送れずに戻ったら元の場所に開いて戻る（docs/specs/T-56-motion.md「M-10」）
   const exits = useRowExits(items, itemKey);
+  // 押した行が閉じてフォーカスが外れたら、次の行の同じボタン（なければシートの見出し）へ（docs/specs/T-47-a11y.md「5.」）
+  const focusNextRow = useFocusNextRow();
   return (
     <BottomSheet title={cellLabel(cell)} label={cellLabel(cell)} onClose={onClose}>
       <ul aria-label="このマスのここ暇" className="rounded-l border border-line px-4">
@@ -303,7 +306,9 @@ function CellSheet({
               <SendButton
                 variant="ghost"
                 size="s"
-                onClick={() => {
+                data-row-action="remove"
+                onClick={(e) => {
+                  focusNextRow(e.currentTarget);
                   exits.leave(row.key);
                   onChange(item.source === "manual" ? { kind: "cancel", cell, item } : { kind: "except", cell, item }, {
                     onError: () => exits.restore(row.key),
@@ -511,7 +516,7 @@ export function WeekPlanner() {
         </h2>
         <div className="flex">
           {/* 端の週では aria-disabled（disabled にすると、押した直後にフォーカスが body に落ちる） */}
-          <Button variant="ghost" aria-label="前の7日" aria-disabled={week === 0 || undefined} onClick={() => setWeek((w) => Math.max(0, w - 1))}>
+          <Button variant="ghost" className="min-w-11" aria-label="前の7日" aria-disabled={week === 0 || undefined} onClick={() => setWeek((w) => Math.max(0, w - 1))}>
             ‹
           </Button>
           <Button
@@ -553,7 +558,7 @@ export function WeekPlanner() {
       {calendar.reauth && (
         <Note>
           カレンダーの連携が切れています。
-          <Link to="/settings/calendar" className="text-action underline">
+          <Link to="/settings/calendar" className="text-link underline">
             設定
           </Link>
           からもう一度連携すると、空いている時間に点が付きます

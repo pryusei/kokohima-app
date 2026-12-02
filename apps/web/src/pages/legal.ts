@@ -1,5 +1,3 @@
-import { useEffect } from "react";
-
 // プライバシー ポリシーと利用規約の共通の値（docs/specs/T-19-privacy-terms.md「2.」「5.」）
 
 /**
@@ -21,7 +19,7 @@ export const EFFECTIVE_DATE_LINE = "制定日：2026年11月23日";
  * 改定日の行。「改定日（効力が生じる日）：YYYY年M月D日」の1つの文字列（行は1つだけ。2回めからは日付を書き換える）。
  * 改定していなければ null。入れたら、制定日と同じく deploy:prod で本物の日付かを検査する
  */
-export const REVISION_DATE_LINE: string | null = "改定日（効力が生じる日）：2026年12月1日";
+export const REVISION_DATE_LINE: string | null = "改定日（効力が生じる日）：2026年12月2日";
 
 /**
  * 予告の行。予告の間（公表日から改定日まで）だけ入れ、ほかのときは null（決めたこと14）。
@@ -38,15 +36,3 @@ export const PRIVACY_REVISION_CHANGES: readonly string[] | null = null;
 export const TERMS_REVISION_CHANGES: readonly string[] | null = null;
 
 export const CONTACT_EMAIL = "ops@kokohima.app";
-
-const APP_TITLE = "ここ暇";
-
-/** 開いている間だけ、タブの題を「<題>｜ここ暇」にする。離れたら「ここ暇」に戻す */
-export function useDocumentTitle(title: string) {
-  useEffect(() => {
-    document.title = `${title}｜${APP_TITLE}`;
-    return () => {
-      document.title = APP_TITLE;
-    };
-  }, [title]);
-}
