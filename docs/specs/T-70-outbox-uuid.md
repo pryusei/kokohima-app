@@ -1,6 +1,6 @@
 # T-70 仕様書：募集の outbox の行の ID を UUID の形にそろえる
 
-- 状態：実装済み（実装PR。仕様書PR pryusei/kokohima-app#279。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
+- 状態：実装済み（実装PR pryusei/kokohima-app#332。仕様書PR pryusei/kokohima-app#279。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
 - タスク票：docs/tasks/T-70-outbox-uuid.md
 - 関係する要件：NF（ログに個人情報を出さない・運用で気づける）
 - 関係する仕様書：T-05（docs/specs/T-05-broadcast.md。募集の作成の batch）、T-64（docs/specs/T-64-log-allowlist.md。ログの許可リストと値の型）、T-17（docs/specs/T-17-retention.md。outbox の保存期間）
