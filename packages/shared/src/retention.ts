@@ -47,6 +47,8 @@ export const RETENTION = {
   wishPostsDays: 2,
   /** 行きたいのAI提案の回数の記録（いつ・結果の種類だけ。入力の言葉と候補は持たない）：日付が UTC の今日のこの日数前より前なら消す（T-29） */
   wishSuggestionAttemptsDaysBefore: 3,
+  /** 1日の数（アイコンを変えた回数。中身は持たない）：日付が UTC の今日のこの日数前より前なら消す（T-48） */
+  dailyCountsDaysBefore: 3,
   /** 誘いのリンク：返事が来た・無効にした・期限が過ぎたリンクを、作ってから（T-37）。返事が来た・無効にしたら中身はすぐ消す */
   linkInvitesHours: 24,
   /** 誘いのリンクが返事を待つ最長（作ってから。T-37 決めたこと10） */

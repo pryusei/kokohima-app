@@ -282,12 +282,15 @@ describe("enum の定数（Monitors と手順書が本文で絞る値）", () =>
         "cleanup_broadcasts",
         "cleanup_invite_links",
         "cleanup_rings",
+        "cleanup_ring_left_members",
+        "cleanup_ring_link_issues",
         "cleanup_link_invites",
         "cleanup_recurrence_exceptions",
         "cleanup_stale_notification_outbox",
         "mark_dormant_connections",
         "wake_dormant_connections",
         "cleanup_push_subscriptions",
+        "cleanup_daily_counts",
       ]),
     );
   });

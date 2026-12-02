@@ -121,6 +121,19 @@ describe("アイコンの画像の設定", () => {
     expect(within(section).getByRole("button", { name: "この画像にする" })).toBeVisible();
   });
 
+  it("1日の回数の上限（429）のときだけ「今日はたくさん変えたので」と出す。赤やエラー色を使わない（T-48「振る舞い 3.」）", async () => {
+    const { section } = await openAccount({
+      "/api/v1/me": json(me(null)),
+      "/api/v1/me/avatar": json({ type: "about:blank", title: "x", status: 429, code: "rate_limited", requestId: "r" }, 429),
+    });
+    await pick(section, file());
+    await userEvent.click(await within(section).findByRole("button", { name: "この画像にする" }));
+    const message = await within(section).findByText("今日はたくさん変えたので、少し時間をおいてください");
+    expect(message).toBeVisible();
+    expect(message.className).toContain("text-ink-muted");
+    expect(within(section).queryByText("アイコンを変えられませんでした。もう一度お試しください。")).toBeNull();
+  });
+
   it("「アイコンを外す」で DELETE を送り、1文字めに戻る", async () => {
     const { calls, section } = await openAccount({
       "/api/v1/me": json(me(URL_1)),

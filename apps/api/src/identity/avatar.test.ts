@@ -134,6 +134,69 @@ describe("PUT /me/avatar", () => {
     expect(await avatarIdInDb(a.id)).toBeNull();
   });
 
+  it("1人1日10回まで。11回めは429 rate_limited と Retry-After（次の UTC の0時まで）。日が変わると戻る（T-48「3.」）", async () => {
+    const a = await u.user();
+    const b = await u.user();
+    for (let i = 0; i < 10; i++) await upload(a);
+    const before = await avatarIdInDb(a.id);
+    // 1時間たってから送る（Retry-After が「次の UTC の0時まで」であることを確かめる）
+    await u.advance(HOUR_MS, a, b);
+    const res = await put(a, jpeg());
+    expect(res.status).toBe(429);
+    expect(((await res.json()) as { code: string }).code).toBe("rate_limited");
+    expect(res.headers.get("Retry-After")).toBe(String(23 * 60 * 60));
+    expect(await avatarIdInDb(a.id)).toBe(before);
+    // ほかの人の数とは混ざらない
+    await upload(b);
+    // 外すのは数えない
+    expect((await u.call("DELETE", "/api/v1/me/avatar", { token: a.token })).status).toBe(204);
+    // 次の UTC の日には戻る
+    await u.advance(23 * HOUR_MS, a);
+    await upload(a);
+  });
+
+  it("形式違い・壊れた画像・大きすぎ（400）は数えない（T-48「3.」）", async () => {
+    const a = await u.user();
+    // 1分ごとの上限（RL_USER）は外して、1日の数だけを確かめる
+    h.limiter.allow = () => true;
+    for (let i = 0; i < 10; i++) {
+      expect((await put(a, jpeg(), { type: "image/png" })).status).toBe(400);
+      expect((await put(a, "not a jpeg")).status).toBe(400);
+      expect((await put(a, new Uint8Array(300 * 1024))).status).toBe(400);
+    }
+    const counted = await env.DB.prepare("SELECT count FROM daily_counts WHERE scope = 'avatar_upload' AND key = ?1").bind(a.id).first<{ count: number }>();
+    expect(counted).toBeNull();
+    for (let i = 0; i < 10; i++) await upload(a);
+    expect((await put(a, jpeg())).status).toBe(429);
+  });
+
+  it("1日の数の行は、UTC で3日前の日付より前のものを掃除で消し、退会で本人の行を消す（T-48「データ」）", async () => {
+    const a = await u.user();
+    const b = await u.user();
+    await upload(a);
+    await upload(b);
+    const rows = async (id: string) =>
+      (await env.DB.prepare("SELECT day FROM daily_counts WHERE key = ?1").bind(id).all<{ day: string }>()).results.map((r) => r.day);
+    expect(await rows(a.id)).toEqual(["2026-10-10"]);
+    // 2026-10-13 の間は残り、2026-10-14 になったら消える
+    h.clock.now += 3 * 24 * HOUR_MS;
+    await cleanupExpired(h.ctx);
+    expect(await rows(a.id)).toEqual(["2026-10-10"]);
+    h.clock.now += 24 * HOUR_MS;
+    await cleanupExpired(h.ctx);
+    expect(await rows(a.id)).toEqual([]);
+    expect(await rows(b.id)).toEqual([]);
+    // 退会で本人の行だけを消す（退会は直前のログインが要るので、新しい利用者で確かめる）
+    const c = await u.user();
+    const d = await u.user();
+    await upload(c);
+    await upload(d);
+    const res = await u.call("POST", "/api/v1/me/withdrawal", { token: c.token, body: { confirm: "withdraw" }, cookie: `__Host-kh_rt=${c.refreshToken}` });
+    expect(res.status).toBe(204);
+    expect(await rows(c.id)).toEqual([]);
+    expect(await rows(d.id)).toHaveLength(1);
+  });
+
   it("他人の行は変わらない（本文・経路に利用者 ID を取らない）", async () => {
     const a = await u.user();
     const b = await u.user();

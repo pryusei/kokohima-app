@@ -1,6 +1,7 @@
 import { RETENTION } from "@kokohima/shared";
 import type { AppDeps, Bindings } from "../../env";
 import { hmacTag, timingSafeEqual } from "../../shared/crypto";
+import { claimDailyCount, secondsUntilNextUtcDay } from "../../shared/dailyCounts";
 import { sanitizeAvatarJpeg, type AvatarJpegError } from "../domain/avatarJpeg";
 import { avatarPath, avatarSigningInput, avatarUrlExpiry, isAvatarExpiryAcceptable } from "../domain/avatarUrl";
 import * as repo from "../infra/repository";
@@ -14,6 +15,8 @@ const HOUR_MS = 60 * 60 * 1000;
 /** 置いてから、参照されなくなった画像を消すまで（台帳の行が書かれてから users を書くまでの間を消さないため） */
 export const AVATAR_GRACE_MS = RETENTION.avatarImageGraceHours * HOUR_MS;
 export const AVATAR_CLEANUP_LIMIT = 100;
+/** 1人が1日（UTC）にアイコンを置き換えられる回数（docs/specs/T-48-prelaunch-holes.md 決めたこと3） */
+export const AVATAR_DAILY_UPLOAD_LIMIT = 10;
 
 const avatarKey = (avatarId: string) => `avatars/v1/${avatarId}`;
 
@@ -34,13 +37,23 @@ export async function avatarUrlFor(ctx: Ctx, avatarId: string | null): Promise<s
   }
 }
 
-export type UploadResult = { kind: "ok" } | { kind: "invalid"; error: AvatarJpegError } | { kind: "not_found" };
+export type UploadResult =
+  | { kind: "ok" }
+  | { kind: "invalid"; error: AvatarJpegError }
+  | { kind: "rate_limited"; retryAfterSeconds: number }
+  | { kind: "not_found" };
 
-/** 閲覧者自身のアイコンを置き換える（前の画像は掃除が消す） */
+/**
+ * 閲覧者自身のアイコンを置き換える（前の画像は掃除が消す）。
+ * 1日の回数は、画像を検査に通したあと、保存する直前に数える（形式違い・大きすぎは数えない。T-48「振る舞い 3.」）
+ */
 export async function uploadAvatar(ctx: Ctx, viewerId: string, body: Uint8Array): Promise<UploadResult> {
   const checked = sanitizeAvatarJpeg(body);
   if (!checked.ok) return { kind: "invalid", error: checked.error };
   const now = ctx.deps.now();
+  if (!(await claimDailyCount(ctx.env.DB, "avatar_upload", viewerId, now, AVATAR_DAILY_UPLOAD_LIMIT))) {
+    return { kind: "rate_limited", retryAfterSeconds: secondsUntilNextUtcDay(now) };
+  }
   const avatarId = crypto.randomUUID();
   // 台帳 → R2 → users の順。途中で失敗しても、台帳の行と R2 の物は掃除が消す
   await repo.insertAvatarImage(ctx.env.DB, avatarId, now);

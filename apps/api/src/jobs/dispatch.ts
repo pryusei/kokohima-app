@@ -21,6 +21,7 @@ import { deleteFinishedLinkInvites } from "../invitation/application/linkInvites
 import { MAX_LENGTH_MS } from "../availability/domain/validation";
 import { retryIncompleteWithdrawals } from "../identity/application/withdrawal";
 import { deleteOldAttempts as deleteOldWishSuggestionAttempts } from "../wish/application/suggestions";
+import { deleteOldDailyCounts } from "../shared/dailyCounts";
 import { deleteOldPosts as deleteOldWishPosts } from "../wish/application/wishes";
 import { AUDIT_EVENTS_RETENTION_MS, deleteExpiredAuditEvents } from "../shared/audit";
 import { logEvent } from "../shared/log/log";
@@ -55,7 +56,13 @@ export const CALENDAR_TYPES = [
  * Queue のメッセージに payload を載せない型（docs/specs/T-24-contact.md「振る舞い 2.」）。
  * Queue のメッセージは再試行の間と退避キューに残り、退会で D1 の行を消しても残るため。consumer は受付番号で D1 の行を読む
  */
-export const ID_ONLY_TYPES: readonly string[] = ["ContactMessageSubmitted", "UserReported"];
+export const ID_ONLY_TYPES: readonly string[] = ["ContactMessageSubmitted", "UserReported", "AvailabilityCancelledByCalendar"];
+
+/**
+ * ID_ONLY_TYPES のうち、consumer が outbox の行の ID で D1 から payload を読み直す型。
+ * カレンダーで取り消したここ暇の時刻を Queue のメッセージに載せない（docs/specs/T-48-prelaunch-holes.md「振る舞い 5.」）
+ */
+export const PAYLOAD_FROM_OUTBOX_TYPES: readonly string[] = ["AvailabilityCancelledByCalendar"];
 
 /** outbox の行から Queue のメッセージを作る（dispatchOnce と、E2E の outbox を流す経路の両方が使う） */
 export function toJobMessage(row: { id: string; type: string; payload: string; created_at: number }): Extract<JobMessage, { kind: "outbox" }> {
@@ -194,6 +201,8 @@ export async function cleanupExpired(ctx: Ctx) {
   await runCappedStep("cleanup_wish_suggestion_attempts", CLEANUP_BATCH, () =>
     deleteOldWishSuggestionAttempts(d1, now, CLEANUP_BATCH),
   );
+  // 1日の数（アイコンを変えた回数。UTC で3日前の日付より前。docs/specs/T-48-prelaunch-holes.md「データ」）
+  await runCappedStep("cleanup_daily_counts", CLEANUP_BATCH, () => deleteOldDailyCounts(d1, now, CLEANUP_BATCH));
   // 監査ログ（起きてから30日。退会しても消さない。docs/specs/T-63-audit-log.md「4.」）
   await runCappedStep("cleanup_audit_events", CLEANUP_BATCH, () =>
     deleteExpiredAuditEvents(d1, now - AUDIT_EVENTS_RETENTION_MS, CLEANUP_BATCH),

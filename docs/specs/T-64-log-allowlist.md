@@ -105,6 +105,7 @@
 | `notification_push_skipped` | log | `kind`、`reason`（enum） | 同上 |
 | `notification_push_rejected` | log | `kind`（enum）、`status`（httpStatus） | 同上 |
 | `notification_mail_global_limit` | log | `kind`（enum） | 同上 |
+| `notification_mail_actor_limit` | log | `kind`（enum） | 同上（T-48「振る舞い 2.」） |
 | `notification_mail_rejected` | log | `kind`（enum）、`code`（label。Resend は状態コードの文字列、Cloudflare は `E_…`・`invalid_argument`・`invalid_from`。T-60「2.」） | 同上 |
 | `notification_mail_provider_limit` | log | `kind`（enum） | 同上 |
 | `notification_delivered` | log | `kind`、`channel`、`outcome`（enum） | 同上 |
@@ -173,7 +174,7 @@
 - [x] ロガー：許可リストにない `event` は `{"event":"log_event_unknown"}` だけが出て、渡した名前は出ない
 - [x] ロガー：検査の途中で例外が起きる値（読むと例外を投げる getter、キーを読むと例外を投げる Proxy）でも例外を投げず（`console` が例外を投げても投げない）、`{"event":"log_failed"}` だけが出る
 - [x] ソースを読むテスト：`LOG_EVENTS` のどの `event` も、`apps/api/src`（テストと、許可リストを置く `shared/log/` を除く）のどこかで、`logEvent(` の第1引数の中に `"<名前>"` の文字列として現れる（`logEvent\([^;]*?"<名前>"` で探す。`job_failed`・`job_dead_lettered` のように第1引数を三項演算子で選ぶところも当たり、problem の code に同じ名前がある `rate_limited` の消し忘れにも気づける）。使わなくなった `event` を許可リストに残さない。`log_event_unknown`・`log_failed` を除く。ソースは `import.meta.glob` の `?raw` で読む（Workers のランタイムで使えなければ、`vitest.config.ts` の `define` で渡す。今の `__WAF_TF__` と同じ）
-- [x] 定数：Monitors と手順書が本文で絞る値が定数に入っている。`CRON_STEPS` に、手順書（docs/runbooks/monitoring.md）1-3 の `cleanup_capped_minutely`・`cleanup_capped_15min` の `step`（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_rings`（T-38）・`cleanup_link_invites`（T-37）・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`）。`OUTBOX_TYPES` に、手順書 2. の `job_dead_lettered` の `type`（`ContactMessageSubmitted`）。`RATE_LIMIT_GROUPS` に `contact_messages`・`reports`・`ring_lookup`（T-38）・`link_invite_lookup`（T-37）
+- [x] 定数：Monitors と手順書が本文で絞る値が定数に入っている。`CRON_STEPS` に、手順書（docs/runbooks/monitoring.md）1-3 の `cleanup_capped_minutely`・`cleanup_capped_15min` の `step`（`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_rings`（T-38）・`cleanup_ring_left_members`・`cleanup_ring_link_issues`（T-68）・`cleanup_link_invites`（T-37）・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`、T-48 の `cleanup_daily_counts`）。`OUTBOX_TYPES` に、手順書 2. の `job_dead_lettered` の `type`（`ContactMessageSubmitted`）。`RATE_LIMIT_GROUPS` に `contact_messages`・`reports`・`ring_lookup`（T-38）・`link_invite_lookup`（T-37）
 - [x] 定数：ソースの `INSERT INTO outbox` に直接書いた `type` の名前（`'FriendshipEstablished'` など。`OutboxType` の型を通らない）が、すべて `OUTBOX_TYPES` に入っている
 - [x] 定数：`cron_step_failed`・`cleanup_capped` の `step`、`job_failed` の `type`、`rate_limited` の `group` が、定数の値で落ちずに出る（今の値を1つずつ通す）
 - [x] lint の設定：ESLint の `calculateConfigForFile` で、`apps/api/src` のファイルに `no-restricted-globals`（`console`）と `no-restricted-properties`（`globalThis.console`・`self.console`）が `error` で効き、`shared/log/log.ts` とテストでは効かない。`lintText` で `console.log(1)`・`const c = console`・`globalThis.console.log(1)`・`globalThis["console"]`・`self.console` が、どれもエラーになる（`scripts/ci` のテストと同じ node のプロジェクトに置く）
@@ -212,8 +213,11 @@
 | 2026-11-28 | タスク番号を T-62 から T-64 に変えた。判断してほしいことの回答を「決めたこと」に移した。`enum` を実行時の定数から作り、今はない `CRON_STEPS`・`OUTBOX_TYPES`・`RATE_LIMIT_GROUPS`（`contact_messages`・`reports` を足す）を実装PRで作ることにした。ソースを読むテストを `"<名前>"` の文字列が現れることにし、`console` の語を探すテストをやめて lint を `no-restricted-globals`・`no-restricted-properties` にした。書き換える文書に T-18 の `client_error_dropped`・`appVersion` の型と `security-reviewer` を足した。確認事項から ID の形を消した（すべて `crypto.randomUUID()`） | 仕様書PRのレビュー（#251） |
 | 2026-11-28 | `httpStatus` に 0（送る前に断ったとき。今の `notification_push_rejected` が出している）を足した。3つの定数の置き場所を、import が輪にならないファイル（`jobs/cronSteps.ts`・`shared/outbox/types.ts`・`http/rateLimitGroups.ts`）にした。`BigInt` は型に合わない値として落ちる（`log_failed` にはならない）ことをテスト計画に書いた。確認事項を解消した | T-64 実装PR |
 | 2026-11-29 | テスト計画の「置き換え」に、UUID でない仮の `id` を UUID に直すことと、`calendar.test.ts` で `rejectedFields` が出ないことを確かめることを書いた。ソースを読むテストを `logEvent(` の第1引数の中で探す形にした。`INSERT INTO outbox` に直接書いた `type` が `OUTBOX_TYPES` に入っていることを確かめるテストを足した。AI 提案のモデルの ID の上限を `label` と同じ64文字にした（T-29 も直した） | 実装PRのレビュー（#263） |
+| 2026-11-29 | 表に `notification_mail_actor_limit` を足し、`CRON_STEPS` に `cleanup_daily_counts` を足した | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
+| 2026-11-29 | 手順書の `cleanup_capped_minutely` の step の並びに、T-38 の `cleanup_rings` を足した | T-48 実装PR（main の T-38 を取り込んだとき。docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | 定数に `cleanup_link_invites`（`CRON_STEPS`）と `link_invite_lookup`（`RATE_LIMIT_GROUPS`）を足した。main に入った T-38 の `cleanup_rings`・`ring_lookup` も確かめの一覧に足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | `wish_suggest_call` に `fallback` を足し、`stopReason` の値にベータの `compaction` を足した | T-76 実装PR（docs/specs/T-76-wish-connect-place.md「ログ」） |
 | 2026-11-29 | `withdrawal_calendar_abandoned` を足し、使わなくなった `calendar_delete_skipped` を消した | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |
 | 2026-11-30 | 「4.」に `landing_count_failed`・`signup_count_failed` を足した | T-83 実装PR（docs/specs/T-83-landing-source-count.md「振る舞い 3.」「4.」） |
 | 2026-12-01 | 「4.」に `funnel_count_failed` を足した | T-85 実装PR（docs/specs/T-85-signup-funnel.md 決めたこと4） |
+| 2026-12-02 | 手順書の `cleanup_capped_minutely` の step の並びと確かめの一覧に、T-68 の `cleanup_ring_left_members`・`cleanup_ring_link_issues` を足した | T-68 実装PR（docs/specs/T-68-ring-group.md） |
