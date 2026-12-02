@@ -22,8 +22,17 @@ export function keepFocus(fallback: Target): void {
   el?.focus({ preventScroll: true });
 }
 
-/** 画面の見出し（TabLayout・SubFrame の <h1 tabIndex={-1}>） */
-export const screenHeading = () => document.querySelector<HTMLElement>('h1[tabindex="-1"]');
+/**
+ * 画面の見出し（TabLayout・SubFrame の <h1 tabIndex={-1}>）。
+ * 共通の枠の外の画面（/welcome・/login・/invite・/ring など）は、最初の <h1> に tabindex="-1" を付けて返す
+ */
+export function screenHeading(): HTMLElement | null {
+  const framed = document.querySelector<HTMLElement>('h1[tabindex="-1"]');
+  if (framed) return framed;
+  const h1 = document.querySelector<HTMLElement>("h1");
+  if (h1) h1.tabIndex = -1;
+  return h1;
+}
 
 /** 一番上のシートの見出し（BottomSheet の見出しの行の <h2 tabIndex={-1}>） */
 export function sheetHeading(): HTMLElement | null {
