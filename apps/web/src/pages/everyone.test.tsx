@@ -118,7 +118,7 @@ describe("誰を誘う？（顔の列）", () => {
     expect(window.location.pathname).toBe("/invites/new");
     expect(window.location.search).toBe(`?friend=${uuid(2)}`);
     const sheet = await screen.findByRole("dialog", { name: "誘う" });
-    await waitFor(() => expect(within(sheet).getByLabelText("相手")).toHaveValue(uuid(2)));
+    await waitFor(() => expect(within(sheet).getByRole("radio", { name: "はる" })).toHaveAttribute("aria-checked", "true"));
     expect(await within(sheet).findByText("ここどう？", { exact: true })).toBeVisible();
     expect(within(sheet).getByText("相手のここ暇とは重なっていません")).toBeVisible();
   });
@@ -283,7 +283,8 @@ describe("みんなタブの動き（docs/specs/T-56-motion.md「M-06」「M-10�
     renderApp();
     const list = await screen.findByRole("region", { name: "みんなのここ暇" });
     const heading = within(list).getByRole("heading", { level: 2 });
-    expect(heading).toHaveClass("sticky", "top-0");
+    // スマホでは貼り付いたヘッダー（52px）の下、PC では一番上（docs/specs/T-66-invites-and-form.md「9.」）
+    expect(heading).toHaveClass("sticky", "top-[52px]", "lg:top-0");
     expect(within(list).getAllByRole("listitem").length).toBeGreaterThan(0);
     expect(list.querySelector(".kh-collapse")).toBeNull();
   });

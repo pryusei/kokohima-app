@@ -40,6 +40,9 @@ function optimisticStatus(action: Action): DirectInvite["status"] {
 /** onSubmit の from：送ったときにフォーカスのあった、フォームの中の要素（なければフォーム） */
 function CounterForm({ invite, onSubmit }: { invite: DirectInvite; onSubmit: (startsAt: string, endsAt: string, from: HTMLElement) => void }) {
   const [time, setTime] = useCounterTime(invite);
+  // 元と同じ日時は返せない（サーバーも断る）。同じあいだは押せなくし、案内を出す（docs/specs/T-66-invites-and-form.md「7.」）
+  const unchanged =
+    time.date === localDateOf(invite.startsAt) && time.start === formatTime(invite.startsAt) && time.end === formatTime(invite.endsAt);
   return (
     <form
       className="flex flex-col gap-3 rounded-l bg-lamp-soft p-4"
@@ -53,7 +56,8 @@ function CounterForm({ invite, onSubmit }: { invite: DirectInvite; onSubmit: (st
     >
       <p className="font-bold">別の時間を返す</p>
       <CounterTimeFields value={time} onChange={setTime} />
-      <SendButton type="submit" variant="primary">
+      {unchanged && <p className="text-s text-ink-muted">時間を変えると返せます</p>}
+      <SendButton type="submit" variant="primary" disabled={unchanged}>
         この時間で返す
       </SendButton>
     </form>

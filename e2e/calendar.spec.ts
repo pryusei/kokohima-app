@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { addAvailability, availabilityCell, befriend, expect, newUser, sheet, test, type E2EUser } from "./fixtures";
+import { addAvailability, availabilityCell, befriend, expect, newUser, sheet, test, type E2EUser, receivedCard } from "./fixtures";
 
 // T-06 カレンダー連携（docs/specs/T-06-calendar.md「E2Eテスト」）。Google は E2E のエントリの偽の実装に向く
 // 夜の枠が過去にならないよう、日付は明日（Asia/Tokyo）を使う
@@ -101,7 +101,7 @@ async function openMeetupFromInvite(a: E2EUser, b: E2EUser) {
   await a.page.getByRole("button", { name: "誘う", exact: true }).click();
   await expect(sheet(a.page).getByText("返事待ち")).toBeVisible();
   await b.page.goto("/invites?tab=received");
-  await b.page.getByRole("list", { name: "受信した誘い" }).getByRole("link").filter({ hasText: a.displayName }).click();
+  await receivedCard(b.page, a.displayName).click();
   await b.page.getByRole("button", { name: "行く" }).click();
   await expect(sheet(b.page).getByText("決まった", { exact: true })).toBeVisible();
 
