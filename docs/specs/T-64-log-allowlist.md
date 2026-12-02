@@ -92,6 +92,7 @@
 | --- | --- | --- | --- |
 | `user_withdrew` | info | なし | identity/application/withdrawal.ts |
 | `withdrawal_retry_failed` | warn | `error`（errorName） | 同上 |
+| `withdrawal_calendar_abandoned` | warn | `step`（enum）、`reason`（enum）、`kid?`（label、null。復号の失敗のときだけ） | calendar/application/connections.ts（T-16 決定事項12） |
 | `avatar_url_key_invalid` | log | なし | identity/application/avatar.ts |
 | `avatar_cleanup_failed` | log | `name`（errorName） | 同上 |
 | `login_failed` | warn | `provider`（enum）、`reason`（enum：`LoginFailed` の理由と `unexpected`） | identity/application/auth.ts |
@@ -116,6 +117,8 @@
 | `link_preview_cleanup_failed` | log | `name`（errorName） | link-preview/application/previews.ts |
 | `wish_suggest_config_invalid`・`wish_suggest_global_limit` | log | なし | wish/application/suggestions.ts |
 | `wish_suggest_call` | log | `outcome`（enum）、`reason`・`stopReason`（enum、null）、`status`（httpStatus、null）、`model`（label）、`inputTokens`・`outputTokens`・`cacheReadTokens`・`cacheWriteTokens`・`searches`（count、null）、`candidates`（count）、`dropped`（enumCounts、null）、`fallback`（enum。`none`・`used`。T-76）、`ms`（count） | 同上 |
+| `landing_count_failed`・`signup_count_failed` | log | `name`（errorName） | analytics/application/counts.ts（T-83） |
+| `funnel_count_failed` | log | `name`（errorName） | analytics/application/counts.ts（T-85） |
 | `report_delivered_after_withdrawal`・`contact_delivered_after_withdrawal` | warn | `id`（uuid） | contact/application/report.ts・deliver.ts |
 | `unhandled_error` | error | `requestId`（uuid）、`name`（errorName） | app.ts |
 | `calendar_connect_failed` | `reason` が `unexpected` なら error、ほかは log | `reason`（enum）、`name?`（errorName） | calendar/routes.ts、calendar/application/connections.ts |
@@ -123,7 +126,6 @@
 | `calendar_revoke_skipped` | log | `kid?`（label、null） | 同上 |
 | `calendar_decrypt_failed` | log | `kid`（label、null） | 同上 |
 | `calendar_reauth_required` | log | `provider`（enum） | 同上 |
-| `calendar_delete_skipped` | log | なし | 同上 |
 | `calendar_sync_assign_full` | log | `assigned`（count） | calendar/application/sync.ts |
 | `calendar_sync_held` | log | `count`（count） | 同上 |
 | `log_event_unknown`・`log_failed` | warn | なし | shared/log/log.ts（上の「1.」「2.」） |
@@ -215,3 +217,6 @@
 | 2026-11-29 | 手順書の `cleanup_capped_minutely` の step の並びに、T-38 の `cleanup_rings` を足した | T-48 実装PR（main の T-38 を取り込んだとき。docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | 定数に `cleanup_link_invites`（`CRON_STEPS`）と `link_invite_lookup`（`RATE_LIMIT_GROUPS`）を足した。main に入った T-38 の `cleanup_rings`・`ring_lookup` も確かめの一覧に足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | `wish_suggest_call` に `fallback` を足し、`stopReason` の値にベータの `compaction` を足した | T-76 実装PR（docs/specs/T-76-wish-connect-place.md「ログ」） |
+| 2026-11-29 | `withdrawal_calendar_abandoned` を足し、使わなくなった `calendar_delete_skipped` を消した | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |
+| 2026-11-30 | 「4.」に `landing_count_failed`・`signup_count_failed` を足した | T-83 実装PR（docs/specs/T-83-landing-source-count.md「振る舞い 3.」「4.」） |
+| 2026-12-01 | 「4.」に `funnel_count_failed` を足した | T-85 実装PR（docs/specs/T-85-signup-funnel.md 決めたこと4） |

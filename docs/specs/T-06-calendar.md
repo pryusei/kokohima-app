@@ -47,7 +47,7 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
     - セキュリティ設計の残りの論点「Googleの具体的なスコープの確定」を閉じる。
   - calendar-integration スキル：Webhook の行を「使わない（定期の確認）」に直す。
   - invitation-domain スキル。
-- 退会（T-16）：後始末の段で「ここ暇」カレンダーを消し（`calendar_id` を持つ連携だけ。T-59 からの連携にはない）→ 更新用トークンを revoke し（すべての連携）→ 連携の行を消す。復号の失敗（知らない `kid`）と一時的な失敗（`ProviderUnavailable`）では投げて行を残し、やり直しても変わらない失敗（`invalid_grant`・404・410・上限によらない403・revoke の400）だけ続けて行を消す。退会から72時間を過ぎたら諦めて行を消す（T-16 決定事項12の提案。pryusei/kokohima-app#113）。そのため provider の revoke に、結果（済み／一時的な失敗は `ProviderUnavailable`）を返す形を足す。`deleteCalendar` は `deleteEvent` と同じく、上限によらない403 を `"calendar_missing"` として返す（投げない）。解除の revoke は今のとおり結果を見ない。定期の確認（割り当て・権利・記録）、失効の検知、候補、前に書いた予定の削除は、退会した人の連携を扱わない。連携の保存（callback）は退会した人には書かない。
+- 退会（T-16）：後始末の段で「ここ暇」カレンダーを消し（`calendar_id` を持つ連携だけ。T-59 からの連携にはない）→ 更新用トークンを revoke し（すべての連携）→ 連携の行を消す。復号の失敗（知らない `kid`）と一時的な失敗（`ProviderUnavailable`）では投げて行を残し、やり直しても変わらない失敗（`invalid_grant`・404・410・上限によらない403・revoke の400）だけ続けて行を消す。退会から72時間を過ぎたら、revoke まで試してから諦めて行を消す（T-16 決定事項12。pryusei/kokohima-app#113）。そのため provider の revoke は投げずに結果（`"ok"`＝失効した・もう失効していた400／`"unavailable"`＝5xx・429・タイムアウト・届かない）を返す。`deleteCalendar` は `deleteEvent` と同じ判定で、上限によらない403 も成功として扱う（投げない。もうない404・410と同じ）。解除の revoke は今のとおり結果を見ない。定期の確認（割り当て・権利・記録）、失効の検知、候補、前に書いた予定の削除は、退会した人の連携を扱わない。連携の保存（callback）は退会した人には書かない。
 
 ## 用語
 | 画面 | コード | 備考 |
@@ -716,3 +716,4 @@ Googleカレンダーとの連携を、ログインとは別の許可として�
 | 2026-11-28 | 退会の後始末で、一時的な失敗では連携の行を消さないことにした。カレンダーの削除は `calendar_id` を持つ連携だけ（T-59）。`deleteCalendar` は上限によらない403 を `"calendar_missing"` で返す（「他タスクとの関係」の退会の行） | T-16 の仕様書PR（pryusei/kokohima-app#113） |
 | 2026-11-29 | `AvailabilityCancelledByCalendar` の Queue のメッセージから payload（取り消した枠の時刻）を外し、consumer が outbox の行から読むことにした | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | 画面の文言を引いているところを「決まった」「決まった予定を見る」に合わせた（画面の「成立」を「決まった」にした） | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「7.」） |
+| 2026-11-29 | 退会の行：revoke が `"ok"`／`"unavailable"` を返す形、`deleteCalendar` の上限によらない403を成功にすること、72時間を過ぎても revoke は試すことを、実装に合わせた | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |

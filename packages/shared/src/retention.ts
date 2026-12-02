@@ -36,6 +36,8 @@ export const RETENTION = {
   linkPreviewImageGraceHours: 1,
   /** アイコンの画像（R2・台帳）：変えた・外した・退会して参照されなくなり、置いてから（T-27） */
   avatarImageGraceHours: 1,
+  /** 退会の後始末で、カレンダーの一時的な失敗のあいだ連携の行（暗号化した更新用トークン）を残す上限：退会から（T-16 決定事項12） */
+  withdrawalCalendarRetryHours: 72,
   /** 行きたいを置いた回数の記録（置く回数の上限を数える。中身は持たない）：作ってから。行きたい自体は本人が消すまで・退会まで（T-22） */
   wishPostsDays: 2,
   /** 行きたいのAI提案の回数の記録（いつ・結果の種類だけ。入力の言葉と候補は持たない）：日付が UTC の今日のこの日数前より前なら消す（T-29） */
@@ -48,6 +50,8 @@ export const RETENTION = {
   linkInviteMaxDays: 7,
   /** 監査ログ（ログイン・ログアウト・カレンダーの連携と解除・公開設定の変更・退会）：起きてから。退会しても消さない（T-63） */
   auditEventsDays: 30,
+  /** 紹介のページ・暇つぶしガチャを開いた数と、登録した人の数（日ごとの数だけ）：日付が日本時間の今日のこの日数前より前なら消す（T-83） */
+  landingCountsDays: 400,
   /** 冪等キー */
   idempotencyKeysHours: 24,
   /** カレンダーの埋まりのキャッシュ（KV） */

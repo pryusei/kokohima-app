@@ -16,6 +16,7 @@ import {
 import { APP_SHELL_PATTERNS } from "./lib/app-shell.mjs";
 import { gachaDistProblems, gachaScriptUrls } from "./lib/gacha.mjs";
 import { landingProblems } from "./lib/landing.mjs";
+import { seoDistProblems } from "./lib/seo.mjs";
 import { findPublishedStrings, PRODUCTION_ORIGIN } from "./lib/published-notice.mjs";
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "web", "dist");
@@ -59,6 +60,14 @@ errors.push(...landingProblems(existsSync(landing) ? readFileSync(landing, "utf8
   const jsGzipBytes = urls.length > 0 && jsFiles.every((f) => existsSync(f)) ? jsFiles.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0) : null;
   errors.push(...gachaDistProblems({ pages, ids, jsGzipBytes }));
   if (jsGzipBytes !== null) console.log(`暇つぶしガチャの JavaScript：gzip で ${jsGzipBytes} バイト（${urls.join("・")}）`);
+}
+
+// robots.txt・sitemap.xml・404 のページ（docs/specs/T-87-seo-basics.md）。iOS のアプリ用のビルドでは回さない（gacha.html と同じく、紹介のページがあるときだけ）
+if (existsSync(landing)) {
+  const itemsPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "packages", "shared", "src", "gacha", "items.json");
+  const ids = JSON.parse(readFileSync(itemsPath, "utf8")).filter((it) => !it.retired).map((it) => it.id);
+  const read = (name) => (existsSync(join(dist, name)) ? readFileSync(join(dist, name), "utf8") : null);
+  errors.push(...seoDistProblems({ robots: read("robots.txt"), sitemap: read("sitemap.xml"), notfound: read("notfound.html"), ids }));
 }
 
 // ヘッダーと振り分けはコードだけで決める

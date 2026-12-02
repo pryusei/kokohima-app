@@ -14,11 +14,25 @@ export function renderToCanvas(canvas: HTMLCanvasElement, input: DrawInput): boo
   return true;
 }
 
-export const canvasToPng = (canvas: HTMLCanvasElement) =>
-  new Promise<Blob | null>((resolve) => {
-    try {
-      canvas.toBlob(resolve, "image/png");
-    } catch {
-      resolve(null);
-    }
-  });
+/** data: URL（base64）を Blob に直す。CSP の connect-src で fetch(data:) は使えないので、自分で組み立てる */
+export function dataUrlToBlob(url: string, type: string): Blob | null {
+  const comma = url.indexOf(",");
+  if (!url.startsWith(`data:${type};base64,`) || comma < 0) return null;
+  const binary = atob(url.slice(comma + 1));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+/**
+ * canvas を PNG にする。toBlob ではなく toDataURL（その場で作る）を使う。
+ * toBlob はブラウザの手が空いたときに作るので、画面が動いている間は1〜5秒待つことがあり、
+ * その間「画像を保存」が押せなかった（docs/specs/T-79-availability-image.md 決めたこと1）
+ */
+export async function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  try {
+    return dataUrlToBlob(canvas.toDataURL("image/png"), "image/png");
+  } catch {
+    return null;
+  }
+}
