@@ -36,8 +36,8 @@
 ## 前提
 - コンテキスト：輪は `social`（`apps/api/src/social/{domain,application,infra}`）。
   - 集約 `Ring`（`social/domain/ring.ts`）が、入れるか（`isRingUsable`。期限・止めた・人数・外された・作った人との間のブロック）、誰と友達になるか（`connectTargets`）、外す・抜けるが効かなかったときの結果（`removalOutcome`・`leaveOutcome`）を決める。`join` は、本文の `memberRefs` に当たる輪の行（抜けた・外された・`connects = 0` の行も読む）と閲覧者とのブロックを `connectTargets` に通し、その相手だけを batch に渡す。batch の SQL は同じ条件で守り、渡された相手のうち条件を満たす人にだけ書く。外す・抜ける・止めるは条件付きの UPDATE で行う。domain は Cloudflare・D1・Hono を import しない。D1 の更新は条件付きの UPDATE（`WHERE revoked_at IS NULL AND expires_at > ?` など）にする。
-  - 友達になる文は、T-37 が作る `friendshipEstablishStatements(viewerId, otherId, now)`（T-02 の `accept` の手順4の 2〜5 を共通にしたもの）を、相手ごとに使う。T-37 より先に入るときは、この仕様書の実装PRで作る（T-38 が先に入った。`social/infra/repository.ts` の `friendshipEstablishStatements(d1, { viewerId, otherId, now, guard, quietForViewer })`。`guard` は各文の条件：招待リンクは `changes() = 1`、輪は `join_id` の `ring_connections` の行があること）。
-  - ブロックの確かめは `social` の SQL の部品 `noBlockBetween(a, b)`（どちらかの向きの `blocks` の行がないという条件の文字列。`a`・`b` は呼び出し側の文の中の式（`?1` などの値の番号か、`m.user_id` などの列）で、値は呼び出し側が bind する。輪の文では列と突き合わせるため）。今の main にはなく、ブロックの確かめは `social/infra/repository.ts` の招待リンクの `accept` の UPDATE と `isBlockedEitherWay` の中に SQL の文字列で直接書かれている。T-37 か T-38 のうち先に入る実装PRで、そこから切り出して作り、両方の経路をそれに置き換える（`friendshipEstablishStatements` と同じ扱い）。
+  - 友達になる文は、T-37 が作る `friendshipEstablishStatements(viewerId, otherId, now)`（T-02 の `accept` の手順4の 2〜5 を共通にしたもの）を、相手ごとに使う。T-37 より先に入るときは、この仕様書の実装PRで作る（T-38 が先に入った。`social/infra/repository.ts` の `friendshipEstablishStatements(d1, { viewerId, otherId, now, guard, quietForViewer })`。`guard` は各文の条件：招待リンクは `changes() = 1`、輪は `join_id` の `ring_connections` の行があること。誘いのリンク（T-37）も同じ部品を使い、`claim_id` の `EXISTS` を渡す）。
+  - ブロックの確かめは `social` の SQL の部品 `noBlockBetween(a, b)`（どちらかの向きの `blocks` の行がないという条件の文字列。`a`・`b` は呼び出し側の文の中の式（`?1` などの値の番号か、`m.user_id` などの列）で、値は呼び出し側が bind する。輪の文では列と突き合わせるため）。今の main にはなく、ブロックの確かめは `social/infra/repository.ts` の招待リンクの `accept` の UPDATE と `isBlockedEitherWay` の中に SQL の文字列で直接書かれている。T-38 の実装PRで、そこから切り出して作り、両方の経路をそれに置き換えた（`friendshipEstablishStatements` と同じ扱い。誘いのリンク（T-37）も使う）。
   - 外す・解除で消す公開設定は、availability の `unfriendPurgeSharingStatements`（T-17「7.」）。
   - 他人の表示名とアイコンは `identity` の関数で取る。渡すのは、トークンのハッシュか閲覧者の条件で SQL から引いた輪の人の ID だけ（T-02「前提」と同じ）。アイコンの URL を出してよい相手に「輪のリンクで見せる輪の人」「作った人が見る輪の人」を足す（T-27。`getRingMemberProfiles`）。
 - 3つのリンクの違いと、共通にする部品：
@@ -338,4 +338,5 @@
 | 2026-11-29 | 輪の人がまだいないときも、スイッチとその下の1行を出し、オフも選べるようにした（決めたこと1・2・7）。退会で輪を消すのを、CASCADE ではなく入口を止める段の文にした（T-16 と同じ）。`join` の相手を集約の `connectTargets` で決めて batch に渡すと書いた。テスト計画に、抜けたあとの帯・10人に達した輪の「もう入れません」・`connectTargets` の相手にだけ書くことを足した | T-38 実装PRのレビュー |
 | 2026-11-29 | 作った人が見る輪の人の一覧から、作った人との間にブロックがある人を除くと書いた（受け口と同じ扱い） | 実装PR #269 のセキュリティの確認 |
 | 2026-11-29 | 作った人と輪の人の間のブロック（どちらの向きでも）を、作った人が外すのと同じに扱うことにした（決めたこと11・12、「データ」「4.」「認可と秘匿」）。抜けた人は10人に達した輪にも入り直せる（決めたこと18、「2.」の1）。作った人の輪の画面の「もう入れません」に10人の判定を入れない（「8.」）。テスト計画を足した | 実装PR #269 のレビュー |
+| 2026-11-29 | 共通の部品（`friendshipEstablishStatements`・`noBlockBetween`）を誘いのリンク（T-37）も使うことを「前提」に足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 未ログインの受け口のログインのボタンの下に「ここ暇って？」を足した | T-67 実装PR（docs/specs/T-67-first-time-copy.md「10.」） |

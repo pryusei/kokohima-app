@@ -13,6 +13,8 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 今ひま | FreeNow | 1回押すと今（15分で切り上げ）から3時間のここ暇を作る（`freeNow`。手動の枠の1つ。友達には作り方を返さない。docs/specs/T-40-ima-hima.md） |
 | 誘い（個別） | DirectInvite | 枠と重なれば kind=asobo（あそぼ）、重ならなければ kind=kokodou（ここどう？） |
 | 募集 | Broadcast | 複数人への「暇な人いる？」 |
+| リンクで誘う／誘いのリンク | LinkInvite | まだ友達でない1人への「ここどう？」。1人だけが使えるリンクで送る（docs/specs/T-37-invite-from-invitation.md） |
+| （返事） | LinkInviteClaim | リンクを使い切って、送り手と友達になり、返事つきの誘い（DirectInvite）を作ること |
 | 行く／今回は難しい／別の時間なら | Accept / Decline / CounterProposal | 返答は3種のみ。別の時間の状態（counter_proposed）は、送った側に「別の時間が届いています」、返した側に「別の時間を返しました」（docs/specs/T-67-first-time-copy.md） |
 | 決める／見送る（別の時間なら） | Decide（accept）/ Skip | 「別の時間なら」で返ってきた時間への送信者の決定（docs/specs/T-04-direct-invite.md） |
 | 決める | Decide | 募集の締め |
@@ -27,6 +29,7 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 見せる／見せない | SharingPolicy | 自分のここ暇を友達ごとに見せるか（初期値：見せる） |
 | 行きたい | Wish | 行きたい店やしたいことを、日時を決めずに置いておくもの（wish コンテキスト。docs/specs/T-22-wishlist.md）。状態の遷移はない |
 | 見せない相手（行きたいの） | WishExclusion | その行きたいを見せない友達。行きたいごとに選ぶ。SharingPolicy とは別 |
+| ここ暇って？（見本） | GuestSample | ログインの前の受け口（ゲストページ）に出す、作り物のデータの画面の見本。本物のデータを使わず、API を呼ばない（docs/specs/T-80-guest-preview.md「6.」） |
 | 問い合わせ | ContactMessage | 設定から運営に送る問い合わせ（contact コンテキスト。docs/specs/T-24-contact.md）。Slack の非公開のチャンネルに届く |
 | 受付番号 | receiptId | 問い合わせの outbox の id。T-13 の問い合わせ番号（requestId）とは別 |
 | 輪 | Ring | 輪のリンクで入った人の集まり。作った人を含めて10人まで。期限から30日で消える（social。docs/specs/T-38-ring-link.md）。フォーカスの輪（T-46・T-47）とは別 |
@@ -55,7 +58,21 @@ counter_proposed →（代わりの時間の開始前に、送信者が退会）
 - 送れるのは友達だけ。自分には送れない
 - 期限後は返答できない
 - 断りの理由は保存しない・送らない
-- 1日の送信は誘い・募集あわせて20件まで
+- 1日の送信は誘い・募集・誘いのリンクあわせて20件まで（誘いのリンクの返事でできた誘いは数えない。T-37）
+
+## LinkInvite の状態（docs/specs/T-37-invite-from-invitation.md）
+返事待ち（claimed_at・revoked_at が NULL で期限前）→（最初の1人の返事）使い切り：送り手と友達になり、返事を当てた DirectInvite（kind=kokodou）ができる
+返事待ち →（送り手が無効にする・全端末ログアウト）無効化
+返事待ち →（期限：返事の期限と同じで最長7日）期限切れ（保存しない。静かに消える）
+- 使い切り・無効化・期限切れ・送り手の退会・ブロックは、開いても返事しても同じ404（区別させない）
+
+不変条件：
+- 最初に返事した1人だけが使える。どの返事（行く／今回は難しい／この時間なら）でも友達になる
+- 開く（lookup）は何も書かない。開いたこと・何人が開いたかを送り手に返さない
+- ログインの前に見せるのは、送り手の表示名とアイコン・日時だけ（エリア・ひとこと・リンクはログインのあと）
+- 返事でできる誘いの受け手は、いつも閲覧者。誘いはそのあと今の DirectInvite とまったく同じに扱う
+- 作ったときに送信の上限（誘い・募集とあわせて24時間に20件）に数え、返事でできた誘い（from_link = 1）は二重に数えない。返事待ちのリンクは同時に5本まで
+- 返事が来た・無効にしたら中身（エリア・ひとこと・リンク）を消す
 
 ## Broadcast の状態
 open →（Decide、応答者1人以上・募集者のみ）decided
@@ -78,10 +95,11 @@ open →（募集者が退会：退会による打ち切りで期限を今にす
 ## ドメインイベント
 | イベント | 受け取る側 |
 | --- | --- |
-| DirectInviteSent | 受信者に通知（T-07） |
+| DirectInviteSent | 受信者に通知（T-07）。誘いのリンクの返事でできた誘いでは書かない（受け手は今その画面にいる。T-37） |
 | DirectInviteDeclined・DirectInviteCounterProposed | 送信者に通知（T-07。断りはお知らせ一覧にだけ残し、鳴らさない。T-35） |
 | DirectInviteSkipped | 受信者に通知（T-07。鳴らさない。T-35） |
 | AvailabilityCancelledByCalendar | 取り消しの前に作られた pending の誘いのうち、送信者が受信者のここ暇を取り消しの時点からずっと見られたものだけを、手で断ったときと同じ遷移で declined にする（T-06 決定事項15。判定は availability の `viewersWhoCanSee`）。本人に通知（T-07） |
+| （誘いのリンクの作成） | outbox に何も書かない（受け手はまだいない。リンクのプレビューも取らない）。返事で、ふつうの返事と同じイベント（MeetupConfirmed・DirectInviteDeclined・DirectInviteCounterProposed）と FriendshipEstablished 2件（まだ友達でないときだけ）、リンクがあれば LinkAttached を、使い切りと同じ batch で書く（T-37） |
 | MeetupConfirmed | 直接の誘いの成立は、成立させた人でない方に通知（T-07。募集の成立は BroadcastDecided で通知する）。カレンダーには書かない（本人が「カレンダーに追加」で入れる。T-59） |
 | BroadcastSent | 宛先ごとに通知（T-07） |
 | LinkAttached | リンク付きの誘い・募集・行きたい（T-22）を作ったときに、作成と同じ batch で書く。link-preview がページを取得して保存する（T-08。payload は ID だけ。送信が拒否されたら書かない） |

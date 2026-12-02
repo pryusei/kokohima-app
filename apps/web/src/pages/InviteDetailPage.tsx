@@ -4,8 +4,9 @@ import { useState } from "react";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
-import { addDays, formatDate, formatTime, localDateOf, localInstant } from "../availability/format";
+import { formatDate, formatTime, localDateOf } from "../availability/format";
 import { decideLabel, inviteTimes, KIND_LABELS, statusText, statusTone } from "../invitations/format";
+import { counterRange, CounterTimeFields, useCounterTime } from "../invitations/CounterTimeFields";
 import { MeetMoment, useMeetMoment } from "../invitations/MeetMoment";
 import { inviteQuery } from "../invitations/queries";
 import { MeetupCalendarActions } from "../calendar/MeetupCalendarActions";
@@ -16,7 +17,6 @@ import { SheetScreen } from "../ui/BottomSheet";
 import { Button, ButtonLink, SendButton } from "../ui/Button";
 import { Collapse } from "../ui/Collapse";
 import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
-import { Field, inputClass } from "../ui/form";
 import { ResponseButtons } from "../ui/HeadCount";
 import { LinkCard } from "../ui/LinkCard";
 import { MoreButton, usePersonActionsToggle } from "../safety/MoreButton";
@@ -43,33 +43,18 @@ const KIND_NOTES: Record<DirectInvite["kind"], string> = {
 };
 
 function CounterForm({ invite, onSubmit }: { invite: DirectInvite; onSubmit: (startsAt: string, endsAt: string) => void }) {
-  const [date, setDate] = useState(localDateOf(invite.startsAt));
-  const [start, setStart] = useState(formatTime(invite.startsAt));
-  const [end, setEnd] = useState(formatTime(invite.endsAt));
+  const [time, setTime] = useCounterTime(invite);
   return (
     <form
       className="flex flex-col gap-3 rounded-l bg-lamp-soft p-4"
       onSubmit={(e) => {
         e.preventDefault();
-        const startsAt = localInstant(date, start);
-        let endsAt = localInstant(date, end);
-        if (endsAt <= startsAt) endsAt = localInstant(addDays(date, 1), end);
-        onSubmit(new Date(startsAt).toISOString(), new Date(endsAt).toISOString());
+        const range = counterRange(time);
+        onSubmit(range.startsAt, range.endsAt);
       }}
     >
       <p className="font-bold">別の時間を返す</p>
-      <Field label="日付">
-        <input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
-      </Field>
-      <div className="flex items-end gap-2">
-        <Field label="開始">
-          <input type="time" step={900} className={inputClass} value={start} onChange={(e) => setStart(e.target.value)} />
-        </Field>
-        <span className="pb-2.5">〜</span>
-        <Field label="終了">
-          <input type="time" step={900} className={inputClass} value={end} onChange={(e) => setEnd(e.target.value)} />
-        </Field>
-      </div>
+      <CounterTimeFields value={time} onChange={setTime} />
       <SendButton type="submit" variant="primary">
         この時間で返す
       </SendButton>

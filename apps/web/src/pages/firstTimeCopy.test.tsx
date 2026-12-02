@@ -61,7 +61,7 @@ describe("「この時間なら」を「別の時間なら」にする（「1.�
 });
 
 describe("カレンダー連携の説明（「3.」）", () => {
-  it("上の説明の先頭に、つなぐと何が起きるかの1文。続く2文は今のまま", async () => {
+  it("自動の取り消しは T-81 の「連携すると」の節に書いてある（T-67 では足さない）", async () => {
     window.history.replaceState(null, "", "/settings/calendar");
     mockFetch({
       "/api/v1/auth/refresh": json(tokenBody()),
@@ -69,10 +69,8 @@ describe("カレンダー連携の説明（「3.」）", () => {
     });
     renderApp();
     expect(await screen.findByText("連携していません")).toBeVisible();
-    const lead = screen.getByText(/^つなぐと、/);
-    expect(lead.textContent?.trim()).toBe(
-      "つなぐと、予定が入った時間のここ暇は自動で取り消され、空いている時間がここ暇の候補に出ます。読むのは空き／埋まりだけで、予定のタイトル・場所・参加者は読みません。決まった予定は、予定の画面から自分で追加できます。",
-    );
+    expect(screen.getByText(/予定が入った時間の「ここ暇」を自動で取り消し/)).toBeVisible();
+    expect(screen.queryByText(/^つなぐと、/)).toBeNull();
   });
 });
 
@@ -133,19 +131,15 @@ describe("決まった予定の次にすること（「4.」）", () => {
 describe("招待を開いた人の「ここ暇って？」（「10.」）", () => {
   const about = () => screen.findByRole("link", { name: "ここ暇って？" });
 
-  it("未ログインの招待の画面：ログインのボタンの下に、紹介のページ（/）を新しいタブで開くリンク", async () => {
+  it("未ログインの招待の画面（/invite）は、T-80 の見本「ここ暇って？」で足りるので、リンクを足さない", async () => {
     window.history.replaceState(null, "", "/invite#t=secret-invite-token");
     mockFetch({
       "/api/v1/auth/refresh": json({}, 401),
       "/api/v1/invite-links/lookup": json({ linkId: "11111111-1111-4111-8111-111111111111", inviter: { displayName: "あき", avatarUrl: null } }),
     });
     renderApp();
-    const link = await about();
-    expect(link).toHaveAttribute("href", "/");
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(link).toHaveAttribute("rel", "noopener noreferrer");
-    const login = screen.getByRole("link", { name: "Googleでログイン" });
-    expect(login.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "ここ暇って？" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "ここ暇って？" })).toBeNull();
   });
 
   it("ログイン済みの招待の画面には出さない", async () => {

@@ -3,7 +3,7 @@
 タスクID（`T-xx`）は、この台帳で取る。T-12・T-26・T-28・T-30 で、別々の作業が同じ番号を使ってしまったため（pryusei/kokohima-app#198）。
 
 ## 番号の取り方
-1. 下の「使っている番号」の一番大きい番号の次を、**次に使える番号**として取る（今は **T-69**）。
+1. 下の「使っている番号」の一番大きい番号の次を、**次に使える番号**として取る（今は **T-90**。T-69〜T-71 は開いている仕様書PRが使っている）。
 2. 仕様書やタスク票を書く前に、この表に1行足す PR を出すか、仕様書PRの最初のコミットで行を足す。どちらでも、**main に先に入った方がその番号を持つ**。
 3. 取った PR がマージされる前に main で同じ番号が使われたら、取り直す（番号を変えて、表の行も直す）。
 4. 欠番は詰めない。やめたタスクも行を残し、状態を「やめた」にする。
@@ -53,7 +53,7 @@
 | T-34 | 「ここどう？」の入口 | 済み | docs/specs/T-34-kokodou-entry.md | #182・#202 |
 | T-35 | 通知の見え方を本人が選ぶ | 済み | docs/specs/T-35-notification-visibility.md | #183 |
 | T-36 | プライバシー ポリシーと規約の改定 | 予約 | | #184 |
-| T-37 | 誘いから始まる招待 | 作業中 | docs/specs/T-37-invite-from-invitation.md・docs/tasks/T-37-invite-from-invitation.md | #185。仕様書 #253 |
+| T-37 | 誘いから始まる招待 | 作業中 | docs/specs/T-37-invite-from-invitation.md・docs/tasks/T-37-invite-from-invitation.md | #185。仕様書 #253・実装 #272 |
 | T-38 | 輪のリンク | 作業中 | docs/specs/T-38-ring-link.md・docs/tasks/T-38-ring-link.md | #186。仕様書 #258、実装PR #269 |
 | T-39 | LINE グループに貼る募集 | 予約 | | #187 |
 | T-40 | 「今ひま」ワンタップ | 済み | docs/specs/T-40-ima-hima.md | #188 |
@@ -85,6 +85,25 @@
 | T-66 | 誘いタブと「みんな」の並び・誘うフォームの作り直し | 予約 | | #255 |
 | T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 作業中 | docs/specs/T-67-first-time-copy.md・docs/tasks/T-67-first-time-copy.md | #256。仕様書 #281、実装PR |
 | T-68 | グループ（T-38 の輪を続く集まりにする） | 作業中 | docs/specs/T-68-ring-group.md・docs/tasks/T-68-ring-group.md | #178・#260。仕様書PR |
+| T-69 | 会いたいの両想い（おたがい押していたときだけ知らせる） | 作業中 | docs/specs/T-69-mutual-meet-want.md・docs/tasks/T-69-mutual-meet-want.md | #259。仕様書 #268（T-68 から番号を変えた） |
+| T-72 | iOS アプリの土台（Capacitor・TestFlight・Universal Links） | 作業中 | docs/specs/T-72-ios-app.md・docs/tasks/T-72-ios-app.md | 仕様書 #291・実装PR① |
+| T-73 | iOS アプリのログイン（Sign in with Apple を戻す・Universal Links を有効にする） | 予約 | | #291 で予約 |
+| T-74 | iOS アプリのプッシュ（APNs） | 予約 | | #291 で予約 |
+| T-75 | App Store への公開 | 予約 | | #291 で予約 |
+| T-76 | 行きたいの「お店をつなぐ」（AI提案の作り直し） | 作業中 | docs/specs/T-76-wish-connect-place.md | T-29 の作り直し。仕様書 #282（T-69 が #268 と重なったので取り直した）・実装 #293 |
+| T-77 | 利用規約・プライバシー ポリシーの改定（変更の知らせ方・管轄裁判所・要点） | 作業中 | docs/specs/T-77-legal-revision.md | 規約レビューの高-1・中-1・中-8 |
+| T-78 | 紹介のページに実画面の見本と、さわれる見本を置く | 作業中 | docs/specs/T-78-landing-real-screens.md | #285。仕様書 #299（issue では T-72 を想定していたが使用済み） |
+| T-79 | 今週の暇の帯を画像で書き出す | 作業中 | docs/specs/T-79-availability-image.md | #284。仕様書 #301（issue では T-71 を想定していたが使用済み） |
+| T-80 | 招待・グループ・誘いのリンクのゲストページ | 作業中 | docs/specs/T-80-guest-preview.md | #283。仕様書 #300（issue では T-70 を想定していたが使用済み） |
+| T-81 | 設定の画面の小さな直し（重複のリンク・通知の保存・カレンダー連携の説明） | 作業中 | docs/specs/T-81-settings-small-fixes.md | #286・#287・#288。仕様書 #298（T-77 は #297 が使っていたので取り直した） |
+| T-82 | 紹介のページを3秒で分かるようにする（最初の1画面・アプリ内ブラウザ） | 作業中 | docs/specs/T-82-landing-3sec.md | 司令塔の割り振り（TikTok などからの流入）。T-78 のあと |
+| T-83 | 紹介のページの流入元を日ごとに数える | 作業中 | docs/specs/T-83-landing-source-count.md | 司令塔の割り振り（2週目の判定の前提）。行は T-82 の仕様書PRで足した |
+| T-84 | 暇つぶしガチャ（kokohima.app/gacha） | 作業中 | docs/specs/T-84-gacha.md | 司令塔の割り当て（ミニアプリ1本目。集客） |
+| T-85 | 登録までの間を数える（ファネル計測） | 作業中 | docs/specs/T-85-signup-funnel.md | 司令塔の指示（ランディング88件・登録0件の切り分け）。2026-12-01 オーナー承認 |
+| T-86 | 暇つぶしガチャを「条件を選んで自分で回す」にする | 作業中 | docs/specs/T-86-gacha-spin.md | 司令塔の依頼（オーナーの指示）。T-84 の変更 |
+| T-87 | 検索とリンクの見え方の土台（robots.txt・sitemap.xml・404・OGP） | 作業中 | docs/specs/T-87-seo-basics.md | 司令塔のリレー（オーナーの指示・最優先）。T-82 決めたこと6 の OGP もここで実装 |
+| T-88 | 撮影用のローカル環境と見本のデータ | 作業中 | docs/specs/T-88-demo-env.md | 司令塔の依頼（動画の実機パートの素材を今のアプリで撮るため）。マージはオーナー |
+| T-89 | 輪に入り直して解除した相手と友達に戻る穴と、公開の照会が失効したセッションを確かめない穴 | 作業中 | docs/specs/T-89-ring-rejoin-session.md | コードの見直し（T-38・T-48 の続き）。仕様書PR |
 
 ## 重なり（番号が2回使われたもの）
 

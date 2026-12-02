@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import {
   CONTACT_NOTICE_MARKER,
   CONTACT_POLICY_MARKER,
@@ -12,7 +13,10 @@ import {
   jstToday,
   revisionNoticeLine,
 } from "./lib/effective-date.mjs";
+import { APP_SHELL_PATTERNS } from "./lib/app-shell.mjs";
+import { gachaDistProblems, gachaScriptUrls } from "./lib/gacha.mjs";
 import { landingProblems } from "./lib/landing.mjs";
+import { seoDistProblems } from "./lib/seo.mjs";
 import { findPublishedStrings, PRODUCTION_ORIGIN } from "./lib/published-notice.mjs";
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "web", "dist");
@@ -37,12 +41,41 @@ if (/\sstyle\s*=/i.test(html)) errors.push("index.html に style 属性があり
 const landing = join(dist, "landing.html");
 errors.push(...landingProblems(existsSync(landing) ? readFileSync(landing, "utf8") : null));
 
+// 暇つぶしガチャ（docs/specs/T-84-gacha.md「振る舞い 3.」）：結果ごとのページ・404・script の出どころ・JavaScript の重さ
+{
+  const itemsPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "packages", "shared", "src", "gacha", "items.json");
+  const ids = JSON.parse(readFileSync(itemsPath, "utf8")).map((it) => it.id);
+  const files = (dir) =>
+    readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
+  const pages = new Map();
+  if (existsSync(join(dist, "gacha.html"))) pages.set("gacha.html", readFileSync(join(dist, "gacha.html"), "utf8"));
+  if (existsSync(join(dist, "gacha"))) {
+    for (const file of files(join(dist, "gacha")).filter((f) => f.endsWith(".html"))) {
+      pages.set(file.slice(dist.length + 1).split("\\").join("/"), readFileSync(file, "utf8"));
+    }
+  }
+  const draw = pages.get("gacha.html");
+  const urls = draw ? gachaScriptUrls(draw) : [];
+  const jsFiles = urls.map((u) => join(dist, u.slice(1)));
+  const jsGzipBytes = urls.length > 0 && jsFiles.every((f) => existsSync(f)) ? jsFiles.reduce((sum, f) => sum + gzipSync(readFileSync(f)).length, 0) : null;
+  errors.push(...gachaDistProblems({ pages, ids, jsGzipBytes }));
+  if (jsGzipBytes !== null) console.log(`暇つぶしガチャの JavaScript：gzip で ${jsGzipBytes} バイト（${urls.join("・")}）`);
+}
+
+// robots.txt・sitemap.xml・404 のページ（docs/specs/T-87-seo-basics.md）。iOS のアプリ用のビルドでは回さない（gacha.html と同じく、紹介のページがあるときだけ）
+if (existsSync(landing)) {
+  const itemsPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "packages", "shared", "src", "gacha", "items.json");
+  const ids = JSON.parse(readFileSync(itemsPath, "utf8")).filter((it) => !it.retired).map((it) => it.id);
+  const read = (name) => (existsSync(join(dist, name)) ? readFileSync(join(dist, name), "utf8") : null);
+  errors.push(...seoDistProblems({ robots: read("robots.txt"), sitemap: read("sitemap.xml"), notfound: read("notfound.html"), ids }));
+}
+
 // ヘッダーと振り分けはコードだけで決める
 for (const name of ["_headers", "_redirects"]) {
   if (existsSync(join(dist, name))) errors.push(`dist に ${name} があります`);
 }
 
-// E2E 用の名前と Apple のログインのボタンが入っていないこと
+// E2E 用の名前・Apple のログインのボタン・iOS のアプリのコードが入っていないこと
 const forbidden = [
   /__e2e__/,
   /e2eLogin|e2eExpireBroadcast|e2eCalendar|e2eOutbox|e2eFetch|e2eNotification|e2eDeliverPending|e2eOgpFetch|E2E_LINK_PREVIEW|e2eContact|E2E_CONTACT/,
@@ -50,6 +83,8 @@ const forbidden = [
   /Appleでログイン/,
   // 文言が変わっても見つかるように、Apple のボタンには data-provider="apple-login" の目印を付けている
   /apple-login/,
+  // iOS のアプリだけのコード（Capacitor。docs/specs/T-72-ios-app.md「振る舞い 7.」）
+  ...APP_SHELL_PATTERNS,
 ];
 const walk = (dir) =>
   readdirSync(dir).flatMap((f) => {

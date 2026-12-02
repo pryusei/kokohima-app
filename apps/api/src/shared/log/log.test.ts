@@ -173,6 +173,13 @@ describe("落とす決まり", () => {
     expect(out.rejectedFields).toBe(1);
   });
 
+  it("wish_suggest_call の fallback は none・used だけを出す（T-76）", () => {
+    logEvent("wish_suggest_call", { ...wishCall(), fallback: "used" });
+    expect(parsed().fallback).toBe("used");
+    loose("wish_suggest_call", { ...wishCall(), fallback: "claude-opus-4-8" });
+    expect(lines().map((l) => JSON.parse(l.text))[1]).toMatchObject({ rejectedFields: 1 });
+  });
+
   it("enumCounts の項目は、決まったキーと数を出す", () => {
     logEvent("wish_suggest_call", { ...wishCall(), dropped: { notInResults: 1, invalid: 0, duplicate: 2, overLimit: 0 } });
     expect(parsed().dropped).toEqual({ notInResults: 1, invalid: 0, duplicate: 2, overLimit: 0 });
@@ -275,6 +282,8 @@ describe("enum の定数（Monitors と手順書が本文で絞る値）", () =>
         "cleanup_invitations",
         "cleanup_broadcasts",
         "cleanup_invite_links",
+        "cleanup_rings",
+        "cleanup_link_invites",
         "cleanup_recurrence_exceptions",
         "cleanup_stale_notification_outbox",
         "mark_dormant_connections",
@@ -288,8 +297,10 @@ describe("enum の定数（Monitors と手順書が本文で絞る値）", () =>
     expect(OUTBOX_TYPES).toContain("ContactMessageSubmitted");
   });
 
-  it("RATE_LIMIT_GROUPS に contact_messages・reports が入っている", () => {
-    expect(RATE_LIMIT_GROUPS).toEqual(expect.arrayContaining(["contact_messages", "reports"]));
+  it("RATE_LIMIT_GROUPS に contact_messages・reports・ring_lookup（T-38）・link_invite_lookup（T-37）が入っている", () => {
+    expect(RATE_LIMIT_GROUPS).toEqual(
+      expect.arrayContaining(["contact_messages", "reports", "ring_lookup", "link_invite_lookup"]),
+    );
   });
 
   it("定数に重なりがない", () => {
@@ -378,7 +389,7 @@ function wishCall() {
     reason: null,
     status: null,
     stopReason: null,
-    model: "claude-haiku-5-5",
+    model: "claude-sonnet-5-5",
     inputTokens: 10,
     outputTokens: 20,
     cacheReadTokens: 0,
@@ -386,6 +397,7 @@ function wishCall() {
     searches: 1,
     candidates: 3,
     dropped: null,
+    fallback: "none" as const,
     ms: 1200,
   };
 }
