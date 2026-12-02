@@ -1,32 +1,38 @@
-import { recurrenceRuleSchema, type PresetName, type RecurrenceRuleDto } from "@kokohima/shared";
+import { DEFAULT_PRESETS, recurrenceRuleSchema, type PresetName, type RecurrenceRuleDto } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
+import { useFocusNextRow } from "../ui/focus";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Button, SendButton } from "../ui/Button";
 import { LoadError, Loading, Note } from "../ui/feedback";
 import { markCreatedRow, MotionRow, useRowExits } from "../ui/RowMotion";
 import { Field, inputClass } from "../ui/form";
-import { asEnd, formatDate, PRESET_LABELS, PRESET_NAMES, WEEKDAYS } from "./format";
-import { rulesQuery } from "./queries";
+import { asEnd, formatDate, PRESET_LABELS, PRESET_NAMES, rowLabel, slotLabelOf, WEEKDAYS } from "./format";
+import { presetsQuery, rulesQuery } from "./queries";
 
 // 「くり返し」のシート（docs/specs/T-55-availability-week-grid.md「振る舞い 4.」。中身は T-03 のくり返し）
 // 一覧・削除・外した日を戻す と、追加のフォームを1つのシートの中で切り替える（シートを重ねない）
 
+/** 「毎週金曜 4限のあと 16:15〜19:00」。名前は作ったときのその行の名前（T-41） */
 export function ruleText(rule: RecurrenceRuleDto) {
   const time = `${rule.start}〜${rule.end}`;
-  return `毎週${WEEKDAYS[rule.weekday]}曜 ${rule.label ? `${PRESET_LABELS[rule.label]} ${time}` : time}`;
+  const label = slotLabelOf(rule);
+  return `毎週${WEEKDAYS[rule.weekday]}曜 ${label ? `${PRESET_LABELS[label]} ${time}` : time}`;
 }
 
-/** 1行のリンクに出す短い要約（「毎週金 昼」「毎週土 19:00〜」） */
+/** 1行のリンクに出す短い要約（「毎週金 4限のあと」「毎週土 19:00〜」） */
 export function ruleSummary(rule: RecurrenceRuleDto) {
-  return `毎週${WEEKDAYS[rule.weekday]} ${rule.label ? PRESET_LABELS[rule.label] : `${rule.start}〜`}`;
+  const label = slotLabelOf(rule);
+  return `毎週${WEEKDAYS[rule.weekday]} ${label ? PRESET_LABELS[label] : `${rule.start}〜`}`;
 }
 
 function AddRecurrenceForm({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient();
+  // 選択肢は本人の今の各行の名前
+  const presets = useQuery(presetsQuery()).data ?? DEFAULT_PRESETS;
   const [weekday, setWeekday] = useState(6);
   const [mode, setMode] = useState<PresetName | "custom">("night");
   const [start, setStart] = useState("19:00");
@@ -73,7 +79,7 @@ function AddRecurrenceForm({ onDone }: { onDone: () => void }) {
           <select aria-label="時間帯" className={inputClass} value={mode} onChange={(e) => setMode(e.target.value as PresetName | "custom")}>
             {PRESET_NAMES.map((p) => (
               <option key={p} value={p}>
-                {PRESET_LABELS[p]}
+                {rowLabel(presets, p)}
               </option>
             ))}
             <option value="custom">時刻を指定</option>
@@ -132,6 +138,8 @@ function RuleList({ onAdd }: { onAdd: () => void }) {
     onSuccess: invalidate,
   });
   const failed = remove.isError || restore.isError;
+  // 「削除」「戻す」の行が消えてフォーカスが外れたら、次の行の同じボタン（なければシートの見出し）へ（docs/specs/T-47-a11y.md「5.」）
+  const focusNextRow = useFocusNextRow();
 
   return (
     <>
@@ -151,14 +159,30 @@ function RuleList({ onAdd }: { onAdd: () => void }) {
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="tabular-nums">{ruleText(row.item)}</span>
-                <SendButton variant="ghost" size="s" onClick={() => remove.mutate(row.item.id)}>
+                <SendButton
+                  variant="ghost"
+                  size="s"
+                  data-row-action="remove"
+                  onClick={(e) => {
+                    focusNextRow(e.currentTarget);
+                    remove.mutate(row.item.id);
+                  }}
+                >
                   削除
                 </SendButton>
               </div>
               {row.item.exceptions.map((date) => (
                 <div key={date} className="flex items-center justify-between gap-2 text-s text-ink-muted">
                   <span>{formatDate(date)}は外しています</span>
-                  <SendButton variant="ghost" size="s" onClick={() => restore.mutate({ id: row.item.id, date })}>
+                  <SendButton
+                    variant="ghost"
+                    size="s"
+                    data-row-action="restore"
+                    onClick={(e) => {
+                      focusNextRow(e.currentTarget);
+                      restore.mutate({ id: row.item.id, date });
+                    }}
+                  >
                     戻す
                   </SendButton>
                 </div>

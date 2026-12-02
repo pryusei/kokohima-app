@@ -140,8 +140,8 @@
 | `client_error_dropped` | 1時間に1件以上 | 画面のエラーの全体の回数の上限に当たり、本物の報告も落ちている（T-18）。偽の報告か、上限が低すぎるか |
 | `contact_delivered_after_withdrawal` | 1時間に1件以上 | 問い合わせを Slack に届けている間に送り主が退会した（T-24）。ログの `id`（受付番号）のメッセージを `#kokohima-contact` で探して消す |
 | `withdrawal_calendar_abandoned` | 1時間に1件以上 | 退会の後始末で、カレンダーの一時的な失敗が72時間続いたので諦めて連携の行を消した（T-16 決定事項12）。退会した人の Google 側に許可が残っている（トークンは消えているので、こちらからは直せない）。`step` と `reason` を見て、鍵の設定（`decrypt`）か Google の障害かを確かめ、ほかの人で続かないようにする |
-| `cleanup_capped`（毎分の step：`cleanup_notifications`・`cleanup_invitations`・`cleanup_broadcasts`・`cleanup_invite_links`・`cleanup_rings`（T-38）・`cleanup_link_invites`（T-37）・`cleanup_recurrence_exceptions`・`cleanup_stale_notification_outbox`・`cleanup_audit_events`（T-63）・`cleanup_daily_counts`（T-48）） | 1時間に30件以上（これらの step の合計の件数） | 毎分の保持期間の掃除が、上限いっぱいまで処理する実行が続いている（1つの step が詰まり続けると1時間に60件。T-17「9.」）。`step` を見て上限の見直し。お知らせを30日に変えた直後や、最初の掃除では一時的に出る |
-| `cleanup_capped`（15分ごとの step：`mark_dormant_connections`・`wake_dormant_connections`・`cleanup_push_subscriptions`） | 1時間に3件以上（これらの step の合計の件数） | 休眠の処理・購読の掃除が、上限いっぱいまで処理する実行が続いている（1時間に4回の実行。T-17「9.」）。`step` を見て上限の見直し |
+| `cleanup_capped`（毎分の step。並びは手順書「1-3.」の `cleanup_capped_minutely`） | 1時間に30件以上（これらの step の合計の件数） | 毎分の保持期間の掃除が、上限いっぱいまで処理する実行が続いている（1つの step が詰まり続けると1時間に60件。T-17「9.」）。`step` を見て上限の見直し。お知らせを30日に変えた直後や、最初の掃除では一時的に出る |
+| `cleanup_capped`（15分ごとの step。並びは手順書「1-3.」の `cleanup_capped_15min`） | 1時間に3件以上（これらの step の合計の件数） | 休眠の処理・購読の掃除が、上限いっぱいまで処理する実行が続いている（1時間に4回の実行。T-17「9.」）。`step` を見て上限の見直し |
 
 - 通知の中身：Monitors の通知は、モニターの名前と数だけにする。モニターの名前に、個人を表す値を入れない。ログの本文（`sessionId` など）は Slack に流さず、Cloudflare の管理画面で見る。
 - Workers Issues の通知には、例外の要約が入る。個人情報が入りうるかは、設定するときに実際の通知で確かめる（「確認事項」）。
@@ -299,3 +299,4 @@
 | 2026-11-29 | `cleanup_capped` の毎分の step に `cleanup_link_invites` を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 気づけばよいの表に `withdrawal_calendar_abandoned` を足した | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |
 | 2026-11-29 | 「3.」に `client_error`・`client_error_dropped`、「4.」の「気づけばよい」に `client_error`（1時間に5件以上）と `client_error_dropped`（1時間に1件以上）を足した | T-18 実装PR（docs/specs/T-18-client-errors.md「6.」） |
+| 2026-12-02 | `cleanup_capped` の2行の step の並びを、手順書「1-3.」への参照にした（並びは手順書の1か所に書き、単体テストでコードと突き合わせる） | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 2.」） |

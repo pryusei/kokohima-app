@@ -1,35 +1,34 @@
 import {
   createdLinkInviteSchema,
+  DEFAULT_PRESETS,
   directInviteSchema,
   isValidInviteRange,
   type CreatedLinkInvite,
   type ExpiresIn,
   type PresetName,
+  type Presets,
   type Wish,
 } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
-import {
-  formatTime,
-  localDateOf,
-  PRESET_LABELS,
-  PRESET_NAMES,
-} from "../availability/format";
+import { formatTime, localDateOf, PRESET_NAMES, rowLabel } from "../availability/format";
 import { friendSlotsQuery, presetsQuery, today } from "../availability/queries";
 import { EXPIRES, linkInviteErrorText, rangeOf, sendErrorText } from "../invitations/form";
+import { DatePicker, FriendPicker, initialPresetRange } from "../invitations/formParts";
 import { formatRange, isPresetSelected, KIND_LABELS, nextQuarter } from "../invitations/format";
 import { ShareLinkActions } from "../line/ShareLinkActions";
 import { swapSheet, useLocation } from "../router";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
 import { Badge } from "../ui/Badge";
 import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
-import { Chip, inputClass, labelClass } from "../ui/form";
+import { Chip, inputClass, labelClass, textareaShortClass } from "../ui/form";
 import { everyFriendQuery } from "../account/friends";
-import { displayNameOf, meQuery } from "../account/me";
+import { meQuery } from "../account/me";
 import { Loading, Note } from "../ui/feedback";
+import { useFocusAfterAction } from "../ui/focus";
 import { wishQuery } from "../wish/queries";
 
 // 誘いの作成（docs/specs/T-04-direct-invite.md「画面」、キャンバス「10 誘いの作成」）。送る前のリンクのプレビューは出さない（T-08 決定事項1）
@@ -45,21 +44,24 @@ type Initial = { friendId: string; date: string; start: string; end: string; are
 
 /**
  * 初期値。?wish=<id> の行きたいが読めたら、ひとこと・エリア・リンクを入れる（docs/specs/T-22-wishlist.md「誘い・募集の作成画面に入れる」）。
- * 友達の行きたいなら宛先は持ち主（?friend より優先）、自分の行きたいなら ?friend のまま
+ * 友達の行きたいなら宛先は持ち主（?friend より優先）、自分の行きたいなら ?friend のまま。
+ * 時刻が URL から来ていないときは、次の時間帯プリセット（docs/specs/T-66-invites-and-form.md「6.」）。プリセットを読めなければ今の初めの値
  */
-function initialFields(search: string, wish: Wish | null, myId: string | null): Initial {
+export function initialFields(search: string, wish: Wish | null, myId: string | null, presets: Presets | null, now = Date.now()): Initial {
   const params = new URLSearchParams(search);
   const startsAt = Date.parse(params.get("startsAt") ?? "");
   const endsAt = Date.parse(params.get("endsAt") ?? "");
-  const start = Number.isNaN(startsAt) ? nextQuarter(Date.now() + 60 * MINUTE_MS) : startsAt;
-  const end = Number.isNaN(endsAt) ? start + 2 * 60 * MINUTE_MS : endsAt;
   const friendsWish = wish !== null && myId !== null && wish.owner.id !== myId;
+  const fromUrl = !Number.isNaN(startsAt);
+  const start = fromUrl ? startsAt : nextQuarter(now + 60 * MINUTE_MS);
+  const end = !Number.isNaN(endsAt) ? endsAt : start + 2 * 60 * MINUTE_MS;
+  const preset = !fromUrl && presets ? initialPresetRange(presets, localDateOf(now), now) : null;
   return {
     // ?link=1 は「まだ使っていない人（リンクで送る）」を選んだ状態で開く（友達が0人の「みんな」から。T-37）
     friendId: friendsWish ? wish.owner.id : params.get("link") === "1" ? LINK_RECIPIENT : (params.get("friend") ?? ""),
-    date: localDateOf(start),
-    start: formatTime(start),
-    end: formatTime(end),
+    date: preset ? preset.date : localDateOf(start),
+    start: preset ? preset.start : formatTime(start),
+    end: preset ? preset.end : formatTime(end),
     area: wish?.area ?? "",
     message: wish?.message ?? "",
     url: wish?.url ?? "",
@@ -94,6 +96,8 @@ function InviteForm({ initial }: { initial: Initial }) {
   const [message, setMessage] = useState(initial.message);
   const [url, setUrl] = useState(initial.url);
   const [expiresIn, setExpiresIn] = useState<ExpiresIn>("until_start");
+  // エリア・ひとこと・リンクは畳む。値が入って開いたときは開いた状態で始め、開いたあとは閉じない
+  const [extrasOpen, setExtrasOpen] = useState(initial.area !== "" || initial.message !== "" || initial.url !== "");
   // 友達全員を読む（行きたいの持ち主や ?friend の相手が1ページ目にいなくても、「相手」に名前が出るように）
   const friends = useQuery(everyFriendQuery());
   const presets = useQuery(presetsQuery());
@@ -105,6 +109,9 @@ function InviteForm({ initial }: { initial: Initial }) {
   const isLink = friendId === LINK_RECIPIENT;
   // 作った誘いのリンク（shareUrl はこの画面のメモリにだけ持つ。作ったときの応答でだけ返る）
   const [createdLink, setCreatedLink] = useState<CreatedLinkInvite | null>(null);
+  // リンクを作ると「誘う」のフォームが消えるので、フォーカスを「共有する」へ移す（docs/specs/T-47-a11y.md「5.」の表）
+  const shareButton = useRef<HTMLButtonElement>(null);
+  const focusAfter = useFocusAfterAction(() => shareButton.current);
   const createLink = useMutation({
     mutationFn: () =>
       apiSend(
@@ -170,7 +177,7 @@ function InviteForm({ initial }: { initial: Initial }) {
           「ここどう？」のリンクを作りました
         </p>
         <p className="tabular-nums text-ink-muted">{formatRange(createdLink)}</p>
-        <ShareLinkActions url={createdLink.shareUrl} lead={LINK_INVITE_SHARE_LEAD} />
+        <ShareLinkActions url={createdLink.shareUrl} lead={LINK_INVITE_SHARE_LEAD} shareRef={shareButton} />
       </div>
     );
   }
@@ -181,32 +188,29 @@ function InviteForm({ initial }: { initial: Initial }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (submit.state !== "ready") return;
-          if (isLink) createLink.mutate();
-          else send.mutate();
+          if (isLink) {
+            // 送ったときにフォーカスのあった、フォームの中の要素（なければフォーム）から移す
+            const form = e.currentTarget;
+            const active = document.activeElement;
+            focusAfter(active instanceof HTMLElement && form.contains(active) ? active : form);
+            createLink.mutate();
+          } else send.mutate();
         }}
       >
-        <label className={labelClass}>
-          相手
-          <select className={inputClass} value={friendId} onChange={(e) => setFriendId(e.target.value)}>
-            <option value="">選んでください</option>
-            {friends.data?.map((f) => (
-              <option key={f.id} value={f.id}>
-                {displayNameOf(f.displayName)}
-              </option>
-            ))}
-            <option value={LINK_RECIPIENT}>まだ使っていない人（リンクで送る）</option>
-          </select>
-        </label>
+        {/* 相手は顔の列。最後に「まだ使っていない人（リンクで送る）」（T-37。docs/specs/T-66-invites-and-form.md「6.」） */}
+        <FriendPicker
+          friends={friends.data ?? []}
+          value={friendId}
+          onChange={setFriendId}
+          extra={{ value: LINK_RECIPIENT, label: "リンクで送る", name: "まだ使っていない人（リンクで送る）" }}
+        />
         {isLink && <Note>最初に返事した1人と友達になります。</Note>}
-        <label className={labelClass}>
-          日付
-          <input className={inputClass} type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
-        </label>
+        <DatePicker today={today()} value={date} onChange={setDate} />
         <div className="flex flex-wrap gap-2">
           {/* 今の時刻がプリセットと同じなら、そのチップを選ばれた見た目にする（docs/specs/T-65-review-small-fixes.md「5.」） */}
           {PRESET_NAMES.map((name) => (
             <Chip key={name} selected={isPresetSelected(presets.data?.[name], start, end)} onClick={() => applyPreset(name)}>
-              {PRESET_LABELS[name]}
+              {rowLabel(presets.data ?? DEFAULT_PRESETS, name)}
             </Chip>
           ))}
         </div>
@@ -229,18 +233,26 @@ function InviteForm({ initial }: { initial: Initial }) {
         {!isLink && friendId !== "" && validRange && (
           <KindPreview friendId={friendId} date={date} startsAt={range.startsAt} endsAt={range.endsAt} />
         )}
-        <label className={labelClass}>
-          エリア（任意）
-          <input className={inputClass} value={area} onChange={(e) => setArea(e.target.value)} />
-        </label>
-        <label className={labelClass}>
-          ひとこと（任意）
-          <textarea className={inputClass} value={message} onChange={(e) => setMessage(e.target.value)} />
-        </label>
-        <label className={labelClass}>
-          リンク（任意）
-          <input type="url" className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} />
-        </label>
+        {extrasOpen ? (
+          <>
+            <label className={labelClass}>
+              エリア（任意）
+              <input className={inputClass} value={area} onChange={(e) => setArea(e.target.value)} />
+            </label>
+            <label className={labelClass}>
+              ひとこと（任意）
+              <textarea className={textareaShortClass} value={message} onChange={(e) => setMessage(e.target.value)} />
+            </label>
+            <label className={labelClass}>
+              リンク（任意）
+              <input type="url" className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} />
+            </label>
+          </>
+        ) : (
+          <button type="button" className="min-h-11 self-start font-bold text-ink" onClick={() => setExtrasOpen(true)}>
+            ＋ 場所やひとことを足す
+          </button>
+        )}
         <label className={labelClass}>
           返事の期限
           <select className={inputClass} value={expiresIn} onChange={(e) => setExpiresIn(e.target.value as ExpiresIn)}>
@@ -274,16 +286,18 @@ export function InviteNewPage() {
   // 行きたいは読めなかったら（404・通信の失敗）空で開き、エラーは出さない（消された・外されたと区別させない）
   const wish = useQuery({ ...wishQuery(wishId ?? ""), enabled: wishId !== null });
   const me = useQuery({ ...meQuery(), enabled: wish.isSuccess });
-  const ready = wishId === null || wish.isError || (wish.isSuccess && !me.isPending);
+  // 開始の初めの値に使う（読めなければ今の初めの値。docs/specs/T-66-invites-and-form.md「6.」）
+  const presets = useQuery(presetsQuery());
+  const ready = (wishId === null || wish.isError || (wish.isSuccess && !me.isPending)) && !presets.isPending;
   // 自分の ID が読めなければ、持ち主を決められないので、読めなかったのと同じに空で開く
   const usableWish = wish.isSuccess && me.isSuccess ? wish.data : null;
   // 初期値は、そろったときに1回だけ作る
   const [initial, setInitial] = useState<Initial | null>(null);
   if (ready && initial === null) {
-    setInitial(initialFields(search, usableWish, me.data?.id ?? null));
+    setInitial(initialFields(search, usableWish, me.data?.id ?? null, presets.data ?? null));
   }
   return (
-    <SheetScreen title="誘う" label="誘う" parent="/">
+    <SheetScreen docTitle="誘う" title="誘う" label="誘う" parent="/">
       {initial ? <InviteForm initial={initial} /> : <Loading />}
     </SheetScreen>
   );

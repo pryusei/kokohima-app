@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
+import type { ComponentPropsWithRef, MouseEvent, ReactNode } from "react";
 import { Link } from "./Link";
 import { useOnline } from "./online";
 
@@ -33,14 +33,14 @@ const VARIANT: Record<ButtonVariant, string> = {
   meet: "border-transparent bg-meet text-on-meet",
 };
 
-const SIZE = { m: "min-h-11", s: "min-h-9 px-3 text-s" } as const;
+const SIZE = { m: "min-h-11", s: "min-h-11 px-3 text-s" } as const;
 
 export function buttonClass(variant: ButtonVariant = "secondary", { block = false, size = "m" as keyof typeof SIZE } = {}) {
   const disabledColors = variant === "saved" ? "" : ` ${DISABLED_COLORS}`;
   return `${BASE}${disabledColors} ${VARIANT[variant]} ${SIZE[size]}${block ? " w-full" : ""}`;
 }
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ComponentPropsWithRef<"button"> & {
   variant?: ButtonVariant;
   block?: boolean;
   size?: keyof typeof SIZE;

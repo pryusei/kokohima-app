@@ -28,7 +28,7 @@
 - 管理画面の Notifications → Monitors で作る。対象のデータセットは本番の Worker の Workers Logs（`logs.workersLogs`）。
 - ログは1行の JSON を文字列にして出している（例：`{"event":"job_dead_lettered","kind":"outbox",...}`）。`event` で絞るときは、本文（`$metadata.message`）が `"event":"<名前>"` を含むことで絞る（JSON を項目に分けて読めるかは公式で確かめられていない。読めることが分かったら、項目で絞る形に直してよい）。
   - `rate_limit_skipped` の行は、さらに本文が `"reason":"no_binding"` か `"reason":"error"` を含むことで絞る（`no_client_ip` は数えない）。
-  - `cleanup_capped` は、実行の間隔が違う step を1つのモニターで合計すると閾値が合わないので、`"step":"<名前>"` のどれかを含むことで2つに分ける（毎分の step と15分ごとの step）。「含まない」で除く書き方は確かめていないので、毎分のほうも step の名前を並べる。step を足したら、どちらかの並びに足す（docs/specs/T-17-retention.md「9.」）。
+  - `cleanup_capped` は、実行の間隔が違う step を1つのモニターで合計すると閾値が合わないので、`"step":"<名前>"` のどれかを含むことで2つに分ける（毎分の step と15分ごとの step）。「含まない」で除く書き方は確かめていないので、毎分のほうも step の名前を並べる。`runCappedStep` で動く段を足したら、どちらかの並びに足す。毎分の並びは `cleanupExpired` で動く順にする。並びとコードの段は単体テスト（`apps/api/src/jobs/cleanupCappedMonitors.test.ts`）で突き合わせているので、足さないとテストが落ちる（docs/specs/T-17-retention.md「9.」、docs/specs/T-71-cleanup-monitor-lists.md）。
 - 評価の期間は下の表の「条件」の期間。実行の間隔は1分（データセットによっては10分が下限）。同じ条件が続く間の再通知は既定（1時間ごと）のまま。
 - モニターの名前に、個人を表す値を入れない。名前は下の表の「モニターの名前」をそのまま使う。
 
@@ -61,7 +61,7 @@
 | `client_error_dropped` | `"event":"client_error_dropped"` | 1時間に1件以上 |
 | `contact_delivered_after_withdrawal` | `"event":"contact_delivered_after_withdrawal"` | 1時間に1件以上 |
 | `withdrawal_calendar_abandoned` | `"event":"withdrawal_calendar_abandoned"` | 1時間に1件以上 |
-| `cleanup_capped_minutely` | `"event":"cleanup_capped"` かつ `"step":"cleanup_notifications"`／`"step":"cleanup_invitations"`／`"step":"cleanup_broadcasts"`／`"step":"cleanup_invite_links"`／`"step":"cleanup_rings"`／`"step":"cleanup_link_invites"`／`"step":"cleanup_recurrence_exceptions"`／`"step":"cleanup_stale_notification_outbox"`／`"step":"cleanup_audit_events"`／`"step":"cleanup_daily_counts"` | 1時間に30件以上 |
+| `cleanup_capped_minutely` | `"event":"cleanup_capped"` かつ `"step":"cleanup_notifications"`／`"step":"cleanup_invitations"`／`"step":"cleanup_broadcasts"`／`"step":"cleanup_invite_links"`／`"step":"cleanup_rings"`／`"step":"cleanup_link_invites"`／`"step":"cleanup_recurrence_exceptions"`／`"step":"cleanup_stale_notification_outbox"`／`"step":"cleanup_wish_posts"`／`"step":"cleanup_wish_suggestion_attempts"`／`"step":"cleanup_daily_counts"`／`"step":"cleanup_audit_events"` | 1時間に30件以上 |
 | `cleanup_capped_15min` | `"event":"cleanup_capped"` かつ `"step":"mark_dormant_connections"`／`"step":"wake_dormant_connections"`／`"step":"cleanup_push_subscriptions"` | 1時間に3件以上 |
 
 - 閾値は、友達だけ（100人程度）の運用を前提にした最初の値。変えたら、この表と仕様書の「アラートの一覧」を一緒に直す。

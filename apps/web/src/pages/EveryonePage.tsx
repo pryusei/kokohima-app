@@ -33,17 +33,18 @@ function InviteFromSlot({ item }: { item: FriendAvailability }) {
   const to = inviteLink(item);
   if (!to) return null;
   return (
-    // 枠のある小さなボタン。見た目は36px、当たり領域は上下に4pxずつ広げて44px（docs/specs/T-62-ui-polish.md「U-08」）
-    <Link
-      to={to}
-      className={`${buttonClass("secondary", { size: "s" })} relative self-start no-underline before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']`}
-    >
+    // 枠のある小さなボタン（docs/specs/T-62-ui-polish.md「U-08」）。size="s" は見た目ごと高さ44px（docs/specs/T-47-a11y.md「1.」決めたこと1）なので、当たり領域を疑似要素で広げない
+    <Link to={to} className={`${buttonClass("secondary", { size: "s" })} self-start no-underline`}>
       この時間に誘う
     </Link>
   );
 }
 
-function groupByDate(items: FriendAvailability[]) {
+/**
+ * 日付ごとに分ける。日付の帯の中は、自分と重なる枠を先に、そのあと重ならない枠（それぞれ開始時刻の順）
+ * （docs/specs/T-66-invites-and-form.md「5.」）
+ */
+export function groupByDate(items: FriendAvailability[]) {
   const groups = new Map<string, FriendAvailability[]>();
   for (const item of items) {
     const date = localDateOf(item.startsAt);
@@ -51,7 +52,11 @@ function groupByDate(items: FriendAvailability[]) {
     list.push(item);
     groups.set(date, list);
   }
-  return [...groups.entries()];
+  const byStart = (a: FriendAvailability, b: FriendAvailability) => Date.parse(a.startsAt) - Date.parse(b.startsAt);
+  return [...groups.entries()].map(
+    ([date, list]) =>
+      [date, [...list.filter((i) => i.overlapsMine).sort(byStart), ...list.filter((i) => !i.overlapsMine).sort(byStart)]] as const,
+  );
 }
 
 /**
@@ -72,11 +77,14 @@ function WhoToInvite({ friends }: { friends: Friend[] }) {
             <li key={f.id} className="shrink-0">
               <Link
                 to={`/invites/new?friend=${encodeURIComponent(f.id)}`}
-                aria-label={`${name}を誘う`}
                 className="flex w-16 flex-col items-center gap-1 text-ink no-underline transition-transform duration-(--duration-press) ease-out active:scale-[.95]"
               >
                 <Avatar name={f.displayName} src={f.avatarUrl} size="l" />
-                <span className="w-full truncate text-center text-s">{name}</span>
+                {/* 名前は見えている文字を含める（「◯◯を誘う」。WCAG 2.5.3。docs/specs/T-47-a11y.md「4.」） */}
+                <span className="w-full truncate text-center text-s">
+                  {name}
+                  <span className="sr-only">を誘う</span>
+                </span>
               </Link>
             </li>
           );
@@ -202,8 +210,9 @@ function EveryoneContent({
         <section aria-label="みんなのここ暇" className="kh-fade flex flex-col gap-4">
           {groupByDate(everyone.data).map(([day, items]) => (
             <section key={day} className="flex flex-col">
-              {/* 日付の帯は上に貼り付き、次の日の帯が来たら押し上げられる（docs/specs/T-56-motion.md「M-17」。重なりはシート・下のタブより下） */}
-              <h2 className="sticky top-0 z-[1] -mx-4 bg-head px-4 py-1 font-bold tabular-nums lg:mx-0 lg:rounded-m lg:px-3">
+              {/* 日付の帯は上に貼り付き、次の日の帯が来たら押し上げられる（docs/specs/T-56-motion.md「M-17」。重なりはシート・下のタブより下）。
+                  スマホでは貼り付いたヘッダー（52px）の下に貼り付く（docs/specs/T-66-invites-and-form.md「9.」） */}
+              <h2 className="sticky top-[52px] z-[1] -mx-4 bg-head px-4 py-1 font-bold tabular-nums lg:top-0 lg:mx-0 lg:rounded-m lg:px-3">
                 <DayLabel day={day} today={date} />
               </h2>
               <ul className="flex flex-col">
@@ -212,7 +221,7 @@ function EveryoneContent({
                     <Avatar name={item.friend.displayName} src={item.friend.avatarUrl} />
                     <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
                       <span className="flex items-center gap-2">
-                        <Link to={`/friends/${item.friend.id}`} className="font-bold text-ink no-underline">
+                        <Link to={`/friends/${item.friend.id}`} className="inline-flex min-h-11 min-w-11 items-center font-bold text-ink no-underline">
                           {displayNameOf(item.friend.displayName)}
                         </Link>
                         <NowMark slot={item} />

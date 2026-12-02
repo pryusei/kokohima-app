@@ -1,4 +1,4 @@
-import type { PresetName } from "@kokohima/shared";
+import type { PresetLabel, PresetName, Presets } from "@kokohima/shared";
 
 // ここ暇の表示（docs/specs/T-03-availability.md「画面」）
 // 表示は閲覧者のタイムゾーンで行う。タイムゾーンの変更はスコープ外で、全員 Asia/Tokyo（夏時間なし）
@@ -9,8 +9,28 @@ export const TIME_ZONE = "Asia/Tokyo";
 const OFFSET = "+09:00";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const PRESET_LABELS: Record<PresetName, string> = { day: "昼", evening: "夕方", night: "夜" };
+/** 時間帯の名前の画面の言葉（docs/specs/T-41-student-presets.md「決めたこと2」。並びは選択肢の順） */
+export const PRESET_LABELS: Record<PresetLabel, string> = {
+  day: "昼",
+  evening: "夕方",
+  night: "夜",
+  lunch_break: "昼休み",
+  after_3rd_period: "3限のあと",
+  after_4th_period: "4限のあと",
+  after_5th_period: "5限のあと",
+  after_school: "放課後",
+  after_club: "部活のあと",
+  after_part_time_job: "バイトのあと",
+};
+/** 3つの時間帯（1・2・3行め） */
 export const PRESET_NAMES: PresetName[] = ["day", "evening", "night"];
+
+/** その行の今の名前（「4限のあと」） */
+export const rowLabel = (presets: Presets, row: PresetName) => PRESET_LABELS[presets[row].label];
+
+/** 枠の名前。presetLabel を読み、ない（古い応答）ときは label */
+export const slotLabelOf = (slot: { label: PresetName | null; presetLabel?: PresetLabel | null }): PresetLabel | null =>
+  slot.presetLabel ?? slot.label;
 export const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
 
 const dateFormat = new Intl.DateTimeFormat("en-CA", {
@@ -61,8 +81,8 @@ export function relativeDay(date: string, today: string): "今日" | "明日" | 
 /** 瞬間 → 現地の時刻（HH:MM） */
 export const formatTime = (instant: string | number) => timeFormat.format(new Date(instant));
 
-/** 「夜 19:00〜23:00」。プリセット名がなければ時刻だけ。終了が翌日の 0:00 なら 24:00、それ以外で日をまたぐなら日付を添える */
-export function formatSlot(slot: { startsAt: string; endsAt: string; label: PresetName | null }) {
+/** 「4限のあと 16:15〜19:00」。名前がなければ時刻だけ。終了が翌日の 0:00 なら 24:00、それ以外で日をまたぐなら日付を添える */
+export function formatSlot(slot: { startsAt: string; endsAt: string; label?: PresetName | null; presetLabel?: PresetLabel | null }) {
   const startDate = localDateOf(slot.startsAt);
   const endDate = localDateOf(slot.endsAt);
   let end = formatTime(slot.endsAt);
@@ -70,7 +90,8 @@ export function formatSlot(slot: { startsAt: string; endsAt: string; label: Pres
     end = end === "00:00" && endDate === addDays(startDate, 1) ? "24:00" : `${formatDate(endDate)} ${end}`;
   }
   const time = `${formatTime(slot.startsAt)}〜${end}`;
-  return slot.label ? `${PRESET_LABELS[slot.label]} ${time}` : time;
+  const label = slotLabelOf({ label: slot.label ?? null, presetLabel: slot.presetLabel });
+  return label ? `${PRESET_LABELS[label]} ${time}` : time;
 }
 
 /** 時刻の入力の "00:00" を終了に使うときは 24:00 とみなす */

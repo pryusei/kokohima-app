@@ -8,7 +8,7 @@ import { MyWishes } from "../wish/MyWishes";
 
 export function AvailabilityPage() {
   return (
-    <TabScreen title="ここ暇">
+    <TabScreen title="ここ暇" docTitle="自分のここ暇">
       <WeekPlanner />
       <MyWishes />
     </TabScreen>

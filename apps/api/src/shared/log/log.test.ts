@@ -4,6 +4,7 @@ import { RATE_LIMIT_GROUPS } from "../../http/rateLimitGroups";
 import { OUTBOX_TYPES } from "../outbox/types";
 import { LOG_EVENTS, type LogEventName } from "./events";
 import { logEvent } from "./log";
+import { cappedMonitorSteps, CLEANUP_CAPPED_MONITORS, MONITORING_RUNBOOK } from "../../../test/monitoring-runbook";
 
 // ログの許可リスト（docs/specs/T-64-log-allowlist.md「テスト計画」）
 
@@ -293,23 +294,11 @@ describe("落とす決まり", () => {
 });
 
 describe("enum の定数（Monitors と手順書が本文で絞る値）", () => {
-  it("CRON_STEPS に、手順書 1-3 の cleanup_capped_minutely・cleanup_capped_15min の step が入っている", () => {
-    expect(CRON_STEPS).toEqual(
-      expect.arrayContaining([
-        "cleanup_notifications",
-        "cleanup_invitations",
-        "cleanup_broadcasts",
-        "cleanup_invite_links",
-        "cleanup_rings",
-        "cleanup_link_invites",
-        "cleanup_recurrence_exceptions",
-        "cleanup_stale_notification_outbox",
-        "mark_dormant_connections",
-        "wake_dormant_connections",
-        "cleanup_push_subscriptions",
-        "cleanup_daily_counts",
-      ]),
-    );
+  it("CRON_STEPS に、手順書 1-3 の cleanup_capped_minutely・cleanup_capped_15min の行から読んだ step がすべて入っている", () => {
+    // 名前は手で並べず、手順書から読む（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 4.」）
+    const steps = CLEANUP_CAPPED_MONITORS.flatMap((monitor) => cappedMonitorSteps(MONITORING_RUNBOOK, monitor));
+    expect(steps).toContain("cleanup_audit_events");
+    expect(steps.filter((s) => !(CRON_STEPS as readonly string[]).includes(s))).toEqual([]);
   });
 
   it("OUTBOX_TYPES に、手順書 2. の job_dead_lettered の type（ContactMessageSubmitted）が入っている", () => {
@@ -393,6 +382,13 @@ describe("許可リストとコード", () => {
     );
     expect(literals).toEqual(expect.arrayContaining(["FriendshipEstablished", "BroadcastSent", "MeetupConfirmed"]));
     for (const type of literals) expect(OUTBOX_TYPES).toContain(type);
+  });
+
+  it("ソースの INSERT INTO outbox の id を SQL の乱数（randomblob）で作らない（docs/specs/T-70-outbox-uuid.md）", () => {
+    // 読み方は上の type のテストと同じ（INSERT INTO outbox から文字列の終わりまで）
+    const statements = [...code.matchAll(/INSERT INTO outbox\b[^`"]*/g)].map(([sql]) => sql);
+    expect(statements.some((sql) => sql.includes("'BroadcastSent'"))).toBe(true);
+    for (const sql of statements) expect(sql).not.toMatch(/randomblob/i);
   });
 
   it("event の名前は決まりの形（小文字の英数字と _）", () => {

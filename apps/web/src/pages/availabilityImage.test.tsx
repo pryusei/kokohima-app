@@ -9,9 +9,9 @@ import { json, mockFetch, renderApp, tokenBody, type Route } from "../test/helpe
 // jsdom には canvas がないので、getContext と toDataURL を偽にする。今日は 10/10（土）、東京の 09:00
 
 const presetsBody = {
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" as const },
+  evening: { start: "16:00", end: "19:00", label: "evening" as const },
+  night: { start: "19:00", end: "23:00", label: "night" as const },
 };
 const empty = json({ items: [], nextCursor: null });
 const manual = {
@@ -21,6 +21,7 @@ const manual = {
   startsAt: "2026-10-10T10:00:00.000Z",
   endsAt: "2026-10-10T14:00:00.000Z",
   label: "night",
+  presetLabel: "night",
 };
 const repeated = {
   source: "recurrence",
@@ -29,6 +30,7 @@ const repeated = {
   startsAt: "2026-10-11T02:00:00.000Z",
   endsAt: "2026-10-11T06:00:00.000Z",
   label: "day",
+  presetLabel: "day",
 };
 const nextWeek = { ...manual, id: "55555555-5555-4555-8555-555555555555", startsAt: "2026-10-18T10:00:00.000Z", endsAt: "2026-10-18T14:00:00.000Z" };
 

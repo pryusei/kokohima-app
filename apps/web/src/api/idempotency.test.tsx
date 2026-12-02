@@ -9,9 +9,9 @@ import { json, mockFetch, renderApp, tokenBody, type Route } from "../test/helpe
 const FRIEND_ID = "22222222-2222-4222-8222-222222222222";
 const friend = { id: FRIEND_ID, displayName: "あき", avatarUrl: null };
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 
 beforeEach(() => {
@@ -67,6 +67,7 @@ describe("誘いの作成の Idempotency-Key", () => {
     await waitFor(() => expect(keysSent(calls)).toHaveLength(3));
     await send();
     await waitFor(() => expect(keysSent(calls)).toHaveLength(4));
+    await userEvent.click(screen.getByRole("button", { name: "＋ 場所やひとことを足す" }));
     await userEvent.type(screen.getByLabelText("ひとこと（任意）"), "やあ");
     await send();
     await waitFor(() => expect(keysSent(calls)).toHaveLength(5));
