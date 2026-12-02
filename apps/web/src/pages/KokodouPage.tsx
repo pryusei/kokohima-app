@@ -15,8 +15,8 @@ import { useAuth } from "../auth/AuthProvider";
 import { LoginButtons } from "../auth/LoginButtons";
 import { counterRange, CounterTimeFields, useCounterTime } from "../invitations/CounterTimeFields";
 import { formatRange, KIND_LABELS, linkLabel } from "../invitations/format";
-import { isLineInAppBrowser, withOpenExternalBrowser } from "../line/line";
-import { LineBrowserNotice } from "../line/LineBrowserNotice";
+import { withOpenExternalBrowser } from "../line/line";
+import { InAppBrowserNotice } from "../line/InAppBrowserNotice";
 import { navigate, useLocation } from "../router";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
@@ -86,8 +86,8 @@ function BeforeLogin({ token }: { token: string | null }) {
       {reply && (
         <div className="flex flex-col gap-3">
           {/* トークンがあるときだけ（ないと、開き直した先でリンクの Cookie がなく使えないリンクになる。T-28） */}
-          {token && isLineInAppBrowser() && (
-            <LineBrowserNotice reopenHref={withOpenExternalBrowser(`/kokodou#${new URLSearchParams({ t: token })}`)} />
+          {token && (
+            <InAppBrowserNotice reopenHref={withOpenExternalBrowser(`/kokodou#${new URLSearchParams({ t: token })}`)} />
           )}
           <p className="text-ink-muted">返事をするにはログインしてください</p>
           <LoginButtons returnTo={`/kokodou?reply=${reply}`} />

@@ -692,6 +692,10 @@ describe("誘いのリンクの本文（T-37）", () => {
     expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
       "招待リンク・輪のリンク・誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）",
     );
+    // 暇つぶしガチャの直近の番号（docs/specs/T-86-gacha-spin.md 決めたこと10）
+    expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
+      "暇つぶしガチャで同じ結果が続けて出ないように、直近に出た結果の番号（5件まで）を、そのタブを閉じるまでブラウザのストレージに置きます。運営には送りません。",
+    );
   });
 });
 
@@ -794,7 +798,7 @@ describe("紹介のページの流入元と登録した数の本文（T-83）", 
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(generated).toContain(
-      "紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません。",
+      "紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません。",
     );
     const purposes = clause("3. 使う目的").textContent ?? "";
     expect(purposes).toContain("このサービスは、広告を出しません。預かった情報を売りません。外のアクセス解析のツールは使いません。");
@@ -807,7 +811,7 @@ describe("紹介のページの流入元と登録した数の本文（T-83）", 
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(items).toContain(
-      `紹介のページと暇つぶしガチャを開いた回数と、登録した人の数（日ごとの数だけ）：その日から${RETENTION.landingCountsDays}日を過ぎたら消します。`,
+      `紹介のページと暇つぶしガチャを開いた回数、ログインの画面を開いた回数とログインを始めた・終えた回数、登録した人の数（日ごとの数だけ）：その日から${RETENTION.landingCountsDays}日を過ぎたら消します。`,
     );
     expect(RETENTION.landingCountsDays).toBe(400);
     // 「10.」：新しい Cookie は使わず、招待・輪の Cookie があるかだけを見る
@@ -816,6 +820,25 @@ describe("紹介のページの流入元と登録した数の本文（T-83）", 
       "招待リンク・輪のリンク・誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）。登録した人の数を、招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けて数えるときにも、この Cookie があるかだけを見ます（値は残しません）。",
     );
     expect(ten).toContain("追跡・広告・アクセス解析の Cookie は使いません。");
+  });
+});
+
+describe("登録までの間の数の本文（T-85）", () => {
+  it("プライバシー ポリシー：「2.」の T-83 の行に、ログインの画面を開いた回数と、ログインを始めた・終えた回数を足す。改定日はデプロイする日", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const generated = within(clause("2. 預かる情報"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    const row = generated.find((t) => t?.startsWith("紹介のページと暇つぶしガチャを開いた回数"));
+    expect(row).toContain(
+      "登録した人の数（招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。誰が開いたか",
+    );
+    // 予告なし（T-19 決めたこと17）。改定日はマージしてデプロイする日
+    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月1日");
+    expect(REVISION_NOTICE_LINE).toBeNull();
   });
 });
 

@@ -117,6 +117,7 @@
 | `wish_suggest_config_invalid`・`wish_suggest_global_limit` | log | なし | wish/application/suggestions.ts |
 | `wish_suggest_call` | log | `outcome`（enum）、`reason`・`stopReason`（enum、null）、`status`（httpStatus、null）、`model`（label）、`inputTokens`・`outputTokens`・`cacheReadTokens`・`cacheWriteTokens`・`searches`（count、null）、`candidates`（count）、`dropped`（enumCounts、null）、`fallback`（enum。`none`・`used`。T-76）、`ms`（count） | 同上 |
 | `landing_count_failed`・`signup_count_failed` | log | `name`（errorName） | analytics/application/counts.ts（T-83） |
+| `funnel_count_failed` | log | `name`（errorName） | analytics/application/counts.ts（T-85） |
 | `report_delivered_after_withdrawal`・`contact_delivered_after_withdrawal` | warn | `id`（uuid） | contact/application/report.ts・deliver.ts |
 | `unhandled_error` | error | `requestId`（uuid）、`name`（errorName） | app.ts |
 | `calendar_connect_failed` | `reason` が `unexpected` なら error、ほかは log | `reason`（enum）、`name?`（errorName） | calendar/routes.ts、calendar/application/connections.ts |
@@ -215,3 +216,4 @@
 | 2026-11-29 | `wish_suggest_call` に `fallback` を足し、`stopReason` の値にベータの `compaction` を足した | T-76 実装PR（docs/specs/T-76-wish-connect-place.md「ログ」） |
 | 2026-11-29 | `withdrawal_calendar_abandoned` を足し、使わなくなった `calendar_delete_skipped` を消した | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |
 | 2026-11-30 | 「4.」に `landing_count_failed`・`signup_count_failed` を足した | T-83 実装PR（docs/specs/T-83-landing-source-count.md「振る舞い 3.」「4.」） |
+| 2026-12-01 | 「4.」に `funnel_count_failed` を足した | T-85 実装PR（docs/specs/T-85-signup-funnel.md 決めたこと4） |

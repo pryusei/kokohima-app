@@ -12,6 +12,7 @@ import { authorizeUrl, exchangeCode, LoginFailed, type OidcProviderName } from "
 import { deleteSubscriptionsOf, deleteSubscriptionsOfSession } from "../../notification/application/subscriptions";
 import * as repo from "../infra/repository";
 import { logEvent } from "../../shared/log/log";
+import type { LoginFailureReason } from "../../shared/log/events";
 
 // 認証のユースケース（docs/specs/T-01-auth.md「振る舞い」）
 
@@ -59,6 +60,16 @@ export async function startLogin(ctx: Ctx, provider: OidcProviderName, returnTo:
 }
 
 /**
+ * ログインの戻りの結果。ok は完了コードと、利用者を新しく作ったか。failed は失敗の理由（ログ login_failed と同じ値）。
+ * disabled は止めたログインの方法（何もしない・ログも出さない）。呼び出し側は失敗の理由を応答で区別させない
+ * （理由は数える（docs/specs/T-85-signup-funnel.md「振る舞い 3.」）のとログにだけ使う）
+ */
+export type CallbackResult =
+  | { kind: "ok"; loginCode: string; created: boolean }
+  | { kind: "failed"; reason: LoginFailureReason | "unexpected" }
+  | { kind: "disabled" };
+
+/**
  * 成功すれば完了コードを返す。失敗の理由は呼び出し側に区別させない（ログには種類だけを出す）。
  * signupRoute は、新しい利用者を作ったときの登録した数の経路（招待・輪の Cookie の有無。docs/specs/T-83-landing-source-count.md「振る舞い 4.」）
  */
@@ -68,8 +79,8 @@ export async function handleCallback(
   params: { code?: string; state?: string; error?: string },
   bindingCookie: string | undefined,
   signupRoute: SignupRoute,
-): Promise<string | null> {
-  if (!providerEnabled(ctx.env, provider)) return null;
+): Promise<CallbackResult> {
+  if (!providerEnabled(ctx.env, provider)) return { kind: "disabled" };
   try {
     const now = ctx.deps.now();
     const db = repo.db(ctx.env.DB);
@@ -88,7 +99,7 @@ export async function handleCallback(
       codeVerifier: tx.codeVerifier,
       nonce: tx.nonce,
     });
-    const userId = await repo.findOrCreateUser(
+    const { userId, created } = await repo.findOrCreateUser(
       db,
       provider,
       claims.sub,
@@ -108,11 +119,11 @@ export async function handleCallback(
     });
     // 退会した人（T-16）には完了コードを作らない
     if (!saved) throw new LoginFailed("withdrawn");
-    return loginCode;
+    return { kind: "ok", loginCode, created };
   } catch (err) {
     const reason = err instanceof LoginFailed ? err.reason : "unexpected";
     logEvent("login_failed", { provider, reason });
-    return null;
+    return { kind: "failed", reason };
   }
 }
 

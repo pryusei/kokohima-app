@@ -5,11 +5,13 @@ import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
 // 画面のコードに innerHTML・insertAdjacentHTML・document.write・eval がない（docs/specs/T-84-gacha.md「セキュリティの要件3」「テスト計画」）。
+// sessionStorage は入口の main.ts だけで使える（直近に出た番号。docs/specs/T-86-gacha-spin.md 決めたこと4）
 // ESLint の設定で止め、その設定が効くことと、今のコードに使っていないことを確かめる
 
 const root = join(import.meta.dirname, "../../../..");
 const eslint = new ESLint({ cwd: root });
 const FILE = join(root, "apps/web/src/gacha/app.ts");
+const MAIN = join(root, "apps/web/src/gacha/main.ts");
 
 async function errorsOf(code: string, filePath = FILE) {
   const [result] = await eslint.lintText(code, { filePath });
@@ -45,6 +47,14 @@ describe("lint の設定（ガチャの画面）", () => {
     expect(await errorsOf(code)).toContain(rule);
   });
 
+  it("main.ts だけは sessionStorage を使える。localStorage・fetch・innerHTML は main.ts でも止まる", async () => {
+    expect(await errorsOf("export const s = () => window.sessionStorage;\n", MAIN)).toEqual([]);
+    expect(await errorsOf("export const s = () => window.sessionStorage;\n")).toContain("no-restricted-properties");
+    expect(await errorsOf("export const s = () => window.localStorage;\n", MAIN)).toContain("no-restricted-properties");
+    expect(await errorsOf("void fetch('/api/v1/me');\n", MAIN)).toContain("no-restricted-globals");
+    expect(await errorsOf("document.body.innerHTML = 'x';\n", MAIN)).toContain("no-restricted-properties");
+  });
+
   it("textContent と要素の組み立ては通る", async () => {
     expect(await errorsOf("const p = document.createElement('p');\np.textContent = 'x';\ndocument.body.append(p);\n")).toEqual([]);
   });
@@ -55,7 +65,9 @@ describe("lint の設定（ガチャの画面）", () => {
     const results = await eslint.lintFiles(files.map((f) => join(import.meta.dirname, f)));
     expect(results.flatMap((r) => r.messages.filter((m) => m.severity === 2).map((m) => `${r.filePath}: ${m.ruleId}`))).toEqual([]);
     for (const f of files) {
-      expect(readFileSync(join(import.meta.dirname, f), "utf8"), f).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|\.write(?:ln)?\(|\.cookie\b|\beval\b|localStorage|sessionStorage|indexedDB|\bfetch\b|XMLHttpRequest/);
+      const code = readFileSync(join(import.meta.dirname, f), "utf8");
+      expect(code, f).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|\.write(?:ln)?\(|\.cookie\b|\beval\b|localStorage|indexedDB|\bfetch\b|XMLHttpRequest/);
+      if (f !== "main.ts") expect(code, f).not.toMatch(/sessionStorage/);
     }
   }, 60_000);
 });
