@@ -1,6 +1,6 @@
 # T-71 仕様書：掃除の上限の監視とテストの一覧の漏れを直す
 
-- 状態：実装済み（実装PR。仕様書PR pryusei/kokohima-app#280）
+- 状態：実装済み（実装PR pryusei/kokohima-app#336。仕様書PR pryusei/kokohima-app#280。マージ前なので、台帳 docs/tasks/REGISTRY.md では「作業中」）
 - タスク票：docs/tasks/T-71-cleanup-monitor-lists.md
 - 関係する要件：NF-02・NF-03（監視）
 - 関係する仕様書：T-17（docs/specs/T-17-retention.md「9.」。`cleanup_capped` と2つのモニター）、T-13（docs/specs/T-13-monitoring.md「4.」アラートの一覧）、T-64（docs/specs/T-64-log-allowlist.md「テスト計画」。`CRON_STEPS` の定数のテスト）、T-12（docs/specs/T-12-data-growth.md。step の名前の一覧）、T-22（行きたい）、T-29（行きたいのAI提案）、T-63（監査ログ）
