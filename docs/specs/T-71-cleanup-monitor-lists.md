@@ -1,20 +1,20 @@
 # T-71 仕様書：掃除の上限の監視とテストの一覧の漏れを直す
 
-- 状態：下書き
+- 状態：実装済み（実装PR。仕様書PR pryusei/kokohima-app#280）
 - タスク票：docs/tasks/T-71-cleanup-monitor-lists.md
 - 関係する要件：NF-02・NF-03（監視）
 - 関係する仕様書：T-17（docs/specs/T-17-retention.md「9.」。`cleanup_capped` と2つのモニター）、T-13（docs/specs/T-13-monitoring.md「4.」アラートの一覧）、T-64（docs/specs/T-64-log-allowlist.md「テスト計画」。`CRON_STEPS` の定数のテスト）、T-12（docs/specs/T-12-data-growth.md。step の名前の一覧）、T-22（行きたい）、T-29（行きたいのAI提案）、T-63（監査ログ）
 - 関係する手順書：docs/runbooks/monitoring.md「1-3.」
 
-## 決めたこと
-持ち主と合意したこと（「別の小さなタスクで直す」）と、この仕様書で推奨として決めたもの。推奨のものは PR の「判断してほしいこと」に選択肢と一緒に書いた。返事がなければ推奨のとおり。
+## 決めたこと（2026-12-02、推奨としていたものは、すべて推奨のとおりに決めた）
+持ち主と合意したこと（「別の小さなタスクで直す」）と、この仕様書で推奨として出し、推奨のとおりに決めたもの（「（推奨）」の印のもの）。
 
 1. **`runCappedStep` で動く段は、どれも `cleanup_capped_minutely`・`cleanup_capped_15min` のどちらかの並びに入れる**（持ち主と合意）。上限に届いたことをログに出しているのに、モニターが数えないままにしない。今の漏れは、行きたいの2つ（`cleanup_wish_posts`・`cleanup_wish_suggestion_attempts`）。
-2. **（推奨）並びを書くのは手順書（docs/runbooks/monitoring.md「1-3.」）の1か所にし、T-13「4.」と T-17「9.」は手順書への参照にする**（「振る舞い 2.」）。手順書は「設定の内容（モニターの名前・条件・閾値・通知先）はこの手順書を正とする」と決めてある。3か所に同じ並びがあると、段を足すたびに1か所ずつ漏れる（今回の漏れも、T-63 は3か所に足したが T-64 のテストに足さず、行きたいはどこにも足さなかった）。
-3. **（推奨）漏れを機械で防ぐ単体テストを足す**（「振る舞い 3.」）。ソースの `runCappedStep("<名前>"` の名前と、手順書の2つのモニターの行の `"step":"<名前>"` が、毎分・15分ごとに分けて、同じ集まり（足りないものも余るものもない）であることを確かめる。
-4. **（推奨）T-64 の定数のテスト（`log.test.ts` の「`CRON_STEPS` に、手順書 1-3 の … step が入っている」）は、名前を手で並べるのをやめ、手順書の2つの行から読んだ名前が `CRON_STEPS` に入っていることを確かめる形にする**（「振る舞い 4.」）。今の手書きの一覧には `cleanup_audit_events`（T-63）が入っていない。
-5. **（推奨）開いている PR で増える段は、その PR に手順書の並び（と、決めたこと2を採らないときは T-13・T-17 の並び）へ足してもらう**（「振る舞い 5.」）。この仕様書の実装PRより先にその PR が足さずにマージされたら、この実装PRで足す。この実装PRが先にマージされたら、決めたこと3のテストがその PR で落ちるので、その PR が足す。
-6. **（推奨）T-12 と T-17「9.」の step の名前の一覧（`cron_step_failed` の `step`）も、同じ実装PRで今のコードに合わせる**（「振る舞い 6.」）。モニターの絞り込みには使っていないが、同じ種類の漏れ。
+2. **（推奨のとおり決定）並びを書くのは手順書（docs/runbooks/monitoring.md「1-3.」）の1か所にし、T-13「4.」と T-17「9.」は手順書への参照にする**（「振る舞い 2.」）。手順書は「設定の内容（モニターの名前・条件・閾値・通知先）はこの手順書を正とする」と決めてある。3か所に同じ並びがあると、段を足すたびに1か所ずつ漏れる（今回の漏れも、T-63 は3か所に足したが T-64 のテストに足さず、行きたいはどこにも足さなかった）。
+3. **（推奨のとおり決定）漏れを機械で防ぐ単体テストを足す**（「振る舞い 3.」）。ソースの `runCappedStep("<名前>"` の名前と、手順書の2つのモニターの行の `"step":"<名前>"` が、毎分・15分ごとに分けて、同じ集まり（足りないものも余るものもない）であることを確かめる。
+4. **（推奨のとおり決定）T-64 の定数のテスト（`log.test.ts` の「`CRON_STEPS` に、手順書 1-3 の … step が入っている」）は、名前を手で並べるのをやめ、手順書の2つの行から読んだ名前が `CRON_STEPS` に入っていることを確かめる形にする**（「振る舞い 4.」）。今の手書きの一覧には `cleanup_audit_events`（T-63）が入っていない。
+5. **（推奨のとおり決定）開いている PR で増える段は、その PR に手順書の並び（と、決めたこと2を採らないときは T-13・T-17 の並び）へ足してもらう**（「振る舞い 5.」）。この仕様書の実装PRより先にその PR が足さずにマージされたら、この実装PRで足す。この実装PRが先にマージされたら、決めたこと3のテストがその PR で落ちるので、その PR が足す。
+6. **（推奨のとおり決定）T-12 と T-17「9.」の step の名前の一覧（`cron_step_failed` の `step`）も、同じ実装PRで今のコードに合わせる**（「振る舞い 6.」）。モニターの絞り込みには使っていないが、同じ種類の漏れ。
 
 ## 概要
 - 毎分の掃除と15分ごとの処理のうち、上限つきの段（`apps/api/src/jobs/dispatch.ts` の `runCappedStep`）は、上限いっぱいまで処理すると `{ event: "cleanup_capped", step, count }` を出す。Monitors は、本文の `"step":"<名前>"` の並びで、毎分の段（`cleanup_capped_minutely`）と15分ごとの段（`cleanup_capped_15min`）に分けて数える（T-17「9.」）。
@@ -47,6 +47,7 @@
 | `cleanup_push_subscriptions` | ○ | ○ | ○ | ○ | ○ |
 
 - 15分ごとの段に漏れはない。並びにあってコードにない名前（余り）もない。
+- 実装PRを作った 2026-12-02 の時点で、下の表の #269・#271・#272 は main に入っていて、それぞれの段（`cleanup_rings`・`cleanup_daily_counts`・`cleanup_link_invites`）は手順書の並びに入っていた。残っていた漏れは行きたいの2つだけ。
 - 行きたいの2つの段は、仕様書（T-22「期限と保存期間」・T-29「データ」）に step の名前も `cleanup_capped` も書かれていない。コードでは `runCappedStep` で動き、`cleanup_capped` を出す。
 - `runCappedStep` の `step` の型は `CronStep` なので、コードの段の名前はどれも `CRON_STEPS` に入っている（型チェックで決まる）。
 
@@ -77,7 +78,7 @@
 3. **漏れを防ぐ単体テスト**（決めたこと3）：
    - ソース：`apps/api/src` のテスト以外の `.ts` を `import.meta.glob` の `?raw` で読み（`log.test.ts`・`audit.test.ts` と同じ）、`runCappedStep(` の第1引数の文字列 `"<名前>"` を集める（`runCappedStep\(\s*"([a-z0-9_]+)"`。関数の定義 `runCappedStep(step` は当たらない）。
    - 分け方：`jobs/dispatch.ts` の `cleanupExpired` の本文にあるものを毎分、`worker.ts` の `if (cron === CRON_CALENDAR_SYNC)` の分岐の本文にあるものを15分ごととする。どちらにもない `runCappedStep` の呼び出しがあったら、それだけで落とす（どちらのモニターに入れるかを決めないまま足させない）。
-   - 手順書：`apps/api/vitest.config.ts` の `define` に `__MONITORING_RUNBOOK__`（docs/runbooks/monitoring.md の中身。`__WAF_TF__` と同じ読み方）を足す。`| \`cleanup_capped_minutely\` |` と `| \`cleanup_capped_15min\` |` で始まる行から `"step":"<名前>"` を集める。行が見つからないとき、名前が1つもないときは落とす。
+   - 手順書：`apps/api/vitest.config.ts` の `define` に `__MONITORING_RUNBOOK__`（docs/runbooks/monitoring.md の中身。`__WAF_TF__` と同じ読み方）を足す。`| \`cleanup_capped_minutely\` |` と `| \`cleanup_capped_15min\` |` で始まる行から `"step":"<名前>"` を集める。行が見つからないとき（2行以上あるときも）、名前が1つもないときは落とす。
    - 確かめること：毎分の集まりと `cleanup_capped_minutely` の集まり、15分ごとの集まりと `cleanup_capped_15min` の集まりが、それぞれ同じ（足りない名前・余る名前を、失敗のメッセージに出す）。2つのモニターの並びに重なりがない。
    - 置き場所：`apps/api/src/jobs/cleanupCappedMonitors.test.ts`。
    - 文書だけを変える PR は CI を飛ばす（T-30）ので、手順書だけを直す PR でこのテストが落ちる変更をしても、その PR では落ちず、main への push で落ちる。受け入れる（並びを直すのは段を足すコードの PR で、そちらは CI が回る）。
@@ -99,12 +100,12 @@
 ## テスト計画
 
 ### 単体テスト（実装PRで必須）
-- [ ] 突き合わせ：`runCappedStep` の毎分の段と `cleanup_capped_minutely` の並び、15分ごとの段と `cleanup_capped_15min` の並びが、それぞれ同じ集まりである（今の main で、行きたいの2つを手順書に足すと通り、足さないと落ちる）
-- [ ] 突き合わせ：`cleanupExpired` と `CRON_CALENDAR_SYNC` の分岐のどちらでもない場所の `runCappedStep` の呼び出しは落ちる。手順書の行が見つからない・名前が1つもないときは落ちる（読み取りの関数に、作った文字列を渡して確かめる）
-- [ ] 突き合わせ：2つのモニターの並びに同じ名前がない
-- [ ] 定数（T-64）：手順書の2つの行から集めた名前が、すべて `CRON_STEPS` に入っている（`cleanup_audit_events` を含む）
-- [ ] 上限：`cleanup_wish_posts`・`cleanup_wish_suggestion_attempts` が、1回に1000行まで消し、上限いっぱいなら `{ event: "cleanup_capped", step, count: 1000 }` を出す（`apps/api/src/wish/wish.test.ts`・`suggestion.test.ts`。今は掃除の期間だけを確かめている）
-- [ ] 他人のIDでは取得・更新できない：API を足さないので対象なし
+- [x] 突き合わせ：`runCappedStep` の毎分の段と `cleanup_capped_minutely` の並び、15分ごとの段と `cleanup_capped_15min` の並びが、それぞれ同じ集まりである（今の main で、行きたいの2つを手順書に足すと通り、足さないと落ちる）
+- [x] 突き合わせ：`cleanupExpired` と `CRON_CALENDAR_SYNC` の分岐のどちらでもない場所の `runCappedStep` の呼び出しは落ちる。手順書の行が見つからない・名前が1つもないときは落ちる（読み取りの関数に、作った文字列を渡して確かめる）
+- [x] 突き合わせ：2つのモニターの並びに同じ名前がない
+- [x] 定数（T-64）：手順書の2つの行から集めた名前が、すべて `CRON_STEPS` に入っている（`cleanup_audit_events` を含む）
+- [x] 上限：`cleanup_wish_posts`・`cleanup_wish_suggestion_attempts` が、1回に1000行まで消し、上限いっぱいなら `{ event: "cleanup_capped", step, count: 1000 }` を出す（`apps/api/src/wish/wish.test.ts`・`suggestion.test.ts`。今は掃除の期間だけを確かめている）
+- [x] 他人のIDでは取得・更新できない：API を足さないので対象なし
 
 ### E2Eテスト（対象にする利用者の流れ）
 - 対象なし。利用者の画面と API の応答は変わらない。
@@ -136,3 +137,4 @@
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
 | 2026-11-29 | 初版 | 他の PR のマージで見つかった、`cleanup_capped_minutely` とテストの一覧の漏れ |
+| 2026-12-02 | 実装済みに。推奨としていた決めたこと2〜6を推奨のとおりに決めた。手順書の行が2行以上あるときも落とすことを書き、実装の時点の main の突き合わせ（#269・#271・#272 のマージ後）を足した | 実装PR |
