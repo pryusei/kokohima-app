@@ -82,11 +82,12 @@
 | T-63 | 監査ログ（30日・追記専用） | 作業中 | docs/specs/T-63-audit-log.md | #41・仕様書 #249・実装 #265 |
 | T-64 | ログの許可リスト（共通のロガー） | 作業中 | docs/specs/T-64-log-allowlist.md | 仕様書 #251・実装 #263（issue #87。T-62 から番号を変えた） |
 | T-65 | 辛口レビューの小さな直し | 作業中 | docs/specs/T-65-review-small-fixes.md | 仕様書 #257、実装 #266 |
-| T-66 | 誘いタブと「みんな」の並び・誘うフォームの作り直し | 予約 | | #255 |
-| T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 作業中 | docs/specs/T-67-first-time-copy.md・docs/tasks/T-67-first-time-copy.md | #256。仕様書 #281、実装PR |
+| T-66 | 誘いタブと「みんな」の並び・誘うフォームの作り直し | 作業中 | docs/specs/T-66-invites-and-form.md | #255。仕様書 #273 |
+| T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 作業中 | docs/specs/T-67-first-time-copy.md | #256。仕様書 #281・実装 #333 |
 | T-68 | グループ（T-38 の輪を続く集まりにする） | 作業中 | docs/specs/T-68-ring-group.md・docs/tasks/T-68-ring-group.md | #178・#260。仕様書PR |
 | T-69 | 会いたいの両想い（おたがい押していたときだけ知らせる） | 作業中 | docs/specs/T-69-mutual-meet-want.md・docs/tasks/T-69-mutual-meet-want.md | #259。仕様書 #268（T-68 から番号を変えた） |
 | T-70 | 募集の outbox の行の ID を UUID の形にそろえる | 作業中 | docs/specs/T-70-outbox-uuid.md・docs/tasks/T-70-outbox-uuid.md | T-64 実装 #263 のレビュー。仕様書PR |
+| T-71 | 掃除の上限の監視とテストの一覧の漏れを直す | 作業中 | docs/specs/T-71-cleanup-monitor-lists.md・docs/tasks/T-71-cleanup-monitor-lists.md | 仕様書PR |
 | T-72 | iOS アプリの土台（Capacitor・TestFlight・Universal Links） | 作業中 | docs/specs/T-72-ios-app.md・docs/tasks/T-72-ios-app.md | 仕様書 #291・実装PR① |
 | T-73 | iOS アプリのログイン（Sign in with Apple を戻す・Universal Links を有効にする） | 予約 | | #291 で予約 |
 | T-74 | iOS アプリのプッシュ（APNs） | 予約 | | #291 で予約 |
