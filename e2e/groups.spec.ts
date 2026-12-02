@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addAvailability, befriend, expect, newUser, sheet, test, uniqueName, type E2EUser } from "./fixtures";
+import { addAvailability, befriend, expect, fillDate, newUser, receivedCard, sheet, test, uniqueName, type E2EUser } from "./fixtures";
 
 // T-68 グループ（docs/specs/T-68-ring-group.md「E2Eテスト」）。WebKit（@iphone）では回さない
 // 夜の時間が過去にならないよう、日付は明日（Asia/Tokyo）を使う
@@ -48,16 +48,18 @@ test("グループの画面の「このグループで募る」から、グル�
   await expect(recipients.getByRole("checkbox", { name: b.displayName })).toBeChecked();
   await expect(recipients.getByRole("checkbox", { name: c.displayName })).toBeChecked();
   await expect(recipients.getByRole("checkbox", { name: outside.displayName })).not.toBeChecked();
-  await a.page.getByLabel("日付").fill(tomorrow());
+  await fillDate(a.page, tomorrow());
   await a.page.getByLabel("開始", { exact: true }).fill("10:00");
   await a.page.getByLabel("終了", { exact: true }).fill("12:00");
   await a.page.getByRole("button", { name: "募集する" }).click();
   await expect(a.page).toHaveURL(/\/broadcasts\/[0-9a-f-]+$/);
 
-  await b.page.goto("/invites?tab=broadcasts");
-  await expect(b.page.getByRole("list", { name: "受け取った募集" }).getByRole("link").filter({ hasText: a.displayName })).toBeVisible();
-  await outside.page.goto("/invites?tab=broadcasts");
-  await expect(outside.page.getByRole("list", { name: "受け取った募集" }).getByRole("link").filter({ hasText: a.displayName })).toHaveCount(0);
+  // 受け取った募集は誘いタブの「受信」にある（docs/specs/T-66-invites-and-form.md「1.」）
+  await b.page.goto("/invites");
+  await expect(receivedCard(b.page, `${a.displayName}さんの募集`)).toBeVisible();
+  await outside.page.goto("/invites");
+  await expect(outside.page.getByRole("heading", { name: "誘い", level: 1 })).toBeVisible();
+  await expect(receivedCard(outside.page, `${a.displayName}さんの募集`)).toHaveCount(0);
 });
 
 test("「みんな」でグループのチップを押すと、グループの友達のここ暇だけが並ぶ", async ({ browser }) => {

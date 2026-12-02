@@ -1,4 +1,4 @@
-import { befriend, expect, friendList, newUser, sheet, test } from "./fixtures";
+import { befriend, expect, friendList, newUser, sheet, test, fillDate, receivedCard } from "./fixtures";
 
 // T-11 画面のつながり（docs/specs/T-11-design.md「E2Eテスト」）：下のタブ・ヘッダーの鐘・シート
 
@@ -73,14 +73,14 @@ test("誘いの一覧のカードから詳細がシートで開き、「行く�
   await friendList(a.page).getByRole("link", { name: b.displayName }).click();
   await sheet(a.page).getByRole("link", { name: "誘う", exact: true }).click();
   const create = sheet(a.page, "誘う");
-  await create.getByLabel("日付").fill(tomorrow());
+  await fillDate(create, tomorrow());
   await create.getByLabel("開始", { exact: true }).fill("10:00");
   await create.getByLabel("終了", { exact: true }).fill("12:00");
   await create.getByRole("button", { name: "誘う", exact: true }).click();
   await expect(sheet(a.page).getByText("返事待ち")).toBeVisible();
 
   await b.page.goto("/invites");
-  await b.page.getByRole("list", { name: "受信した誘い" }).getByRole("link").filter({ hasText: a.displayName }).click();
+  await receivedCard(b.page, a.displayName).click();
   const detail = sheet(b.page, `${a.displayName}さんからの誘い`);
   await expect(detail).toBeVisible();
   await detail.getByRole("button", { name: "行く" }).click();
@@ -101,7 +101,7 @@ test("お知らせのリンクのように誘いの URL を直接開いて閉じ
   await friendList(a.page).getByRole("link", { name: b.displayName }).click();
   await sheet(a.page).getByRole("link", { name: "誘う", exact: true }).click();
   const create = sheet(a.page, "誘う");
-  await create.getByLabel("日付").fill(tomorrow());
+  await fillDate(create, tomorrow());
   await create.getByLabel("開始", { exact: true }).fill("10:00");
   await create.getByLabel("終了", { exact: true }).fill("12:00");
   await create.getByRole("button", { name: "誘う", exact: true }).click();
@@ -238,4 +238,26 @@ test("スマホの幅で、みんなのヘッダーの自分のアイコンか�
   await page.goto("/friends");
   await expect(page.getByRole("heading", { name: "友達", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "アカウント" })).toHaveCount(0);
+});
+
+test("B が A を誘うと、A の誘いタブの「受信」に灯りの点が付き、A が返事をすると消える（docs/specs/T-66-invites-and-form.md「2.」）", async ({ browser }) => {
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  await befriend(a, b);
+  await b.page.goto("/invites/new");
+  const create = sheet(b.page, "誘う");
+  await create.getByRole("radio", { name: a.displayName }).click();
+  await fillDate(create, tomorrow());
+  await create.getByLabel("開始", { exact: true }).fill("10:00");
+  await create.getByLabel("終了", { exact: true }).fill("12:00");
+  await create.getByRole("button", { name: "誘う", exact: true }).click();
+  await expect(b.page).toHaveURL(/\/invites\/[0-9a-f-]+$/);
+
+  await a.page.goto("/invites");
+  const segments = a.page.getByRole("navigation", { name: "誘いの一覧" });
+  await expect(segments.getByRole("link", { name: /受信.*届いています/ })).toBeVisible();
+  await receivedCard(a.page, b.displayName).click();
+  await sheet(a.page).getByRole("button", { name: "今回は難しい" }).click();
+  await a.page.goto("/invites");
+  await expect(segments.getByRole("link", { name: "受信", exact: true })).toBeVisible();
 });

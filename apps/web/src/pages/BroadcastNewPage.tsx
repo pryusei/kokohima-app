@@ -7,6 +7,7 @@ import {
   type ExpiresIn,
   type Friend,
   type PresetName,
+  type Presets,
   type Ring,
   type Wish,
 } from "@kokohima/shared";
@@ -22,6 +23,7 @@ import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
 import { LoadError, Loading, Note } from "../ui/feedback";
 import { Chip, inputClass, labelClass, textareaShortClass } from "../ui/form";
 import { EXPIRES, rangeOf, sendErrorText } from "../invitations/form";
+import { DatePicker, initialPresetRange } from "../invitations/formParts";
 import { isPresetSelected, nextQuarter } from "../invitations/format";
 import { broadcastQuery } from "../invitations/queries";
 import { swapSheet, useLocation } from "../router";
@@ -49,7 +51,14 @@ type Initial = {
  * 初期値。宛先は全員（100人まで）か、再募集なら元の宛先のうち今も友達の人。時間は過ぎていれば空。
  * 自分の行きたい（?wish）なら、ひとこと・エリア・リンクを入れる（docs/specs/T-22-wishlist.md。友達の行きたいは入れない）
  */
-function initialOf(friends: Friend[], from: Broadcast | null, wish: Wish | null, now: number, ringFriends: string[] | null): Initial {
+function initialOf(
+  friends: Friend[],
+  from: Broadcast | null,
+  wish: Wish | null,
+  now: number,
+  presets: Presets | null,
+  ringFriends: string[] | null,
+): Initial {
   const friendIds = friends.map((f) => f.id);
   const recipientIds = from
     ? (from.recipients ?? []).map((r) => r.id).filter((id) => friendIds.includes(id))
@@ -59,6 +68,9 @@ function initialOf(friends: Friend[], from: Broadcast | null, wish: Wish | null,
   const start = from ? Date.parse(from.startsAt) : nextQuarter(now + 60 * MINUTE_MS);
   const end = from ? Date.parse(from.endsAt) : start + 2 * 60 * MINUTE_MS;
   const past = start <= now;
+  // 再募集でなければ、次の時間帯プリセット（docs/specs/T-66-invites-and-form.md「6.」）。読めなければ今の初めの値
+  const preset = !from && presets ? initialPresetRange(presets, localDateOf(now), now) : null;
+  if (preset) return { recipientIds, ...preset, area: wish?.area ?? "", message: wish?.message ?? "", url: wish?.url ?? "" };
   return {
     recipientIds,
     date: past ? "" : localDateOf(start),
@@ -212,10 +224,7 @@ function BroadcastForm({ friends, initial, ringChoices }: { friends: Friend[]; i
         </ul>
         {!enoughRecipients && <p className="text-s text-ink-muted">2人以上を選んでください（1人なら個別に誘えます）</p>}
       </fieldset>
-      <label className={labelClass}>
-        日付
-        <input className={inputClass} type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
-      </label>
+      <DatePicker today={today()} value={date} onChange={setDate} />
       <div className="flex flex-wrap gap-2">
         {/* 今の時刻がプリセットと同じなら、そのチップを選ばれた見た目にする（docs/specs/T-65-review-small-fixes.md「5.」） */}
         {PRESET_NAMES.map((name) => (
@@ -298,7 +307,9 @@ export function BroadcastNewPage() {
   // ?ring があれば、グループの一覧とそのグループの人を読み終えるまで待つ（読めなければ、ふつうの初期値で開く）
   const ringReady = ringId === null || rings.isError || (rings.isSuccess && (ringIndex < 0 || !ringMembersOf?.isPending));
   const ringFriends = ringMembersOf?.data ? ringFriendIds(ringMembersOf.data.items) : null;
-  const ready = friends.data && (fromId === null || from.data || from.isError) && wishReady && ringReady;
+  // 開始の初めの値に使う（読めなければ今の初めの値。docs/specs/T-66-invites-and-form.md「6.」）
+  const presets = useQuery(presetsQuery());
+  const ready = friends.data && (fromId === null || from.data || from.isError) && wishReady && !presets.isPending && ringReady;
 
   return (
     <SheetScreen docTitle="暇な人いる？と募る" title="暇な人いる？と募る" label="暇な人いる？と募る" parent="/">
@@ -307,7 +318,7 @@ export function BroadcastNewPage() {
       {ready && friends.data && (
         <BroadcastForm
           friends={friends.data}
-          initial={initialOf(friends.data, from.data ?? null, ownWish, openedAt, ringFriends)}
+          initial={initialOf(friends.data, from.data ?? null, ownWish, openedAt, presets.data ?? null, ringFriends)}
           ringChoices={ringChoices}
         />
       )}

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addAvailability, availabilityCell, befriend, expect, friendList, newUser, sheet, test, type E2EUser } from "./fixtures";
+import { addAvailability, availabilityCell, befriend, expect, friendList, newUser, sheet, test, type E2EUser, fillDate, openExtras, receivedCard } from "./fixtures";
 
 // T-04 個別の誘い（docs/specs/T-04-direct-invite.md「E2Eテスト」）
 // 夜の枠が過去にならないよう、日付は明日（Asia/Tokyo）を使う
@@ -16,15 +16,15 @@ async function addNight(page: Page, date: string) {
 /** 受信した誘いのうち、相手の名前のものを開く */
 async function openReceived(page: Page, from: E2EUser) {
   await page.goto("/invites?tab=received");
-  await page.getByRole("list", { name: "受信した誘い" }).getByRole("link").filter({ hasText: from.displayName }).click();
+  await receivedCard(page, from.displayName).click();
 }
 
 async function sendFromFriendDetail(page: Page, to: E2EUser) {
   await page.goto("/friends");
   await friendList(page).getByRole("link", { name: to.displayName }).click();
   await sheet(page).getByRole("link", { name: "誘う", exact: true }).click();
-  await expect(page.getByLabel("相手")).toHaveValue(/.+/);
-  await page.getByLabel("日付").fill(tomorrow());
+  await expect(page.getByRole("radiogroup", { name: "相手" }).getByRole("radio", { checked: true })).toHaveCount(1);
+  await fillDate(page, tomorrow());
   await page.getByLabel("開始", { exact: true }).fill("10:00");
   await page.getByLabel("終了", { exact: true }).fill("12:00");
   await expect(sheet(page).getByText("ここどう？", { exact: true })).toBeVisible();
@@ -50,9 +50,9 @@ test("Aが「みんな」の「誰を誘う？」から、ここ暇のないBの
   await expect(a.page.getByRole("link", { name: "暇な人いる？と募る" })).toHaveCount(0);
   await a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: new RegExp(`^${b.displayName}\\s?を誘う$`) }).click();
   const create = sheet(a.page, "誘う");
-  await expect(create.getByLabel("相手").locator("option:checked")).toHaveText(b.displayName);
+  await expect(create.getByRole("radio", { name: b.displayName, checked: true })).toBeVisible();
   await expect(create.getByText("ここどう？", { exact: true })).toBeVisible();
-  await create.getByLabel("日付").fill(tomorrow());
+  await fillDate(create, tomorrow());
   await create.getByLabel("開始", { exact: true }).fill("10:00");
   await create.getByLabel("終了", { exact: true }).fill("12:00");
   await create.getByRole("button", { name: "誘う", exact: true }).click();
@@ -71,6 +71,7 @@ test("AがBの見えている枠から誘う（あそぼ）→ Bが「行く」�
   await a.page.goto("/");
   await a.page.getByRole("listitem").filter({ hasText: b.displayName }).getByRole("link", { name: "この時間に誘う" }).click();
   await expect(sheet(a.page).getByText("あそぼ", { exact: true })).toBeVisible();
+  await openExtras(a.page);
   await a.page.getByLabel("ひとこと（任意）").fill("ごはんどう？");
   await a.page.getByRole("button", { name: "誘う", exact: true }).click();
   // 作成のシートが詳細に差し替わる（シートは1つだけ。docs/specs/T-56-motion.md「M-03」）
