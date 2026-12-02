@@ -41,7 +41,7 @@ export function renderCard(card: HTMLElement, it: GachaItem, labels: GachaData["
   );
 }
 
-/** 外した結果のカード（もう一度引くのは、台の中の「引き直す」の位置のボタン） */
+/** 外した結果のカード（もう一度引くのは、カードの下の「自分もガチャを回す」） */
 export function renderRetiredCard(card: HTMLElement, id: number): void {
   const doc = card.ownerDocument;
   card.className = "g-card is-retired";
