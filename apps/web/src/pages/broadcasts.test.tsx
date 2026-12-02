@@ -87,8 +87,9 @@ describe("募集の作成", () => {
     const post = calls.find((c) => c.url === "/api/v1/broadcasts" && c.init.method === "POST");
     expect(JSON.parse(String(post?.init.body))).toMatchObject({
       recipientIds: [uuid(1), uuid(2)],
-      startsAt: "2026-10-10T01:15:00.000Z",
-      endsAt: "2026-10-10T03:15:00.000Z",
+      // 初めの値は今日の、今（東京 9:00）より後に始まる最初の時間帯プリセット（昼 11:00〜15:00。docs/specs/T-66-invites-and-form.md「6.」）
+      startsAt: "2026-10-10T02:00:00.000Z",
+      endsAt: "2026-10-10T06:00:00.000Z",
       expiresIn: "until_start",
     });
   });
@@ -105,7 +106,9 @@ describe("募集の作成", () => {
     renderApp();
     await screen.findByRole("list", { name: "宛先" });
     const chip = (name: string) => screen.getByRole("button", { name });
-    for (const name of ["昼", "夕方", "夜"]) expect(chip(name)).toHaveAttribute("aria-pressed", "false");
+    // 初めは次の時間帯プリセット（昼）が選ばれている（docs/specs/T-66-invites-and-form.md「6.」）
+    expect(chip("昼")).toHaveAttribute("aria-pressed", "true");
+    for (const name of ["夕方", "夜"]) expect(chip(name)).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(chip("夕方"));
     expect(chip("夕方")).toHaveAttribute("aria-pressed", "true");
     expect(chip("昼")).toHaveAttribute("aria-pressed", "false");

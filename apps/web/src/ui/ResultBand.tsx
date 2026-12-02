@@ -24,32 +24,54 @@ const ShowContext = createContext<Show>(noop);
 /** 結果の帯を出す関数。帯を出しても、この関数を使う部品は描き直されない */
 export const useResultBand = () => useContext(ShowContext);
 
+const noopDismiss = () => {};
+const DismissContext = createContext<() => void>(noopDismiss);
+
+/**
+ * 出ている結果の帯を閉じる関数（出る動き）。シートを開いたときに呼ぶ（帯がシートの下の方の入力欄やボタンに重ならないように。
+ * docs/specs/T-66-invites-and-form.md「8.」）。シートを開いたあとに出した帯は、今のままシートの上に出す
+ */
+export const useDismissResultBand = () => useContext(DismissContext);
+
 export function ResultBandProvider({ children }: { children: ReactNode }) {
   const setter = useRef<Show>(noop);
+  const dismisser = useRef<() => void>(noopDismiss);
   const show = useCallback<Show>((message) => setter.current(message), []);
+  const dismiss = useCallback(() => dismisser.current(), []);
   return (
     <ShowContext.Provider value={show}>
-      {children}
-      <ResultBand registerRef={setter} />
+      <DismissContext.Provider value={dismiss}>
+        {children}
+        <ResultBand registerRef={setter} dismissRef={dismisser} />
+      </DismissContext.Provider>
     </ShowContext.Provider>
   );
 }
 
 /** 読み上げの場所（live region）はいつも置いておき、中身だけを入れ替える */
-function ResultBand({ registerRef }: { registerRef: RefObject<Show> }) {
+function ResultBand({ registerRef, dismissRef }: { registerRef: RefObject<Show>; dismissRef: RefObject<() => void> }) {
   const [message, setMessage] = useState<Shown | null>(null);
   const nextIdRef = useRef(0);
   const { exiting, start, cancel, ref } = useExitAnimation<HTMLDivElement>(MOTION_MS.fast);
+  // 出ている帯があるか（閉じる関数が、出ていないときに何もしないように）
+  const shown = useRef(false);
+  useLayoutEffect(() => {
+    shown.current = message !== null;
+  }, [message]);
   useLayoutEffect(() => {
     registerRef.current = (m) => {
       // 新しい結果は、今の帯を差し替えて入る動きからもう一度出す（同じ文でも作り直す）
       cancel();
       setMessage({ ...m, id: ++nextIdRef.current });
     };
+    dismissRef.current = () => {
+      if (shown.current) start(() => setMessage(null));
+    };
     return () => {
+      dismissRef.current = noopDismiss;
       registerRef.current = noop;
     };
-  }, [registerRef, cancel]);
+  }, [registerRef, dismissRef, cancel, start]);
 
   const [held, setHeld] = useState(false);
   // 「取り消す」は一度だけ（続けて押しても戻す操作を2回送らない）

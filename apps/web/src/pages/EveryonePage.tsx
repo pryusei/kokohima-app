@@ -40,7 +40,11 @@ function InviteFromSlot({ item }: { item: FriendAvailability }) {
   );
 }
 
-function groupByDate(items: FriendAvailability[]) {
+/**
+ * 日付ごとに分ける。日付の帯の中は、自分と重なる枠を先に、そのあと重ならない枠（それぞれ開始時刻の順）
+ * （docs/specs/T-66-invites-and-form.md「5.」）
+ */
+export function groupByDate(items: FriendAvailability[]) {
   const groups = new Map<string, FriendAvailability[]>();
   for (const item of items) {
     const date = localDateOf(item.startsAt);
@@ -48,7 +52,11 @@ function groupByDate(items: FriendAvailability[]) {
     list.push(item);
     groups.set(date, list);
   }
-  return [...groups.entries()];
+  const byStart = (a: FriendAvailability, b: FriendAvailability) => Date.parse(a.startsAt) - Date.parse(b.startsAt);
+  return [...groups.entries()].map(
+    ([date, list]) =>
+      [date, [...list.filter((i) => i.overlapsMine).sort(byStart), ...list.filter((i) => !i.overlapsMine).sort(byStart)]] as const,
+  );
 }
 
 /**
@@ -203,8 +211,9 @@ function EveryoneContent({
         <section aria-label="みんなのここ暇" className="kh-fade flex flex-col gap-4">
           {groupByDate(everyone.data).map(([day, items]) => (
             <section key={day} className="flex flex-col">
-              {/* 日付の帯は上に貼り付き、次の日の帯が来たら押し上げられる（docs/specs/T-56-motion.md「M-17」。重なりはシート・下のタブより下） */}
-              <h2 className="sticky top-0 z-[1] -mx-4 bg-head px-4 py-1 font-bold tabular-nums lg:mx-0 lg:rounded-m lg:px-3">
+              {/* 日付の帯は上に貼り付き、次の日の帯が来たら押し上げられる（docs/specs/T-56-motion.md「M-17」。重なりはシート・下のタブより下）。
+                  スマホでは貼り付いたヘッダー（52px）の下に貼り付く（docs/specs/T-66-invites-and-form.md「9.」） */}
+              <h2 className="sticky top-[52px] z-[1] -mx-4 bg-head px-4 py-1 font-bold tabular-nums lg:top-0 lg:mx-0 lg:rounded-m lg:px-3">
                 <DayLabel day={day} today={date} />
               </h2>
               <ul className="flex flex-col">
