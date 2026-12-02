@@ -355,6 +355,18 @@ const FRAME = "mx-auto flex min-h-dvh max-w-md flex-col lg:max-w-3xl";
  * タブの画面の置き方（ヘッダー・オフラインの帯・中身・下のタブ）。TabScreen と、ログインの確認中の殻（TabShell）が同じ置き方で描く
  * （確認中と確認後で、ヘッダーと下のタブの位置が動かない。docs/specs/T-56-motion.md「M-05」）
  */
+/** 8px より下へスクロールしているか（スマホのヘッダーを小さくする。docs/specs/T-66-invites-and-form.md「9.」） */
+function useScrolledPast(px: number) {
+  const [past, setPast] = useState(() => typeof window !== "undefined" && window.scrollY > px);
+  useEffect(() => {
+    const onScroll = () => setPast(window.scrollY > px);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [px]);
+  return past;
+}
+
 function TabLayout({
   title,
   docTitle,
@@ -372,18 +384,25 @@ function TabLayout({
 }) {
   const desktop = useDesktop();
   useDocumentTitle(docTitle ?? title);
+  const scrolled = useScrolledPast(8);
+  const compact = scrolled && !desktop;
   return (
     <div className="lg:pl-60">
       {/* PC では左のナビを中身の前に置き、Tab でナビに先に着くようにする。スマホは今のまま中身のあと。
           どちらも同じ並びの位置に描くので、幅が変わっても中身は作り直さない */}
       {desktop && nav}
       <div className={FRAME}>
-        {/* 高さ68px＝鐘（44px）＋上下の余白。PC で鐘を出さなくても、ヘッダーの高さを変えない */}
-        <header className="flex min-h-[68px] items-center justify-between px-4 py-3 lg:px-6">
+        {/* 高さ68px＝鐘（44px）＋上下の余白。PC で鐘を出さなくても、ヘッダーの高さを変えない。
+            スマホでは上に貼り付き、8px より下へスクロールしたら52pxに小さくして下に線を出す（docs/specs/T-66-invites-and-form.md「9.」） */}
+        <header
+          data-compact={compact || undefined}
+          // 小さくした分（16px）は下の余白で埋め、ページの高さを変えない（スクロールの位置を覚えて戻す M-07 がずれないように）
+          className={`sticky top-0 z-[5] flex items-center justify-between bg-bg px-4 transition-[min-height,padding,margin,border-color] duration-(--duration-fast) ease-out lg:static lg:mb-0 lg:min-h-[68px] lg:border-b-0 lg:px-6 lg:py-3 ${
+            compact ? "mb-4 min-h-[52px] border-b border-line py-1" : "mb-0 min-h-[68px] border-b border-transparent py-3"
+          }`}
+        >
           {/* 画面を移ったら、ここにフォーカスを移す（router.ts の useNavigationScroll。docs/specs/T-47-a11y.md「5.」） */}
-          <h1 tabIndex={-1} className="text-xl font-bold">
-            {title}
-          </h1>
+          <h1 tabIndex={-1} className={`font-bold transition-[font-size] duration-(--duration-fast) ease-out lg:text-xl ${compact ? "text-l" : "text-xl"}`}>{title}</h1>
           {/* スマホだけ、鐘の左に自分のアイコン（設定の入口）。PC は左のナビの「設定」 */}
           {!desktop && (
             <span className="flex items-center gap-1">

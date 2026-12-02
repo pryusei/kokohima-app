@@ -358,6 +358,13 @@ describe("許可リストとコード", () => {
     for (const type of literals) expect(OUTBOX_TYPES).toContain(type);
   });
 
+  it("ソースの INSERT INTO outbox の id を SQL の乱数（randomblob）で作らない（docs/specs/T-70-outbox-uuid.md）", () => {
+    // 読み方は上の type のテストと同じ（INSERT INTO outbox から文字列の終わりまで）
+    const statements = [...code.matchAll(/INSERT INTO outbox\b[^`"]*/g)].map(([sql]) => sql);
+    expect(statements.some((sql) => sql.includes("'BroadcastSent'"))).toBe(true);
+    for (const sql of statements) expect(sql).not.toMatch(/randomblob/i);
+  });
+
   it("event の名前は決まりの形（小文字の英数字と _）", () => {
     for (const event of Object.keys(LOG_EVENTS)) expect(event).toMatch(/^[a-z][a-z0-9_]{2,63}$/);
   });
