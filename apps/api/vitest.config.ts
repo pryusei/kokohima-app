@@ -58,6 +58,8 @@ export default defineProject({
           AVATAR_URL_KEY: "YXZhdGFyLXRlc3Qta2V5LWF2YXRhci10ZXN0LWtleSE",
           // 行きたいのAI提案（T-29）。偽の値（本物の Claude には送らない。fetch はテストで差し替える）
           ANTHROPIC_API_KEY: "sk-ant-test",
+          // 行きたいのAI提案の1人の上限を数える鍵（T-48）。テスト専用の値（32バイトの base64url）
+          LIMIT_KEY: "bGltaXQta2V5LXRlc3QtbGltaXQta2V5LXRlc3QhISE",
         },
       },
     })),

@@ -19,6 +19,7 @@
   // 公開されてよい設定値。秘密情報（GOOGLE_CLIENT_SECRET、APPLE_PRIVATE_KEY、JWT_SIGNING_KEYS、CALENDAR_TOKEN_KEYS、
   // RESEND_API_KEY、VAPID_PRIVATE_KEY、NOTIFICATION_KEYS、CONTACT_SLACK_WEBHOOK_URL（問い合わせの Slack。T-24）、
   // AVATAR_URL_KEY（アイコンの画像の URL の署名の鍵。T-27）、ANTHROPIC_API_KEY（行きたいのAI提案。T-29）、
+  // LIMIT_KEY（行きたいのAI提案の1人の上限を数える鍵。T-48）、
   // LINE_CHANNEL_ID・LINE_CHANNEL_SECRET（LINE ログイン。T-32。両方があるときだけ LINE ログインが動く））は
   // wrangler secret で設定する（ローカルは .dev.vars、E2Eは scripts/write-e2e-dev-vars.mjs が生成）
   "vars": {
@@ -144,7 +145,8 @@
       "assets": {
         "directory": "../web/dist",
         "binding": "ASSETS",
-        "not_found_handling": "single-page-application",
+        // ないファイルを index.html で埋めない。SPA の経路と 404 は Worker が決める（docs/specs/T-87-seo-basics.md 決めたこと3）
+        "not_found_handling": "none",
         "run_worker_first": true
       },
       "vars": {
@@ -264,7 +266,8 @@
       "assets": {
         "directory": "../web/dist",
         "binding": "ASSETS",
-        "not_found_handling": "single-page-application",
+        // ないファイルを index.html で埋めない。SPA の経路と 404 は Worker が決める（docs/specs/T-87-seo-basics.md 決めたこと3）
+        "not_found_handling": "none",
         "run_worker_first": true
       },
       // 本番でも Workers Issues を有効にする（docs/specs/T-13-monitoring.md）。invocation_logs は T-06 のとおり出さない

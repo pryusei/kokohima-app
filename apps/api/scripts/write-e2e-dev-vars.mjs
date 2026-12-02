@@ -66,3 +66,8 @@ if (!readFileSync(path, "utf8").includes("ANTHROPIC_API_KEY=")) {
 if (!readFileSync(path, "utf8").includes("LINE_CHANNEL_ID=")) {
   appendFileSync(path, "LINE_CHANNEL_ID=1000000000\nLINE_CHANNEL_SECRET=e2e-unused\n");
 }
+// T-48 より前に作ったファイルには、行きたいのAI提案の1人の上限を数える鍵を足す（ないと AI 提案が 503 になる）
+if (!readFileSync(path, "utf8").includes("LIMIT_KEY=")) {
+  const limitKey = Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+  appendFileSync(path, `LIMIT_KEY=${limitKey}\n`);
+}

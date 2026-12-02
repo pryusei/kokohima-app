@@ -1,0 +1,79 @@
+/*
+ * 404 のページ（apps/web/notfound.html。docs/specs/T-87-seo-basics.md 決めたこと4）の CSS。
+ * JavaScript を置かない静的なページ。色は index.css のトークンだけ（夜の見た目。紹介のページ・ガチャと同じ）。
+ * 404 はエラーの色にしない（静かな表示）
+ */
+@import "./index.css";
+
+@layer components {
+  .nf-body {
+    min-height: 100dvh;
+    margin: 0;
+    background: var(--color-night);
+    color: var(--color-on-night);
+  }
+  .nf-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 440px;
+    margin: 0 auto;
+    padding: 24px 16px 48px;
+  }
+  .nf-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--color-on-night);
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-decoration: none;
+  }
+  .nf-logo::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-full);
+    background: var(--color-lamp);
+    box-shadow: var(--shadow-lamp);
+  }
+  .nf-title {
+    margin: 24px 0 0;
+    font-size: var(--text-xl);
+    font-weight: 900;
+  }
+  .nf-text {
+    margin: 0;
+    color: var(--color-on-night-muted);
+  }
+  .nf-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .nf-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 10px 20px;
+    border: 1px solid color-mix(in srgb, var(--color-on-night) 22%, var(--color-night));
+    border-radius: var(--radius-full);
+    color: var(--color-on-night);
+    font-weight: 800;
+    text-decoration: none;
+  }
+  .nf-btn-primary {
+    border-color: var(--color-lamp);
+    background: var(--color-lamp);
+    color: var(--color-on-lamp);
+  }
+  .nf-body :focus-visible {
+    outline: 3px solid var(--color-lamp);
+    outline-offset: 2px;
+  }
+}

@@ -180,6 +180,22 @@ describe("招待リンクの受け口", () => {
     });
   });
 
+  describe("X のアプリ内ブラウザ（T-82）", () => {
+    const X_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Twitter for iPhone/10.70";
+
+    it("未ログインで「友達になる」を押すと、X の帯を出し、開き直しのボタンは出さない", async () => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(X_UA);
+      window.history.replaceState(null, "", "/invite#t=x");
+      mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
+      renderApp();
+      await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+      const notice = await screen.findByRole("region", { name: "ブラウザで開き直す" });
+      expect(notice).toHaveTextContent("Xの中で開いています。Googleでログインするときは、ブラウザで開き直してください。");
+      expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
+      expect(notice.className).not.toMatch(/red|rose|error|warn/);
+    });
+  });
+
   describe("名前の画面と兼ねた「友達になる」（T-31）", () => {
     it("名前がなければ、欄と「これで友達になる」を出し、押すと PATCH /me → accept の順に呼んで /welcome へ移る", async () => {
       window.history.replaceState(null, "", "/invite");

@@ -1,3 +1,4 @@
+import type { SignupRoute } from "../../analytics/domain/landingSource";
 import { wakeConnectionsStatement } from "../../calendar/application/dormancy";
 import type { AppDeps, Bindings, Viewer } from "../../env";
 import { randomToken, sha256, timingSafeEqual } from "../../shared/crypto";
@@ -11,6 +12,7 @@ import { authorizeUrl, exchangeCode, LoginFailed, type OidcProviderName } from "
 import { deleteSubscriptionsOf, deleteSubscriptionsOfSession } from "../../notification/application/subscriptions";
 import * as repo from "../infra/repository";
 import { logEvent } from "../../shared/log/log";
+import type { LoginFailureReason } from "../../shared/log/events";
 
 // 認証のユースケース（docs/specs/T-01-auth.md「振る舞い」）
 
@@ -57,14 +59,28 @@ export async function startLogin(ctx: Ctx, provider: OidcProviderName, returnTo:
   return { redirectUrl, binding };
 }
 
-/** 成功すれば完了コードを返す。失敗の理由は呼び出し側に区別させない（ログには種類だけを出す） */
+/**
+ * ログインの戻りの結果。ok は完了コードと、利用者を新しく作ったか。failed は失敗の理由（ログ login_failed と同じ値）。
+ * disabled は止めたログインの方法（何もしない・ログも出さない）。呼び出し側は失敗の理由を応答で区別させない
+ * （理由は数える（docs/specs/T-85-signup-funnel.md「振る舞い 3.」）のとログにだけ使う）
+ */
+export type CallbackResult =
+  | { kind: "ok"; loginCode: string; created: boolean }
+  | { kind: "failed"; reason: LoginFailureReason | "unexpected" }
+  | { kind: "disabled" };
+
+/**
+ * 成功すれば完了コードを返す。失敗の理由は呼び出し側に区別させない（ログには種類だけを出す）。
+ * signupRoute は、新しい利用者を作ったときの登録した数の経路（招待・輪の Cookie の有無。docs/specs/T-83-landing-source-count.md「振る舞い 4.」）
+ */
 export async function handleCallback(
   ctx: Ctx,
   provider: OidcProviderName,
   params: { code?: string; state?: string; error?: string },
   bindingCookie: string | undefined,
-): Promise<string | null> {
-  if (!providerEnabled(ctx.env, provider)) return null;
+  signupRoute: SignupRoute,
+): Promise<CallbackResult> {
+  if (!providerEnabled(ctx.env, provider)) return { kind: "disabled" };
   try {
     const now = ctx.deps.now();
     const db = repo.db(ctx.env.DB);
@@ -83,12 +99,13 @@ export async function handleCallback(
       codeVerifier: tx.codeVerifier,
       nonce: tx.nonce,
     });
-    const userId = await repo.findOrCreateUser(
+    const { userId, created } = await repo.findOrCreateUser(
       db,
       provider,
       claims.sub,
       verifiedEmail(provider, claims),
       ctx.deps.now(),
+      signupRoute,
     );
 
     const loginCode = randomToken();
@@ -102,11 +119,11 @@ export async function handleCallback(
     });
     // 退会した人（T-16）には完了コードを作らない
     if (!saved) throw new LoginFailed("withdrawn");
-    return loginCode;
+    return { kind: "ok", loginCode, created };
   } catch (err) {
     const reason = err instanceof LoginFailed ? err.reason : "unexpected";
     logEvent("login_failed", { provider, reason });
-    return null;
+    return { kind: "failed", reason };
   }
 }
 
@@ -300,6 +317,15 @@ async function withAvatarUrls(ctx: Ctx, rows: Map<string, repo.PublicProfileRow>
 /** 他のコンテキスト向け：閲覧者自身のタイムゾーン（IANA）。行がなければ初期値 */
 export async function getUserTimezone(env: Bindings, userId: string) {
   return (await repo.findTimezone(repo.db(env.DB), userId)) ?? "Asia/Tokyo";
+}
+
+/**
+ * 行きたいのAI提案向け：ログインの身元（作成の古い1つ）の「provider:sub」。なければ null。
+ * 呼び出し側は、これを秘密の鍵で HMAC にしてから保存する（そのまま保存しない・ログに出さない。T-48「振る舞い 1.」）
+ */
+export async function getLoginSubject(env: Bindings, userId: string): Promise<string | null> {
+  const row = await repo.oldestIdentityOf(env.DB, userId);
+  return row ? `${row.provider}:${row.subject}` : null;
 }
 
 /** 通知向け：メールの宛先。なければ null */

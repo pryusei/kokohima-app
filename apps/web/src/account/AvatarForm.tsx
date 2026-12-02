@@ -1,7 +1,7 @@
 import { meResponseSchema, type MeResponse } from "@kokohima/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
-import { apiFetch, apiSend } from "../api/client";
+import { ApiError, apiFetch, apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { Avatar } from "../ui/Avatar";
 import { Button, SendButton, buttonClass } from "../ui/Button";
@@ -49,7 +49,13 @@ export function AvatarForm({ me }: { me: MeResponse }) {
       setMessage("アイコンを変えました");
       saved(next);
     },
-    onError: () => setMessage("アイコンを変えられませんでした。もう一度お試しください。"),
+    // 1日の回数の上限（429）だけは別の文にする（docs/specs/T-48-prelaunch-holes.md「振る舞い 3.」）
+    onError: (error) =>
+      setMessage(
+        error instanceof ApiError && error.status === 429
+          ? "今日はたくさん変えたので、少し時間をおいてください"
+          : "アイコンを変えられませんでした。もう一度お試しください。",
+      ),
   });
   const remove = useMutation({
     mutationFn: () => apiSend("DELETE", "/api/v1/me/avatar", undefined),

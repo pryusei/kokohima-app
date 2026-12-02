@@ -253,7 +253,7 @@
   - `email_login`：新端末のログイン（メール5件）
 - サービス全体の1日のメール数（決定事項8）も同じ表で数える。
   - `user_id` が空文字の行（`channel = 'email'`）が全体の数。`day` は UTC の日付（利用者ごとに枠が分かれないようにするため）。
-  - お知らせごとに1回だけ数えるため、`user_id = 'n:<お知らせの ID>'`・`channel = 'email_claim'` の印の行を先に入れ、入ったときだけ全体の数を増やす（再試行で二重に数えない）。上限で止まったときは印を消す。
+  - お知らせごとに1回だけ数えるため、`user_id = 'n:<お知らせの ID>'`・`channel = 'email_claim'` の印の行がなければ全体の数を増やし、増えたときだけ同じ batch で印の行を入れる（再試行・重複の配信で二重に数えない）。上限で止まったときは印を入れないので、同時に来た重複の配信も上限で止まる（T-48）。
   - UTC の日付をまたいだ再試行では、もう一度数えることがある（1件ずつで、受け入れる）。
 - 数を増やすのは、そのチャネルの `counted_push_at`・`counted_email_at` が NULL のときだけ。
   - 増やす文（「印が NULL」の `EXISTS` 付き）と、印を書く文（直前の文で数えられたとき＝`changes() = 1` のときだけ）を、同じ batch にする。
@@ -287,11 +287,17 @@
      - 予定（`meetups`）・カレンダー（`calendar`）：プッシュ・メールそれぞれ30件。誘いの上限とは別に数えるので、誘いが多い日でも予定の取り消しや自動取り消しは届く。30件は悪用（2人で成立と取り消しをくり返すなど）の歯止め。
      - `new_login`：メール5件（何度もログインし直してメールを出させることへの歯止め）。
    - 超えたら送らずに `delivered_at` と `outcome = 'limited'` を書く。お知らせ一覧には残る。
+   - 誘い・募集を受け取った知らせ（`invite_received`・`broadcast_received`）のメールは、きっかけの人（`notifications.actor_id`）ごとの1日の数（UTC の日付）も確かめる（docs/specs/T-48-prelaunch-holes.md「振る舞い 2.」）。
+     - 1人のきっかけで1日に最大10通。超えた分は送らず `outcome = 'limited'`。お知らせ一覧とプッシュは今のまま届ける。
+     - 数は `notification_daily_counts` の `channel = 'email_actor'`、`user_id` はきっかけの人。お知らせごとに1回だけ数える（全体の数と同じ `n:<id>` の印。`channel = 'email_actor_claim'`）。
+     - 募集が決まった（`broadcast_decided`）・予定・カレンダー・`new_login` は数えない。
+     - 数える順番は、受け取る人の数 → きっかけの人の数 → 全体の数。きっかけの人の上限で止まったら、全体の数は取らない。全体の上限で止まっても、きっかけの人の数は戻さない。
+     - 当たったときは `{ event: "notification_mail_actor_limit", kind }` のログを出す（種類だけ。宛先・きっかけの人の ID は出さない）。
    - メールは、サービス全体の1日の数（vars の `MAIL_DAILY_LIMIT`、UTC の日付）も確かめる（決定事項8）。
      - メールを送る前に、全体の数を1つ増やす。組ごとに使える上限を超えていたら、送らずに `outcome = 'limited'` を書く。
      - 誘い・募集・友達は `MAIL_DAILY_LIMIT - 20` まで、予定・カレンダーは `MAIL_DAILY_LIMIT` まで。残りの20通は、予定・カレンダー・新端末のログインの分。
      - `new_login` も全体の数に数えるが、超えていても送る（安全の通知を優先する）。
-     - 利用者ごとの上限で止まったお知らせは、全体の数に数えない。
+     - 利用者ごとの上限（受け取る人・きっかけの人）で止まったお知らせは、全体の数に数えない。
      - 全体の上限で送らなかったときは、`{ event: "notification_mail_global_limit", kind }` のログを出す（種類だけ。宛先・利用者IDは出さない。利用者ごとの上限では出さない。T-13）。
 5. 送る。
    - プッシュ
@@ -600,5 +606,7 @@
 | 2026-11-28 | メールを送る口を1つにし、Resend と Cloudflare Email Service を `MAIL_PROVIDER` で選ぶようにした（どの環境も Resend のまま）。`notification_mail_rejected` は `status` でなく `code` を出す。E2E の偽のメールは送る口で差し替える | T-60 実装PR①（docs/specs/T-60-cloudflare-email.md） |
 | 2026-11-28 | 「外部とのつなぎ方」で、Resend の項目（再試行で二重に送らない・公式で確かめたこと・429）と送る口の項目を分け、Cloudflare はまれな二重送信を受け入れると書いた。E2E のメールは送る口で差し替えると書いた。E2E の drain は `notification_deliver` を Queue に流さない | T-60 実装PR①のレビュー（PR #237） |
 | 2026-11-28 | 設定の部分更新を、パッチにある項目だけを1つの文で書くと明記した。設定画面の PATCH を順に送り、失敗時はその項目だけを戻し、あとに並んだ PATCH が変える項目は戻さないと書いた（T-35 の `lockScreen` も同じ扱い） | pryusei/kokohima-app#116（同時の部分更新で変更が失われる） |
+| 2026-11-29 | 誘い・募集・友達の組のメールに、きっかけの人ごとの1日10通の上限を足した（数える順番・印・ログ `notification_mail_actor_limit`） | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | お知らせ一覧とメールの `meetup_confirmed` を「予定が決まりました」に、メールの促す1文を返事を急かさない文にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「1.」「7.」） |
 | 2026-11-29 | `FriendshipEstablished` の `quiet`（輪に入った人の側は鳴らさない。下書きの `quiet` と、行を作るときに届け終えた印を入れること）を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
+| 2026-12-02 | 全体のメールの数の印を、数えられたときだけ入れる形にした（上限で止まったときに印を消す形をやめた） | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md「2.」） |

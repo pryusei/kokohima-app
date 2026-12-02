@@ -21,6 +21,8 @@ export function createFakeGoogle() {
     events: new Map<string, StoredEvent>(),
     /** 次の応答を失敗させる経路（例："POST /calendars/x/events"）→ ステータス */
     failNext: new Map<string, number>(),
+    /** failNext の本文の error.errors[].reason（既定は backendError。上限による403は rateLimitExceeded） */
+    failReason: new Map<string, string>(),
     /** 次のリクエストで投げる経路（タイムアウト・通信できない） */
     throwNext: new Set<string>(),
     requests: [] as GoogleRequest[],
@@ -39,7 +41,9 @@ export function createFakeGoogle() {
     const failStatus = state.failNext.get(failKey);
     if (failStatus !== undefined) {
       state.failNext.delete(failKey);
-      return json({ error: { errors: [{ reason: "backendError" }] } }, failStatus);
+      const reason = state.failReason.get(failKey) ?? "backendError";
+      state.failReason.delete(failKey);
+      return json({ error: { errors: [{ reason }] } }, failStatus);
     }
 
     if (url.host === "oauth2.googleapis.com" && path === "/token") {
@@ -79,7 +83,7 @@ export function createFakeGoogle() {
     const calendarId = decodeURIComponent(calMatch[1] ?? "");
     if (!calMatch[2]) {
       if (method === "DELETE") {
-        state.calendars.delete(calendarId);
+        if (!state.calendars.delete(calendarId)) return json({ error: { errors: [{ reason: "notFound" }] } }, 404);
         return new Response(null, { status: 204 });
       }
       return json({}, 404);

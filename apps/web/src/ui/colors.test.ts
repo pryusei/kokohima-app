@@ -66,6 +66,14 @@ describe("色", () => {
     expect(landingCss.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g) ?? []).toEqual([]);
   });
 
+  it("404 のページ（notfound.html・notfound.css。docs/specs/T-87-seo-basics.md）も、既定の色を使わずトークンで書く", () => {
+    const page = readFileSync(join(import.meta.dirname, "../../notfound.html"), "utf8");
+    const pageCss = readFileSync(join(import.meta.dirname, "../notfound.css"), "utf8");
+    expect(page.match(DEFAULT_COLOR_CLASS) ?? []).toEqual([]);
+    expect(pageCss).toContain('@import "./index.css"');
+    expect(pageCss.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g) ?? []).toEqual([]);
+  });
+
   it("暇つぶしガチャ（gacha.html・gacha.css。docs/specs/T-84-gacha.md）も、既定の色を使わずトークンで書き、暗い表示で変わるトークンを使わない", () => {
     const gacha = readFileSync(join(import.meta.dirname, "../../gacha.html"), "utf8");
     const gachaCss = readFileSync(join(import.meta.dirname, "../gacha.css"), "utf8");

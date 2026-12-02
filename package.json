@@ -9,6 +9,11 @@
     "dev": "pnpm -r --parallel --filter api --filter web dev",
     "test": "vitest run",
     "e2e": "playwright test",
+    "demo:api": "pnpm --filter api dev:demo",
+    "demo:web": "DEMO=1 E2E=1 pnpm --filter web dev",
+    "demo:seed": "playwright test -c scripts/demo/demo.config.ts --grep @seed",
+    "demo:reply": "playwright test -c scripts/demo/demo.config.ts --grep @reply",
+    "demo:wipe": "node scripts/demo/wipe.mjs",
     "typecheck": "tsc --noEmit && pnpm -r typecheck",
     "lint": "eslint .",
     "db:migrate:local": "pnpm --filter api db:migrate:local"

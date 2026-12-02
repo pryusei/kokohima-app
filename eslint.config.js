@@ -52,38 +52,16 @@ export default tseslint.config(
   },
   {
     // 暇つぶしガチャの画面（docs/specs/T-84-gacha.md「セキュリティの要件3」）。描画は textContent と要素の組み立てだけ。
-    // HTML を文字列から作る API・eval を止める。端末のストレージ・Cookie・fetch も使わない（「認可と秘匿」）
+    // HTML を文字列から作る API・eval を止める。Cookie・localStorage・fetch も使わない（「認可と秘匿」）。
+    // sessionStorage（直近に出た番号。docs/specs/T-86-gacha-spin.md 決めたこと4）は入口の main.ts だけで読み、画面には関数で渡す
     files: ["apps/web/src/gacha/**/*.ts"],
     // テストは Cookie・ストレージを読んで「使っていない」ことを確かめるので除く
-    ignores: ["**/*.test.ts"],
-    rules: {
-      "no-eval": "error",
-      "no-implied-eval": "error",
-      "no-new-func": "error",
-      "no-restricted-properties": [
-        "error",
-        ...["innerHTML", "outerHTML", "insertAdjacentHTML", "createContextualFragment", "srcdoc"].map((property) => ({
-          property,
-          message: "ガチャの画面は textContent と要素の組み立てだけで描く（docs/specs/T-84-gacha.md セキュリティの要件3）",
-        })),
-        // 別名（`const d = document; d.write()`・`win.localStorage`・`globalThis.fetch`）でも止まるよう、object を付けずに名前だけで止める
-        ...["write", "writeln", "cookie"].map((property) => ({
-          property,
-          message: "ガチャの画面は document.write・Cookie を使わない（docs/specs/T-84-gacha.md）",
-        })),
-        ...["localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest", "eval"].map((property) => ({
-          property,
-          message: "ガチャの画面は eval・ストレージ・fetch を使わない（docs/specs/T-84-gacha.md「認可と秘匿」）",
-        })),
-      ],
-      "no-restricted-globals": [
-        "error",
-        ...["eval", "localStorage", "sessionStorage", "indexedDB", "fetch", "XMLHttpRequest"].map((name) => ({
-          name,
-          message: "ガチャの画面は eval・ストレージ・fetch を使わない（docs/specs/T-84-gacha.md）",
-        })),
-      ],
-    },
+    ignores: ["**/*.test.ts", "apps/web/src/gacha/main.ts"],
+    rules: gachaRules({ allowSessionStorage: false }),
+  },
+  {
+    files: ["apps/web/src/gacha/main.ts"],
+    rules: gachaRules({ allowSessionStorage: true }),
   },
   {
     // Service Worker（docs/specs/T-07-notification.md）
@@ -120,3 +98,36 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
 );
+
+/** 暇つぶしガチャの画面の禁止（docs/specs/T-84-gacha.md「セキュリティの要件3」「認可と秘匿」、docs/specs/T-86-gacha-spin.md） */
+function gachaRules({ allowSessionStorage }) {
+  const storage = ["localStorage", ...(allowSessionStorage ? [] : ["sessionStorage"]), "indexedDB", "fetch", "XMLHttpRequest", "eval"];
+  return {
+    "no-eval": "error",
+    "no-implied-eval": "error",
+    "no-new-func": "error",
+    "no-restricted-properties": [
+      "error",
+      ...["innerHTML", "outerHTML", "insertAdjacentHTML", "createContextualFragment", "srcdoc"].map((property) => ({
+        property,
+        message: "ガチャの画面は textContent と要素の組み立てだけで描く（docs/specs/T-84-gacha.md セキュリティの要件3）",
+      })),
+      // 別名（`const d = document; d.write()`・`win.localStorage`・`globalThis.fetch`）でも止まるよう、object を付けずに名前だけで止める
+      ...["write", "writeln", "cookie"].map((property) => ({
+        property,
+        message: "ガチャの画面は document.write・Cookie を使わない（docs/specs/T-84-gacha.md）",
+      })),
+      ...storage.map((property) => ({
+        property,
+        message: "ガチャの画面は eval・ストレージ・fetch を使わない（sessionStorage は main.ts だけ。docs/specs/T-84-gacha.md「認可と秘匿」・T-86）",
+      })),
+    ],
+    "no-restricted-globals": [
+      "error",
+      ...storage.map((name) => ({
+        name,
+        message: "ガチャの画面は eval・ストレージ・fetch を使わない（sessionStorage は main.ts だけ。docs/specs/T-84-gacha.md・T-86）",
+      })),
+    ],
+  };
+}

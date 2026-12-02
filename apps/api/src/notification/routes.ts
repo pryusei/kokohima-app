@@ -8,7 +8,7 @@ import {
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "../env";
 import { validationFailed } from "../http/validation";
-import { requireActiveSessionForWrites, requireAuth } from "../identity/middleware";
+import { requireActiveSession, requireAuth } from "../identity/middleware";
 import { decodeCursor, encodeCursor } from "../shared/cursor";
 import * as notifications from "./application/notifications";
 import { subscribe, unsubscribe } from "./application/subscriptions";
@@ -20,10 +20,10 @@ const json = (c: Context<AppEnv>) => c.req.json().catch(() => null);
 
 export function notificationRoutes() {
   const app = new Hono<AppEnv>();
-  app.use("/notifications", requireAuth, requireActiveSessionForWrites);
-  app.use("/notifications/*", requireAuth, requireActiveSessionForWrites);
-  app.use("/me/notification-preferences", requireAuth, requireActiveSessionForWrites);
-  app.use("/push/*", requireAuth, requireActiveSessionForWrites);
+  app.use("/notifications", requireAuth, requireActiveSession);
+  app.use("/notifications/*", requireAuth, requireActiveSession);
+  app.use("/me/notification-preferences", requireAuth, requireActiveSession);
+  app.use("/push/*", requireAuth, requireActiveSession);
 
   app.get("/notifications", async (c) => {
     const q = listQuerySchema.safeParse(c.req.query());
