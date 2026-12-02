@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Page } from "@playwright/test";
-import { addAvailability, befriend, expect, friendList, newUser, sheet, test } from "./fixtures";
+import { addAvailability, befriend, expect, friendList, newUser, sheet, test, fillDate, receivedCard } from "./fixtures";
 
 // T-47 アクセシビリティ（docs/specs/T-47-a11y.md「7.」）：主な8画面で、ライトとダークの axe の違反が0件、
 // 押せる部品が44px以上、画面の題が表のとおり。mobile（Chromium・幅390px）だけで回す（WebKit の印は付けない）
@@ -104,7 +104,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await friendList(b.page).getByRole("link", { name: a.displayName }).click();
     await sheet(b.page).getByRole("link", { name: "誘う", exact: true }).click();
     const create = sheet(b.page, "誘う");
-    await create.getByLabel("日付").fill(tomorrow());
+    await fillDate(create, tomorrow());
     await create.getByLabel("開始", { exact: true }).fill("10:00");
     await create.getByLabel("終了", { exact: true }).fill("12:00");
     await create.getByRole("button", { name: "誘う", exact: true }).click();
@@ -124,7 +124,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     // 4. 誘い（受信の誘いあり）
     await page.goto("/invites");
-    const received = page.getByRole("list", { name: "受信した誘い" }).getByRole("link").filter({ hasText: b.displayName });
+    const received = receivedCard(page, b.displayName);
     await expect(received).toBeVisible();
     await check(page, "誘い", "誘い｜ここ暇");
 

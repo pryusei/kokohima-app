@@ -1,4 +1,4 @@
-import { befriend, expect, friendList, newUser, sheet, test, type E2EUser } from "./fixtures";
+import { befriend, expect, friendList, newUser, sheet, test, type E2EUser, fillDate, receivedCard } from "./fixtures";
 
 // T-20 PC の配置（docs/specs/T-20-desktop-layout.md「E2Eテスト」）：左のナビ・中央のダイアログ・横にスクロールしない・幅を変えても入力が残る
 // このファイルは playwright.config.ts の `desktop`（1280×720）でだけ回す
@@ -13,7 +13,7 @@ async function sendInvite(a: E2EUser, b: E2EUser) {
   await friendList(a.page).getByRole("link", { name: b.displayName }).click();
   await sheet(a.page).getByRole("link", { name: "誘う", exact: true }).click();
   const create = sheet(a.page, "誘う");
-  await create.getByLabel("日付").fill(tomorrow());
+  await fillDate(create, tomorrow());
   await create.getByLabel("開始", { exact: true }).fill("10:00");
   await create.getByLabel("終了", { exact: true }).fill("12:00");
   await create.getByRole("button", { name: "誘う", exact: true }).click();
@@ -81,7 +81,7 @@ test("誘いのカードから詳細が中央のダイアログで開き、Esc �
   await sendInvite(a, b);
 
   await b.page.goto("/invites");
-  const card = b.page.getByRole("list", { name: "受信した誘い" }).getByRole("link").filter({ hasText: a.displayName });
+  const card = receivedCard(b.page, a.displayName);
   await card.click();
   const detail = sheet(b.page, `${a.displayName}さんからの誘い`);
   await expect(detail).toBeVisible();
@@ -118,7 +118,7 @@ test("誘いの作成のシートに入力したまま幅を390pxと1280pxの間
   await friendList(a.page).getByRole("link", { name: b.displayName }).click();
   await sheet(a.page).getByRole("link", { name: "誘う", exact: true }).click();
   const create = sheet(a.page, "誘う");
-  await create.getByLabel("日付").fill(tomorrow());
+  await fillDate(create, tomorrow());
   await create.getByLabel("開始", { exact: true }).fill("10:00");
 
   await a.page.setViewportSize({ width: 390, height: 844 });
@@ -128,7 +128,7 @@ test("誘いの作成のシートに入力したまま幅を390pxと1280pxの間
 
   await a.page.setViewportSize({ width: 1280, height: 720 });
   await expect(create).toBeVisible();
-  await expect(create.getByLabel("日付")).toHaveValue(tomorrow());
+  await expect(create.getByRole("button", { name: "明日", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(create.getByLabel("開始", { exact: true })).toHaveValue("10:00");
 });
 

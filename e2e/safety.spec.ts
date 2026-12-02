@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { befriend, createInviteUrl, expect, friendList, newUser, sheet, test, type E2EUser } from "./fixtures";
+import { befriend, createInviteUrl, expect, friendList, newUser, sheet, test, type E2EUser, receivedCard } from "./fixtures";
 
 // T-33 ブロックと通報（docs/specs/T-33-block-report.md「E2Eテスト」）。Slack は E2E のエントリの偽物（slack.e2e.invalid）に向く。
 // E2E では API の始める日を 0 に、画面の __SAFETY_FORCE_OPEN__ を true にして、始める日によらずに回す
@@ -78,7 +78,7 @@ test("Bから届いた誘いを、Aが「…」から通報する（ブロック
   });
 
   await a.page.goto("/invites?tab=received");
-  await a.page.getByRole("list", { name: "受信した誘い" }).getByRole("link").filter({ hasText: b.displayName }).click();
+  await receivedCard(a.page, b.displayName).click();
   await a.page.getByRole("button", { name: `${b.displayName}さんへの操作` }).click();
   await a.page.getByRole("button", { name: "通報" }).click();
   await expect(a.page.getByText("危ないと感じたら、周りの大人か #9110 へ。急ぐときは110番")).toBeVisible();

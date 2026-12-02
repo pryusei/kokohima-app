@@ -1,4 +1,4 @@
-import { befriend, expect, newUser, sheet, test } from "./fixtures";
+import { befriend, expect, newUser, sheet, test, fillDate } from "./fixtures";
 
 // T-22 行きたいリスト（docs/specs/T-22-wishlist.md「E2Eテスト」）。置くシートのお店の欄は T-76
 
@@ -42,9 +42,8 @@ test("Aが行きたいを置く（Cを外す）→ Bの「みんな」に出てC
 
   await expect(b.page.getByLabel("ひとこと（任意）")).toHaveValue(message);
   await expect(b.page.getByLabel("リンク（任意）")).toHaveValue("https://ramen.example.com/shop");
-  await expect(b.page.getByLabel("相手")).toHaveValue(/.+/);
-  await expect(b.page.getByLabel("相手").locator("option:checked")).toHaveText(a.displayName);
-  await b.page.getByLabel("日付").fill(tomorrow());
+  await expect(b.page.getByRole("radio", { name: a.displayName, checked: true })).toBeVisible();
+  await fillDate(b.page, tomorrow());
   await b.page.getByLabel("開始", { exact: true }).fill("12:00");
   await b.page.getByLabel("終了", { exact: true }).fill("14:00");
   await b.page.getByRole("button", { name: "誘う", exact: true }).click();
