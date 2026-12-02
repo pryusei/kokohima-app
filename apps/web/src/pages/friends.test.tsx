@@ -494,6 +494,8 @@ describe("友達タブ", () => {
     await waitFor(() => expect(within(sheet).getByLabelText("招待リンクのURL")).toHaveValue(URL2));
     expect(within(sheet).getByText("7日間・2人まで使えます")).toBeVisible();
     expect(within(sheet).getByRole("button", { name: "設定を変える" })).toHaveAttribute("aria-expanded", "false");
+    // 「この設定で作り直す」が消えたら、フォーカスは「共有する」へ（docs/specs/T-47-a11y.md「5.」の表）
+    await waitFor(() => expect(within(sheet).getByRole("button", { name: "共有する" })).toHaveFocus());
     await waitFor(() => expect(order).toEqual(["create", "create", "revoke"]));
     expect(posts(calls).map(bodyOf)).toEqual([
       { expiresInDays: 3, maxUses: 5 },
@@ -558,6 +560,8 @@ describe("友達タブ", () => {
     expect(posts(calls)).toHaveLength(1);
     await userEvent.click(within(sheet).getByRole("button", { name: "もう一度作る" }));
     expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(URL1);
+    // 押したボタンが消えたら、フォーカスは「共有する」へ（body に落とさない。docs/specs/T-47-a11y.md「5.」の表）
+    await waitFor(() => expect(within(sheet).getByRole("button", { name: "共有する" })).toHaveFocus());
     expect(posts(calls).map(bodyOf)).toEqual([
       { expiresInDays: 3, maxUses: 5 },
       { expiresInDays: 3, maxUses: 5 },

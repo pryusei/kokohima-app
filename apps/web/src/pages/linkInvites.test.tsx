@@ -98,6 +98,18 @@ describe("誘いの作成：まだ使っていない人（リンクで送る）"
     );
   });
 
+  it("送ってフォームが消えたら、フォーカスは出てきた「共有する」へ（docs/specs/T-47-a11y.md「5.」の表）", async () => {
+    newPage("?link=1&startsAt=2026-10-10T10:00:00.000Z&endsAt=2026-10-10T14:00:00.000Z", {
+      "/api/v1/link-invites": byMethod(json({ ...linkInvite(), shareUrl: SHARE_URL }, 201)),
+    });
+    renderApp();
+    await waitFor(() => expect(screen.getByLabelText("相手")).toHaveValue("link"));
+    await userEvent.click(screen.getByRole("button", { name: "誘う" }));
+    const share = await screen.findByRole("button", { name: "共有する" });
+    await waitFor(() => expect(share).toHaveFocus());
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
   it("429 は静かな灰色で「たくさん誘ったので、少し時間をおくか、返事のないリンクを無効にしてください」", async () => {
     newPage("?link=1&startsAt=2026-10-10T10:00:00.000Z&endsAt=2026-10-10T14:00:00.000Z", {
       "/api/v1/link-invites": byMethod(problem(429, "rate_limited")),
@@ -112,7 +124,7 @@ describe("誘いの作成：まだ使っていない人（リンクで送る）"
 });
 
 describe("誘いタブの送信：リンクで送った誘い", () => {
-  const sentTab = (links: Parameters<typeof mockFetch>[0][string]) => {
+  const sentTab = (links: Parameters<typeof mockFetch>[0][string], over: Parameters<typeof mockFetch>[0] = {}) => {
     window.history.replaceState(null, "", "/invites?tab=sent");
     return mockFetch({
       "/api/v1/auth/refresh": json(tokenBody()),
@@ -120,6 +132,7 @@ describe("誘いタブの送信：リンクで送った誘い", () => {
       "/api/v1/direct-invites": json({ items: [], nextCursor: null }),
       "/api/v1/link-invites": links,
       [`/api/v1/link-invites/${LINK_ID}/revoke`]: () => new Response(null, { status: 204 }),
+      ...over,
     });
   };
 
@@ -134,6 +147,24 @@ describe("誘いタブの送信：リンクで送った誘い", () => {
     await waitFor(() => expect(screen.queryByRole("list", { name: "リンクで送った誘い" })).toBeNull());
     expect(calls.some((c) => c.url === `/api/v1/link-invites/${LINK_ID}/revoke` && c.init.method === "POST")).toBe(true);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("「リンクを無効にする」で行が消えたら、フォーカスは節の見出しへ。最後の1件なら画面の見出し「誘い」へ（docs/specs/T-47-a11y.md「5.」の表）", async () => {
+    const OTHER_ID = "88888888-8888-4888-8888-888888888888";
+    const two = [linkInvite(), linkInvite({ id: OTHER_ID, startsAt: "2026-10-11T10:00:00.000Z", endsAt: "2026-10-11T14:00:00.000Z" })];
+    sentTab(
+      [json({ items: two, nextCursor: null }), json({ items: [two[1]], nextCursor: null }), json({ items: [], nextCursor: null })],
+      { [`/api/v1/link-invites/${OTHER_ID}/revoke`]: () => new Response(null, { status: 204 }) },
+    );
+    renderApp();
+    const list = await screen.findByRole("list", { name: "リンクで送った誘い" });
+    const [first] = within(list).getAllByRole("button", { name: "リンクを無効にする" });
+    await userEvent.click(first!);
+    await waitFor(() => expect(within(list).getAllByRole("button", { name: "リンクを無効にする" })).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "リンクで送った誘い" })).toHaveFocus());
+    await userEvent.click(within(list).getByRole("button", { name: "リンクを無効にする" }));
+    await waitFor(() => expect(screen.queryByRole("list", { name: "リンクで送った誘い" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "誘い" })).toHaveFocus());
   });
 
   it("返事待ちのリンクがなければ節を出さない", async () => {

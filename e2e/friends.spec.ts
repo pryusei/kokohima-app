@@ -52,7 +52,7 @@ test("友達が1人の「みんな」は「暇な人いる？と募る」の代�
   await expect(friendList(b.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
 
   await a.page.goto("/");
-  await expect(a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: `${b.displayName}を誘う` })).toBeVisible();
+  await expect(a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: new RegExp(`^${b.displayName}\\s?を誘う$`) })).toBeVisible();
   await expect(a.page.getByRole("link", { name: "暇な人いる？と募る" })).toHaveCount(0);
   await a.page.getByRole("button", { name: "友達を招待する" }).click();
   const dialog = sheet(a.page, "招待リンクを作る");

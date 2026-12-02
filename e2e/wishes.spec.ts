@@ -68,6 +68,8 @@ test("置くシートでひとことから「探す」→ お店が出る（検�
   const list = add.getByRole("list", { name: "どのお店？" });
   await expect(list.getByRole("button", { name: /をつなぐ/ })).toHaveCount(3);
   await expect(list.getByText("幻の店")).toHaveCount(0);
+  // ドメインは名前ではなく説明として読む（T-47「4.」）
+  await expect(list.getByRole("button", { name: "らーめん灯をつなぐ（ラーメン）" })).toHaveAccessibleDescription(/ogp\.e2e\.invalid/);
   await list.getByRole("button", { name: "E2E のお店をつなぐ（つけ麺・渋谷駅）" }).click();
 
   await expect(add.getByRole("link", { name: "E2E のお店" })).toHaveAttribute("href", "https://ogp.e2e.invalid/page");

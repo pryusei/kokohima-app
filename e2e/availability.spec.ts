@@ -68,8 +68,8 @@ test("AがBに「見せない」にすると、Bの「みんな」と友達の�
   await expect(everyoneSlots(b.page).getByRole("link", { name: a.displayName })).toHaveCount(0);
   // 「誰を誘う？」の顔の列には、見せない相手 A も、ここ暇がない C も、同じ形で出る（T-34）
   const faces = b.page.getByRole("region", { name: "誰を誘う？" });
-  await expect(faces.getByRole("link", { name: `${a.displayName}を誘う` })).toBeVisible();
-  await expect(faces.getByRole("link", { name: `${c.displayName}を誘う` })).toBeVisible();
+  await expect(faces.getByRole("link", { name: new RegExp(`^${a.displayName}\\s?を誘う$`) })).toBeVisible();
+  await expect(faces.getByRole("link", { name: new RegExp(`^${c.displayName}\\s?を誘う$`) })).toBeVisible();
 
   for (const friend of [a, c]) {
     await openFriendDetail(b.page, friend.displayName);

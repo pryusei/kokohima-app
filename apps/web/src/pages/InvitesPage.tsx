@@ -1,5 +1,6 @@
 import type { LinkInvite } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 import { apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import {
@@ -15,6 +16,7 @@ import { broadcastsQuery, invitesQuery, linkInvitesQuery, meetupsQuery } from ".
 import { Badge } from "../ui/Badge";
 import { ButtonLink, SendButton } from "../ui/Button";
 import { EmptyState, FadeIn, LoadError, Loading } from "../ui/feedback";
+import { screenHeading, useFocusAfterAction } from "../ui/focus";
 import { BroadcastCard, InviteCard } from "../ui/InviteCard";
 import { Link } from "../ui/Link";
 import { Section, TabIcon, TabScreen } from "../ui/Navigation";
@@ -49,9 +51,14 @@ function LinkInviteList() {
     onError: (_error, id) => restore(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.linkInvites.list() }),
   });
+  // 「リンクを無効にする」を押した行が閉じてフォーカスが外れたら、節の見出しへ移す。残る行がなければ画面の見出し「誘い」へ（docs/specs/T-47-a11y.md「5.」）。
+  // 押したときに1回だけ予約する（そのあとの読み直しではフォーカスを動かさない）
+  const heading = useRef<HTMLHeadingElement>(null);
+  const remaining = exits.rows.filter((r) => !r.leaving).length;
+  const focusAfterRevoke = useFocusAfterAction(() => (remaining > 0 ? heading.current : screenHeading()));
   if (!links.data || exits.rows.length === 0) return null;
   return (
-    <Section title="リンクで送った誘い">
+    <Section title="リンクで送った誘い" headingRef={heading}>
       <ul aria-label="リンクで送った誘い" className="rounded-l bg-surface px-4 shadow-card">
         {exits.rows.map((row) => (
           <MotionRow
@@ -65,7 +72,14 @@ function LinkInviteList() {
               <span className="tabular-nums">{formatRange(row.item)}</span>
               <Badge tone="pending">返事待ち</Badge>
             </span>
-            <SendButton variant="ghost" size="s" onClick={() => revoke.mutate(row.item.id)}>
+            <SendButton
+              variant="ghost"
+              size="s"
+              onClick={(e) => {
+                focusAfterRevoke(e.currentTarget);
+                revoke.mutate(row.item.id);
+              }}
+            >
               リンクを無効にする
             </SendButton>
           </MotionRow>
@@ -204,7 +218,7 @@ export function InvitesPage({ search }: { search: string }) {
             key={t.id}
             to={`/invites?tab=${t.id}`}
             current={tab === t.id}
-            className={`relative rounded-s py-1.5 text-center font-bold no-underline ${tab === t.id ? "text-ink" : "text-ink-muted"}`}
+            className={`relative flex min-h-11 items-center justify-center rounded-s text-center font-bold no-underline ${tab === t.id ? "text-ink" : "text-ink-muted"}`}
           >
             {t.label}
           </Link>
