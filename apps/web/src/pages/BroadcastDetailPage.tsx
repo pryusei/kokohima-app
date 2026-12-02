@@ -14,6 +14,7 @@ import { Badge } from "../ui/Badge";
 import { SheetScreen } from "../ui/BottomSheet";
 import { ButtonLink, SendButton } from "../ui/Button";
 import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
+import { sheetHeading, useFocusAfterAction } from "../ui/focus";
 import { HeadCount } from "../ui/HeadCount";
 import { LinkCard } from "../ui/LinkCard";
 import { MoreButton, usePersonActionsToggle } from "../safety/MoreButton";
@@ -61,8 +62,19 @@ function Actions({ b, onDecided }: { b: Broadcast; onDecided: () => void }) {
     },
   });
 
+  // 返事・決めのあと、押したボタンが消えて（外れて）フォーカスが外れたら、シートの見出しへ移す（docs/specs/T-47-a11y.md「5.」）。
+  // 押したときに1回だけ予約する（そのあとの読み直しではフォーカスを動かさない）
+  const focusAfter = useFocusAfterAction(sheetHeading);
   const button = (action: Action, label: string, primary = false) => (
-    <SendButton variant={primary ? "primary" : "ghost"} block pending={act.isPending} onClick={() => act.mutate(action)}>
+    <SendButton
+      variant={primary ? "primary" : "ghost"}
+      block
+      pending={act.isPending}
+      onClick={(e) => {
+        focusAfter(e.currentTarget);
+        act.mutate(action);
+      }}
+    >
       {label}
     </SendButton>
   );
@@ -114,7 +126,7 @@ export function BroadcastDetailPage({ broadcastId }: { broadcastId: string }) {
 
   if (broadcast.error instanceof ApiError && broadcast.error.status === 404) {
     return (
-      <SheetScreen title="暇な人いる？" label="募集" parent="/invites">
+      <SheetScreen docTitle="募集" title="暇な人いる？" label="募集" parent="/invites">
         <p role="status">この募集は見つかりませんでした。</p>
       </SheetScreen>
     );
@@ -125,13 +137,14 @@ export function BroadcastDetailPage({ broadcastId }: { broadcastId: string }) {
 
   return (
     <SheetScreen
+      docTitle="募集"
       label={ownerNamed ? `${ownerNamed}の募集` : "暇な人いる？"}
       parent="/invites"
       title={
         <div className="flex items-center gap-3">
           {b?.direction === "received" && <Avatar name={b.owner.displayName} src={b.owner.avatarUrl} />}
           <div className="flex min-w-0 flex-1 flex-col">
-            <h2 className="truncate text-l font-bold">{ownerNamed ? `${ownerNamed}の募集` : "暇な人いる？"}</h2>
+            <h2 tabIndex={-1} className="truncate text-l font-bold">{ownerNamed ? `${ownerNamed}の募集` : "暇な人いる？"}</h2>
             {/* バッジは「暇な人いる？」の横（1行めに置くと、名前が数文字で切れる。入らなければ種類の文字の下へ折り返す。docs/specs/T-56-motion.md「V-1」） */}
             {(owner || b) && (
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">

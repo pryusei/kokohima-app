@@ -67,6 +67,15 @@ describe("ログインの前", () => {
     expect(screen.queryByText("表示名を決めてください")).toBeNull();
   });
 
+  it("画面の題は「誘い｜ここ暇」で、送り手の名前を入れない（docs/specs/T-47-a11y.md「4.」）", async () => {
+    window.history.replaceState(null, "", "/kokodou#t=x");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/link-invites/lookup": json(lookupBody()) });
+    renderApp();
+    expect(await screen.findByText("あきさんから")).toBeVisible();
+    expect(document.title).toBe("誘い｜ここ暇");
+    expect(document.title).not.toContain("あき");
+  });
+
   it("名前・アイコン・「ここどう？」・日時・3つの返事だけで、エリア・ひとことは出さない。返事を押すとログインのボタン（LINE が最初）", async () => {
     window.history.replaceState(null, "", "/kokodou#t=x");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/link-invites/lookup": json(lookupBody()) });

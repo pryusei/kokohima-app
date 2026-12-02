@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
+import { useFocusNextRow } from "../ui/focus";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Button, SendButton } from "../ui/Button";
 import { LoadError, Loading, Note } from "../ui/feedback";
@@ -132,6 +133,8 @@ function RuleList({ onAdd }: { onAdd: () => void }) {
     onSuccess: invalidate,
   });
   const failed = remove.isError || restore.isError;
+  // 「削除」「戻す」の行が消えてフォーカスが外れたら、次の行の同じボタン（なければシートの見出し）へ（docs/specs/T-47-a11y.md「5.」）
+  const focusNextRow = useFocusNextRow();
 
   return (
     <>
@@ -151,14 +154,30 @@ function RuleList({ onAdd }: { onAdd: () => void }) {
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="tabular-nums">{ruleText(row.item)}</span>
-                <SendButton variant="ghost" size="s" onClick={() => remove.mutate(row.item.id)}>
+                <SendButton
+                  variant="ghost"
+                  size="s"
+                  data-row-action="remove"
+                  onClick={(e) => {
+                    focusNextRow(e.currentTarget);
+                    remove.mutate(row.item.id);
+                  }}
+                >
                   削除
                 </SendButton>
               </div>
               {row.item.exceptions.map((date) => (
                 <div key={date} className="flex items-center justify-between gap-2 text-s text-ink-muted">
                   <span>{formatDate(date)}は外しています</span>
-                  <SendButton variant="ghost" size="s" onClick={() => restore.mutate({ id: row.item.id, date })}>
+                  <SendButton
+                    variant="ghost"
+                    size="s"
+                    data-row-action="restore"
+                    onClick={(e) => {
+                      focusNextRow(e.currentTarget);
+                      restore.mutate({ id: row.item.id, date });
+                    }}
+                  >
                     戻す
                   </SendButton>
                 </div>

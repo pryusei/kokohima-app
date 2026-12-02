@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { screenHeading } from "./focus";
 
 // フォーカスの輪（docs/specs/T-46-countered-card-focus-ring.md、docs/specs/T-11-design.md「デザインの決まり」）
 
@@ -89,5 +90,29 @@ describe("押したときの感触（docs/specs/T-56-motion.md「M-11」）", ()
 
   it("index.css で、タップしたときの既定の色（-webkit-tap-highlight-color）を消す", () => {
     expect(css).toMatch(/-webkit-tap-highlight-color: transparent;/);
+  });
+});
+
+describe("画面の見出し（docs/specs/T-47-a11y.md「5.」画面を移ったとき）", () => {
+  it("共通の枠の <h1 tabIndex={-1}> があればそれを返す", () => {
+    document.body.innerHTML = '<h1>ここ暇</h1><main><h1 tabindex="-1">友達</h1></main>';
+    expect(screenHeading()?.textContent).toBe("友達");
+    document.body.innerHTML = "";
+  });
+
+  it("共通の枠の外の画面（/welcome など）は、最初の <h1> に tabindex=-1 を付けて返し、フォーカスできる", () => {
+    document.body.innerHTML = "<main><h1>友達になりました</h1><button>はじめる</button></main>";
+    const heading = screenHeading();
+    expect(heading?.textContent).toBe("友達になりました");
+    expect(heading?.getAttribute("tabindex")).toBe("-1");
+    heading?.focus();
+    expect(document.activeElement).toBe(heading);
+    document.body.innerHTML = "";
+  });
+
+  it("<h1> がなければ null", () => {
+    document.body.innerHTML = "<main><p>読み込み中</p></main>";
+    expect(screenHeading()).toBeNull();
+    document.body.innerHTML = "";
   });
 });

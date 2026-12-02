@@ -199,6 +199,8 @@ describe("友達になった直後の1画面（/welcome）", () => {
     expect(night).not.toBeDisabled();
     expect(night.className).not.toContain("opacity-");
     expect(night.textContent).toContain("✓");
+    // 押したボタンは出せたボタンに替わる。フォーカスは出せたボタンへ（body に落とさない。docs/specs/T-47-a11y.md「5.」の表）
+    await waitFor(() => expect(night).toHaveFocus());
     expect(within(section).getByRole("button", { name: /^昼/ })).toBeDisabled();
     expect(within(section).getByRole("button", { name: /^夕方/ })).toBeDisabled();
     // もう一度押しても・Enter を押しても送らない

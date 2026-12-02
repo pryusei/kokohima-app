@@ -8,7 +8,7 @@ import {
   type Wish,
 } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
@@ -26,10 +26,11 @@ import { swapSheet, useLocation } from "../router";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
 import { Badge } from "../ui/Badge";
 import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
-import { Chip, inputClass, labelClass } from "../ui/form";
+import { Chip, inputClass, labelClass, textareaShortClass } from "../ui/form";
 import { everyFriendQuery } from "../account/friends";
 import { displayNameOf, meQuery } from "../account/me";
 import { Loading, Note } from "../ui/feedback";
+import { useFocusAfterAction } from "../ui/focus";
 import { wishQuery } from "../wish/queries";
 
 // 誘いの作成（docs/specs/T-04-direct-invite.md「画面」、キャンバス「10 誘いの作成」）。送る前のリンクのプレビューは出さない（T-08 決定事項1）
@@ -105,6 +106,9 @@ function InviteForm({ initial }: { initial: Initial }) {
   const isLink = friendId === LINK_RECIPIENT;
   // 作った誘いのリンク（shareUrl はこの画面のメモリにだけ持つ。作ったときの応答でだけ返る）
   const [createdLink, setCreatedLink] = useState<CreatedLinkInvite | null>(null);
+  // リンクを作ると「誘う」のフォームが消えるので、フォーカスを「共有する」へ移す（docs/specs/T-47-a11y.md「5.」の表）
+  const shareButton = useRef<HTMLButtonElement>(null);
+  const focusAfter = useFocusAfterAction(() => shareButton.current);
   const createLink = useMutation({
     mutationFn: () =>
       apiSend(
@@ -170,7 +174,7 @@ function InviteForm({ initial }: { initial: Initial }) {
           「ここどう？」のリンクを作りました
         </p>
         <p className="tabular-nums text-ink-muted">{formatRange(createdLink)}</p>
-        <ShareLinkActions url={createdLink.shareUrl} lead={LINK_INVITE_SHARE_LEAD} />
+        <ShareLinkActions url={createdLink.shareUrl} lead={LINK_INVITE_SHARE_LEAD} shareRef={shareButton} />
       </div>
     );
   }
@@ -181,8 +185,13 @@ function InviteForm({ initial }: { initial: Initial }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (submit.state !== "ready") return;
-          if (isLink) createLink.mutate();
-          else send.mutate();
+          if (isLink) {
+            // 送ったときにフォーカスのあった、フォームの中の要素（なければフォーム）から移す
+            const form = e.currentTarget;
+            const active = document.activeElement;
+            focusAfter(active instanceof HTMLElement && form.contains(active) ? active : form);
+            createLink.mutate();
+          } else send.mutate();
         }}
       >
         <label className={labelClass}>
@@ -235,7 +244,7 @@ function InviteForm({ initial }: { initial: Initial }) {
         </label>
         <label className={labelClass}>
           ひとこと（任意）
-          <textarea className={inputClass} value={message} onChange={(e) => setMessage(e.target.value)} />
+          <textarea className={textareaShortClass} value={message} onChange={(e) => setMessage(e.target.value)} />
         </label>
         <label className={labelClass}>
           リンク（任意）
@@ -283,7 +292,7 @@ export function InviteNewPage() {
     setInitial(initialFields(search, usableWish, me.data?.id ?? null));
   }
   return (
-    <SheetScreen title="誘う" label="誘う" parent="/">
+    <SheetScreen docTitle="誘う" title="誘う" label="誘う" parent="/">
       {initial ? <InviteForm initial={initial} /> : <Loading />}
     </SheetScreen>
   );
