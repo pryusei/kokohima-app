@@ -458,8 +458,20 @@ export function TabShell({ tab }: { tab: TabPath }) {
 }
 
 /** 設定・お知らせの画面：左上の「戻る」と名前。下のタブは出さない（PC では左のナビを出す） */
-function SubFrame({ title, back, nav, children }: { title: string; back: string; nav: ReactNode; children: ReactNode }) {
-  useDocumentTitle(title);
+function SubFrame({
+  title,
+  docTitle,
+  back,
+  nav,
+  children,
+}: {
+  title: string;
+  docTitle?: string;
+  back: string;
+  nav: ReactNode;
+  children: ReactNode;
+}) {
+  useDocumentTitle(docTitle ?? title);
   return (
     <div className={nav ? "lg:pl-60" : undefined}>
       {/* PC では左のナビを中身の前に置く（TabScreen と同じ） */}
@@ -484,10 +496,11 @@ function SubFrame({ title, back, nav, children }: { title: string; back: string;
   );
 }
 
-export function SubScreen({ title, back, children }: { title: string; back: string; children: ReactNode }) {
+/** docTitle は画面の題（document.title）の名前。見出しに利用者が付けた名前を出す画面は、決まった名前を渡す（docs/specs/T-47-a11y.md 決めたこと4） */
+export function SubScreen({ title, docTitle, back, children }: { title: string; docTitle?: string; back: string; children: ReactNode }) {
   const desktop = useDesktop();
   return (
-    <SubFrame title={title} back={back} nav={desktop && <TabBar />}>
+    <SubFrame title={title} docTitle={docTitle} back={back} nav={desktop && <TabBar />}>
       {children}
     </SubFrame>
   );

@@ -19,6 +19,8 @@ export const CRON_STEPS = [
   "cleanup_broadcasts",
   "cleanup_invite_links",
   "cleanup_rings",
+  "cleanup_ring_left_members",
+  "cleanup_ring_link_issues",
   "cleanup_link_invites",
   "cleanup_recurrence_exceptions",
   "cleanup_stale_notification_outbox",

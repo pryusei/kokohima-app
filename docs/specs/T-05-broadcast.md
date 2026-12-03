@@ -47,7 +47,7 @@
 
 ### 入力
 - `createBroadcastRequestSchema`：`{ recipientIds, startsAt, endsAt, area, message, url, expiresIn }`（strict）
-  - `recipientIds`：UUID の配列。2〜100人、重複なし（決定事項7）
+  - `recipientIds`：UUID の配列。2〜100人、重複なし（決定事項7）。画面では、宛先の上のグループのチップで、グループの友達をまとめて選べる（API は変えない。グループとのつながりは保存しない。docs/specs/T-68-ring-group.md「5.」）
   - `startsAt`・`endsAt`・`area`・`message`・`url`・`expiresIn`：T-04 の `createDirectInviteRequestSchema` と同じ規則と既定値
 - 応じる・やめる・決めるは本文なし（本文があっても読まない）
 - `box`：`received`（自分が宛先）・`sent`（自分が募集者）。必須。`limit` は1〜50（既定20）
@@ -245,6 +245,7 @@
 | 2026-11-29 | 「認可と秘匿」に、別のアカウントを宛先に入れて人数から応じたかを推せることを、受け入れるリスクとして書いた | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | 送信上限の数え方に、誘いのリンクの作成と `from_link = 0` を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 画面の文言：誘いタブの「成立」と `decided` の状態を「決まった」にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「7.」） |
+| 2026-11-29 | 宛先のグループのチップ（画面だけ）を足した | T-68 実装PR（docs/specs/T-68-ring-group.md） |
 | 2026-11-29 | 募集者が退会したときは、期限前の `decided` の募集も期限が退会の時刻になることを「状態」と「データ」の退会の行に足した | T-16 決定事項11 の実装（pryusei/kokohima-app#112） |
 | 2026-11-29 | 受け取った募集を誘いタブの「受信」に移した | T-66 実装PR（docs/specs/T-66-invites-and-form.md「1.」） |
 | 2026-12-02 | 作成の batch の「3.」に、`BroadcastSent` の行の `id` を `crypto.randomUUID()` で作って bind することを足した | T-70 実装PR（docs/specs/T-70-outbox-uuid.md） |

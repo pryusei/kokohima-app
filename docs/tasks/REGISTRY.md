@@ -84,7 +84,7 @@
 | T-65 | 辛口レビューの小さな直し | 作業中 | docs/specs/T-65-review-small-fixes.md | 仕様書 #257、実装 #266 |
 | T-66 | 誘いタブと「みんな」の並び・誘うフォームの作り直し | 作業中 | docs/specs/T-66-invites-and-form.md | #255。仕様書 #273 |
 | T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 作業中 | docs/specs/T-67-first-time-copy.md | #256。仕様書 #281・実装 #333 |
-| T-68 | グループ（T-38 の輪を続く集まりにする） | 作業中 | docs/specs/T-68-ring-group.md・docs/tasks/T-68-ring-group.md | #178・#260。仕様書PR |
+| T-68 | グループ（T-38 の輪を続く集まりにする） | 作業中 | docs/specs/T-68-ring-group.md・docs/tasks/T-68-ring-group.md | #178・#260。仕様書 #274・実装 #277 |
 | T-69 | 会いたいの両想い（おたがい押していたときだけ知らせる） | 作業中 | docs/specs/T-69-mutual-meet-want.md・docs/tasks/T-69-mutual-meet-want.md | #259。仕様書 #268（T-68 から番号を変えた） |
 | T-70 | 募集の outbox の行の ID を UUID の形にそろえる | 作業中 | docs/specs/T-70-outbox-uuid.md・docs/tasks/T-70-outbox-uuid.md | T-64 実装 #263 のレビュー。仕様書 #279・実装 #332 |
 | T-71 | 掃除の上限の監視とテストの一覧の漏れを直す | 作業中 | docs/specs/T-71-cleanup-monitor-lists.md・docs/tasks/T-71-cleanup-monitor-lists.md | 仕様書 #280・実装 #336 |
