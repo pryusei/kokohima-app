@@ -114,7 +114,7 @@ function OneAvailability() {
         </p>
       )}
       {/* 学生の時間帯（T-41）。履歴は置き換えず、戻るでこの画面に戻る。学年などは聞かない */}
-      <Link to="/settings/presets" className="flex min-h-11 items-center self-start text-s text-action underline">
+      <Link to="/settings/presets" className="flex min-h-11 items-center self-start text-s text-link underline">
         学生の時間帯にする ›
       </Link>
     </Section>
