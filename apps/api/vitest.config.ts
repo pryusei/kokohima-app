@@ -10,6 +10,8 @@ export default defineProject({
     __WEB_INDEX_CSS__: JSON.stringify(readFileSync(path.join(import.meta.dirname, "../web/src/index.css"), "utf8")),
     // WAF のルールの遮断するパスの一覧を確かめる（http/waf-rule.test.ts、docs/specs/T-26-wp-scan-block.md）
     __WAF_TF__: JSON.stringify(readFileSync(path.join(import.meta.dirname, "../../infra/terraform/envs/prod/waf.tf"), "utf8")),
+    // 手順書の cleanup_capped の2つのモニターの並びを、runCappedStep の段と CRON_STEPS に突き合わせる（jobs/cleanupCappedMonitors.test.ts・shared/log/log.test.ts、docs/specs/T-71-cleanup-monitor-lists.md）
+    __MONITORING_RUNBOOK__: JSON.stringify(readFileSync(path.join(import.meta.dirname, "../../docs/runbooks/monitoring.md"), "utf8")),
   },
   plugins: [
     cloudflareTest(async () => ({
@@ -58,6 +60,8 @@ export default defineProject({
           AVATAR_URL_KEY: "YXZhdGFyLXRlc3Qta2V5LWF2YXRhci10ZXN0LWtleSE",
           // 行きたいのAI提案（T-29）。偽の値（本物の Claude には送らない。fetch はテストで差し替える）
           ANTHROPIC_API_KEY: "sk-ant-test",
+          // 行きたいのAI提案の1人の上限を数える鍵（T-48）。テスト専用の値（32バイトの base64url）
+          LIMIT_KEY: "bGltaXQta2V5LXRlc3QtbGltaXQta2V5LXRlc3QhISE",
         },
       },
     })),

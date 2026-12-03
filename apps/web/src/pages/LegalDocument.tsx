@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "../ui/Link";
 import { PublicSubScreen } from "../ui/Navigation";
-import { CONTACT_EMAIL, EFFECTIVE_DATE_LINE, REVISION_DATE_LINE, REVISION_NOTICE_LINE, useDocumentTitle } from "./legal";
+import { CONTACT_EMAIL, EFFECTIVE_DATE_LINE, REVISION_DATE_LINE, REVISION_NOTICE_LINE } from "./legal";
 
 // プライバシー ポリシーと利用規約の画面の形（docs/specs/T-19-privacy-terms.md「2.」「3.」）。
 // 本文は JSX のテキストで書く（HTML の文字列の差し込みや Markdown の変換は使わない）。表は使わない
@@ -19,7 +19,7 @@ export function LegalDocument({
   changes: readonly string[] | null;
   children: ReactNode;
 }) {
-  useDocumentTitle(title);
+  // 画面の題は PublicSubScreen（SubFrame）が付ける（ui/documentTitle.ts）
   return (
     <PublicSubScreen title={title} back="/">
       <article className="flex flex-col gap-6 text-ink">
@@ -73,7 +73,7 @@ export function Numbered({ children }: { children: ReactNode }) {
 
 export function Mail() {
   return (
-    <a className="text-action underline" href={`mailto:${CONTACT_EMAIL}`}>
+    <a className="text-link underline" href={`mailto:${CONTACT_EMAIL}`}>
       {CONTACT_EMAIL}
     </a>
   );
@@ -81,7 +81,7 @@ export function Mail() {
 
 export function External({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a className="text-action underline" href={href} target="_blank" rel="noopener noreferrer">
+    <a className="text-link underline" href={href} target="_blank" rel="noopener noreferrer">
       {children}
     </a>
   );
@@ -89,7 +89,7 @@ export function External({ href, children }: { href: string; children: ReactNode
 
 export function Internal({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="text-action underline">
+    <Link to={to} className="text-link underline">
       {children}
     </Link>
   );

@@ -14,9 +14,9 @@ type Routes = Record<string, Route | Route[]>;
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const empty = json({ items: [], nextCursor: null });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const friend = (n: number, name: string | null) => ({
   id: uuid(n),
@@ -78,7 +78,8 @@ describe("誰を誘う？（顔の列）", () => {
     const row = await whoToInvite();
     await waitFor(() => expect(within(row).getAllByRole("link")).toHaveLength(3));
     const links = within(row).getAllByRole("link");
-    expect(links.map((l) => l.getAttribute("aria-label"))).toEqual(["あきを誘う", "名前未設定の友達を誘う", "なつを誘う"]);
+    // 読み上げの名前で確かめる（アイコンの頭文字が aria-hidden から外れると名前に混ざる。docs/specs/T-47-a11y.md「4.」）
+    ["あきを誘う", "名前未設定の友達を誘う", "なつを誘う"].forEach((name, i) => expect(links[i]).toHaveAccessibleName(name));
     expect(links.map((l) => l.getAttribute("href"))).toEqual([1, 2, 3].map((n) => `/invites/new?friend=${uuid(n)}`));
     expect(calls.some((c) => c.url === "/api/v1/friends?limit=50&cursor=c1")).toBe(true);
     // 顔の列は横にスクロールする
@@ -101,7 +102,9 @@ describe("誰を誘う？（顔の列）", () => {
     const [a, h, n] = items as [HTMLElement, HTMLElement, HTMLElement];
     expect(shape(h, 2, "はる")).toBe(shape(n, 3, "なつ"));
     expect(shape(a, 1, "あき")).toBe(shape(n, 3, "なつ"));
-    expect(within(row).getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["あきを誘う", "はるを誘う", "なつを誘う"]);
+    const faces = within(row).getAllByRole("link");
+    expect(faces).toHaveLength(3);
+    ["あきを誘う", "はるを誘う", "なつを誘う"].forEach((name, i) => expect(faces[i]).toHaveAccessibleName(name));
   });
 
   it("顔を押すと誘いの作成が相手を入れて開き、相手のここ暇と重ならなければ「ここどう？」になる", async () => {
@@ -115,7 +118,7 @@ describe("誰を誘う？（顔の列）", () => {
     expect(window.location.pathname).toBe("/invites/new");
     expect(window.location.search).toBe(`?friend=${uuid(2)}`);
     const sheet = await screen.findByRole("dialog", { name: "誘う" });
-    await waitFor(() => expect(within(sheet).getByLabelText("相手")).toHaveValue(uuid(2)));
+    await waitFor(() => expect(within(sheet).getByRole("radio", { name: "はる" })).toHaveAttribute("aria-checked", "true"));
     expect(await within(sheet).findByText("ここどう？", { exact: true })).toBeVisible();
     expect(within(sheet).getByText("相手のここ暇とは重なっていません")).toBeVisible();
   });
@@ -280,7 +283,8 @@ describe("みんなタブの動き（docs/specs/T-56-motion.md「M-06」「M-10�
     renderApp();
     const list = await screen.findByRole("region", { name: "みんなのここ暇" });
     const heading = within(list).getByRole("heading", { level: 2 });
-    expect(heading).toHaveClass("sticky", "top-0");
+    // スマホでは貼り付いたヘッダー（52px）の下、PC では一番上（docs/specs/T-66-invites-and-form.md「9.」）
+    expect(heading).toHaveClass("sticky", "top-[52px]", "lg:top-0");
     expect(within(list).getAllByRole("listitem").length).toBeGreaterThan(0);
     expect(list.querySelector(".kh-collapse")).toBeNull();
   });
@@ -296,5 +300,23 @@ describe("みんなタブの動き（docs/specs/T-56-motion.md「M-06」「M-10�
     renderApp();
     const face = within(await whoToInvite()).getByRole("link", { name: "あきを誘う" });
     expect(face).toHaveClass("active:scale-[.95]", "duration-(--duration-press)", "transition-transform");
+  });
+});
+
+// 学生の時間帯（docs/specs/T-41-student-presets.md「振る舞い 4.」）
+describe("友達の枠の名前（T-41）", () => {
+  it("友達の枠は「名前 時刻」（放課後 15:30〜18:00）。名前のない枠は時刻だけ", async () => {
+    everyoneTab({
+      "/api/v1/friend-availabilities": json({
+        items: [
+          { ...slot(1, "あき"), startsAt: "2026-10-10T06:30:00.000Z", endsAt: "2026-10-10T09:00:00.000Z", label: null, presetLabel: "after_school" },
+          { ...slot(2, "はる"), startsAt: "2026-10-10T10:00:00.000Z", endsAt: "2026-10-10T12:00:00.000Z", label: null, presetLabel: null },
+        ],
+        nextCursor: null,
+      }),
+    });
+    renderApp();
+    expect(await screen.findByText("放課後 15:30〜18:00")).toBeVisible();
+    expect(screen.getByText("19:00〜21:00")).toBeVisible();
   });
 });

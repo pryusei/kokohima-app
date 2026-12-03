@@ -2,11 +2,13 @@ import {
   BROADCAST_MAX_RECIPIENTS,
   BROADCAST_MIN_RECIPIENTS,
   broadcastSchema,
+  DEFAULT_PRESETS,
   isValidInviteRange,
   type Broadcast,
   type ExpiresIn,
   type Friend,
   type PresetName,
+  type Presets,
   type Wish,
 } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,13 +16,14 @@ import { useState } from "react";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
-import { formatTime, localDateOf, PRESET_LABELS, PRESET_NAMES } from "../availability/format";
+import { formatTime, localDateOf, PRESET_NAMES, rowLabel } from "../availability/format";
 import { presetsQuery, today } from "../availability/queries";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
 import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
 import { LoadError, Loading, Note } from "../ui/feedback";
-import { Chip, inputClass, labelClass } from "../ui/form";
+import { Chip, inputClass, labelClass, textareaShortClass } from "../ui/form";
 import { EXPIRES, rangeOf, sendErrorText } from "../invitations/form";
+import { DatePicker, initialPresetRange } from "../invitations/formParts";
 import { isPresetSelected, nextQuarter } from "../invitations/format";
 import { broadcastQuery } from "../invitations/queries";
 import { swapSheet, useLocation } from "../router";
@@ -46,7 +49,7 @@ type Initial = {
  * 初期値。宛先は全員（100人まで）か、再募集なら元の宛先のうち今も友達の人。時間は過ぎていれば空。
  * 自分の行きたい（?wish）なら、ひとこと・エリア・リンクを入れる（docs/specs/T-22-wishlist.md。友達の行きたいは入れない）
  */
-function initialOf(friends: Friend[], from: Broadcast | null, wish: Wish | null, now: number): Initial {
+function initialOf(friends: Friend[], from: Broadcast | null, wish: Wish | null, now: number, presets: Presets | null): Initial {
   const friendIds = friends.map((f) => f.id);
   const recipientIds = from
     ? (from.recipients ?? []).map((r) => r.id).filter((id) => friendIds.includes(id))
@@ -54,6 +57,9 @@ function initialOf(friends: Friend[], from: Broadcast | null, wish: Wish | null,
   const start = from ? Date.parse(from.startsAt) : nextQuarter(now + 60 * MINUTE_MS);
   const end = from ? Date.parse(from.endsAt) : start + 2 * 60 * MINUTE_MS;
   const past = start <= now;
+  // 再募集でなければ、次の時間帯プリセット（docs/specs/T-66-invites-and-form.md「6.」）。読めなければ今の初めの値
+  const preset = !from && presets ? initialPresetRange(presets, localDateOf(now), now) : null;
+  if (preset) return { recipientIds, ...preset, area: wish?.area ?? "", message: wish?.message ?? "", url: wish?.url ?? "" };
   return {
     recipientIds,
     date: past ? "" : localDateOf(start),
@@ -160,15 +166,12 @@ function BroadcastForm({ friends, initial }: { friends: Friend[]; initial: Initi
         </ul>
         {!enoughRecipients && <p className="text-s text-ink-muted">2人以上を選んでください（1人なら個別に誘えます）</p>}
       </fieldset>
-      <label className={labelClass}>
-        日付
-        <input className={inputClass} type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
-      </label>
+      <DatePicker today={today()} value={date} onChange={setDate} />
       <div className="flex flex-wrap gap-2">
         {/* 今の時刻がプリセットと同じなら、そのチップを選ばれた見た目にする（docs/specs/T-65-review-small-fixes.md「5.」） */}
         {PRESET_NAMES.map((name) => (
           <Chip key={name} selected={isPresetSelected(presets.data?.[name], start, end)} onClick={() => applyPreset(name)}>
-            {PRESET_LABELS[name]}
+            {rowLabel(presets.data ?? DEFAULT_PRESETS, name)}
           </Chip>
         ))}
       </div>
@@ -188,7 +191,7 @@ function BroadcastForm({ friends, initial }: { friends: Friend[]; initial: Initi
       </label>
       <label className={labelClass}>
         ひとこと（任意）
-        <textarea className={inputClass} value={message} onChange={(e) => setMessage(e.target.value)} />
+        <textarea className={textareaShortClass} value={message} onChange={(e) => setMessage(e.target.value)} />
       </label>
       <label className={labelClass}>
         リンク（任意）
@@ -232,14 +235,16 @@ export function BroadcastNewPage() {
   const [openedAt] = useState(() => Date.now());
   const wishReady = wishId === null || wish.isError || (wish.isSuccess && !me.isPending);
   const ownWish = wish.data && me.data && wish.data.owner.id === me.data.id ? wish.data : null;
-  const ready = friends.data && (fromId === null || from.data || from.isError) && wishReady;
+  // 開始の初めの値に使う（読めなければ今の初めの値。docs/specs/T-66-invites-and-form.md「6.」）
+  const presets = useQuery(presetsQuery());
+  const ready = friends.data && (fromId === null || from.data || from.isError) && wishReady && !presets.isPending;
 
   return (
-    <SheetScreen title="暇な人いる？と募る" label="暇な人いる？と募る" parent="/">
+    <SheetScreen docTitle="暇な人いる？と募る" title="暇な人いる？と募る" label="暇な人いる？と募る" parent="/">
       {friends.isPending && <Loading />}
       {friends.isError && <LoadError retry={() => void friends.refetch()} />}
       {ready && friends.data && (
-        <BroadcastForm friends={friends.data} initial={initialOf(friends.data, from.data ?? null, ownWish, openedAt)} />
+        <BroadcastForm friends={friends.data} initial={initialOf(friends.data, from.data ?? null, ownWish, openedAt, presets.data ?? null)} />
       )}
     </SheetScreen>
   );

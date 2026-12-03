@@ -1,7 +1,7 @@
 import {
   createAvailabilityRequestSchema,
   createRecurrenceRuleRequestSchema,
-  presetsSchema,
+  presetsInputSchema,
   rangeQuerySchema,
   recurrenceExceptionRequestSchema,
 } from "@kokohima/shared";
@@ -12,9 +12,10 @@ import { problem } from "../http/problem";
 import { idempotent } from "../http/idempotency";
 import { rateLimit } from "../http/rateLimit";
 import { validationFailed } from "../http/validation";
-import { requireActiveSessionForWrites, requireAuth } from "../identity/middleware";
+import { requireActiveSession, requireAuth } from "../identity/middleware";
 import { decodeCursor, encodeCursor } from "../shared/cursor";
 import * as av from "./application/availability";
+import type { Label } from "./domain/slots";
 import { DAY_MS } from "./domain/zonedTime";
 
 // ここ暇のAPI（docs/specs/T-03-availability.md「API」）
@@ -40,26 +41,26 @@ function parseRange(c: Context<AppEnv>, maxDays: number) {
   return { from, to, cursor: q.data.cursor } as const;
 }
 
-const slotDto = (s: { startsAt: number; endsAt: number; label: string | null }) => ({
+const slotDto = (s: { startsAt: number; endsAt: number; label: Label | null }) => ({
   startsAt: iso(s.startsAt),
   endsAt: iso(s.endsAt),
-  label: s.label,
+  ...av.labelFields(s.label),
 });
 
 export function availabilityRoutes() {
   const app = new Hono<AppEnv>();
-  app.use("/me/presets", requireAuth, requireActiveSessionForWrites);
-  app.use("/availabilities", requireAuth, requireActiveSessionForWrites);
-  app.use("/availabilities/*", requireAuth, requireActiveSessionForWrites);
-  app.use("/recurrence-rules", requireAuth, requireActiveSessionForWrites);
-  app.use("/recurrence-rules/*", requireAuth, requireActiveSessionForWrites);
-  app.use("/friend-availabilities", requireAuth, requireActiveSessionForWrites);
-  app.use("/friends/:friendId/availabilities", requireAuth, requireActiveSessionForWrites);
+  app.use("/me/presets", requireAuth, requireActiveSession);
+  app.use("/availabilities", requireAuth, requireActiveSession);
+  app.use("/availabilities/*", requireAuth, requireActiveSession);
+  app.use("/recurrence-rules", requireAuth, requireActiveSession);
+  app.use("/recurrence-rules/*", requireAuth, requireActiveSession);
+  app.use("/friend-availabilities", requireAuth, requireActiveSession);
+  app.use("/friends/:friendId/availabilities", requireAuth, requireActiveSession);
 
   app.get("/me/presets", async (c) => c.json(await av.getPresets(ctx(c), c.var.viewer.userId)));
 
   app.put("/me/presets", async (c) => {
-    const body = presetsSchema.safeParse(await json(c));
+    const body = presetsInputSchema.safeParse(await json(c));
     if (!body.success) return validationFailed(c, body.error);
     const saved = await av.putPresets(ctx(c), c.var.viewer.userId, body.data);
     return saved ? c.json(saved) : validationFailed(c, null);

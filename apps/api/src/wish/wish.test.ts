@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { html } from "../../test/fake-web";
 import { createHarness } from "../../test/identity-harness";
 import { makeUsers, type User } from "../../test/users";
-import { cleanupExpired } from "../jobs/dispatch";
+import { CLEANUP_BATCH, cleanupExpired } from "../jobs/dispatch";
 import { handleJob } from "../jobs/consumer";
 import { blockedReason, retryAfterSeconds } from "./domain/wish";
 
@@ -450,7 +450,7 @@ describe("リンクのプレビュー（T-08）", () => {
 });
 
 describe("退会（T-16）と掃除（T-17）", () => {
-  it("退会すると、本人の行きたい・本人が見せない相手になっている行・置いた記録がすぐに消える。書き込みは401、1件の取得は404", async () => {
+  it("退会すると、本人の行きたい・本人が見せない相手になっている行・置いた記録がすぐに消える。書き込みも1件の取得も401（T-48「4.」）", async () => {
     const { a, b, c } = await trio();
     const wa = await placed(a);
     const wc = await placed(c, { excludedUserIds: [a.id] });
@@ -467,7 +467,7 @@ describe("退会（T-16）と掃除（T-17）", () => {
     expect((await getOne(b, wa.id)).status).toBe(404);
     // 残ったアクセストークン
     expect((await place(a)).status).toBe(401);
-    expect((await getOne(a, wc.id)).status).toBe(404);
+    expect((await getOne(a, wc.id)).status).toBe(401);
   });
 
   it("2日を過ぎた置いた記録は掃除で消え、行きたいは消えない", async () => {
@@ -480,6 +480,38 @@ describe("退会（T-16）と掃除（T-17）", () => {
     await cleanupExpired(h.ctx);
     expect(await count("wish_posts WHERE user_id = ?1", a.id)).toBe(0);
     expect(await count("wishes WHERE id = ?1", w.id)).toBe(1);
+  });
+
+  it("1回に1000行まで消し、上限いっぱいなら cleanup_capped（cleanup_wish_posts）を出す。残りは次の実行で（T-71）", async () => {
+    const logs: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    const capped = () =>
+      logs.flatMap((l) => {
+        const o = JSON.parse(l) as { event?: string; step?: string };
+        return o.event === "cleanup_capped" && o.step === "cleanup_wish_posts" ? [o] : [];
+      });
+    // ほかのテストで入った行を数えないよう、空にしてから入れる
+    await env.DB.prepare("DELETE FROM wish_posts").run();
+    const a = await u.user();
+    const old = h.clock.now - 3 * DAY;
+    for (let i = 0; i <= CLEANUP_BATCH; i += 500) {
+      await env.DB.batch(
+        Array.from({ length: Math.min(500, CLEANUP_BATCH + 1 - i) }, () =>
+          env.DB.prepare("INSERT INTO wish_posts (id, user_id, created_at) VALUES (?1, ?2, ?3)").bind(crypto.randomUUID(), a.id, old),
+        ),
+      );
+    }
+    const left = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM wish_posts").first<{ n: number }>())?.n ?? 0;
+    expect(await left()).toBe(CLEANUP_BATCH + 1);
+    await cleanupExpired(h.ctx);
+    expect(capped()).toEqual([{ event: "cleanup_capped", step: "cleanup_wish_posts", count: 1000 }]);
+    expect(await left()).toBe(1);
+    logs.length = 0;
+    await cleanupExpired(h.ctx);
+    expect(capped()).toEqual([]);
+    expect(await left()).toBe(0);
   });
 });
 

@@ -10,7 +10,7 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { Button, ButtonLink, SendButton } from "../ui/Button";
 import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
 import { LoadError, Loading, Note } from "../ui/feedback";
-import { Field, inputClass } from "../ui/form";
+import { Field, inputClass, textareaShortClass } from "../ui/form";
 import { LinkCard } from "../ui/LinkCard";
 import { Section } from "../ui/Navigation";
 import { markCreatedRow, MotionRow, useRowExits, type MotionRowState } from "../ui/RowMotion";
@@ -128,7 +128,7 @@ function AddWishSheet({ onClose }: { onClose: () => void }) {
       >
         <Field label="ひとこと">
           <textarea
-            className={inputClass}
+            className={textareaShortClass}
             value={message}
             placeholder="〇〇のラーメン行きたい"
             onChange={(e) => setMessage(e.target.value)}

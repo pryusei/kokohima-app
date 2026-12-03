@@ -72,7 +72,7 @@ export function ContactPage() {
           </div>
           <Note>
             送った内容は、運営の連絡用の Slack（米国の Slack 社のサービス）に届きます。パスワードや、ほかの人の個人情報は書かないでください。くわしくは
-            <Link to="/privacy" className="text-action underline">
+            <Link to="/privacy" className="text-link underline">
               プライバシー ポリシー
             </Link>
           </Note>

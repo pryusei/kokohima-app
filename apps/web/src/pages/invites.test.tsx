@@ -12,9 +12,9 @@ const MEETUP_ID = "66666666-6666-4666-8666-666666666666";
 const friend = { id: FRIEND_ID, displayName: "あき", avatarUrl: null, withdrawn: false };
 const empty = json({ items: [], nextCursor: null });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const invite = (over: Record<string, unknown> = {}) => ({
   id: INVITE_ID,
@@ -204,9 +204,12 @@ describe("誘いの作成", () => {
     );
     renderApp();
     expect(await screen.findByText("あそぼ")).toBeVisible();
-    expect(screen.getByLabelText("相手")).toHaveValue(FRIEND_ID);
+    // 相手は顔の列で選ばれている（docs/specs/T-66-invites-and-form.md「6.」）
+    expect(screen.getByRole("radio", { name: "あき" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByLabelText("開始")).toHaveValue("19:00");
     expect(screen.getByLabelText("終了")).toHaveValue("23:00");
+    // ひとことは「＋ 場所やひとことを足す」に畳まれている
+    await userEvent.click(screen.getByRole("button", { name: "＋ 場所やひとことを足す" }));
     await userEvent.type(screen.getByLabelText("ひとこと（任意）"), "ごはん");
     await userEvent.click(screen.getByRole("button", { name: "誘う" }));
     await waitFor(() => expect(window.location.pathname).toBe(`/invites/${INVITE_ID}`));
@@ -242,9 +245,9 @@ describe("誘いの作成", () => {
   it("終了が 24:00 のプリセットも、押すと終了 00:00 になって選ばれた見た目", async () => {
     newPage(`?friend=${FRIEND_ID}`, {
       "/api/v1/me/presets": json({
-        day: { start: "11:00", end: "15:00" },
-        evening: { start: "16:00", end: "19:00" },
-        night: { start: "20:00", end: "24:00" },
+        day: { start: "11:00", end: "15:00", label: "day" },
+        evening: { start: "16:00", end: "19:00", label: "evening" },
+        night: { start: "20:00", end: "24:00", label: "night" },
       }),
     });
     renderApp();
@@ -255,14 +258,21 @@ describe("誘いの作成", () => {
     expect(night).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("プリセットを読み込む前は、どれも選ばれていない見た目", async () => {
+  it("プリセットを読み込むまでは読み込み中で、フォームを出さない（開始の初めの値に使うため。docs/specs/T-66-invites-and-form.md「6.」）", async () => {
     newPage(`?friend=${FRIEND_ID}&startsAt=2026-10-10T10:00:00.000Z&endsAt=2026-10-10T14:00:00.000Z`, {
       "/api/v1/me/presets": () => new Promise<Response>(() => {}),
     });
     renderApp();
-    const night = await screen.findByRole("button", { name: "夜" });
-    expect(screen.getByLabelText("開始")).toHaveValue("19:00");
-    expect(night).toHaveAttribute("aria-pressed", "false");
+    const sheet = await screen.findByRole("dialog", { name: "誘う" });
+    expect(await within(sheet).findByRole("status", { name: "読み込み中" })).toBeVisible();
+    expect(within(sheet).queryByRole("button", { name: "夜" })).toBeNull();
+  });
+
+  it("プリセットを読めないときは、今の初めの値（次の15分の区切りの1時間後から2時間）で開く", async () => {
+    newPage(`?friend=${FRIEND_ID}`, { "/api/v1/me/presets": json({}, 500) });
+    renderApp();
+    expect(await screen.findByLabelText("開始")).toHaveValue("10:15");
+    expect(screen.getByLabelText("終了")).toHaveValue("12:15");
   });
 
   it("送ると「送っています…」（押せない・灰色にしない）のあと、「✓ 送りました」を見せてから詳細へ置き換わる（シートは1つだけ。T-56 M-03）", async () => {
@@ -309,9 +319,11 @@ describe("誘いの作成", () => {
     newPage(`?friend=${FRIEND_ID}`);
     renderApp();
     expect(await screen.findByText("ここどう？")).toBeVisible();
-    expect(screen.getByLabelText("相手")).toHaveValue(FRIEND_ID);
-    // 初期値は1時間後の次の15分の区切りから2時間（東京 10:15〜12:15）
-    expect(screen.getByLabelText("開始")).toHaveValue("10:15");
+    expect(screen.getByRole("radio", { name: "あき" })).toHaveAttribute("aria-checked", "true");
+    // 初期値は今日の、今（東京 9:00）より後に始まる最初の時間帯プリセット（昼。docs/specs/T-66-invites-and-form.md「6.」）
+    expect(screen.getByLabelText("開始")).toHaveValue("11:00");
+    expect(screen.getByRole("button", { name: "今日" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "昼" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it.each([
@@ -549,5 +561,27 @@ describe("誘いタブの切り替えと詳細の見出し（docs/specs/T-56-mot
     expect(kind.parentElement?.parentElement).toBe(name.parentElement);
     const firstRow = name.parentElement?.parentElement as HTMLElement;
     expect([...firstRow.children]).not.toContain(badge);
+  });
+});
+
+// 学生の時間帯（docs/specs/T-41-student-presets.md「振る舞い 4.」）
+describe("誘いの作成のプリセットのボタン（T-41）", () => {
+  it("ボタンの文字は今の各行の名前で、押すとその行の時刻が入る", async () => {
+    window.history.replaceState(null, "", "/invites/new");
+    mockFetch({
+      "/api/v1/auth/refresh": json(tokenBody()),
+      "/api/v1/friends": json({ items: [], nextCursor: null }),
+      "/api/v1/me/presets": json({
+        day: { start: "12:00", end: "13:00", label: "lunch_break" },
+        evening: { start: "16:15", end: "19:00", label: "after_4th_period" },
+        night: { start: "19:00", end: "23:00", label: "night" },
+      }),
+    });
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "4限のあと" }));
+    expect(screen.getByLabelText("開始")).toHaveValue("16:15");
+    expect(screen.getByLabelText("終了")).toHaveValue("19:00");
+    expect(screen.getByRole("button", { name: "昼休み" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "夜" })).toBeVisible();
   });
 });

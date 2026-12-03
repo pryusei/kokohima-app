@@ -51,8 +51,8 @@ flowchart LR
 
 | メソッド | パス | 認証 | 入力（Zodスキーマ名） | 出力 | 主なエラー（ストリームの前） |
 | --- | --- | --- | --- | --- | --- |
-| POST | `/api/v1/wish-suggestions` | Bearer（`requireActiveSession`） | JSON：`createWishSuggestionRequestSchema` | 200：`text/event-stream`（下の「ストリーム」） | 400 `validation_failed`、409 `invalid_state`（同じ人の探しているものがまだ終わっていない）、429 `rate_limited`（1人の上限。`Retry-After`）、503 `unavailable`（全体の上限・設定がない） |
-| GET | `/api/v1/wish-suggestions/quota` | Bearer | なし | 200：`{ remaining, limit }`（今日あと何回探せるか） | 401 |
+| POST | `/api/v1/wish-suggestions` | Bearer（`requireActiveSession`） | JSON：`createWishSuggestionRequestSchema` | 200：`text/event-stream`（下の「ストリーム」） | 400 `validation_failed`、409 `invalid_state`（同じ人の探しているものがまだ終わっていない）、429 `rate_limited`（1人の上限。`Retry-After`）、503 `unavailable`（全体の上限・設定（`LIMIT_KEY` を含む）がない） |
+| GET | `/api/v1/wish-suggestions/quota` | Bearer（`requireActiveSession`。T-48） | なし | 200：`{ remaining, limit }`（今日あと何回探せるか） | 401 |
 
 ### 入力
 - `createWishSuggestionRequestSchema`：`{ area, query }`（strict）
@@ -84,15 +84,16 @@ flowchart LR
 マイグレーション `00xx_wish_suggestion.sql`（番号は実装のときの次の番号）。日時はUnixミリ秒。
 
 ### `wish_suggestion_attempts`
-- 列：`id`（TEXT PK、UUID）、`user_id`（→ users、null可。退会で NULL にする）、`outcome`（`pending`・`found`・`empty`・`failed`）、`created_at`、`finished_at`（null可）
+- 列：`id`（TEXT PK、UUID）、`user_id`（→ users、null可。退会で NULL にする）、`subject_key`（TEXT、null可。ログインの身元の HMAC。docs/specs/T-48-prelaunch-holes.md「振る舞い 1.」。マイグレーション `0023_prelaunch_holes.sql`）、`outcome`（`pending`・`found`・`empty`・`failed`）、`created_at`、`finished_at`（null可）
 - 入力の言葉・エリア・候補は持たない（決めたこと9）。
-- インデックス：`(user_id, created_at)`（1人の上限）、`(created_at)`（全体の上限と掃除）
+- インデックス：`(subject_key, created_at)`（1人の上限。T-48）、`(user_id, created_at)`（退会でつながりを切る）、`(created_at)`（全体の上限と掃除）
 - 結果の種類は `pending` からだけ進める：`UPDATE wish_suggestion_attempts SET outcome = ?, finished_at = ? WHERE id = ? AND outcome = 'pending'`。
-- 保持：UTC で3日前の日付より前の行を、毎分の掃除で消す（1回に1000行。T-07 の `notification_daily_counts` と同じ考え方。T-17「1.」と `packages/shared/src/retention.ts` に足す。実装PR）。
-- 退会では行を消さず、`user_id` を NULL にする（つながりを切る）。消すと、退会してログインし直すたびにサービス全体の1日の数が戻り、全体の上限（利用料の歯止め）が効かなくなるため（実装PRのセキュリティのレビューで直した）。残るのは時刻と結果の種類だけで、上の掃除で消える。
+- 保持：UTC で3日前の日付より前の行を、毎分の掃除で消す（1回に1000行。T-07 の `notification_daily_counts` と同じ考え方。T-17「1.」と `packages/shared/src/retention.ts` に足す。実装PR）。step の名前は `cleanup_wish_suggestion_attempts`。上限いっぱいまで消したら `cleanup_capped` を出す（T-17「9.」。モニターは手順書「1-3.」の `cleanup_capped_minutely`）。
+- 退会では行を消さず、`user_id` を NULL にする（つながりを切る）。消すと、退会してログインし直すたびにサービス全体の1日の数が戻り、全体の上限（利用料の歯止め）が効かなくなるため（実装PRのセキュリティのレビューで直した）。残るのは時刻・結果の種類・`subject_key` だけで、上の掃除で消える。`subject_key` を残すので、同じ身元で入り直しても1人の数は戻らない（T-48）。
 
 ### 回数の数え方（決めたこと7）
 1つの `INSERT ... SELECT ... WHERE ...` で、次をすべて満たすときだけ `pending` の行を足す。0行なら、どれで外れたかを読み直してエラーを決める。
+- 1人の上限（終わっていない回・探せる回数・試せる回数）と `quota` は、`user_id` ではなく `subject_key` で数える（T-48「振る舞い 1.」）。`subject_key = HMAC-SHA256(LIMIT_KEY, provider + ":" + sub)`（閲覧者の `user_identities` のうち作成の古い1つ。base64url）。行に入れるのはこの値だけで、provider・sub そのものは入れない。
 - 同じ人の「終わっていない回」がない：`outcome = 'pending' AND created_at > now - 90秒` の行がない。あれば409 `invalid_state`（同時に2つ探させない）。
 - 探せる回数：利用者のタイムゾーンの今日の行のうち、`outcome = 'found'`、または `outcome = 'pending' AND created_at > now - 90秒` の数 < `WISH_SUGGEST_USER_DAILY_LIMIT`（既定5）。外れたら429。
 - 試せる回数：利用者のタイムゾーンの今日のすべての行の数 < `WISH_SUGGEST_USER_DAILY_ATTEMPTS`（既定10）。外れたら429。
@@ -172,7 +173,9 @@ flowchart LR
 | `WISH_SUGGEST_USER_DAILY_LIMIT` | vars | 1人1日の探せる回数（既定5） |
 | `WISH_SUGGEST_USER_DAILY_ATTEMPTS` | vars | 1人1日の試せる回数（既定10） |
 | `WISH_SUGGEST_GLOBAL_DAILY_LIMIT` | vars | サービス全体の1日の回数（既定100） |
+| `LIMIT_KEY` | secret | 1人の上限を数える鍵（32バイトのランダム値を base64url で表したもの。T-48）。ログに出さない |
 
+- `LIMIT_KEY` がない・形が違う（32バイトの base64url でない）ときも、同じく `POST` が503 `unavailable`、`quota` が `limit: 0`（T-48 決めたこと6）。
 - キーがない・モデルの ID の形が違う（英小文字・数字・`.`・`-` の64文字まで。ログの `model` の型 `label` の上限と同じ。docs/specs/T-64-log-allowlist.md「3.」）・上限が正の整数でないときは、`POST` が503 `unavailable`、`quota` が `limit: 0` を返し、画面は「AIで探す」を出さない。ほかの機能は止めない。ログは `wish_suggest_config_invalid` だけ。
 - Anthropic の Console で、このキーの使用料の月の上限を設定する（人が行う。利用料の急増への備え。#42 の利用料アラートに足す）。
 
@@ -182,7 +185,7 @@ flowchart LR
 
 ## 認可と秘匿
 - 閲覧者IDの使い方：`POST` と `quota` は、閲覧者の ID で数えるための行を足す・数える。候補は閲覧者への応答にだけ出て、保存しない。
-- 他人のデータに届かないことの保証：他人の結果を読む経路がない（保存しないため）。数えるための行は `user_id = 閲覧者` の条件でだけ数える。
+- 他人のデータに届かないことの保証：他人の結果を読む経路がない（保存しないため）。数えるための行は `subject_key = 閲覧者の身元の HMAC` の条件でだけ数える（T-48）。`subject_key`・`LIMIT_KEY` はログに出さない。
 - 区別させない応答：この機能は本人だけが見るもので、友達に何も伝わらない（探したこと・候補・置かなかったことは、友達のどの応答にも出ない）。置いた行きたいは T-22 のとおり。
 - 外部に渡すもの：
   - Anthropic（Claude API）：入力したエリアと言葉、固定の system。利用者の ID・名前・メールは渡さない。Web検索は Anthropic の側で行われ、検索の言葉は Claude が入力から作る。
@@ -207,6 +210,7 @@ flowchart LR
 - [ ] Claude に渡す本文：user の文がエリアと言葉だけで、利用者の ID・名前・友達・ここ暇の情報が入らない。`max_uses: 3`、モデルが設定値のもの
 - [ ] ログ：入力の言葉・候補・URL がログに出ない。D1 に入力の言葉・候補が書かれない
 - [ ] 設定値：キーがないとき `POST` が503、`quota` が `limit: 0`
+- [x] 1人の上限（T-48）：退会して同じ身元で入り直しても、1人の数が残る（`POST` も `quota` も）。別の身元の人の数とは混ざらない。`LIMIT_KEY` がなければ503・`limit: 0`
 - [ ] 退会：退会で本人の `wish_suggestion_attempts` のつながりが切れ（`user_id` が NULL）、全体の1日の数は減らない。退会してログインし直した新しい利用者も、全体の上限で止まる
 - [ ] Web：シートの入力とチップ、残りの回数と0回のとき、進み具合の3つの表示、探している間ボタンが押せないこと、戻ったらストリームを止めること、3件の表示、「行きたいに置く」で置くシートに3つの値が入ること、0件・途中で切れたときの静かな表示（赤のトークンを使わない）、候補を localStorage・sessionStorage に置かないこと
 
@@ -251,4 +255,6 @@ flowchart LR
 | 2026-11-23 | 本番での試し（`notInResults`・`invalid` で候補が減り、0件の回もあった）を受けて、URL のゆるい突き合わせ（検索の結果の URL に差し替える）と、名前・理由の切り詰めを足した。候補に `area`（店の地域名・最寄り駅）を足し、置くシートのエリアに入れるようにした（利用者の要望） | 本番での試し |
 | 2026-11-24 | 入口を「AIでお店を探す」のカード（行きたいの欄の頭）に改めた | T-55（docs/specs/T-55-availability-week-grid.md） |
 | 2026-11-29 | モデルの ID の上限を100文字から64文字にした（65文字以上だと `wish_suggest_call` から `model` が落ちるため） | T-64（docs/specs/T-64-log-allowlist.md） |
+| 2026-11-29 | 1人の上限と `quota` を `user_id` ではなく `subject_key`（ログインの身元の HMAC。`LIMIT_KEY`）で数えることにし、列・索引・設定値を足した。`quota` にも `requireActiveSession` | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | 入口・画面・入力と候補の形・Claude への指示とモデルを T-76 に置き換えた（状態の行に書いた） | T-76（docs/specs/T-76-wish-connect-place.md） |
+| 2026-12-02 | 回数の記録の掃除の step の名前（`cleanup_wish_suggestion_attempts`）と、上限いっぱいで `cleanup_capped` を出すことを書いた | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 6.」） |

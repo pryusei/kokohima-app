@@ -1,5 +1,3 @@
-import { useEffect } from "react";
-
 // プライバシー ポリシーと利用規約の共通の値（docs/specs/T-19-privacy-terms.md「2.」「5.」）
 
 /**
@@ -47,15 +45,3 @@ export const TERMS_REVISION_CHANGES: readonly string[] | null = [
 ];
 
 export const CONTACT_EMAIL = "ops@kokohima.app";
-
-const APP_TITLE = "ここ暇";
-
-/** 開いている間だけ、タブの題を「<題>｜ここ暇」にする。離れたら「ここ暇」に戻す */
-export function useDocumentTitle(title: string) {
-  useEffect(() => {
-    document.title = `${title}｜${APP_TITLE}`;
-    return () => {
-      document.title = APP_TITLE;
-    };
-  }, [title]);
-}

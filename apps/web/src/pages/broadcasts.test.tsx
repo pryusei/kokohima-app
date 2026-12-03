@@ -16,9 +16,9 @@ const friend = (n: number, name = `友${n}`) => ({
   friendsSince: "2026-10-07T00:00:00.000Z",
 });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const broadcast = (over: Record<string, unknown> = {}) => ({
   id: ID,
@@ -87,8 +87,9 @@ describe("募集の作成", () => {
     const post = calls.find((c) => c.url === "/api/v1/broadcasts" && c.init.method === "POST");
     expect(JSON.parse(String(post?.init.body))).toMatchObject({
       recipientIds: [uuid(1), uuid(2)],
-      startsAt: "2026-10-10T01:15:00.000Z",
-      endsAt: "2026-10-10T03:15:00.000Z",
+      // 初めの値は今日の、今（東京 9:00）より後に始まる最初の時間帯プリセット（昼 11:00〜15:00。docs/specs/T-66-invites-and-form.md「6.」）
+      startsAt: "2026-10-10T02:00:00.000Z",
+      endsAt: "2026-10-10T06:00:00.000Z",
       expiresIn: "until_start",
     });
   });
@@ -97,15 +98,17 @@ describe("募集の作成", () => {
   it("「昼・夕方・夜」はチップ。押すとそのチップだけが選ばれ、時刻を変えると外れる。終了 24:00 のプリセットも選ばれる", async () => {
     newPage("", [friend(1), friend(2)], {
       "/api/v1/me/presets": json({
-        day: { start: "11:00", end: "15:00" },
-        evening: { start: "16:00", end: "19:00" },
-        night: { start: "20:00", end: "24:00" },
+        day: { start: "11:00", end: "15:00", label: "day" },
+        evening: { start: "16:00", end: "19:00", label: "evening" },
+        night: { start: "20:00", end: "24:00", label: "night" },
       }),
     });
     renderApp();
     await screen.findByRole("list", { name: "宛先" });
     const chip = (name: string) => screen.getByRole("button", { name });
-    for (const name of ["昼", "夕方", "夜"]) expect(chip(name)).toHaveAttribute("aria-pressed", "false");
+    // 初めは次の時間帯プリセット（昼）が選ばれている（docs/specs/T-66-invites-and-form.md「6.」）
+    expect(chip("昼")).toHaveAttribute("aria-pressed", "true");
+    for (const name of ["夕方", "夜"]) expect(chip(name)).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(chip("夕方"));
     expect(chip("夕方")).toHaveAttribute("aria-pressed", "true");
     expect(chip("昼")).toHaveAttribute("aria-pressed", "false");
@@ -259,5 +262,23 @@ describe("募集の詳細の見出し（docs/specs/T-56-motion.md「V-1」）", 
     expect(within(row).getByText("暇な人いる？")).toBeVisible();
     expect(row.parentElement).toBe(name.parentElement);
     expect([...(name.parentElement?.parentElement?.children ?? [])]).not.toContain(badge);
+  });
+});
+
+// 学生の時間帯（docs/specs/T-41-student-presets.md「振る舞い 4.」）
+describe("募集の作成のプリセットのボタン（T-41）", () => {
+  it("ボタンの文字は今の各行の名前で、押すとその行の時刻が入る", async () => {
+    newPage("", [friend(1), friend(2)], {
+      "/api/v1/me/presets": json({
+        day: { start: "11:00", end: "15:00", label: "day" },
+        evening: { start: "15:30", end: "18:00", label: "after_school" },
+        night: { start: "18:30", end: "20:30", label: "after_club" },
+      }),
+    });
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "放課後" }));
+    expect(screen.getByLabelText("開始")).toHaveValue("15:30");
+    expect(screen.getByLabelText("終了")).toHaveValue("18:00");
+    expect(screen.getByRole("button", { name: "部活のあと" })).toBeVisible();
   });
 });

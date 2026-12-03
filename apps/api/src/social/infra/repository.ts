@@ -210,26 +210,36 @@ function ringConnectionsPurgeStatement(d1: D1Database, a: string, b: string) {
 
 /**
  * 両方向の行を消す。閲覧者側の行がなければ false（友達でない）。
- * also は同じ batch（トランザクション）で走らせる、ほかのコンテキストの文（公開設定の「見せる」の行を消す文。T-17「7.」）
+ * also は同じ batch（トランザクション）で走らせる、ほかのコンテキストの文（公開設定の「見せる」の行を消す文。T-17「7.」）。
+ * before は友達の行を消す文より前に走らせる文（輪の中の解除の記録。友達だった組だけを書くため。T-89「データ」）
  */
-export async function deleteFriendship(d1: D1Database, userId: string, friendId: string, also: D1PreparedStatement[] = []) {
-  const [mine] = await d1.batch([
+export async function deleteFriendship(
+  d1: D1Database,
+  userId: string,
+  friendId: string,
+  also: D1PreparedStatement[] = [],
+  before: D1PreparedStatement[] = [],
+) {
+  const results = await d1.batch([
+    ...before,
     d1.prepare("DELETE FROM friendships WHERE user_id = ?1 AND friend_id = ?2").bind(userId, friendId),
     d1.prepare("DELETE FROM friendships WHERE user_id = ?1 AND friend_id = ?2").bind(friendId, userId),
     ringConnectionsPurgeStatement(d1, userId, friendId),
     ...also,
   ]);
-  return mine?.meta.changes === 1;
+  return results[before.length]?.meta.changes === 1;
 }
 
 /**
  * 退会（T-16 入口を止める段）：本人の招待リンクと、両方向の友達の行と、両方向のブロックの行（T-33）を消す文。
- * 輪（T-38）：作った輪（入っていた人の一覧から消え、リンクは404）と、入っていた輪の行と、輪でできた組の記録も消す
+ * 輪（T-38）：作った輪（入っていた人の一覧から消え、リンクは404）と、入っていた輪の行と、輪でできた組の記録も消す。
+ * 本人が入った組の輪の中の解除の記録（T-89）も消す（作った輪の記録は rings の削除の CASCADE で消える）
  * （users の行は退会でも残るので、CASCADE には頼らない）
  */
 export function withdrawalPurgeStatements(d1: D1Database, userId: string): D1PreparedStatement[] {
   return [
     d1.prepare("DELETE FROM invite_links WHERE owner_id = ?").bind(userId),
+    d1.prepare("DELETE FROM ring_unfriended_pairs WHERE user_low = ?1 OR user_high = ?1").bind(userId),
     d1.prepare("DELETE FROM ring_connections WHERE ring_id IN (SELECT id FROM rings WHERE owner_id = ?1) OR user_id = ?1 OR friend_id = ?1").bind(userId),
     d1.prepare("DELETE FROM ring_members WHERE ring_id IN (SELECT id FROM rings WHERE owner_id = ?1) OR user_id = ?1").bind(userId),
     d1.prepare("DELETE FROM rings WHERE owner_id = ?").bind(userId),
@@ -249,10 +259,19 @@ export async function isBlockedEitherWay(d1: D1Database, a: string, b: string) {
 /**
  * ブロックの行を書き（すでにあれば最初の時刻のまま）、両方向の友達の行を消す。also は同じ batch で走らせる文
  * （公開設定の「見せる」の行を消す文。友達の解除と同じ。T-17「7.」）。どちらかが退会していればブロックの行は書かない
- * （退会の削除はもう済んでいて、書くと消えずに残るため。同じ文の中で確かめる）
+ * （退会の削除はもう済んでいて、書くと消えずに残るため。同じ文の中で確かめる）。
+ * before はブロックの行を書く文より前に走らせる文（輪の中の解除の記録。T-89「データ」）
  */
-export async function blockInBatch(d1: D1Database, blockerId: string, blockedId: string, now: number, also: D1PreparedStatement[] = []) {
+export async function blockInBatch(
+  d1: D1Database,
+  blockerId: string,
+  blockedId: string,
+  now: number,
+  also: D1PreparedStatement[] = [],
+  before: D1PreparedStatement[] = [],
+) {
   await d1.batch([
+    ...before,
     d1
       .prepare(
         `INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at)

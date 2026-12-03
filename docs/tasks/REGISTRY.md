@@ -57,14 +57,14 @@
 | T-38 | 輪のリンク | 作業中 | docs/specs/T-38-ring-link.md・docs/tasks/T-38-ring-link.md | #186。仕様書 #258、実装PR #269 |
 | T-39 | LINE グループに貼る募集 | 予約 | | #187 |
 | T-40 | 「今ひま」ワンタップ | 済み | docs/specs/T-40-ima-hima.md | #188 |
-| T-41 | 学生向けの時間帯プリセット | 作業中 | docs/specs/T-41-student-presets.md | #189。仕様書PR |
+| T-41 | 学生向けの時間帯プリセット | 作業中 | docs/specs/T-41-student-presets.md | #189。仕様書 #250・実装 #275 |
 | T-42 | すべての断りに同じ一文 | 予約 | | #190 |
 | T-43 | 成立の演出（思い出カードは別に再検討） | 済み | docs/specs/T-43-meet-moment.md | #191 |
 | T-44 | ログインなしで読める紹介のページ | 作業中 | docs/specs/T-44-landing.md | #192・#199。仕様書 #219、実装PR #222 |
 | T-45 | インスタのストーリーズ・DM への共有 | 予約 | | #193 |
 | T-46 | 「この時間なら」のカードとフォーカスの輪 | 済み | docs/specs/T-46-countered-card-focus-ring.md | #194・#204 |
-| T-47 | アクセシビリティとトークンの直し | 作業中 | docs/specs/T-47-a11y.md | #195 |
-| T-48 | 公開の前に塞ぐ上限と秘匿の穴 | 作業中 | docs/specs/T-48-prelaunch-holes.md | #196 |
+| T-47 | アクセシビリティとトークンの直し | 作業中 | docs/specs/T-47-a11y.md | #195。仕様書 #252、実装PR #264 |
+| T-48 | 公開の前に塞ぐ上限と秘匿の穴 | 作業中 | docs/specs/T-48-prelaunch-holes.md | #196・仕様書 #245・実装 #271 |
 | T-49 | 性能の小さな直し | 済み | docs/specs/T-49-perf-small-fixes.md | #197・#206 |
 | T-50 | CI とマージの関門・この台帳 | 作業中 | docs/tasks/REGISTRY.md | #198 |
 | T-51 | BIMI（通知メールにロゴを出す） | 作業中（旧 T-26） | | #153 |
@@ -82,11 +82,12 @@
 | T-63 | 監査ログ（30日・追記専用） | 作業中 | docs/specs/T-63-audit-log.md | #41・仕様書 #249・実装 #265 |
 | T-64 | ログの許可リスト（共通のロガー） | 作業中 | docs/specs/T-64-log-allowlist.md | 仕様書 #251・実装 #263（issue #87。T-62 から番号を変えた） |
 | T-65 | 辛口レビューの小さな直し | 作業中 | docs/specs/T-65-review-small-fixes.md | 仕様書 #257、実装 #266 |
-| T-66 | 誘いタブと「みんな」の並び・誘うフォームの作り直し | 予約 | | #255 |
-| T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 作業中 | docs/specs/T-67-first-time-copy.md | #256。仕様書PR |
+| T-66 | 誘いタブと「みんな」の並び・誘うフォームの作り直し | 作業中 | docs/specs/T-66-invites-and-form.md | #255。仕様書 #273 |
+| T-67 | 初めての人が「使い方わかんない」で止まるところの文言と説明 | 作業中 | docs/specs/T-67-first-time-copy.md | #256。仕様書 #281・実装 #333 |
 | T-68 | グループ（T-38 の輪を続く集まりにする） | 作業中 | docs/specs/T-68-ring-group.md・docs/tasks/T-68-ring-group.md | #178・#260。仕様書PR |
 | T-69 | 会いたいの両想い（おたがい押していたときだけ知らせる） | 作業中 | docs/specs/T-69-mutual-meet-want.md・docs/tasks/T-69-mutual-meet-want.md | #259。仕様書 #268（T-68 から番号を変えた） |
-| T-70 | 募集の outbox の行の ID を UUID の形にそろえる | 作業中 | docs/specs/T-70-outbox-uuid.md・docs/tasks/T-70-outbox-uuid.md | T-64 実装 #263 のレビュー。仕様書PR |
+| T-70 | 募集の outbox の行の ID を UUID の形にそろえる | 作業中 | docs/specs/T-70-outbox-uuid.md・docs/tasks/T-70-outbox-uuid.md | T-64 実装 #263 のレビュー。仕様書 #279・実装 #332 |
+| T-71 | 掃除の上限の監視とテストの一覧の漏れを直す | 作業中 | docs/specs/T-71-cleanup-monitor-lists.md・docs/tasks/T-71-cleanup-monitor-lists.md | 仕様書 #280・実装 #336 |
 | T-72 | iOS アプリの土台（Capacitor・TestFlight・Universal Links） | 作業中 | docs/specs/T-72-ios-app.md・docs/tasks/T-72-ios-app.md | 仕様書 #291・実装PR① |
 | T-73 | iOS アプリのログイン（Sign in with Apple を戻す・Universal Links を有効にする） | 予約 | | #291 で予約 |
 | T-74 | iOS アプリのプッシュ（APNs） | 予約 | | #291 で予約 |
@@ -104,7 +105,7 @@
 | T-86 | 暇つぶしガチャを「条件を選んで自分で回す」にする | 作業中 | docs/specs/T-86-gacha-spin.md | 司令塔の依頼（オーナーの指示）。T-84 の変更 |
 | T-87 | 検索とリンクの見え方の土台（robots.txt・sitemap.xml・404・OGP） | 作業中 | docs/specs/T-87-seo-basics.md | 司令塔のリレー（オーナーの指示・最優先）。T-82 決めたこと6 の OGP もここで実装 |
 | T-88 | 撮影用のローカル環境と見本のデータ | 作業中 | docs/specs/T-88-demo-env.md | 司令塔の依頼（動画の実機パートの素材を今のアプリで撮るため）。マージはオーナー |
-| T-89 | 輪に入り直して解除した相手と友達に戻る穴と、公開の照会が失効したセッションを確かめない穴 | 作業中 | docs/specs/T-89-ring-rejoin-session.md | コードの見直し（T-38・T-48 の続き）。仕様書PR |
+| T-89 | 輪に入り直して解除した相手と友達に戻る穴と、公開の照会が失効したセッションを確かめない穴 | 作業中 | docs/specs/T-89-ring-rejoin-session.md | コードの見直し（T-38・T-48 の続き）。仕様書は #322 でマージ済み。実装PR |
 
 ## 重なり（番号が2回使われたもの）
 

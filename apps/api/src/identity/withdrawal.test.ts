@@ -226,7 +226,7 @@ describe("入口を止める段", () => {
 });
 
 describe("退会のあと", () => {
-  it("残っているアクセストークンでは書き込めず、更新用トークンも使えない。GET /me は404", async () => {
+  it("残っているアクセストークンでは書き込めず、更新用トークンも使えない。GET /me も401（T-48「4.」）", async () => {
     const a = await u.user();
     const b = await u.user();
     await u.befriend(a, b);
@@ -255,7 +255,7 @@ describe("退会のあと", () => {
       expect((await u.call(method, path, { token: a.token, body })).status, `${method} ${path}`).toBe(401);
     }
     expect((await h.refresh(a.refreshToken)).status).toBe(401);
-    expect((await u.call("GET", "/api/v1/me", { token: a.token })).status).toBe(404);
+    expect((await u.call("GET", "/api/v1/me", { token: a.token })).status).toBe(401);
     expect(await count("presets WHERE user_id = ?", a.id)).toBe(0);
     expect(await meetupStatus(meetupId)).toBe("confirmed");
   });

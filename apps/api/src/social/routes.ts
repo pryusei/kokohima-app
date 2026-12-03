@@ -12,7 +12,7 @@ import {
 import { Hono, type Context } from "hono";
 import * as z from "zod";
 import type { AppEnv } from "../env";
-import { optionalViewerId, requireActiveSession, requireAuth, requireSameOrigin } from "../identity/middleware";
+import { optionalActiveViewerId, requireActiveSession, requireAuth, requireSameOrigin } from "../identity/middleware";
 import {
   clearInviteCookie,
   clearRingCookie,
@@ -58,7 +58,7 @@ export function socialRoutes() {
     return c.json(result.link, 201);
   });
 
-  app.get("/invite-links", requireAuth, async (c) => {
+  app.get("/invite-links", requireAuth, requireActiveSession, async (c) => {
     const query = listQuerySchema.safeParse(c.req.query());
     if (!query.success) return validationFailed(c, query.error);
     try {
@@ -78,8 +78,9 @@ export function socialRoutes() {
     if (!body.success) return validationFailed(c, body.error);
     // 本文のトークン（最初に開いたとき）か、招待Cookieのトークン（ログインをはさんだ後）
     const token = body.data.token ?? getInviteCookie(c);
-    // ログインしていれば、発行者との間のブロックを確かめる（使えないリンクと同じ404。T-33）
-    const found = await social.lookupInvite(ctx(c), token, (await optionalViewerId(c)) ?? undefined);
+    // ログインしていれば、発行者との間のブロックを確かめる（使えないリンクと同じ404。T-33）。
+    // 失効・退会したセッションのアクセストークンは未ログインと同じ（docs/specs/T-89-ring-rejoin-session.md 決めたこと7）
+    const found = await social.lookupInvite(ctx(c), token, (await optionalActiveViewerId(c)) ?? undefined);
     if (!found || !token) {
       clearInviteCookie(c);
       return notFound(c);
@@ -152,8 +153,9 @@ export function socialRoutes() {
       if (!body.success) return validationFailed(c, body.error);
       // 本文のトークン（最初に開いたとき）か、輪のCookieのトークン（ログインをはさんだ後）
       const token = body.data.token ?? getRingCookie(c);
-      // Bearer は外された人・ブロック・alreadyMember・members の除外にだけ使う。正しくなければ未ログインと同じ
-      const found = await rings.lookupRing(ctx(c), token, (await optionalViewerId(c)) ?? undefined);
+      // Bearer は外された人・ブロック・解除の記録・alreadyMember・members の除外にだけ使う。
+      // 正しくない・セッションが失効している（ログアウト・退会のあと）なら未ログインと同じ（docs/specs/T-89-ring-rejoin-session.md 決めたこと7）
+      const found = await rings.lookupRing(ctx(c), token, (await optionalActiveViewerId(c)) ?? undefined);
       if (!found || !token) {
         clearRingCookie(c);
         return notFound(c);
@@ -217,7 +219,7 @@ export function socialRoutes() {
     return c.body(null, 204);
   });
 
-  app.get("/friends", requireAuth, async (c) => {
+  app.get("/friends", requireAuth, requireActiveSession, async (c) => {
     const query = listQuerySchema.safeParse(c.req.query());
     if (!query.success) return validationFailed(c, query.error);
     try {
@@ -228,7 +230,7 @@ export function socialRoutes() {
     }
   });
 
-  app.get("/friends/:friendId", requireAuth, async (c) => {
+  app.get("/friends/:friendId", requireAuth, requireActiveSession, async (c) => {
     const friendId = uuid.safeParse(c.req.param("friendId"));
     if (!friendId.success) return notFound(c);
     const friend = await social.getFriend(ctx(c), c.var.viewer.userId, friendId.data);
@@ -258,7 +260,7 @@ export function socialRoutes() {
     return ok ? c.body(null, 204) : notFound(c);
   });
 
-  app.get("/blocks", requireSafetyOpen, requireAuth, async (c) => {
+  app.get("/blocks", requireSafetyOpen, requireAuth, requireActiveSession, async (c) => {
     const query = listQuerySchema.safeParse(c.req.query());
     if (!query.success) return validationFailed(c, query.error);
     try {

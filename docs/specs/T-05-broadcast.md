@@ -92,7 +92,7 @@
 - 1つの batch で次を行う（宛先のIDは JSON の配列 `?r` 1つで渡す）
   1. `INSERT INTO broadcasts ... SELECT ... WHERE (SELECT COUNT(*) FROM json_each(?r) j WHERE 両方向の友達) = json_array_length(?r) AND (直近24時間の誘い＋募集の数) < 20`
   2. `INSERT INTO broadcast_recipients SELECT ?id, j.value, ?now FROM json_each(?r) j WHERE EXISTS (SELECT 1 FROM broadcasts WHERE id = ?id)`
-  3. outbox に宛先ごとに1行の `BroadcastSent`（`INSERT INTO outbox SELECT ... FROM broadcast_recipients WHERE broadcast_id = ?id`）。payload は T-04 と同じく受け取り手1人の形 `{ userId: 宛先, broadcastId, actorId: 募集者, occurredAt }`
+  3. outbox に宛先ごとに1行の `BroadcastSent`（`INSERT INTO outbox SELECT ... FROM broadcast_recipients WHERE broadcast_id = ?id`）。payload は T-04 と同じく受け取り手1人の形 `{ userId: 宛先, broadcastId, actorId: 募集者, occurredAt }`。行の `id` はアプリ側で宛先ごとに `crypto.randomUUID()` で作り、`[{ userId, id }]` の JSON で bind して、`json_each` を `user_id` で突き合わせて入れる（ほかの outbox の行と同じ UUID の形。docs/specs/T-70-outbox-uuid.md）
 - 0行なら判定の順番で読み直し、どれにも当てはまらなければ1回だけやり直す（T-04 の `attemptSend` を誘いと募集で共通にする。募集には「同じ誘い」の判定がないので、その項目は常に偽）
 - T-04 の誘いの送信（`insertInvite`・`diagnoseSend`）も、上限の件数と `Retry-After` の元になるいちばん古い送信を、`direct_invites` と `broadcasts` の両方から数えるように変える
 - 返事の期限は T-04 と同じ（選んだ時間と開始日時の早いほう）
@@ -160,7 +160,7 @@
 
 ### 画面（仮。最終的なデザインはデザインのタスクで差し替える）
 - 最終的な見た目と画面のつながりは T-11（docs/specs/T-11-design.md）で置き換えた。下の記述は機能の決まりとして残し、置き場所が変わったものは注記する。
-- 誘いタブ（`/invites`）に「募集」を足す（受信・送信・募集・決まった）。「募集」は「自分の募集」と「受け取った募集」の2つの一覧に分ける（API の `box` に合わせる）
+- 誘いタブ（`/invites`）に「募集」を足す（受信・送信・募集・決まった）。「募集」は「自分の募集」と「受け取った募集」の2つの一覧に分ける（API の `box` に合わせる）。T-66 で、受け取った募集は「受信」に移し、「募集」は自分の募集だけにした（docs/specs/T-66-invites-and-form.md「1.」）
 - 募集の作成（`/broadcasts/new`）：宛先（友達の一覧からチェック。初期値は全員。友達が100人を超えるときは一覧の先頭から100人を選んだ状態で開き、「一度に送れるのは100人までです」と出す。1人以下では送れない）、日付と開始・終了（またはプリセット）、エリア、ひとこと、リンク、期限。誘いタブと友達タブから開ける。`?wish=<id>` で、自分の行きたいのひとこと・エリア・リンクを入れた状態で開く（`?from` があれば使わない。T-22）
 - 募集の詳細（`/broadcasts/{id}`）：
   - リンクは T-04 の誘いの詳細と同じく、プレビュー（T-08）の `linkPreview.status` が `ok` ならカード、それ以外はドメインだけ
@@ -177,6 +177,7 @@
 - 閲覧者IDの使い方：すべて `requireAuth` の閲覧者IDを使う。募集は `WHERE id = ? AND (owner_id = :viewer OR EXISTS (宛先に :viewer))`、応じる・やめるは宛先として、決めるは `owner_id = :viewer` で SQL で絞って取得・更新する
 - 応答者の秘匿（要求定義書「認可と情報の秘匿」、invitation-domain の不変条件）：
   - 決める前は、応じた人の名前・ID をどの API でも返さない（募集者にも人数だけ）。宛先は2人以上（決定事項7）。2人とも応じたことが人数でわかるのは受け入れる
+  - 受け入れるリスク（docs/specs/T-48-prelaunch-holes.md「振る舞い 6.」・決めたこと5）：募集者が自分の別のアカウントを宛先に入れ、そのアカウントでは応じないでおけば、人数の増減から、ほかの1人が応じたかを推せる。人数は募集者が「決める」かを判断するための働きそのもので、別のアカウントを作って宛先に入れる手間があり、分かるのも「応じたかどうか」だけなので、塞がない（決定事項7と同じ考え方）
   - 予定の参加者でない宛先の人が受け取る `broadcastSchema` と、応じる・やめるの応答（本文とコード）は、ほかの人の応答と決定で変わらない（決定事項6）
   - 決めた後、名前を見られるのは成立した予定の参加者だけ
 - 名前の開示は友達関係によらない：成立した予定の参加者どうしは、友達でなくても互いの公開プロフィールを見られる（F-11「決めるで応じた人全員へ名前を開示」。CLAUDE.md の「友達関係の条件を SQL に組み込む」の例外で、条件は「同じ予定の参加者であること」を SQL に組み込む）
@@ -241,6 +242,9 @@
 | 2026-11-23 | 募集の作成画面の `?wish=`（T-22）を足した | T-22 実装PR（docs/specs/T-22-wishlist.md） |
 | 2026-11-24 | ブロックしても、すでにある募集への応答を変えないこと（解除と同じ）と、届いた募集の「…」を足した | T-33 実装PR（docs/specs/T-33-block-report.md） |
 | 2026-11-24 | 画面に、決めたときの成立の演出と3人以上の並べ方（T-43）を足した | T-43 実装PR（docs/specs/T-43-meet-moment.md） |
+| 2026-11-29 | 「認可と秘匿」に、別のアカウントを宛先に入れて人数から応じたかを推せることを、受け入れるリスクとして書いた | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | 送信上限の数え方に、誘いのリンクの作成と `from_link = 0` を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 画面の文言：誘いタブの「成立」と `decided` の状態を「決まった」にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「7.」） |
 | 2026-11-29 | 募集者が退会したときは、期限前の `decided` の募集も期限が退会の時刻になることを「状態」と「データ」の退会の行に足した | T-16 決定事項11 の実装（pryusei/kokohima-app#112） |
+| 2026-11-29 | 受け取った募集を誘いタブの「受信」に移した | T-66 実装PR（docs/specs/T-66-invites-and-form.md「1.」） |
+| 2026-12-02 | 作成の batch の「3.」に、`BroadcastSent` の行の `id` を `crypto.randomUUID()` で作って bind することを足した | T-70 実装PR（docs/specs/T-70-outbox-uuid.md） |
