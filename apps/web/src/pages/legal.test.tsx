@@ -889,7 +889,7 @@ describe("グループの中の解除の記録の本文（T-89・T-68）", () =>
     // 11.の英語の段落は Google から受け取った情報だけの要約なので、グループのことは書かない
     expect(clause("11. Google から受け取った情報の扱い").textContent).not.toMatch(/輪|グループ|\bring\b|\bgroup\b|unfriend/i);
     // 予告なし（T-19 決めたこと17）。改定日はマージしてデプロイする日
-    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月2日");
+    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月3日");
     expect(REVISION_NOTICE_LINE).toBeNull();
   });
 });
