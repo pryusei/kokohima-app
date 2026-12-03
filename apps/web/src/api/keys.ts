@@ -16,7 +16,8 @@ export const keys = {
     mine: (from: string) => ["availability", "mine", from] as const,
     rules: () => ["availability", "rules"] as const,
     presets: () => ["availability", "presets"] as const,
-    everyone: (from: string) => ["availability", "everyone", from] as const,
+    // グループで絞るときは ringId をキーの最後に足す（グループで絞らないときは "all"。docs/specs/T-68-ring-group.md「4.」）
+    everyone: (from: string, ringId?: string) => ["availability", "everyone", from, ringId ?? "all"] as const,
     friend: (id: string, from: string) => ["availability", "friend", id, from] as const,
     /** カレンダーの空きの候補。自分の枠が変わると候補も変わるので availability の下に置く */
     calendarFree: (from: string) => ["availability", "calendar-free", from] as const,
@@ -68,7 +69,7 @@ export const keys = {
   linkInvites: {
     list: () => ["link-invites", "list"] as const,
   },
-  // 輪（docs/specs/T-38-ring-link.md）。入る・外す・抜ける・止めるで一覧と輪の人が変わるので、まとめて無効にできるよう all を持つ
+  // グループ（docs/specs/T-38-ring-link.md・T-68-ring-group.md）。入る・外す・抜ける・止める・名前・なくすで一覧と人が変わるので、まとめて無効にできるよう all を持つ
   rings: {
     all: () => ["rings"] as const,
     list: () => ["rings", "list"] as const,

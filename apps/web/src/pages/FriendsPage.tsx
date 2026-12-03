@@ -1,10 +1,11 @@
-import { friendPageSchema, inviteLinkPageSchema, ringPageSchema, type Friend, type InviteLink } from "@kokohima/shared";
+import { friendPageSchema, inviteLinkPageSchema, type Friend, type InviteLink } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type RefObject } from "react";
 import { apiGet, apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { InviteLinkSheet } from "../account/InviteLinkSheet";
 import { RingLinkSheet } from "../account/RingLinkSheet";
+import { ringListQuery } from "../rings/queries";
 import { formatDate, localDateOf } from "../availability/format";
 import { displayNameOf } from "../account/me";
 import { Avatar } from "../ui/Avatar";
@@ -17,7 +18,7 @@ import { Section, TabScreen } from "../ui/Navigation";
 import { markCreatedRow, MotionRow, useRowExits } from "../ui/RowMotion";
 import { Switch } from "../ui/Switch";
 
-// 友達タブ（docs/specs/T-02-friends.md「画面」、キャンバス「7 友達」「17 招待リンクの発行」）。輪のリンクと節「輪」（docs/specs/T-38-ring-link.md）
+// 友達タブ（docs/specs/T-02-friends.md「画面」、キャンバス「7 友達」「17 招待リンクの発行」）。グループのリンクと節「グループ」（docs/specs/T-38-ring-link.md・T-68-ring-group.md）
 
 type FriendPage = { items: Friend[]; nextCursor: string | null };
 
@@ -127,18 +128,18 @@ function ActiveInviteLinks({ friendsHeading }: { friendsHeading: RefObject<HTMLH
   );
 }
 
-/** 節「輪」：入っている輪があるときだけ（docs/specs/T-38-ring-link.md「振る舞い 8.」）。押すと輪の画面 */
+/** 節「グループ」：入っているグループがあるときだけ（docs/specs/T-38-ring-link.md「振る舞い 8.」）。押すとグループの画面 */
 function MyRings() {
-  const rings = useQuery({ queryKey: keys.rings.list(), queryFn: () => apiGet("/api/v1/rings?limit=50", ringPageSchema) });
+  const rings = useQuery(ringListQuery());
   if (!rings.data || rings.data.items.length === 0) return null;
   return (
-    <Section title="輪">
-      <ul aria-label="輪" className="rounded-l bg-surface px-4 shadow-card">
+    <Section title="グループ">
+      <ul aria-label="グループ" className="rounded-l bg-surface px-4 shadow-card">
         {rings.data.items.map((ring) => (
           <li key={ring.id} className="border-b border-line last:border-b-0">
             <Link to={`/rings/${ring.id}`} className="flex min-h-11 items-center justify-between gap-2 py-2 text-ink no-underline">
               <span className="min-w-0 flex-1 truncate">{ring.name}</span>
-              {ring.isOwner && <Badge tone="quiet">作った輪</Badge>}
+              {ring.isOwner && <Badge tone="quiet">作ったグループ</Badge>}
               <span aria-hidden="true">›</span>
             </Link>
           </li>
@@ -160,7 +161,7 @@ export function FriendsPage() {
         招待リンクを作る
       </Button>
       <Button block onClick={() => setRinging(true)}>
-        輪のリンクを作る
+        グループのリンクを作る
       </Button>
       <Section title="友達一覧" aside={friends.data ? `${friends.data.items.length}人` : undefined} headingRef={friendsHeading}>
         {friends.isPending && <Loading variant="list" />}
