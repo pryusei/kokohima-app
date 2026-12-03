@@ -14,6 +14,8 @@ export const SPA_EXACT_PATHS = [
   "/invite",
   "/kokodou",
   "/ring",
+  // グループのリンクの受け口（画面の言葉に合わせて /group。前に作った /ring も開く。docs/specs/T-68-ring-group.md 決めたこと2）
+  "/group",
   "/privacy",
   "/terms",
   "/welcome",

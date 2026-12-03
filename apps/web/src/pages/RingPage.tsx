@@ -19,8 +19,8 @@ import { Switch } from "../ui/Switch";
 import { AboutLink, readAndClearInviteToken } from "./InvitePage";
 import { LegalLinks } from "./LegalDocument";
 
-// 輪のリンクの受け口（docs/specs/T-38-ring-link.md「振る舞い 10.」）。/invite と同じく、ログインの振り分けと名前の画面より前に描画する。
-// トークンはURLのフラグメントから読んだらすぐ消し、ブラウザのストレージには置かない（サーバーが輪のCookieで持ち越す）
+// グループのリンクの受け口（docs/specs/T-38-ring-link.md「振る舞い 10.」。画面の言葉は「グループ」。T-68 決めたこと2）。/group と、前に作った /ring で開く。/invite と同じく、ログインの振り分けと名前の画面より前に描画する。
+// トークンはURLのフラグメントから読んだらすぐ消し、ブラウザのストレージには置かない（サーバーがグループのCookieで持ち越す）
 
 type State =
   | { kind: "loading" }
@@ -41,7 +41,7 @@ const quiet = (children: ReactNode) => (
   </p>
 );
 
-/** 輪の人の行（アイコン・名前）。checkbox を渡すとチェックつき */
+/** グループの人の行（アイコン・名前）。checkbox を渡すとチェックつき */
 function PersonRow({
   name,
   avatarUrl,
@@ -145,7 +145,7 @@ export function RingPage() {
         return;
       }
     }
-    // 輪の人がまだいなくても、スイッチがオンなら、あとから入る人の一覧に出る
+    // グループの人がまだいなくても、スイッチがオンなら、あとから入る人の一覧に出る
     const memberRefs = connect ? ring.members.filter((m) => !unchecked.has(m.ref)).map((m) => m.ref) : [];
     try {
       const res = await apiFetch("/api/v1/rings/join", {
@@ -182,7 +182,7 @@ export function RingPage() {
       {state.kind === "network" &&
         quiet(
           <>
-            通信できませんでした。輪に入れているか、<a className="text-link underline" href="/friends">友達タブ</a>で確かめてください。
+            通信できませんでした。グループに入れているか、<a className="text-link underline" href="/friends">友達タブ</a>で確かめてください。
           </>,
         )}
       {state.kind === "ready" && (
@@ -251,14 +251,14 @@ function RingContent({
     <>
       <div className="flex flex-col gap-1">
         <h1 className="text-xl font-bold">{ring.name}</h1>
-        <p className="text-ink-muted">{ownerName}さんの輪</p>
+        <p className="text-ink-muted">{ownerName}さんのグループ</p>
       </div>
       <ul aria-label="作った人" className="rounded-l bg-surface px-4 shadow-card">
         <PersonRow name={ring.owner.displayName} avatarUrl={ring.owner.avatarUrl} aside="作った人" />
       </ul>
       {ring.alreadyMember ? (
         <p role="status" className="rounded-m bg-surface-sunken px-4 py-3">
-          もうこの輪に入っています。<Link to={`/rings/${ring.ringId}`}>輪の画面へ</Link>
+          もうこのグループに入っています。<Link to={`/rings/${ring.ringId}`}>グループの画面へ</Link>
         </p>
       ) : (
         <>
@@ -268,14 +268,14 @@ function RingContent({
               onChange={setConnect}
               description="オンで入ると、このリンクを開いた人に、あなたの名前とアイコンが見えます。"
             >
-              この輪の人と友達になる
+              このグループの人と友達になる
             </Switch>
             {!connect ? (
               <Note>{ownerName}さんとだけ友達になります。</Note>
             ) : !hasMembers ? (
-              <Note>まだ輪の人はいません。このあと入る人がチェックを付けたまま入ると、その人と友達になります。</Note>
+              <Note>まだグループの人はいません。このあと入る人がチェックを付けたまま入ると、その人と友達になります。</Note>
             ) : (
-              <ul aria-label="輪の人" className="rounded-l bg-surface px-4 shadow-card">
+              <ul aria-label="グループの人" className="rounded-l bg-surface px-4 shadow-card">
                   {ring.members.map((m) => (
                     <PersonRow
                       key={m.ref}
@@ -307,7 +307,7 @@ function RingContent({
                   <input className={inputClass} value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
                 </Field>
                 <SendButton type="submit" variant="primary" block disabled={name.trim() === ""} pending={sending}>
-                  これで輪に入る
+                  これでグループに入る
                 </SendButton>
                 {nameFailed && (
                   <p role="status" className="text-s text-ink-muted">
@@ -317,7 +317,7 @@ function RingContent({
               </form>
             ) : (
               <SendButton variant="primary" block pending={sending} onClick={() => void join(ring)}>
-                輪に入る
+                グループに入る
               </SendButton>
             )
           ) : status === "checking" ? (
@@ -325,10 +325,10 @@ function RingContent({
           ) : (
             <>
               {token && (
-                <InAppBrowserNotice reopenHref={withOpenExternalBrowser(`/ring#${new URLSearchParams({ t: token })}`)} />
+                <InAppBrowserNotice reopenHref={withOpenExternalBrowser(`/group#${new URLSearchParams({ t: token })}`)} />
               )}
-              <p className="text-ink-muted">輪に入るには、ログインしてください。</p>
-              <LoginButtons returnTo="/ring" />
+              <p className="text-ink-muted">グループに入るには、ログインしてください。</p>
+              <LoginButtons returnTo="/group" />
               <AboutLink />
             </>
           )}

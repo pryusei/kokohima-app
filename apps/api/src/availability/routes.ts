@@ -3,6 +3,7 @@ import {
   createRecurrenceRuleRequestSchema,
   presetsInputSchema,
   rangeQuerySchema,
+  ringFilterQuerySchema,
   recurrenceExceptionRequestSchema,
 } from "@kokohima/shared";
 import { Hono, type Context } from "hono";
@@ -135,9 +136,13 @@ export function availabilityRoutes() {
   app.get("/friend-availabilities", rateLimit({ group: "friend_availabilities", limiter: "RL_USER", by: "user" }), async (c) => {
     const range = parseRange(c, 14);
     if ("error" in range) return validationFailed(c, range.error ?? null);
+    const filter = ringFilterQuerySchema.safeParse(c.req.query());
+    if (!filter.success) return validationFailed(c, filter.error);
     const cursor = range.cursor === undefined ? null : decodeCursor(range.cursor);
     if (range.cursor !== undefined && !cursor) return validationFailed(c, null);
-    const page = await av.friendAvailabilities(ctx(c), c.var.viewer.userId, range, cursor);
+    const page = await av.friendAvailabilities(ctx(c), c.var.viewer.userId, range, cursor, filter.data.ringId);
+    // グループに入っていない・存在しない（docs/specs/T-68-ring-group.md「API」）
+    if (!page) return notFound(c);
     return c.json({ items: page.items, nextCursor: page.next ? encodeCursor(page.next) : null });
   });
 

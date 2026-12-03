@@ -1,4 +1,4 @@
-import { createdRingSchema, RING_DEFAULTS, type CreatedRing } from "@kokohima/shared";
+import { createdRingSchema, renewedRingLinkSchema, RING_DEFAULTS } from "@kokohima/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, apiSend } from "../api/client";
@@ -9,26 +9,38 @@ import { Button, buttonClass, SendButton } from "../ui/Button";
 import { Note } from "../ui/feedback";
 import { Chip, ChipRow, Field, inputClass } from "../ui/form";
 
-// 輪のリンクのシート（docs/specs/T-38-ring-link.md「振る舞い 8.」）。URL を持たないシート（T-11）。友達タブの「輪のリンクを作る」から開く。
+// グループのリンクのシート（docs/specs/T-38-ring-link.md「振る舞い 8.」、docs/specs/T-68-ring-group.md「振る舞い 2.」）。URL を持たないシート（T-11）。
+// 友達タブの「グループのリンクを作る」から開くと、名前と期限を決めてグループを作る。
+// グループの画面の「新しいリンクを作る」から開くと（renew）、名前の欄なしで期限だけを選び、前のリンクは使えなくなる。
 // 作ったら名前・期限の欄と「リンクを作る」を隠し、「共有する」を主のボタンにする
 
-/** 「LINEで送る」の本文の文（名前・輪の名前は入れない） */
-export const RING_SHARE_LEAD = "ここ暇の輪に入ってね";
+/** 「LINEで送る」の本文の文（名前・グループの名前は入れない） */
+export const RING_SHARE_LEAD = "ここ暇のグループに入ってね";
 
-export function RingLinkSheet({ onClose }: { onClose: () => void }) {
+type Renew = { id: string; name: string; linkActive: boolean };
+
+export function RingLinkSheet({ onClose, renew }: { onClose: () => void; renew?: Renew }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [expiresInDays, setExpiresInDays] = useState<1 | 3 | 7>(RING_DEFAULTS.expiresInDays);
-  const [created, setCreated] = useState<CreatedRing | null>(null);
+  const [created, setCreated] = useState<{ name: string; url: string } | null>(null);
 
   const create = useMutation({
-    mutationFn: () => apiSend("POST", "/api/v1/rings", { name, expiresInDays }, createdRingSchema),
-    onSuccess: (ring) => {
-      setCreated(ring ?? null);
-      void queryClient.invalidateQueries({ queryKey: keys.rings.list() });
+    mutationFn: async () => {
+      if (renew) {
+        const link = await apiSend("POST", `/api/v1/rings/${renew.id}/link`, { expiresInDays }, renewedRingLinkSchema);
+        return link ? { name: renew.name, url: link.url } : null;
+      }
+      const ring = await apiSend("POST", "/api/v1/rings", { name, expiresInDays }, createdRingSchema);
+      return ring ? { name: ring.name, url: ring.url } : null;
+    },
+    onSuccess: (result) => {
+      setCreated(result);
+      void queryClient.invalidateQueries({ queryKey: keys.rings.all() });
     },
   });
   const rateLimited = create.error instanceof ApiError && create.error.status === 429;
+  const title = renew ? "新しいリンクを作る" : "グループのリンクを作る";
 
   const share = async (url: string) => {
     if (navigator.share) await navigator.share({ url }).catch(() => undefined);
@@ -39,11 +51,11 @@ export function RingLinkSheet({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <BottomSheet title="輪のリンクを作る" label="輪のリンクを作る" onClose={onClose}>
+    <BottomSheet title={title} label={title} onClose={onClose}>
       {created ? (
         <div className="flex flex-col gap-2">
           <p className="font-bold">{created.name}</p>
-          <input aria-label="輪のリンクのURL" readOnly className={`${inputClass} text-s`} value={created.url} />
+          <input aria-label="グループのリンクのURL" readOnly className={`${inputClass} text-s`} value={created.url} />
           <Button variant="primary" block onClick={() => void share(created.url)}>
             共有する
           </Button>
@@ -54,7 +66,7 @@ export function RingLinkSheet({ onClose }: { onClose: () => void }) {
           <a className={buttonClass("secondary", { block: true })} href={lineShareHref(created.url, RING_SHARE_LEAD)} target="_blank" rel="noopener noreferrer">
             LINEで送る
           </a>
-          <Note>このURLはこの画面でしか表示できません。今のうちに輪の人に送ってください。</Note>
+          <Note>このURLはこの画面でしか表示できません。今のうちにグループの人に送ってください。</Note>
         </div>
       ) : (
         <form
@@ -64,9 +76,13 @@ export function RingLinkSheet({ onClose }: { onClose: () => void }) {
             create.mutate();
           }}
         >
-          <Field label="輪の名前">
-            <input className={inputClass} value={name} maxLength={20} placeholder="地元の5人" onChange={(e) => setName(e.target.value)} />
-          </Field>
+          {renew ? (
+            <p className="font-bold">{renew.name}</p>
+          ) : (
+            <Field label="グループの名前">
+              <input className={inputClass} value={name} maxLength={20} placeholder="地元の5人" onChange={(e) => setName(e.target.value)} />
+            </Field>
+          )}
           <ChipRow label="使える期間">
             {([1, 3, 7] as const).map((d) => (
               <Chip key={d} selected={expiresInDays === d} onClick={() => setExpiresInDays(d)}>
@@ -74,8 +90,9 @@ export function RingLinkSheet({ onClose }: { onClose: () => void }) {
               </Chip>
             ))}
           </ChipRow>
-          <Note>リンクを持つ人に、輪の名前と、入っている人の名前とアイコンが見えます。</Note>
-          <SendButton type="submit" variant="primary" block disabled={name.trim() === ""} pending={create.isPending}>
+          <Note>リンクを持つ人に、グループの名前と、入っている人の名前とアイコンが見えます。</Note>
+          {renew?.linkActive && <Note>前のリンクは使えなくなります。入っている人はそのままです。</Note>}
+          <SendButton type="submit" variant="primary" block disabled={!renew && name.trim() === ""} pending={create.isPending}>
             リンクを作る
           </SendButton>
           {create.isError && (

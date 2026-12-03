@@ -41,7 +41,7 @@
   - `GET /me`・`PUT /me/avatar`・`PATCH /me` の自分
   - 閲覧者と友達である相手（`friendships` に `user_id = 閲覧者, friend_id = 相手` の行がある）
   - `POST /invite-links/lookup` の `inviter`（有効な招待リンクを示した人。T-02）と、`POST /invite-links/accept` の `friend`（受けた時点で友達になる）
-  - `POST /rings/lookup` の `owner` と `members`（有効な輪のリンクを示した人に見せる輪の人）と、`GET /rings/{id}/members`（作った人が見る輪の人）。identity の `getRingMemberProfiles`（T-38 決めたこと7）
+  - `POST /rings/lookup` の `owner` と `members`（有効な輪のリンクを示した人に見せる輪の人）と、`GET /rings/{id}/members`（入っている人が見るグループの人。T-68 決めたこと7）と `GET /rings/{id}` の `owner`。identity の `getRingMemberProfiles`（T-38 決めたこと7）
   - `POST /link-invites/lookup` の `inviter`（有効な誘いのリンクを示した人に、送り手のアイコン。T-37 決めたこと6。同じ `getInviterProfile` を使う）
 - 退会した人は今のとおり `null`（T-16）。
 - 対象の DTO：友達の一覧・友達の詳細・友達のここ暇（`friend`）・誘い（`counterpart`）・予定（`participants`）・募集（`owner`・`recipients`）・お知らせ（`actor`）・行きたい（`owner`・`excludedUsers`）・`meResponseSchema`・招待の受け口の `inviter`。
@@ -156,3 +156,4 @@
 | 2026-11-29 | `PUT /me/avatar` に1人1日10回の上限（`daily_counts`）と、429 のときの画面の文を足した | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | `avatarUrl` が入る相手に、輪のリンクの受け口と作った人の一覧を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | アイコンの URL が入る相手に、誘いのリンクの送り手（`POST /link-invites/lookup` の `inviter`）を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
+| 2026-11-29 | `avatarUrl` が入る相手に、グループに入っている人（グループの人の一覧と作った人）を足した | T-68 実装PR（docs/specs/T-68-ring-group.md） |

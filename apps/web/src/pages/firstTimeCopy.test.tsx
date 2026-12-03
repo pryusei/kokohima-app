@@ -154,8 +154,8 @@ describe("招待を開いた人の「ここ暇って？」（「10.」）", () =
     expect(screen.queryByRole("link", { name: "ここ暇って？" })).toBeNull();
   });
 
-  it("輪のリンク（/ring）の未ログインの受け口にも、ログインのボタンの下に同じリンク", async () => {
-    window.history.replaceState(null, "", "/ring#t=secret-ring-token");
+  it("グループのリンク（/group。T-38 の輪のリンク）の未ログインの受け口にも、ログインのボタンの下に同じリンク", async () => {
+    window.history.replaceState(null, "", "/group#t=secret-ring-token");
     mockFetch({
       "/api/v1/auth/refresh": json({}, 401),
       "/api/v1/rings/lookup": json({
