@@ -8,7 +8,9 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 画面 | コード | 意味 |
 | --- | --- | --- |
 | ここ暇 | Availability | 「誘っていい」という許可。保存は常に時刻の範囲 |
-| 時間帯プリセット | Preset | 昼・夕方・夜。入力のショートカットで、境界はユーザーごと |
+| 時間帯プリセット | Preset | 3つの時間帯（1・2・3行め＝`presetNameSchema` の day／evening／night）。入力のショートカットで、境界と名前はユーザーごと |
+| 時間帯の名前 | PresetLabel | 各行の名前。決まった10個（昼 `day`・夕方 `evening`・夜 `night`・昼休み `lunch_break`・3限のあと `after_3rd_period`・4限のあと `after_4th_period`・5限のあと `after_5th_period`・放課後 `after_school`・部活のあと `after_club`・バイトのあと `after_part_time_job`）から選ぶ。枠とくり返しには作ったときの名前を `presetLabel` で返す（`label` は昼・夕方・夜のときだけ。docs/specs/T-41-student-presets.md） |
+| 組（高校・大学・はじめの時間帯） | PRESET_GROUPS | 3行の名前と時刻をまとめて入れ替える設定の画面のボタン。保存しない（T-41） |
 | くり返し | RecurrenceRule | 毎週の基本暇。ルール＋例外の2層 |
 | 今ひま | FreeNow | 1回押すと今（15分で切り上げ）から3時間のここ暇を作る（`freeNow`。手動の枠の1つ。友達には作り方を返さない。docs/specs/T-40-ima-hima.md） |
 | 誘い（個別） | DirectInvite | 枠と重なれば kind=asobo（あそぼ）、重ならなければ kind=kokodou（ここどう？） |
@@ -39,6 +41,7 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 輪から外す | RingMemberRemoval | 作った人の操作。その輪でできた、その人との友達もなくなる。誰にも知らせない |
 | 輪から抜ける | RingLeave | 入った人の操作。友達はそのまま。あとから入る人と友達にならなくなる |
 | リンクを止める | RingRevoke | 作った人の操作。もう誰も入れない |
+| 輪の中の解除の記録 | RingUnfriendRecord（`ring_unfriended_pairs`） | 同じ輪にいる2人が解除・ブロックした組。その輪では2人はもう友達にならない（作った人との記録がある人は、その輪に入れない）。どちらがしたかは持たない（docs/specs/T-89-ring-rejoin-session.md） |
 | ブロック | Block | 相手を切る。友達の解除と同じことをし、ブロックの間はどちらの向きの招待リンクでも友達にならない（social。docs/specs/T-33-block-report.md）。相手には知らせない |
 | 通報 | Report | 運営に知らせる（contact。outbox の型は UserReported）。問い合わせと同じ Slack に届く。相手には知らせない |
 | 「…」のシート | PersonActions | 相手への操作（見せる／見せない → 友達を解除 → ブロック → 通報）。友達の詳細・届いた誘い・届いた募集から開く |

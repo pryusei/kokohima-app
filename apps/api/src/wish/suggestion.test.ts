@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { candidate, DEFAULT_REPLY, SHOP_A, SHOP_B } from "../../test/fake-claude";
 import { createHarness } from "../../test/identity-harness";
 import { makeUsers, type User } from "../../test/users";
-import { cleanupExpired } from "../jobs/dispatch";
+import { CLEANUP_BATCH, cleanupExpired } from "../jobs/dispatch";
 import {
   acceptCandidates,
   admission,
@@ -531,6 +531,38 @@ describe("掃除と退会", () => {
     h.clock.now += DAY;
     await cleanupExpired(h.ctx);
     expect(await attempts(a.id)).toHaveLength(0);
+  });
+
+  it("1回に1000行まで消し、上限いっぱいなら cleanup_capped（cleanup_wish_suggestion_attempts）を出す。残りは次の実行で（T-71）", async () => {
+    const logs: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    const capped = () =>
+      logs.flatMap((l) => {
+        const o = JSON.parse(l) as { event?: string; step?: string };
+        return o.event === "cleanup_capped" && o.step === "cleanup_wish_suggestion_attempts" ? [o] : [];
+      });
+    // ほかのテストで入った行を数えないよう、空にしてから入れる
+    await env.DB.prepare("DELETE FROM wish_suggestion_attempts").run();
+    const a = await u.user();
+    const old = h.clock.now - 10 * DAY;
+    for (let i = 0; i <= CLEANUP_BATCH; i += 500) {
+      await env.DB.batch(
+        Array.from({ length: Math.min(500, CLEANUP_BATCH + 1 - i) }, () =>
+          env.DB.prepare("INSERT INTO wish_suggestion_attempts (id, user_id, outcome, created_at) VALUES (?1, ?2, 'found', ?3)").bind(crypto.randomUUID(), a.id, old),
+        ),
+      );
+    }
+    const left = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM wish_suggestion_attempts").first<{ n: number }>())?.n ?? 0;
+    expect(await left()).toBe(CLEANUP_BATCH + 1);
+    await cleanupExpired(h.ctx);
+    expect(capped()).toEqual([{ event: "cleanup_capped", step: "cleanup_wish_suggestion_attempts", count: 1000 }]);
+    expect(await left()).toBe(1);
+    logs.length = 0;
+    await cleanupExpired(h.ctx);
+    expect(capped()).toEqual([]);
+    expect(await left()).toBe(0);
   });
 
   it("退会で本人とのつながりを切る（行は消さず、全体の1日の数は減らない）。退会してログインし直しても、全体の上限は戻らない", async () => {

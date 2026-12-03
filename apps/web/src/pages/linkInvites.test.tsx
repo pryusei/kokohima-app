@@ -10,9 +10,9 @@ const FRIEND_ID = "22222222-2222-4222-8222-222222222222";
 const LINK_ID = "77777777-7777-4777-8777-777777777777";
 const friend = { id: FRIEND_ID, displayName: "あき", avatarUrl: null, sharesMyAvailability: true, friendsSince: "2026-10-07T00:00:00.000Z" };
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 const linkInvite = (over: Record<string, unknown> = {}) => ({
   id: LINK_ID,
@@ -61,9 +61,9 @@ describe("誘いの作成：まだ使っていない人（リンクで送る）"
   it("?link=1 で選んだ状態で開き、いつも「ここどう？」。期限の「開始まで（最長7日）」と説明の1行", async () => {
     newPage("?link=1&startsAt=2026-10-10T10:00:00.000Z&endsAt=2026-10-10T14:00:00.000Z");
     renderApp();
-    const recipient = await screen.findByLabelText("相手");
-    await waitFor(() => expect(recipient).toHaveValue("link"));
-    expect(within(recipient).getByRole("option", { name: "まだ使っていない人（リンクで送る）" })).toBeInTheDocument();
+    // 相手は顔の列。最後の「まだ使っていない人（リンクで送る）」が選ばれている（docs/specs/T-66-invites-and-form.md「6.」）
+    const recipient = await screen.findByRole("radio", { name: "まだ使っていない人（リンクで送る）" });
+    await waitFor(() => expect(recipient).toHaveAttribute("aria-checked", "true"));
     expect(screen.getByText("ここどう？")).toBeVisible();
     expect(screen.getByText("最初に返事した1人と友達になります。")).toBeVisible();
     expect(within(screen.getByLabelText("返事の期限")).getByRole("option", { name: "開始まで（最長7日）" })).toBeInTheDocument();
@@ -74,7 +74,8 @@ describe("誘いの作成：まだ使っていない人（リンクで送る）"
       "/api/v1/link-invites": byMethod(json({ ...linkInvite(), shareUrl: SHARE_URL }, 201)),
     });
     renderApp();
-    await waitFor(() => expect(screen.getByLabelText("相手")).toHaveValue("link"));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "まだ使っていない人（リンクで送る）" })).toHaveAttribute("aria-checked", "true"));
+    await userEvent.click(screen.getByRole("button", { name: "＋ 場所やひとことを足す" }));
     await userEvent.type(screen.getByLabelText("ひとこと（任意）"), "ここどう？");
     await userEvent.click(screen.getByRole("button", { name: "誘う" }));
     const line = await screen.findByRole("link", { name: "LINEで送る" });
@@ -103,7 +104,7 @@ describe("誘いの作成：まだ使っていない人（リンクで送る）"
       "/api/v1/link-invites": byMethod(json({ ...linkInvite(), shareUrl: SHARE_URL }, 201)),
     });
     renderApp();
-    await waitFor(() => expect(screen.getByLabelText("相手")).toHaveValue("link"));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "まだ使っていない人（リンクで送る）" })).toHaveAttribute("aria-checked", "true"));
     await userEvent.click(screen.getByRole("button", { name: "誘う" }));
     const share = await screen.findByRole("button", { name: "共有する" });
     await waitFor(() => expect(share).toHaveFocus());
@@ -115,7 +116,7 @@ describe("誘いの作成：まだ使っていない人（リンクで送る）"
       "/api/v1/link-invites": byMethod(problem(429, "rate_limited")),
     });
     renderApp();
-    await waitFor(() => expect(screen.getByLabelText("相手")).toHaveValue("link"));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "まだ使っていない人（リンクで送る）" })).toHaveAttribute("aria-checked", "true"));
     await userEvent.click(screen.getByRole("button", { name: "誘う" }));
     const text = await screen.findByText("たくさん誘ったので、少し時間をおくか、返事のないリンクを無効にしてください");
     expect(text.className).toContain("text-ink-muted");

@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { expect, friendList, loginAs, newUser, sheet, test, uniqueName, type E2EUser } from "./fixtures";
+import { expect, friendList, loginAs, newUser, sheet, test, uniqueName, type E2EUser, fillDate, openExtras } from "./fixtures";
 
 // T-37 誘いから始まる招待（docs/specs/T-37-invite-from-invitation.md「E2Eテスト」）。WebKit（@iphone）では回さない
 // 日付は明日（Asia/Tokyo）を使う
@@ -12,11 +12,12 @@ function tomorrow() {
 async function createLinkInvite(a: E2EUser, message = "ここのカレーどう？") {
   await a.page.goto("/invites/new?link=1");
   const create = sheet(a.page, "誘う");
-  await expect(create.getByLabel("相手")).toHaveValue("link");
+  await expect(create.getByRole("radio", { name: "まだ使っていない人（リンクで送る）" })).toHaveAttribute("aria-checked", "true");
   await expect(create.getByText("最初に返事した1人と友達になります。")).toBeVisible();
-  await create.getByLabel("日付").fill(tomorrow());
+  await fillDate(create, tomorrow());
   await create.getByLabel("開始", { exact: true }).fill("19:00");
   await create.getByLabel("終了", { exact: true }).fill("21:00");
+  await openExtras(create);
   await create.getByLabel("エリア（任意）").fill("渋谷");
   await create.getByLabel("ひとこと（任意）").fill(message);
   await create.getByRole("button", { name: "誘う", exact: true }).click();

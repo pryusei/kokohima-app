@@ -1,7 +1,7 @@
 import {
   createAvailabilityRequestSchema,
   createRecurrenceRuleRequestSchema,
-  presetsSchema,
+  presetsInputSchema,
   rangeQuerySchema,
   recurrenceExceptionRequestSchema,
 } from "@kokohima/shared";
@@ -15,6 +15,7 @@ import { validationFailed } from "../http/validation";
 import { requireActiveSession, requireAuth } from "../identity/middleware";
 import { decodeCursor, encodeCursor } from "../shared/cursor";
 import * as av from "./application/availability";
+import type { Label } from "./domain/slots";
 import { DAY_MS } from "./domain/zonedTime";
 
 // ここ暇のAPI（docs/specs/T-03-availability.md「API」）
@@ -40,10 +41,10 @@ function parseRange(c: Context<AppEnv>, maxDays: number) {
   return { from, to, cursor: q.data.cursor } as const;
 }
 
-const slotDto = (s: { startsAt: number; endsAt: number; label: string | null }) => ({
+const slotDto = (s: { startsAt: number; endsAt: number; label: Label | null }) => ({
   startsAt: iso(s.startsAt),
   endsAt: iso(s.endsAt),
-  label: s.label,
+  ...av.labelFields(s.label),
 });
 
 export function availabilityRoutes() {
@@ -59,7 +60,7 @@ export function availabilityRoutes() {
   app.get("/me/presets", async (c) => c.json(await av.getPresets(ctx(c), c.var.viewer.userId)));
 
   app.put("/me/presets", async (c) => {
-    const body = presetsSchema.safeParse(await json(c));
+    const body = presetsInputSchema.safeParse(await json(c));
     if (!body.success) return validationFailed(c, body.error);
     const saved = await av.putPresets(ctx(c), c.var.viewer.userId, body.data);
     return saved ? c.json(saved) : validationFailed(c, null);

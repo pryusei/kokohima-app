@@ -92,7 +92,7 @@
 - 1つの batch で次を行う（宛先のIDは JSON の配列 `?r` 1つで渡す）
   1. `INSERT INTO broadcasts ... SELECT ... WHERE (SELECT COUNT(*) FROM json_each(?r) j WHERE 両方向の友達) = json_array_length(?r) AND (直近24時間の誘い＋募集の数) < 20`
   2. `INSERT INTO broadcast_recipients SELECT ?id, j.value, ?now FROM json_each(?r) j WHERE EXISTS (SELECT 1 FROM broadcasts WHERE id = ?id)`
-  3. outbox に宛先ごとに1行の `BroadcastSent`（`INSERT INTO outbox SELECT ... FROM broadcast_recipients WHERE broadcast_id = ?id`）。payload は T-04 と同じく受け取り手1人の形 `{ userId: 宛先, broadcastId, actorId: 募集者, occurredAt }`
+  3. outbox に宛先ごとに1行の `BroadcastSent`（`INSERT INTO outbox SELECT ... FROM broadcast_recipients WHERE broadcast_id = ?id`）。payload は T-04 と同じく受け取り手1人の形 `{ userId: 宛先, broadcastId, actorId: 募集者, occurredAt }`。行の `id` はアプリ側で宛先ごとに `crypto.randomUUID()` で作り、`[{ userId, id }]` の JSON で bind して、`json_each` を `user_id` で突き合わせて入れる（ほかの outbox の行と同じ UUID の形。docs/specs/T-70-outbox-uuid.md）
 - 0行なら判定の順番で読み直し、どれにも当てはまらなければ1回だけやり直す（T-04 の `attemptSend` を誘いと募集で共通にする。募集には「同じ誘い」の判定がないので、その項目は常に偽）
 - T-04 の誘いの送信（`insertInvite`・`diagnoseSend`）も、上限の件数と `Retry-After` の元になるいちばん古い送信を、`direct_invites` と `broadcasts` の両方から数えるように変える
 - 返事の期限は T-04 と同じ（選んだ時間と開始日時の早いほう）
@@ -160,7 +160,7 @@
 
 ### 画面（仮。最終的なデザインはデザインのタスクで差し替える）
 - 最終的な見た目と画面のつながりは T-11（docs/specs/T-11-design.md）で置き換えた。下の記述は機能の決まりとして残し、置き場所が変わったものは注記する。
-- 誘いタブ（`/invites`）に「募集」を足す（受信・送信・募集・決まった）。「募集」は「自分の募集」と「受け取った募集」の2つの一覧に分ける（API の `box` に合わせる）
+- 誘いタブ（`/invites`）に「募集」を足す（受信・送信・募集・決まった）。「募集」は「自分の募集」と「受け取った募集」の2つの一覧に分ける（API の `box` に合わせる）。T-66 で、受け取った募集は「受信」に移し、「募集」は自分の募集だけにした（docs/specs/T-66-invites-and-form.md「1.」）
 - 募集の作成（`/broadcasts/new`）：宛先（友達の一覧からチェック。初期値は全員。友達が100人を超えるときは一覧の先頭から100人を選んだ状態で開き、「一度に送れるのは100人までです」と出す。1人以下では送れない）、日付と開始・終了（またはプリセット）、エリア、ひとこと、リンク、期限。誘いタブと友達タブから開ける。`?wish=<id>` で、自分の行きたいのひとこと・エリア・リンクを入れた状態で開く（`?from` があれば使わない。T-22）
 - 募集の詳細（`/broadcasts/{id}`）：
   - リンクは T-04 の誘いの詳細と同じく、プレビュー（T-08）の `linkPreview.status` が `ok` ならカード、それ以外はドメインだけ
@@ -246,3 +246,5 @@
 | 2026-11-29 | 送信上限の数え方に、誘いのリンクの作成と `from_link = 0` を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 画面の文言：誘いタブの「成立」と `decided` の状態を「決まった」にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「7.」） |
 | 2026-11-29 | 募集者が退会したときは、期限前の `decided` の募集も期限が退会の時刻になることを「状態」と「データ」の退会の行に足した | T-16 決定事項11 の実装（pryusei/kokohima-app#112） |
+| 2026-11-29 | 受け取った募集を誘いタブの「受信」に移した | T-66 実装PR（docs/specs/T-66-invites-and-form.md「1.」） |
+| 2026-12-02 | 作成の batch の「3.」に、`BroadcastSent` の行の `id` を `crypto.randomUUID()` で作って bind することを足した | T-70 実装PR（docs/specs/T-70-outbox-uuid.md） |
