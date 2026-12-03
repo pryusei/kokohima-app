@@ -231,7 +231,8 @@ type UsableRing = { ring: rings.RingRow; tokenHash: string; alreadyMember: boole
 
 /**
  * トークンの輪が使えるか（「振る舞い 2.」の1）。使えなければ理由にかかわらず null。
- * viewerId があれば、外された人・作った人とのブロックも確かめる。入っている人にも、使えない輪は null（決めたこと19）
+ * viewerId があれば、外された人・作った人とのブロック・作った人との解除の記録（T-89 決めたこと3）も確かめる。
+ * 入っている人にも、使えない輪は null（決めたこと19）
  */
 async function usableRing(ctx: Ctx, token: string | undefined, viewerId: string | undefined): Promise<UsableRing | null> {
   if (!token || token.length > MAX_TOKEN_LENGTH) return null;
@@ -274,7 +275,7 @@ export type JoinResult =
 
 /** 入る（「振る舞い 3.」） */
 export async function joinRing(ctx: Ctx, viewerId: string, token: string | undefined, input: JoinRingRequest): Promise<JoinResult> {
-  // 1. Cookie のトークンの輪。使えなければ（外された人・作った人とのブロックを含む）404
+  // 1. Cookie のトークンの輪。使えなければ（外された人・作った人とのブロック・作った人との解除の記録を含む）404
   const found = await usableRing(ctx, token, viewerId);
   if (!found) return { kind: "not_found" };
   const { ring } = found;
@@ -298,6 +299,8 @@ export async function joinRing(ctx: Ctx, viewerId: string, token: string | undef
     memberRefs,
     members,
     blocked: new Set(members.filter((m) => m.blocked).map((m) => m.userId)),
+    // この輪で閲覧者と解除・ブロックした組の相手（T-89 決めたこと1・2）。作った人との記録は 1 の usableRing で404にしている
+    unfriended: new Set(members.filter((m) => m.unfriended).map((m) => m.userId)),
   });
   const outcome = await rings.joinInBatch(ctx.env.DB, {
     ringId: ring.id,

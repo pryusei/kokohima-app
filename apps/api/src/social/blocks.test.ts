@@ -207,6 +207,28 @@ describe("ブロックしている間", () => {
     expect((await lookup(link.token, c)).status).toBe(200);
     expect((await accept(c, link)).status).toBe(201);
   });
+
+  it("失効したセッション（ログアウト・全端末ログアウト）のアクセストークンでの招待リンクの lookup は、発行者とのブロックがあっても未ログインと同じ200（docs/specs/T-89-ring-rejoin-session.md 決めたこと7）", async () => {
+    const { a, b } = await pair();
+    const c = await u.user("しー");
+    await u.befriend(a, c);
+    const link = await newLink(a);
+    expect((await block(b, { userId: a.id })).status).toBe(204);
+    expect((await block(a, { userId: c.id })).status).toBe(204);
+    // 生きているセッションでは今までどおり404
+    expect((await lookup(link.token, b)).status).toBe(404);
+    expect((await lookup(link.token, c)).status).toBe(404);
+    expect((await u.call("POST", "/api/v1/auth/logout-all", { token: b.token })).status).toBe(204);
+    expect((await u.call("POST", "/api/v1/auth/logout", { cookie: `__Host-kh_rt=${c.refreshToken}` })).status).toBe(204);
+    const anon = await lookup(link.token);
+    expect(anon.status).toBe(200);
+    const anonBody = await anon.json();
+    for (const who of [b, c]) {
+      const res = await lookup(link.token, who);
+      expect(res.status, who.name).toBe(200);
+      expect(await res.json(), who.name).toEqual(anonBody);
+    }
+  });
 });
 
 describe("ブロックの一覧とやめる（GET /blocks・DELETE /blocks/{userId}）", () => {

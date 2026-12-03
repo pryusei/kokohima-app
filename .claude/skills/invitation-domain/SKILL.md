@@ -44,6 +44,7 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 新しいリンクを作る | RingLinkRenewal | 作った人の操作。前のリンクは使えなくなる（T-68） |
 | グループをなくす | RingDelete | 作った人の操作。グループでできた友達は残る。誰にも知らせない（T-68） |
 | グループの名前を変える | RingRename | 作った人の操作。誰にも知らせない（T-68） |
+| グループの中の解除の記録 | RingUnfriendRecord（`ring_unfriended_pairs`） | 同じグループにいる2人が解除・ブロックした組。そのグループでは2人はもう友達にならない（作った人との記録がある人は、そのグループに入れない）。どちらがしたかは持たない（docs/specs/T-89-ring-rejoin-session.md） |
 | ブロック | Block | 相手を切る。友達の解除と同じことをし、ブロックの間はどちらの向きの招待リンクでも友達にならない（social。docs/specs/T-33-block-report.md）。相手には知らせない |
 | 通報 | Report | 運営に知らせる（contact。outbox の型は UserReported）。問い合わせと同じ Slack に届く。相手には知らせない |
 | 「…」のシート | PersonActions | 相手への操作（見せる／見せない → 友達を解除 → ブロック → 通報）。友達の詳細・届いた誘い・届いた募集から開く |

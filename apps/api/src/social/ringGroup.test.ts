@@ -294,6 +294,27 @@ describe("「みんな」の絞り込み（friend-availabilities?ringId=）", ()
     expect(await everyoneIn(b, ring.id)).toEqual([]);
   });
 
+  it("グループの中で解除した組（T-89 の記録）は、招待リンクで友達に戻っても、互いの一覧・絞り込み・募集のチップに出ない。作った人の一覧には出る", async () => {
+    const a = await u.user("あき");
+    const b = await u.user("べに");
+    const c = await u.user("ちか");
+    const ring = await createRing(a);
+    await joinRing(b, ring);
+    await joinRing(c, ring);
+    await addNight(b);
+    await addNight(c);
+    expect((await u.call("DELETE", `/api/v1/friends/${c.id}`, { token: b.token })).status).toBe(204);
+    // 招待リンクで友達に戻っても、記録は残る（T-89 振る舞い 1.）
+    await u.befriend(b, c);
+    expect(names(await everyoneIn(c))).toEqual(["べに"]);
+    // 受け口と同じく、記録のある相手は除く。除いた形は、ほかの理由と同じ（項目は出さない）
+    expect((await members(c, ring.id)).map((m) => m.displayName)).toEqual(["あき"]);
+    expect((await members(b, ring.id)).map((m) => m.displayName)).toEqual(["あき"]);
+    expect(await everyoneIn(c, ring.id)).toEqual([]);
+    expect(await everyoneIn(b, ring.id)).toEqual([]);
+    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["べに", "ちか"]);
+  });
+
   it("作った人の絞り込みに、抜けた友達は出ない（作った人の一覧には出る）", async () => {
     const a = await u.user("あき");
     const b = await u.user("べに");
@@ -337,6 +358,11 @@ describe("名前を変える・なくす", () => {
     await joinRing(b, ring);
     await joinRing(c, ring);
     await hide(b, c);
+    // グループの中の解除の記録（T-89）もグループと一緒に消える。b と c は記録のあと招待リンクで友達に戻す
+    expect((await u.call("DELETE", `/api/v1/friends/${c.id}`, { token: b.token })).status).toBe(204);
+    await u.befriend(b, c);
+    await hide(b, c);
+    expect(await count("SELECT COUNT(*) AS n FROM ring_unfriended_pairs WHERE ring_id = ?1", ring.id)).toBe(1);
     expect((await u.call("DELETE", `/api/v1/rings/${ring.id}`, { token: b.token })).status).toBe(404);
     expect((await detail(b, ring.id)).status).toBe(200);
     const outbox = await count("SELECT COUNT(*) AS n FROM outbox");
@@ -346,6 +372,7 @@ describe("名前を変える・なくす", () => {
     expect(ringPageSchema.parse(await (await u.call("GET", "/api/v1/rings", { token: b.token })).json()).items).toEqual([]);
     expect(await count("SELECT COUNT(*) AS n FROM ring_members WHERE ring_id = ?1", ring.id)).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM ring_connections WHERE ring_id = ?1", ring.id)).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM ring_unfriended_pairs WHERE ring_id = ?1", ring.id)).toBe(0);
     expect(await friendIds(b)).toEqual([a.id, c.id].sort());
     expect(await count("SELECT COUNT(*) AS n FROM sharing_policies WHERE owner_id = ?1 AND target_id = ?2 AND visible = 0", b.id, c.id)).toBe(1);
     expect(await lookupStatus(ring.token, b)).toBe(404);

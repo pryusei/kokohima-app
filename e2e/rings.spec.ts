@@ -119,3 +119,40 @@ test("LINE の中のブラウザでグループのリンクを開くと「ブラ
   expect(new URL(page.url()).hash).toBe("");
   await context.close();
 });
+
+// T-89 グループに入り直しても、グループの中で解除した相手とは友達にならない（docs/specs/T-89-ring-rejoin-session.md「E2Eテスト」）
+test("グループの中で友達を解除された人が、グループから抜けて同じリンクで入り直しても、解除した相手は一覧に出ず友達にならない", async ({ browser }) => {
+  const ringName = uniqueName("グループ");
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  const c = await newUser(browser, "C");
+  const url = await createRingUrl(a.page, ringName);
+  await joinRing(b, url);
+  await joinRing(c, url);
+  await expectFriends(c, [a, b]);
+
+  // C が B を解除する（友達の詳細の「…」から）
+  await friendList(c.page).getByRole("link", { name: b.displayName, exact: true }).click();
+  await c.page.getByRole("button", { name: `${b.displayName}さんへの操作` }).click();
+  await c.page.getByRole("button", { name: "友達を解除" }).click();
+  await c.page.getByRole("button", { name: `${b.displayName}さんとの友達を解除する` }).click();
+  await expect(c.page.getByRole("status").filter({ hasText: "友達を解除しました。" })).toBeVisible();
+
+  // B がグループの画面で抜ける
+  await b.page.goto("/friends");
+  await b.page.getByRole("list", { name: "グループ" }).getByRole("link", { name: new RegExp(ringName) }).click();
+  await b.page.getByRole("button", { name: "グループから抜ける" }).click();
+  await b.page.getByRole("button", { name: "抜ける", exact: true }).click();
+  await expect(b.page).toHaveURL(/\/friends$/);
+
+  // B が同じリンクを開くと、作った人は出て、C は出ない
+  await b.page.goto(url);
+  await expect(b.page.getByRole("list", { name: "作った人" }).getByText(a.displayName)).toBeVisible();
+  await expect(b.page.getByRole("button", { name: "グループに入る" })).toBeVisible();
+  await expect(b.page.getByText(c.displayName)).toHaveCount(0);
+  await b.page.getByRole("button", { name: "グループに入る" }).click();
+  await expect(b.page).toHaveURL(/\/friends$/);
+
+  await expectFriends(b, [a], [c]);
+  await expectFriends(c, [a], [b]);
+});
