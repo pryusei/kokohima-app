@@ -43,11 +43,19 @@ export async function blockConfirmed(ctx: Ctx, viewerId: string, userId: string)
   // 外される人の、その輪でできた組の「見せる」の公開設定も消す（外すと同じ。T-17「7.」）
   const pairs = await rings.blockRemovalPairs(d1, viewerId, userId);
   const now = ctx.deps.now();
-  await repo.blockInBatch(d1, viewerId, userId, now, [
-    ...unfriendPurgeSharingStatements(d1, viewerId, userId),
-    ...rings.blockRemovalStatements(d1, viewerId, userId, now),
-    ...pairs.flatMap(([x, y]) => unfriendPurgeSharingStatements(d1, x, y)),
-  ]);
+  await repo.blockInBatch(
+    d1,
+    viewerId,
+    userId,
+    now,
+    [
+      ...unfriendPurgeSharingStatements(d1, viewerId, userId),
+      ...rings.blockRemovalStatements(d1, viewerId, userId, now),
+      ...pairs.flatMap(([x, y]) => unfriendPurgeSharingStatements(d1, x, y)),
+    ],
+    // 2人がどちらも行を持つ輪に、解除の記録を書く（友達かどうかによらない。外す文より前。docs/specs/T-89-ring-rejoin-session.md 決めたこと2）
+    [rings.ringUnfriendRecordStatement(d1, viewerId, userId, { requireFriendship: false })],
+  );
 }
 
 /** POST /blocks。相手を確かめられなければ false（404）。すでにブロックしていても true（最初の時刻のまま） */
