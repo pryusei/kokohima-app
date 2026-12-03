@@ -18,9 +18,9 @@ const empty = json({ items: [], nextCursor: null });
 const me = { id: uuid(99), displayName: "ゆう", avatarUrl: null };
 const person = (n: number, displayName: string) => ({ id: uuid(n), displayName, avatarUrl: null, withdrawn: false });
 const presets = json({
-  day: { start: "11:00", end: "15:00" },
-  evening: { start: "16:00", end: "19:00" },
-  night: { start: "19:00", end: "23:00" },
+  day: { start: "11:00", end: "15:00", label: "day" },
+  evening: { start: "16:00", end: "19:00", label: "evening" },
+  night: { start: "19:00", end: "23:00", label: "night" },
 });
 
 const invite = (n: number, over: Partial<DirectInvite> = {}): DirectInvite =>
@@ -248,7 +248,11 @@ describe("「6.」誘うフォーム", () => {
     }
   });
 
-  const p = { day: { start: "11:00", end: "15:00" }, evening: { start: "16:00", end: "19:00" }, night: { start: "19:00", end: "24:00" } };
+  const p = {
+    day: { start: "11:00", end: "15:00", label: "day" as const },
+    evening: { start: "16:00", end: "19:00", label: "evening" as const },
+    night: { start: "19:00", end: "24:00", label: "night" as const },
+  };
   it("開始の初めの値：夜中（2:00）は今日の最初のプリセット、23:30 は明日の最初のプリセット。終了の 24:00 は 00:00", () => {
     // 東京 2026-10-10 02:00
     expect(initialPresetRange(p, "2026-10-10", Date.parse("2026-10-09T17:00:00Z"))).toEqual({ date: "2026-10-10", start: "11:00", end: "15:00" });
