@@ -17,7 +17,7 @@
 2. **友達になることへの同意は、今の招待リンク（T-02）と同じく本人が持つ。** 誰と友達になるかを見せてから、1回押して決める（T-02 決定事項8）。画面に出ていない人とは友達にならない。
 3. **新しい友達への初期の公開は「見せる」のまま**（#178 の持ち主の決定）。輪で一度に何人とも友達になることは、入る画面の1行（「振る舞い 10.」）と、友達追加のお知らせからの「見せない」（T-07）で担保する。
 4. **（推奨）輪のリンクは、T-02 の招待リンクとは別の表と経路で作る**（`social` の `rings`・`ring_members`・`ring_connections`。`/api/v1/rings`）。トークン・Cookie・使えないリンクの404などの部品は共通にする（「前提」）。案：A＝別の表と経路（推奨。招待リンクの「作った人と開いた人の1組」の決まりと、輪の「入っている人の集まり」は持つものが違う）／B＝`invite_links` に種類の列を足す。
-5. **（推奨）作った人とは必ず友達になる。** チェックを外せるのは、作った人でない輪の人だけ。作った人のリンクで入るので、今の招待リンクと同じにする。案：A＝作った人は外せない（推奨）／B＝作った人も外せる。
+5. **（推奨）作った人とは必ず友達になる。** チェックを外せるのは、作った人でない輪の人だけ。作った人のリンクで入るので、今の招待リンクと同じにする。作った人との間に、その輪の中で解除・ブロックした記録（`ring_unfriended_pairs`）がある人は、その輪に入れない（作った人と友達にならないまま入る形を作らない。使えないリンクと同じ404。docs/specs/T-89-ring-rejoin-session.md 決めたこと3）。案：A＝作った人は外せない（推奨）／B＝作った人も外せる。
 6. **（推奨）「この輪の人と友達になる」をオフにして入ると、作った人とだけ友達になる。** オフで入った人は、ほかの人の一覧に出ず、あとから入った人とも友達にならない（今の招待リンクで入ったのと同じ）。案：A＝作った人とだけ友達になる（推奨）／B＝オフなら入れない（ボタンを押せない）。
 7. **（推奨）ログインの前から、輪の名前と、作った人・輪の人の表示名とアイコンを見せる。** 誰とつながるかを見て決めるため（issue #186 の案）。ID は返さない。外された人もログインせずに開けば見えるので、作った人が外したあとにリンクも止める導線（「振る舞い 8.」）とあわせて入れる。案：A＝名前とアイコン（推奨）／B＝名前だけ（アイコンはログインのあと）／C＝人数だけ（名前はログインのあと）。
 8. **（推奨）輪の人数の上限は10人（作った人を含む）で、作った人は選ばない。** 1人が入ると、友達は多くて9人増える。案：A＝10人で固定（推奨。選ぶ手間がなく、招待リンクの上限10と同じ）／B＝3〜10人から選ぶ。
@@ -35,7 +35,7 @@
 
 ## 前提
 - コンテキスト：輪は `social`（`apps/api/src/social/{domain,application,infra}`）。
-  - 集約 `Ring`（`social/domain/ring.ts`）が、入れるか（`isRingUsable`。期限・止めた・人数・外された・作った人との間のブロック）、誰と友達になるか（`connectTargets`）、外す・抜けるが効かなかったときの結果（`removalOutcome`・`leaveOutcome`）を決める。`join` は、本文の `memberRefs` に当たる輪の行（抜けた・外された・`connects = 0` の行も読む）と閲覧者とのブロックを `connectTargets` に通し、その相手だけを batch に渡す。batch の SQL は同じ条件で守り、渡された相手のうち条件を満たす人にだけ書く。外す・抜ける・止めるは条件付きの UPDATE で行う。domain は Cloudflare・D1・Hono を import しない。D1 の更新は条件付きの UPDATE（`WHERE revoked_at IS NULL AND expires_at > ?` など）にする。
+  - 集約 `Ring`（`social/domain/ring.ts`）が、入れるか（`isRingUsable`。期限・止めた・人数・外された・作った人との間のブロック・作った人との解除の記録（T-89））、誰と友達になるか（`connectTargets`）、外す・抜けるが効かなかったときの結果（`removalOutcome`・`leaveOutcome`）を決める。`join` は、本文の `memberRefs` に当たる輪の行（抜けた・外された・`connects = 0` の行も読む）と閲覧者とのブロック・解除の記録（`unfriended`。T-89）を `connectTargets` に通し、その相手だけを batch に渡す。batch の SQL は同じ条件で守り、渡された相手のうち条件を満たす人にだけ書く。外す・抜ける・止めるは条件付きの UPDATE で行う。domain は Cloudflare・D1・Hono を import しない。D1 の更新は条件付きの UPDATE（`WHERE revoked_at IS NULL AND expires_at > ?` など）にする。
   - 友達になる文は、T-37 が作る `friendshipEstablishStatements(viewerId, otherId, now)`（T-02 の `accept` の手順4の 2〜5 を共通にしたもの）を、相手ごとに使う。T-37 より先に入るときは、この仕様書の実装PRで作る（T-38 が先に入った。`social/infra/repository.ts` の `friendshipEstablishStatements(d1, { viewerId, otherId, now, guard, quietForViewer })`。`guard` は各文の条件：招待リンクは `changes() = 1`、輪は `join_id` の `ring_connections` の行があること。誘いのリンク（T-37）も同じ部品を使い、`claim_id` の `EXISTS` を渡す）。
   - ブロックの確かめは `social` の SQL の部品 `noBlockBetween(a, b)`（どちらかの向きの `blocks` の行がないという条件の文字列。`a`・`b` は呼び出し側の文の中の式（`?1` などの値の番号か、`m.user_id` などの列）で、値は呼び出し側が bind する。輪の文では列と突き合わせるため）。今の main にはなく、ブロックの確かめは `social/infra/repository.ts` の招待リンクの `accept` の UPDATE と `isBlockedEitherWay` の中に SQL の文字列で直接書かれている。T-38 の実装PRで、そこから切り出して作り、両方の経路をそれに置き換えた（`friendshipEstablishStatements` と同じ扱い。誘いのリンク（T-37）も使う）。
   - 外す・解除で消す公開設定は、availability の `unfriendPurgeSharingStatements`（T-17「7.」）。
@@ -96,7 +96,7 @@
 - 輪のリンクの URL：`${APP_ORIGIN}/ring#t=<トークン>`。トークンはフラグメントに入れ、作ったときの応答でだけ返す（T-02 と同じ）。
 
 ### 例外
-- 使えないリンク（存在しない・期限切れ・止めた・10人に達した・作った人の退会・閲覧者が外された人・作った人と閲覧者の間のどちらかの向きのブロック）は、`lookup`・`join` とも、すべて同じ404 `not_found`（本文も Cookie の消し方も同じ）。409 `expired` にしない（T-02 と同じ理由）。外された人とブロックは Bearer があるときだけ確かめられる（「認可と秘匿」）。
+- 使えないリンク（存在しない・期限切れ・止めた・10人に達した・作った人の退会・閲覧者が外された人・作った人と閲覧者の間のどちらかの向きのブロック・作った人と閲覧者の組の解除の記録（T-89））は、`lookup`・`join` とも、すべて同じ404 `not_found`（本文も Cookie の消し方も同じ）。409 `expired` にしない（T-02 と同じ理由）。外された人・ブロック・解除の記録は Bearer があるときだけ確かめられる（「認可と秘匿」）。
 - `lookup` は本文でトークンを受け取るので `POST`（データは変えず、Cookie を発行するだけ）。
 - `join` のトークンは本文ではなく Cookie のものを使う。`ringId` は「画面に出した輪と同じか」の照合にだけ使う（T-02 の `linkId` と同じ）。
 - 外す・止める・抜けるは、行を消さずに状態を変える遷移なので、動詞のサブリソースの `POST`（抜けるも行を残して `left_at` を入れるので `POST .../leave`）。何度送っても同じ結果。
@@ -112,13 +112,14 @@
 | `rings` | `id`（UUID、PK）、`owner_id`（FK users、`ON DELETE CASCADE`）、`name`、`token_hash`（SHA-256、base64url、UNIQUE）、`expires_at`、`revoked_at`（null可）、`created_at` | INDEX(`owner_id`, `created_at`, `id`)（作る回数の上限）、INDEX(`expires_at`)（掃除） |
 | `ring_members` | `ring_id`（FK rings、`ON DELETE CASCADE`）、`user_id`（FK users、`ON DELETE CASCADE`）、`ref`（UUID、UNIQUE）、`connects`（0／1）、`joined_at`、`left_at`（null可。抜けたとき）、`removed_at`（null可。外されたとき） | PK(`ring_id`, `user_id`)。INDEX(`user_id`, `joined_at`, `ring_id`)（閲覧者の輪の一覧）。作った人は作ったときに `connects = 1` で入る。抜けたら `left_at` を入れ、行は残す（外せるようにする。決めたこと18）。外されたら `removed_at` を入れ、行は輪が消えるまで残す（入り直しを防ぐ。決めたこと12） |
 | `ring_connections` | `ring_id`（FK rings、`ON DELETE CASCADE`）、`user_id`、`friend_id`（どちらも FK users、`ON DELETE CASCADE`）、`join_id`、`created_at` | PK(`ring_id`, `user_id`, `friend_id`)。INDEX(`user_id`, `friend_id`)（解除のときの掃除）。この輪で新しくできた友達の組を両方向の2行で持つ。外すとき（決めたこと11。抜けた人を外すときも）に、どの友達を消すかを決めるためだけに使う |
+| `ring_unfriended_pairs`（T-89。`0028_ring_unfriended_pairs.sql`） | `ring_id`（FK rings、`ON DELETE CASCADE`）、`user_low`・`user_high`（どちらも FK users、`ON DELETE CASCADE`。`CHECK (user_low < user_high)`） | PK(`ring_id`, `user_low`, `user_high`)。INDEX(`user_low`)・INDEX(`user_high`)（退会）。同じ輪にいる2人が友達を解除・ブロックした組。その輪では2人はもう友達にならない。どちらがしたか・いつしたかは持たない（docs/specs/T-89-ring-rejoin-session.md「データ」） |
 
 - トークンは32バイトのランダム値の base64url。D1 にはハッシュだけを保存する（T-02 と同じ）。
 - 人数（10人）は `removed_at IS NULL` の行で数える（外された人の席は空く。抜けた人の席は空かない。決めたこと18）。
-- 友達の解除（T-02）とブロック（T-33）の batch に、その組の `ring_connections` を両方向とも消す文を足す。あとで招待リンクで友達に戻った組を、輪から外す操作で消さないため。
+- 友達の解除（T-02）とブロック（T-33）の batch に、その組の `ring_connections` を両方向とも消す文を足す。あとで招待リンクで友達に戻った組を、輪から外す操作で消さないため。同じ batch の最初（友達の行・ブロックの行を書く文より前）で、2人がどちらも行（抜けた・外された行も含む）を持つ輪のすべてに `ring_unfriended_pairs` の行を書く（解除は友達だった組だけ。T-89「1.」）。
 - ブロック（T-33）の batch には、さらに、組の片方が作った輪にいるもう片方を外す文を足す（「4.」の外すと同じ：`removed_at` を入れ、その輪のその人の `ring_connections` の組の `friendships` と「見せる」の公開設定と `ring_connections` を消す。決めたこと11）。`blocks` の行があるときだけ効く。
-- 保持（T-17「1.」に足す）：`rings` は期限から30日を過ぎたら、止めたものも、毎分の掃除で消す（1回に1000行。`ring_members`・`ring_connections` も一緒に消える）。輪でできた友達（`friendships`）は消えない。
-- 退会（T-16）：入口を止める段の batch で、作った `rings` とその `ring_members`・`ring_connections`、本人の `ring_members`・`ring_connections` を文で消す（`users` の行は残るので CASCADE に頼らない。入っていた人の輪の一覧から消え、リンクは404）。友達の行は今の退会の手順で消える。
+- 保持（T-17「1.」に足す）：`rings` は期限から30日を過ぎたら、止めたものも、毎分の掃除で消す（1回に1000行。`ring_members`・`ring_connections`・`ring_unfriended_pairs` も一緒に消える）。輪でできた友達（`friendships`）は消えない。
+- 退会（T-16）：入口を止める段の batch で、作った `rings` とその `ring_members`・`ring_connections`（`ring_unfriended_pairs` は CASCADE）、本人の `ring_members`・`ring_connections`・本人が入った組の `ring_unfriended_pairs` を文で消す（`users` の行は残るので CASCADE に頼らない。入っていた人の輪の一覧から消え、リンクは404）。友達の行は今の退会の手順で消える。
 - 招待 Cookie とは別の Cookie：`__Host-kh_ring=<トークン>`、HttpOnly、Secure、`SameSite=Lax`、Path=/、Max-Age=3600。T-01 の `logout`・`logout-all` でも消す。`logout-all` は、その人が作った輪のリンクもすべて止める（招待リンクと同じ。T-02「認可と秘匿」）。
 
 ## 振る舞い
@@ -130,20 +131,20 @@
 4. outbox には何も書かない。
 
 ### 2. 開く（`lookup`）
-1. 本文のトークン（なければ Cookie のトークン）のハッシュで輪を引く。次のどれかなら、閲覧者がもう入っていても404（Cookie も消す。決めたこと19）：ない、期限切れ、止めた、10人に達した（Bearer が正しく、閲覧者が抜けた人（席を持っている。決めたこと18）なら当てはめない）、作った人が退会した。Bearer が正しければ、さらに：閲覧者が外された人、作った人と閲覧者の間にどちらかの向きのブロックがある。長すぎるトークンも400でなく404。
+1. 本文のトークン（なければ Cookie のトークン）のハッシュで輪を引く。次のどれかなら、閲覧者がもう入っていても404（Cookie も消す。決めたこと19）：ない、期限切れ、止めた、10人に達した（Bearer が正しく、閲覧者が抜けた人（席を持っている。決めたこと18）なら当てはめない）、作った人が退会した。Bearer が正しく、セッションが失効していなければ、さらに：閲覧者が外された人、作った人と閲覧者の間にどちらかの向きのブロックがある、作った人と閲覧者の組にこの輪の解除の記録がある（T-89 決めたこと3）。長すぎるトークンも400でなく404。
 2. 有効なら Cookie を発行し、輪の名前・作った人・`members`・`alreadyMember` を返す。
 3. 何も書かない（開いた記録・回数を残さない）。
 4. 回数の上限：IP ごとに `RL_PUBLIC`（60秒に30回、拠点ごと、おおよそ）。まとまりの名前は `ring_lookup`（T-10 の表に足す。wrangler の設定は変えない）。
-- `members` から除くもの：作った人（`owner` に出す）、閲覧者自身、`connects = 0` の人、抜けた人、外された人、（Bearer が正しければ）閲覧者との間にブロックがある人。除いたことは、応答の形・項目で区別させない。
+- `members` から除くもの：作った人（`owner` に出す）、閲覧者自身、`connects = 0` の人、抜けた人、外された人、（Bearer が正しければ）閲覧者との間にブロックがある人と、閲覧者との組にこの輪の解除の記録がある人（T-89）。除いたことは、応答の形・項目で区別させない。
 
 ### 3. 入る（`join`）
-1. Cookie のトークンのハッシュで輪を引く。Cookie がない・使えない（「2.」の1と同じ条件。外された人とブロックも確かめる）なら404。
+1. Cookie のトークンのハッシュで輪を引く。Cookie がない・使えない（「2.」の1と同じ条件。外された人・ブロック・作った人との解除の記録も確かめる）なら404。
 2. 輪の `id` が本文の `ringId` と違えば404（Cookie は消さない。T-02 の手順2と同じ）。
 3. 閲覧者の表示名が未設定なら409 `invalid_state`（Cookie は消さない。名前を決めてからやり直すため。T-31 と同じ）。
 4. 閲覧者がもう入っていれば（`left_at IS NULL AND removed_at IS NULL`）200 `alreadyMember: true`（`newFriends` は空。何も書かない）。作った人が自分の輪を開いた場合もこれになる。輪が使えなければ、1で404になる（決めたこと19）。
 5. 次を1つの batch で行う。最初の INSERT が効いたかどうかは、入るごとのランダムな `join_id` を条件にした `EXISTS` で後続の文が判定する（T-04 の `transition_id` と同じ書き方）。
-   1. `INSERT INTO ring_members (...) SELECT ... WHERE (輪が有効：止めていない・期限内・作った人が退会していない) AND (removed_at IS NULL の行が10未満) AND (閲覧者の行がない) AND (作った人との間にどちらの向きの blocks の行もない)`。`connects` は本文の `connectWithMembers`。閲覧者に抜けた行（`left_at IS NOT NULL AND removed_at IS NULL`）があるときは、INSERT の代わりに、同じ条件（人数の条件を除く。席はもう持っている）でその行を `UPDATE ... SET left_at = NULL, connects = ?, ref = <新しい値>, joined_at = :now ... WHERE left_at IS NOT NULL AND removed_at IS NULL` で戻す（決めたこと18）。
-   2. 友達になる相手を決める：作った人と、`memberRefs`（`json_each` で展開）のうち、今も `connects = 1`・`left_at IS NULL`・`removed_at IS NULL` で、閲覧者との間にどちらの向きの `blocks` の行もない人。そのうち、まだ友達でない（閲覧者側の `friendships` の行がない）人について、`ring_connections` に両方向の行を `join_id` つきで書く。
+   1. `INSERT INTO ring_members (...) SELECT ... WHERE (輪が有効：止めていない・期限内・作った人が退会していない) AND (removed_at IS NULL の行が10未満) AND (閲覧者の行がない) AND (作った人との間にどちらの向きの blocks の行もない) AND (作った人と閲覧者の組の ring_unfriended_pairs の行がない)`。`connects` は本文の `connectWithMembers`。閲覧者に抜けた行（`left_at IS NOT NULL AND removed_at IS NULL`）があるときは、INSERT の代わりに、同じ条件（人数の条件を除く。席はもう持っている）でその行を `UPDATE ... SET left_at = NULL, connects = ?, ref = <新しい値>, joined_at = :now ... WHERE left_at IS NOT NULL AND removed_at IS NULL` で戻す（決めたこと18）。
+   2. 友達になる相手を決める：作った人と、`memberRefs`（`json_each` で展開）のうち、今も `connects = 1`・`left_at IS NULL`・`removed_at IS NULL` で、閲覧者との間にどちらの向きの `blocks` の行もなく、閲覧者との組のこの輪の `ring_unfriended_pairs` の行もない人（T-89）。そのうち、まだ友達でない（閲覧者側の `friendships` の行がない）人について、`ring_connections` に両方向の行を `join_id` つきで書く。
    3. `join_id` の `ring_connections` の組ごとに、両方向の `friendships` を `INSERT OR IGNORE` と、`FriendshipEstablished` を2件（相手あて・閲覧者あて。T-02 決定事項7）。閲覧者あてのものは payload に `quiet: true` を入れる（決めたこと13）。
 6. 1が効けば201（`newFriends` は2で書いた相手）。効かなければ読み直して、閲覧者がもう入っていれば200、ほかは404（同時に10人に達した、止めた、期限が過ぎた）。どの場合も Cookie を消す（2・3の場合を除く）。
 - `memberRefs` にない人、`lookup` のあとに入った人とは友達にならない（決めたこと2）。同じころに入った2人が互いの一覧に出なかったときは、その2人は友達にならない（受け入れる。招待リンクでつながれる）。
@@ -214,13 +215,13 @@
 ## 認可と秘匿
 - 閲覧者IDの使い方：
   - 作成・一覧・外す・止める・抜ける・作った人の一覧は `requireAuth` の閲覧者だけ。一覧は `ring_members.user_id = :viewer AND left_at IS NULL AND removed_at IS NULL`、作った人の一覧・外す・止めるは `rings.owner_id = :viewer` を SQL に入れる。抜けるは `user_id = :viewer`。
-  - `lookup` はトークンのハッシュだけで輪を引く（ID では引かない）。Bearer は `optionalViewerId` で読み、外された人・ブロック・`alreadyMember`・`members` の除外にだけ使う。正しくなければ未ログインと同じ（401 にしない）。
+  - `lookup` はトークンのハッシュだけで輪を引く（ID では引かない）。Bearer は `optionalActiveViewerId`（署名と期限に加えて、セッションが失効していないことを D1 で確かめる）で読み、外された人・ブロック・解除の記録・`alreadyMember`・`members` の除外にだけ使う。正しくない・失効している（ログアウト・全端末ログアウト・退会のあと）なら未ログインと同じ（401 にしない。docs/specs/T-89-ring-rejoin-session.md 決めたこと7）。
   - `join` は Cookie のトークンのハッシュと閲覧者 ID を INSERT の条件に入れる。友達になる相手は `memberRefs` を、その輪の今の行（`ring_id` が同じ・`connects = 1`・`removed_at IS NULL`）と SQL で突き合わせたものだけ。ほかの輪の `ref` やユーザー ID を渡しても友達にならない（本文にユーザー ID の項目はない。strict で400）。
 - 他人のデータに届かないことの保証：条件を SQL に入れ、取得後にアプリ側で絞り込まない。他人の輪の一覧・外す・止めるは、存在しない輪と同じ404。輪に入っても、友達にならなかった輪の人のここ暇・行きたい・友達は見えない（今の友達の条件で守られる。輪の人であることは友達の条件に入れない）。
 - 友達になる前に見えるもの：輪のリンクを持つ人には、ログインしていなくても、輪の名前と、作った人と `connects = 1` の輪の人の表示名・アイコンが見える（決めたこと7）。ID・人数の合計・期限は見えない。作った人には、入っている人（抜けた人を含む）全員の表示名とアイコンが見える。入った人には、輪の画面で作った人の名前だけが見える。
 - 区別させない応答：
-  - 使えないリンクは、理由（期限切れ・止めた・10人に達した・作った人の退会・外された・作った人とのブロック）によらず、`lookup`・`join` とも同じ404（本文・Cookie の消し方も同じ）。
-  - `members` から除いた理由（`connects = 0`・外された・ブロック・抜けた）は、応答の形・項目で区別させない。
+  - 使えないリンクは、理由（期限切れ・止めた・10人に達した・作った人の退会・外された・作った人とのブロック・作った人との解除の記録）によらず、`lookup`・`join` とも同じ404（本文・Cookie の消し方も同じ）。
+  - `members` から除いた理由（`connects = 0`・外された・ブロック・抜けた・解除の記録）は、応答の形・項目で区別させない。
   - 外した・チェックを外した・抜けたことは、誰にも知らせない（決めたこと17）。外されたあとにリンクを開くと使えないリンクになり、止めた・期限切れと区別しない。ただし、外された人には、輪の一覧から輪が消え、輪でできた友達が同時にいなくなるので、外されたことは分かる（受け入れる。決めたこと17）。
 - ブロック（T-33）との関係：
   - 作った人との間にブロックがあれば、ログインした `lookup`・`join` は使えないリンクと同じ404。
@@ -307,6 +308,7 @@
 - [x] フロント：輪のリンクのシート（名前・期限・説明の1行・作ったら名前・期限の欄と「リンクを作る」が隠れて「共有する」が主のボタン・コピー・LINEで送る（本文と `openExternalBrowser=1`）・429 の文言）
 - [x] フロント：友達タブの節「輪」、作った人の輪の画面（一覧（抜けた人も出る）・外す の確認・リンクを止める。リンクが使えるあいだに外すと「外しました。」に続けて名前とアイコンが見える1行と「リンクも止める」が出て、押すと `revoke` を呼ぶ。止めた・期限切れの輪では出ない。10人に達したかは一覧の行数で決めず、期限内で止めていなければ「〇〇まで入れます」）、入った人の輪の画面（抜けるの確認。「輪が消えるまで、作った人の一覧には残ります。」。抜けたら結果の帯「抜けました。」が出て友達タブへ戻る）
 - [x] プライバシー ポリシーの本文（2.・4.・8.・9.・10.。`legal.test.tsx`）
+- [x] 輪の中の解除の記録と、失効したセッションの `lookup`（docs/specs/T-89-ring-rejoin-session.md「テスト計画」。`rings.test.ts` の「輪の中の解除の記録と、失効したセッションの照会（T-89）」）
 
 ### E2Eテスト（対象にする利用者の流れ）
 - [x] A が輪のリンクを作る → ログイン済みの B が開いて入る → C が開くと A と B が並び、すべてチェックのまま入る → A・B・C の友達一覧に互いが出る（`e2e/rings.spec.ts`）
@@ -340,3 +342,4 @@
 | 2026-11-29 | 作った人と輪の人の間のブロック（どちらの向きでも）を、作った人が外すのと同じに扱うことにした（決めたこと11・12、「データ」「4.」「認可と秘匿」）。抜けた人は10人に達した輪にも入り直せる（決めたこと18、「2.」の1）。作った人の輪の画面の「もう入れません」に10人の判定を入れない（「8.」）。テスト計画を足した | 実装PR #269 のレビュー |
 | 2026-11-29 | 共通の部品（`friendshipEstablishStatements`・`noBlockBetween`）を誘いのリンク（T-37）も使うことを「前提」に足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 未ログインの受け口のログインのボタンの下に「ここ暇って？」を足した | T-67 実装PR（docs/specs/T-67-first-time-copy.md「10.」） |
+| 2026-12-02 | 輪の中で解除・ブロックした組の記録（`ring_unfriended_pairs`）を足した：決めたこと5（作った人との記録がある人は入れない）、「前提」「例外」「データ」「2.」「3.」の404の条件と `members` の除外・`join` の相手の条件。`lookup` の Bearer を `optionalActiveViewerId` で読む（「認可と秘匿」） | T-89 実装PR（docs/specs/T-89-ring-rejoin-session.md） |

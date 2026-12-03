@@ -23,19 +23,10 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 });
 
 /**
- * 認証を求めない経路用（招待リンクの lookup。T-33）：Bearer があって正しければ閲覧者 ID、なければ・正しくなければ null。
- * 401 にはしない（未ログインでも同じ経路を使うため）
- */
-export async function optionalViewerId(c: Context<AppEnv>): Promise<string | null> {
-  const header = c.req.header("Authorization");
-  const match = header?.match(/^Bearer ([A-Za-z0-9._~+/-]+=*)$/);
-  const viewer = match?.[1] ? await verifyAccessToken(c.env, match[1], c.var.deps.now()) : null;
-  return viewer?.userId ?? null;
-}
-
-/**
- * optionalViewerId に加えて、セッションが失効していないことを D1 で確かめる。失効・退会していれば null（未ログインと同じ）。
- * ログインしたときだけ中身を返す公開の経路で、残っていた古いアクセストークンで中身を読ませないため（T-37「振る舞い 2.」）
+ * 認証を求めない経路用（招待リンク・輪のリンク・誘いのリンクの lookup）：Bearer があって、署名と期限が正しく、
+ * セッションが失効していないこと（D1）を確かめたら閲覧者 ID。なければ・正しくなければ・失効・退会していれば null（未ログインと同じ）。
+ * 401 にはしない（未ログインでも同じ経路を使うため）。残っていた古いアクセストークンで閲覧者として扱わないため
+ * （T-37「振る舞い 2.」、docs/specs/T-89-ring-rejoin-session.md 決めたこと7・8。署名と期限だけを見る版は置かない）
  */
 export async function optionalActiveViewerId(c: Context<AppEnv>): Promise<string | null> {
   const header = c.req.header("Authorization");

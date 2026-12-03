@@ -768,7 +768,7 @@ describe("輪のリンクの本文（T-38）", () => {
     renderApp();
     await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
     expect(clause("2. 預かる情報").textContent).toContain(
-      "友達の関係と、発行した招待リンク・輪のリンク（輪の名前、入っている人、輪でできた友達の組。リンクの鍵は、元に戻せない形でだけ保存します）",
+      "友達の関係と、発行した招待リンク・輪のリンク（輪の名前、入っている人、輪でできた友達の組、輪の中で友達を解除・ブロックした組（どちらがしたかは記録しません）。リンクの鍵は、元に戻せない形でだけ保存します）",
     );
     const four = clause("4. ほかの利用者に見えるもの").textContent ?? "";
     expect(four).toContain(
@@ -871,6 +871,26 @@ describe("登録までの間の数の本文（T-85）", () => {
     expect(row).toContain(
       "登録した人の数（招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。誰が開いたか",
     );
+    // 予告なし（T-19 決めたこと17）。改定日はマージしてデプロイする日（あとの改定で日付は進む）
+    expect(REVISION_DATE_LINE).toMatch(/^改定日（効力が生じる日）：2026年12月\d+日$/);
+    expect(REVISION_NOTICE_LINE).toBeNull();
+  });
+});
+
+describe("輪の中の解除の記録の本文（T-89）", () => {
+  it("プライバシー ポリシー：「2.」に解除・ブロックした組（どちらがしたかは記録しない）、「4.」に入り直しても友達にならないことを足す。「8.」と11.の英語の段落は変えない。改定日はデプロイする日", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    expect(clause("2. 預かる情報").textContent).toContain("輪でできた友達の組、輪の中で友達を解除・ブロックした組（どちらがしたかは記録しません）。");
+    expect(clause("4. ほかの利用者に見えるもの").textContent).toContain(
+      "その輪でできたその人との友達もなくなります。輪の中で友達を解除・ブロックした相手とは、同じ輪に入り直しても友達になりません。",
+    );
+    // 「8.」は輪と一緒に消える・退会で消える（今の文に含まれる）
+    expect(clause("8. 保存する期間").textContent).toContain(`輪と輪のリンク：期限から${RETENTION.ringsDays}日で消します（輪でできた友達は残ります）。`);
+    // 11.の英語の段落は Google から受け取った情報だけの要約なので、輪のことは書かない
+    expect(clause("11. Google から受け取った情報の扱い").textContent).not.toMatch(/輪|\bring\b|unfriend/i);
     // 予告なし（T-19 決めたこと17）。改定日はマージしてデプロイする日
     expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月3日");
     expect(REVISION_NOTICE_LINE).toBeNull();

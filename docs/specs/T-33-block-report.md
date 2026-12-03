@@ -59,7 +59,7 @@
   - `POST /blocks`・`DELETE /blocks/{userId}` は `Idempotency-Key` を受け付けない。何度送っても結果が同じなため（T-10 の `revoke` と同じ）。
   - `POST /reports` は二重に実行すると Slack に2通届くので `Idempotency-Key` を受け付ける（T-24 と同じ）。作ったものを読む経路がないので204。
   - 通報は、外の事業者に情報を送る操作なので `requireSameOrigin` を重ねる（T-24 と同じ）。ミドルウェアの順番も T-24 と同じ：始める日 → `requireAuth` → `requireActiveSession` → `requireSameOrigin` → 本文の上限（8192バイト）→ `idempotent` → 検証 → 受け付け。
-  - `lookup` は認証を求めないまま、`Authorization: Bearer` があって正しければ閲覧者として読む（`optionalViewerId`）。正しくなければ未ログインと同じに扱い、401 にしない。
+  - `lookup` は認証を求めないまま、`Authorization: Bearer` があって正しく、セッションが失効していなければ閲覧者として読む（`optionalActiveViewerId`。docs/specs/T-89-ring-rejoin-session.md 決めたこと7）。正しくない・失効している（ログアウト・全端末ログアウト・退会のあと）なら未ログインと同じに扱い、401 にしない。
 
 ## データ
 - マイグレーション `apps/api/migrations/0018_blocks.sql`（新しい表だけ。既存のデータは変えない）。
@@ -107,7 +107,7 @@
    - `userId` が閲覧者自身なら、いつも確かめられない。
    - 確かめられなくても、閲覧者がすでに `userId` をブロックしていれば204（二度押し）。ほかは404。
    - 届いた誘い・募集の送り主が退会していても、確かめられる（T-16 で、退会した人の誘い・募集は相手の履歴に残るため）。このときは204を返し、ブロックの行は書かない（下の2.）。画面は退会した相手に「…」を出さないので、シートを開いている間に相手が退会したときか、API を直接呼んだときだけ起きる。
-2. 1つの batch で：その組の `ring_connections` を両方向とも消す（T-38。解除と同じ）。`blocks` に行を書く（`INSERT OR IGNORE`。閲覧者か相手のどちらかが退会していれば書かない。相手の退会の削除はもう済んでいて、書くと消えずに残るため。同じ文の中で `users.withdrawn_at` を確かめる）、両方向の `friendships` を消す、両方向の `sharing_policies` の「見せる」の行を消す（`unfriendPurgeSharingStatements`。解除と同じ）。組の片方が作った輪にもう片方がいれば、輪から外すのと同じ文（`removed_at` を入れ、その輪でできたその人の友達・「見せる」・`ring_connections` を消す）も同じ batch で行う（T-38 決めたこと11。`blocks` の行があるときだけ効く）。
+2. 1つの batch で：最初に、2人がどちらも行を持つ輪のすべてに組の記録（`ring_unfriended_pairs`）を書く（友達かどうかによらない。ブロックを外しても消さない。docs/specs/T-89-ring-rejoin-session.md 決めたこと2）。その組の `ring_connections` を両方向とも消す（T-38。解除と同じ）。`blocks` に行を書く（`INSERT OR IGNORE`。閲覧者か相手のどちらかが退会していれば書かない。相手の退会の削除はもう済んでいて、書くと消えずに残るため。同じ文の中で `users.withdrawn_at` を確かめる）、両方向の `friendships` を消す、両方向の `sharing_policies` の「見せる」の行を消す（`unfriendPurgeSharingStatements`。解除と同じ）。組の片方が作った輪にもう片方がいれば、輪から外すのと同じ文（`removed_at` を入れ、その輪でできたその人の友達・「見せる」・`ring_connections` を消す）も同じ batch で行う（T-38 決めたこと11。`blocks` の行があるときだけ効く）。
 3. 相手には知らせない。outbox に何も書かない（解除と同じ）。
 - ブロックのあと：
   - 友達でないので、新しい誘い（T-04）・募集の宛先（T-05）・ここ暇（T-03）・行きたい（T-22）は、どちらからも届かない・見えない（友達の条件のまま）。
@@ -252,3 +252,4 @@
 | 2026-11-29 | ブロックの batch で `ring_connections` を消すことと、輪の受け口でのブロックの扱いを足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | 作った人と輪の人の間のブロックで、その人を輪から外すことを足した | T-38 実装PR #269 のレビュー（docs/specs/T-38-ring-link.md 決めたこと11） |
 | 2026-11-30 | 始める日より前の `/settings/blocks` は、設定の下の知らない経路として設定のトップに置き換わる（「知らない経路と同じ扱い」の中身が変わった） | T-81（docs/specs/T-81-settings-small-fixes.md「2.」） |
+| 2026-12-02 | ブロックの batch で輪の中の解除の記録を書く、`lookup` の Bearer を `optionalActiveViewerId` で読む（失効したセッションは未ログインと同じ）と書いた | T-89 実装PR（docs/specs/T-89-ring-rejoin-session.md） |
