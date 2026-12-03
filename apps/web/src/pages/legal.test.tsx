@@ -274,7 +274,7 @@ describe("プライバシー ポリシーの本文", () => {
     const page = h1.closest("main") ?? document.body;
     expect(page.textContent).not.toContain("この時間なら");
     expect(clause("8. 保存する期間").textContent).toContain("予定の時間（「別の時間なら」で代わりの時間があれば、遅い方）が終わってから");
-    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月2日");
+    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月3日");
     expect(screen.getAllByText(/^改定日（効力が生じる日）：/)).toHaveLength(1);
     expect(screen.queryByText(/^公表日：/)).toBeNull();
   });
@@ -872,7 +872,7 @@ describe("登録までの間の数の本文（T-85）", () => {
       "登録した人の数（招待リンク・輪のリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。誰が開いたか",
     );
     // 予告なし（T-19 決めたこと17）。改定日はマージしてデプロイする日
-    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月2日");
+    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月3日");
     expect(REVISION_NOTICE_LINE).toBeNull();
   });
 });
