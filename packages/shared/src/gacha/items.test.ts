@@ -50,8 +50,8 @@ describe("gachaItemSchema", () => {
 
 describe("isGachaId（Worker が使う結果の番号の確かめ）", () => {
   it("形に合い、データにある番号だけ", () => {
-    for (const ok of ["1", "37", "100"]) expect(isGachaId(ok), ok).toBe(true);
-    for (const ng of ["0", "-1", "1.5", "abc", "101", "999", "99999", "999999", "01", "1e2", " 1", "1/", "%31", "<script>", ""]) {
+    for (const ok of ["1", "37", "100", "200"]) expect(isGachaId(ok), ok).toBe(true);
+    for (const ng of ["0", "-1", "1.5", "abc", "201", "999", "99999", "999999", "01", "1e2", " 1", "1/", "%31", "<script>", ""]) {
       expect(isGachaId(ng), ng).toBe(false);
     }
   });

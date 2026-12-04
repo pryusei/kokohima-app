@@ -128,7 +128,7 @@ describe("結果のページ", () => {
 
   it("中身がスキーマに合わなければビルドを止める", () => {
     expect(() => checkedItems([{ ...(items[0] as GachaItem), budget: "low" }])).toThrow(/スキーマ/);
-    expect(checkedItems(items)).toHaveLength(100);
+    expect(checkedItems(items)).toHaveLength(200);
   });
 });
 
