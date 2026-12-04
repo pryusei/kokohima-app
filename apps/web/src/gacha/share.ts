@@ -11,10 +11,16 @@ export const HOME_HREF = "/?src=gacha";
 export const resultUrl = (id: number) => `${GACHA_ORIGIN}/gacha/r/${id}`;
 export const friendUrl = (id: number) => `${resultUrl(id)}?src=friend`;
 
-/** 友達に送る文：誘い文句・番号と見出し・?src=friend の URL。誘い文句がない結果は null */
+/** 友達に送る文の前置き（docs/specs/T-90-gacha-v3.md「8.」） */
+export const SEND_PREFIX = "ガチャでこれ出たからやろう！";
+
+/**
+ * 友達に送る文：前置き・誘い文句・番号と見出し・その結果の URL（?src=friend）。誘い文句がない結果は null。
+ * 受け取った人は URL からその結果を開き、「自分もガチャを回す」で回せる（T-86 決めたこと7）
+ */
 export function sendText(it: GachaItem): string | null {
   if (it.invite === null) return null;
-  return `${it.invite}\n暇つぶしガチャ No.${it.id}：${it.title}\n${friendUrl(it.id)}`;
+  return `${SEND_PREFIX}\n${it.invite}\n暇つぶしガチャ No.${it.id}：${it.title}\n${friendUrl(it.id)}`;
 }
 
 /** LINE の共有の URL（T-28 の lineShareHref と同じ作り） */

@@ -406,6 +406,13 @@
     margin: 0 0 8px;
     font-size: 17px;
   }
+  /* 「誰かと」の結果の主の導線（docs/specs/T-90-gacha-v3.md「9.」）：ここ暇の本体へ。横いっぱい */
+  .g-btn-wide {
+    display: flex;
+    width: 100%;
+    margin: 0 0 10px;
+    text-align: center;
+  }
   .g-quote {
     margin: 0 0 12px;
     padding: 10px 12px;

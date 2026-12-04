@@ -464,7 +464,7 @@ describe("送る・シェア・本体への導線", () => {
     expect(after.map((e) => e.id || e.className).slice(0, 3)).toEqual(["gacha-machine", "g-own", "gacha-send"]);
     expect($("gacha-send-line").hidden).toBe(true);
     ($("gacha-send-share") as HTMLButtonElement).click();
-    const text = `${TOGETHER.invite}\n暇つぶしガチャ No.${TOGETHER.id}：${TOGETHER.title}\nhttps://kokohima.app/gacha/r/${TOGETHER.id}?src=friend`;
+    const text = `ガチャでこれ出たからやろう！\n${TOGETHER.invite}\n暇つぶしガチャ No.${TOGETHER.id}：${TOGETHER.title}\nhttps://kokohima.app/gacha/r/${TOGETHER.id}?src=friend`;
     expect(share).toHaveBeenCalledWith({ text });
     // 「共有」も出る
     expect($("gacha-share").hidden).toBe(false);
@@ -476,7 +476,7 @@ describe("送る・シェア・本体への導線", () => {
     const line = $("gacha-send-line") as HTMLAnchorElement;
     expect(line.hidden).toBe(false);
     expect($("gacha-send-share").hidden).toBe(true);
-    const text = `${TOGETHER.invite}\n暇つぶしガチャ No.${TOGETHER.id}：${TOGETHER.title}\nhttps://kokohima.app/gacha/r/${TOGETHER.id}?src=friend`;
+    const text = `ガチャでこれ出たからやろう！\n${TOGETHER.invite}\n暇つぶしガチャ No.${TOGETHER.id}：${TOGETHER.title}\nhttps://kokohima.app/gacha/r/${TOGETHER.id}?src=friend`;
     expect(line.getAttribute("href")).toBe(`https://line.me/R/share?text=${encodeURIComponent(text)}`);
     expect(line.rel).toContain("noopener");
     expect($("gacha-share").hidden).toBe(true);
@@ -489,7 +489,7 @@ describe("送る・シェア・本体への導線", () => {
     vi.runAllTimers();
     $("gacha-copy-invite").click();
     await vi.waitFor(() => expect($("gacha-toast").textContent).toBe("コピーしました"));
-    expect(writeText).toHaveBeenCalledWith(`${TOGETHER.invite}\n暇つぶしガチャ No.${TOGETHER.id}：${TOGETHER.title}\nhttps://kokohima.app/gacha/r/${TOGETHER.id}?src=friend`);
+    expect(writeText).toHaveBeenCalledWith(`ガチャでこれ出たからやろう！\n${TOGETHER.invite}\n暇つぶしガチャ No.${TOGETHER.id}：${TOGETHER.title}\nhttps://kokohima.app/gacha/r/${TOGETHER.id}?src=friend`);
     $("gacha-copy-link").click();
     await vi.waitFor(() => expect(writeText).toHaveBeenLastCalledWith(`https://kokohima.app/gacha/r/${TOGETHER.id}`));
   });
@@ -714,6 +714,45 @@ describe("v3：図鑑・10連・今日の当たり・排出率・自社広告", 
     expect($("gacha-house").hidden).toBe(false);
     // 「これ、誰と行く？」のここ暇への導線は残す
     expect($("gacha-home").getAttribute("href")).toBe("/?src=gacha");
+  });
+
+  it("「誰かと」の結果：主の導線「ここ暇で今ヒマな友達にこのお題を送る」（/?src=gacha）を送る欄の最初に置く。自社広告の枠も残す", () => {
+    open({ random: () => indexOf(TOGETHER.id), now: () => NOW });
+    spin();
+    expect(shownId()).toBe(TOGETHER.id);
+    const cta = $("gacha-send-kokohima") as HTMLAnchorElement;
+    expect($("gacha-send").hidden).toBe(false);
+    expect(cta.textContent).toBe("ここ暇で今ヒマな友達にこのお題を送る");
+    expect(cta.getAttribute("href")).toBe("/?src=gacha");
+    expect(cta.classList.contains("g-btn-primary")).toBe(true);
+    // 主の導線は1つ：送る・LINEで送るは副のボタン
+    expect($("gacha-send-share").classList.contains("g-btn-primary")).toBe(false);
+    expect($("gacha-send-line").classList.contains("g-btn-primary")).toBe(false);
+    expect(cta.compareDocumentPosition($("gacha-send-line")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect($("gacha-house").hidden).toBe(false);
+  });
+
+  it("「1人」の結果には主の導線（送る欄）を出さない", () => {
+    open({ random: () => indexOf(SOLO.id), now: () => NOW });
+    spin();
+    expect(shownId()).toBe(SOLO.id);
+    expect($("gacha-send").hidden).toBe(true);
+  });
+
+  it("誘い文句のコピー：前置き「ガチャでこれ出たからやろう！」と、その結果の URL（受け取った人がガチャを開ける）を付ける", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    open({ random: () => indexOf(TOGETHER.id), now: () => NOW });
+    spin();
+    $("gacha-copy-invite").click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    const text = (writeText.mock.calls[0] as unknown as [string])[0];
+    expect(text.split("\n")).toEqual([
+      "ガチャでこれ出たからやろう！",
+      TOGETHER.invite,
+      `暇つぶしガチャ No.${TOGETHER.id}：${TOGETHER.title}`,
+      `https://kokohima.app/gacha/r/${TOGETHER.id}?src=friend`,
+    ]);
   });
 
   it("図鑑の置き場所が使えない・壊れていても止まらない", () => {
