@@ -13,10 +13,14 @@
     <div class="g-wrap">
       <header class="g-bar">
         <a class="g-logo" href="/">ここ暇</a>
-        <button class="g-sound" id="gacha-sound" type="button" aria-pressed="false" hidden>音<span id="gacha-sound-state" aria-hidden="true">：切</span></button>
+        <div class="g-bar-right">
+          <button class="g-sound" id="gacha-dex-open" type="button" aria-expanded="false" aria-controls="gacha-dex" hidden>図鑑 <span id="gacha-dex-count"></span></button>
+          <button class="g-sound" id="gacha-sound" type="button" aria-pressed="false" hidden>音<span id="gacha-sound-state" aria-hidden="true">：切</span></button>
+        </div>
       </header>
       <h1 class="g-title">暇つぶしガチャ</h1>
       <!--gacha:lead-->
+      <p class="g-daily" id="gacha-daily" hidden></p>
 
       <main>
         <div class="g-machine" id="gacha-machine">
@@ -49,14 +53,22 @@
         <div class="g-pullbox" id="gacha-pullbox" hidden>
           <button class="g-lever is-primary" id="gacha-pull" type="button">ガチャを回す</button>
           <p class="g-count" id="gacha-count"></p>
+          <button class="g-lever g-lever-ten" id="gacha-ten" type="button">10連で回す</button>
+          <p class="g-rates" id="gacha-rates"></p>
         </div>
+
+        <section class="g-tenbox" id="gacha-tenbox" aria-labelledby="gacha-ten-h" hidden>
+          <h2 id="gacha-ten-h">10連の結果</h2>
+          <ol class="g-tenlist" id="gacha-tenlist"></ol>
+        </section>
 
         <section class="g-send" id="gacha-send" aria-labelledby="gacha-send-h" hidden>
           <h2 id="gacha-send-h">今暇な友達に送る</h2>
           <p class="g-quote" id="gacha-quote"></p>
+          <a class="g-btn g-btn-primary g-btn-wide" id="gacha-send-kokohima" href="/?src=gacha">ここ暇で今ヒマな友達にこのお題を送る</a>
           <div class="g-btns">
-            <button class="g-btn g-btn-primary" id="gacha-send-share" type="button" hidden>送る</button>
-            <a class="g-btn g-btn-primary" id="gacha-send-line" target="_blank" rel="noopener noreferrer" hidden>LINEで送る</a>
+            <button class="g-btn" id="gacha-send-share" type="button" hidden>送る</button>
+            <a class="g-btn" id="gacha-send-line" target="_blank" rel="noopener noreferrer" hidden>LINEで送る</a>
             <button class="g-btn" id="gacha-copy-invite" type="button">誘い文句をコピー</button>
           </div>
         </section>
@@ -66,6 +78,23 @@
           <button class="g-btn" id="gacha-copy-link" type="button">リンクをコピー</button>
           <button class="g-btn" id="gacha-share" type="button" hidden>共有</button>
         </div>
+
+        <aside class="g-house" id="gacha-house" aria-label="PR・自社広告">
+          <p class="g-pr">PR・自社広告</p>
+          <a class="g-house-link" href="/?src=gacha">
+            <span class="g-house-name">ここ暇</span>
+            <span class="g-house-copy">暇な時間を置いておくだけ。友達が気軽に誘ってくれるアプリ</span>
+            <span class="g-house-cta">無料ではじめる</span>
+          </a>
+        </aside>
+
+        <section class="g-dex" id="gacha-dex" aria-labelledby="gacha-dex-h" hidden>
+          <h2 id="gacha-dex-h">図鑑</h2>
+          <p class="g-dex-total" id="gacha-dex-total"></p>
+          <ul class="g-dex-cats" id="gacha-dex-cats"></ul>
+          <p class="g-dex-note">引いた結果は、このブラウザにだけ残ります（運営には送りません）。</p>
+          <ol class="g-dexlist" id="gacha-dexlist"></ol>
+        </section>
 
         <section class="g-go" aria-labelledby="gacha-go-h">
           <h2 id="gacha-go-h">これ、誰と行く？</h2>
