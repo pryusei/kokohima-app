@@ -148,8 +148,17 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     if (!dexBox.hidden) renderDex();
     return added;
   }
-  /** 今日の当たり（日本時間の日付で全員に同じ。docs/specs/T-90-gacha-v3.md「4.」） */
-  const daily = dailyPick(data.items, jstDay(now()));
+  /** 今日の当たり（日本時間の日付で全員に同じ。docs/specs/T-90-gacha-v3.md「4.」）。日付が変わったら決め直す（refreshDaily） */
+  let dailyDay = jstDay(now());
+  let daily = dailyPick(data.items, dailyDay);
+  /** 開いたまま日本時間の日付をまたいだら、今日の当たりを決め直して出し直す（引く前・タブに戻ったとき） */
+  function refreshDaily() {
+    const day = jstDay(now());
+    if (day === dailyDay) return;
+    dailyDay = day;
+    daily = dailyPick(data.items, day);
+    renderDaily();
+  }
 
   function saveRecent(id: number) {
     try {
@@ -425,6 +434,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
       return;
     }
     if (mode === "direct") return;
+    refreshDaily();
     // 押した時点で結果を決めてから演出する（飛ばしても結果は変わらない）
     const next = pickItem(data.items, filters, loadRecent(), shown?.id ?? null, data.budgets, random);
     if (!next) {
@@ -446,6 +456,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
       return;
     }
     if (mode === "direct") return;
+    refreshDaily();
     const before = new Set(owned);
     const ten = drawTen(data.items, filters, data.budgets, random);
     const best = headline(ten, before, daily?.id ?? null);
@@ -542,6 +553,9 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
 
   on(lever, "click", () => draw());
   on(tenButton, "click", () => drawTenTimes());
+  on(doc, "visibilitychange", () => {
+    if (doc.visibilityState === "visible") refreshDaily();
+  });
   on(dexOpen, "click", () => {
     const open = dexBox.hidden;
     if (open) renderDex();

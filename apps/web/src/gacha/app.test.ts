@@ -695,6 +695,21 @@ describe("v3：図鑑・10連・今日の当たり・排出率・自社広告", 
     expect(classesIn($("gacha-card")).filter((c) => ERROR_CLASS.test(c))).toEqual([]);
   });
 
+  it("開いたまま日本時間の日付をまたいだら、引く前とタブに戻ったときに今日の当たりを決め直す", () => {
+    let t = Date.parse("2026-12-04T14:59:00Z"); // 日本時間 12/4 23:59
+    const before = dailyPick(ITEMS, "2026-12-04") as GachaItem;
+    const after = dailyPick(ITEMS, "2026-12-05") as GachaItem;
+    expect(after.id).not.toBe(before.id);
+    open({ random: () => indexOf(after.id), now: () => t });
+    expect($("gacha-daily").textContent).toContain(`No.${before.id}「`);
+    t = Date.parse("2026-12-04T15:01:00Z"); // 日本時間 12/5 0:01
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect($("gacha-daily").textContent).toContain(`No.${after.id}「`);
+    spin();
+    expect(shownId()).toBe(after.id);
+    expect($("gacha-card").classList.contains("is-daily")).toBe(true);
+  });
+
   it("直接開いた結果は、今日の当たりでも特別版にせず、シェアの文に図鑑を足さない", () => {
     open({ path: `/gacha/r/${DAILY.id}`, now: () => NOW });
     expect($("gacha-card").classList.contains("is-daily")).toBe(false);
