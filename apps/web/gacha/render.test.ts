@@ -41,7 +41,12 @@ describe("結果のページ", () => {
     expect(card?.querySelector(".g-d")?.textContent).toBe(it.description);
     expect([...(card?.querySelectorAll(".g-tags li") ?? [])].map((li) => li.textContent)).toEqual(["40分", "無料", "誰かと", "屋外"]);
     // JavaScript なしでも本体へのリンクが読める
-    expect(doc.querySelector('a[href="/?src=gacha"]')?.textContent).toBe("暇が合う日を見つける");
+    expect(doc.querySelector('#gacha-home[href="/?src=gacha"]')?.textContent).toBe("暇が合う日を見つける");
+    // 自社広告（docs/specs/T-90-gacha-v3.md「6.」）：「PR・自社広告」と明示し、ここ暇の本体（/?src=gacha）へ
+    const house = doc.getElementById("gacha-house");
+    expect(house?.getAttribute("aria-label")).toBe("PR・自社広告");
+    expect(house?.querySelector(".g-pr")?.textContent).toBe("PR・自社広告");
+    expect(house?.querySelector("a")?.getAttribute("href")).toBe("/?src=gacha");
     // 直接開いたとき：カードの上に小さな文、カードの下に「自分もガチャを回す」（/gacha。T-86 決めたこと7）
     expect(doc.querySelector(".g-lead")?.textContent).toBe("暇つぶしガチャでこれが出ました");
     const own = doc.getElementById("gacha-own");
@@ -128,7 +133,7 @@ describe("結果のページ", () => {
 
   it("中身がスキーマに合わなければビルドを止める", () => {
     expect(() => checkedItems([{ ...(items[0] as GachaItem), budget: "low" }])).toThrow(/スキーマ/);
-    expect(checkedItems(items)).toHaveLength(100);
+    expect(checkedItems(items)).toHaveLength(200);
   });
 });
 

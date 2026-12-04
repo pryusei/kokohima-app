@@ -66,7 +66,7 @@ describe("抽選", () => {
     expect(() => cryptoRandomInt(0)).toThrow();
   });
 
-  it("レアも同じ確率（100件中5件）。v2 のどの条件の組み合わせでも、1件以上ある", () => {
+  it("レアも同じ確率（200件中10件）。どの条件の組み合わせでも、1件以上ある", () => {
     const active = GACHA_ITEMS.filter((it) => !it.retired);
     expect(active.filter((it) => it.rare).length / active.length).toBe(0.05);
     for (const budget of [null, ...GACHA_BUDGETS])
@@ -82,7 +82,7 @@ describe("抽選", () => {
 describe("結果の URL", () => {
   it("/gacha/r/<id> の番号は、形に合いデータにあるものだけ", () => {
     expect(resultFromPath("/gacha/r/37", GACHA_ITEMS)?.id).toBe(37);
-    for (const path of ["/gacha/r/0", "/gacha/r/-1", "/gacha/r/1.5", "/gacha/r/abc", "/gacha/r/<script>", "/gacha/r/999999", "/gacha/r/%3Cimg%3E", "/gacha/r/101", "/gacha/r/37/", "/gacha/r/037", "/gacha", "/gacha/r/", "/gachax/r/1"]) {
+    for (const path of ["/gacha/r/0", "/gacha/r/-1", "/gacha/r/1.5", "/gacha/r/abc", "/gacha/r/<script>", "/gacha/r/999999", "/gacha/r/%3Cimg%3E", "/gacha/r/201", "/gacha/r/37/", "/gacha/r/037", "/gacha", "/gacha/r/", "/gachax/r/1"]) {
       expect(resultFromPath(path, GACHA_ITEMS), path).toBeNull();
     }
   });

@@ -68,7 +68,7 @@ describe("/gacha/r/<id> の振り分け", () => {
     expect(GACHA_ITEMS.some((it) => it.id === 100)).toBe(true);
   });
 
-  it.each(["0", "-1", "abc", "101", "99999", "999999", "1.5", "037", "1e1", "37/", "37.html", "%33%37", "%3Cscript%3E", "<script>", "", "37/x"])(
+  it.each(["0", "-1", "abc", "201", "99999", "999999", "1.5", "037", "1e1", "37/", "37.html", "%33%37", "%3Cscript%3E", "<script>", "", "37/x"])(
     "/gacha/r/%s は /gacha へ 302（Location は固定。SPA・静的アセット・API に渡さない）",
     async (seg) => {
       const { call, assetsSeen, apiSeen } = setup();
