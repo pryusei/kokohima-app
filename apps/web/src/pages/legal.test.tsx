@@ -717,6 +717,11 @@ describe("誘いのリンクの本文（T-37）", () => {
     expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
       "暇つぶしガチャで同じ結果が続けて出ないように、直近に出た結果の番号（5件まで）を、そのタブを閉じるまでブラウザのストレージに置きます。運営には送りません。",
     );
+    // 暇つぶしガチャの図鑑（docs/specs/T-90-gacha-v3.md「2.」）。予告なし（T-19 決めたこと17）で、改定日はデプロイする日
+    expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
+      "暇つぶしガチャの図鑑のために、自分で引いた結果の番号を、ブラウザのストレージに置きます（ブラウザのデータを消すまで残ります）。運営には送りません。",
+    );
+    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月4日");
   });
 });
 
@@ -889,7 +894,8 @@ describe("グループの中の解除の記録の本文（T-89・T-68）", () =>
     // 11.の英語の段落は Google から受け取った情報だけの要約なので、グループのことは書かない
     expect(clause("11. Google から受け取った情報の扱い").textContent).not.toMatch(/輪|グループ|\bring\b|\bgroup\b|unfriend/i);
     // 予告なし（T-19 決めたこと17）。改定日はマージしてデプロイする日
-    expect(REVISION_DATE_LINE).toBe("改定日（効力が生じる日）：2026年12月3日");
+    // あとの改定（T-90 のガチャの図鑑）で改定日は進む
+    expect(REVISION_DATE_LINE).toMatch(/^改定日（効力が生じる日）：2026年12月\d+日$/);
     expect(REVISION_NOTICE_LINE).toBeNull();
   });
 });

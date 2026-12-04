@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GACHA_ITEMS, type GachaItem } from "@kokohima/shared/gacha";
 import { pageData, renderGachaPage } from "../../gacha/render";
 import { RECENT_KEY, startGacha } from "./app";
+import { DEX_KEY, dailyPick, jstDay } from "./collection";
 import type { GachaData } from "./model";
 import { createSound, type Sound } from "./sound";
 
@@ -29,6 +30,8 @@ type Options = {
   sound?: Sound;
   confetti?: (canvas: HTMLCanvasElement) => () => void;
   storage?: Pick<Storage, "getItem" | "setItem"> | null;
+  dexStorage?: Pick<Storage, "getItem" | "setItem"> | null;
+  now?: () => number;
 };
 
 /** sessionStorage の代わり（中身を見られるように） */
@@ -42,7 +45,7 @@ function memoryStorage(init: Record<string, string> = {}) {
 }
 
 /** ページを読み込んで、画面の JavaScript を動かす（innerHTML を使わず、DOMParser で作った文書と入れ替える） */
-function open({ path = "/gacha", items = ITEMS, reducedMotion = false, random = () => 0, sound, confetti, storage = memoryStorage() }: Options = {}) {
+function open({ path = "/gacha", items = ITEMS, reducedMotion = false, random = () => 0, sound, confetti, storage = memoryStorage(), dexStorage = null, now }: Options = {}) {
   // ビルドと同じ：データにある番号の /gacha/r/<id> は結果のページ、ほかははじめの画面（ない番号は本番では Worker が /gacha に移す）
   const m = /^\/gacha\/r\/([1-9][0-9]{0,4})(?:\?|$)/.exec(path);
   const item = m ? items.find((it) => it.id === Number(m[1])) : undefined;
@@ -58,6 +61,8 @@ function open({ path = "/gacha", items = ITEMS, reducedMotion = false, random = 
     random,
     confetti: confetti ?? (() => () => undefined),
     storage: () => storage,
+    dexStorage: () => dexStorage,
+    ...(now ? { now } : {}),
   });
   return data;
 }
@@ -597,3 +602,136 @@ describe("描画（セキュリティの要件3）", () => {
     expect(data).toEqual(JSON.parse(JSON.stringify(pageData(ITEMS))));
   });
 });
+
+// v3（docs/specs/T-90-gacha-v3.md「テスト計画」の「画面」）
+describe("v3：図鑑・10連・今日の当たり・排出率・自社広告", () => {
+  const NOW = Date.parse("2026-12-04T03:00:00Z");
+  const DAILY = dailyPick(ITEMS, jstDay(NOW)) as GachaItem;
+  const indexOf = (id: number) => ITEMS.filter((it) => !it.retired).findIndex((it) => it.id === id);
+  const notDaily = (n: number) => (ITEMS[0]?.id === DAILY.id ? 1 : 0) % n;
+
+  it("引いた結果は図鑑（kh_gacha_dex）に残り、頭のボタンに進み具合（○/200）が出る", () => {
+    const dex = memoryStorage({ [DEX_KEY]: "[5]" });
+    open({ random: notDaily, dexStorage: dex, now: () => NOW });
+    expect($("gacha-dex-open").hidden).toBe(false);
+    expect($("gacha-dex-count").textContent).toBe("1/200");
+    spin();
+    const id = shownId();
+    expect(JSON.parse(dex.map.get(DEX_KEY) ?? "[]")).toEqual([...new Set([5, id])].sort((a, b) => a - b));
+    expect($("gacha-dex-count").textContent).toBe(`${id === 5 ? 1 : 2}/200`);
+  });
+
+  it("図鑑の画面：進み具合・カテゴリの内訳・全件。未所持は伏せ字とヒントで、見出しの文字は DOM に入らない", () => {
+    const owned = ITEMS[0] as GachaItem;
+    const locked = ITEMS[1] as GachaItem;
+    open({ dexStorage: memoryStorage({ [DEX_KEY]: JSON.stringify([owned.id]) }), now: () => NOW });
+    $("gacha-dex-open").click();
+    expect($("gacha-dex").hidden).toBe(false);
+    expect($("gacha-dex-open").getAttribute("aria-expanded")).toBe("true");
+    expect($("gacha-dex-total").textContent).toBe("1/200");
+    expect([...$("gacha-dex-cats").children].map((li) => li.textContent)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^レア \d+\/10$/), expect.stringMatching(/^1人 \d+\/70$/), expect.stringMatching(/^誰かと \d+\/130$/)]),
+    );
+    const cards = [...$("gacha-dexlist").children];
+    expect(cards).toHaveLength(200);
+    expect(cards[0]?.textContent).toContain(owned.title);
+    expect(cards[1]?.classList.contains("is-locked")).toBe(true);
+    expect(cards[1]?.textContent).toContain("？？？");
+    expect(cards[1]?.textContent).toContain("ヒント：");
+    expect($("gacha-dexlist").textContent).not.toContain(locked.title);
+    $("gacha-dex-open").click();
+    expect($("gacha-dex").hidden).toBe(true);
+  });
+
+  it("10連：条件に合う10件が並び、新しいものに NEW。図鑑に足し、台には一番の1件を出す", () => {
+    const dex = memoryStorage();
+    let n = 0;
+    open({ random: (len) => n++ % len, dexStorage: dex, now: () => NOW });
+    chip("屋内", 2).click();
+    ($("gacha-ten") as HTMLButtonElement).click();
+    vi.runAllTimers();
+    const cards = [...$("gacha-tenlist").children];
+    expect(cards).toHaveLength(10);
+    expect($("gacha-tenbox").hidden).toBe(false);
+    for (const c of cards) expect(byId(Number(c.querySelector(".g-tenno")?.textContent?.slice(3))).place).toBe("indoor");
+    expect(cards.filter((c) => c.querySelector(".g-new")).length).toBeGreaterThan(0);
+    // 同じ番号の NEW は1枚だけ
+    const newIds = cards.filter((c) => c.querySelector(".g-new")).map((c) => c.querySelector(".g-tenno")?.textContent);
+    expect(new Set(newIds).size).toBe(newIds.length);
+    expect((JSON.parse(dex.map.get(DEX_KEY) ?? "[]") as number[]).length).toBeGreaterThanOrEqual(1);
+    expect(cardNo()).toMatch(/^No\.\d+$/);
+    expect(location.pathname).toMatch(/^\/gacha\/r\/\d+$/);
+    // 1回引くと10連の一覧は隠れる
+    lever().click();
+    vi.runAllTimers();
+    expect($("gacha-tenbox").hidden).toBe(true);
+  });
+
+  it("10連で同じ結果が2回出ても、NEW は最初の1枚だけ", () => {
+    open({ random: () => 0, dexStorage: memoryStorage(), now: () => NOW });
+    ($("gacha-ten") as HTMLButtonElement).click();
+    vi.runAllTimers();
+    const cards = [...$("gacha-tenlist").children];
+    expect(cards).toHaveLength(10);
+    expect(cards.filter((c) => c.querySelector(".g-new"))).toHaveLength(1);
+    expect($("gacha-dex-count").textContent).toBe("1/200");
+  });
+
+  it("排出率をボタンの下に出す（条件で絞った中の件数の割合）", () => {
+    open({ now: () => NOW });
+    expect($("gacha-rates").textContent).toBe("排出率：レア 5.0%（10件）・ノーマル 95.0%（190件）。どの1件も同じ確率");
+  });
+
+  it("今日の当たり：日本時間の日付で決まる1件を出し、引けたら特別版のカード。シェアの文にも入る", () => {
+    open({ random: () => indexOf(DAILY.id), now: () => NOW });
+    expect($("gacha-daily").textContent).toContain(`今日の当たり：No.${DAILY.id}「${DAILY.title}」`);
+    spin();
+    expect(shownId()).toBe(DAILY.id);
+    expect($("gacha-card").classList.contains("is-daily")).toBe(true);
+    expect($("gacha-card").querySelector(".g-badge-daily")?.textContent).toBe("今日の当たり");
+    expect($("gacha-live").textContent).toContain("（今日の当たり）");
+    const text = new URL(($("gacha-x") as HTMLAnchorElement).href).searchParams.get("text") ?? "";
+    expect(text).toContain("今日の当たりを引いた！ 図鑑 1/200");
+    expect(classesIn($("gacha-card")).filter((c) => ERROR_CLASS.test(c))).toEqual([]);
+  });
+
+  it("直接開いた結果は、今日の当たりでも特別版にせず、シェアの文に図鑑を足さない", () => {
+    open({ path: `/gacha/r/${DAILY.id}`, now: () => NOW });
+    expect($("gacha-card").classList.contains("is-daily")).toBe(false);
+    const text = new URL(($("gacha-x") as HTMLAnchorElement).href).searchParams.get("text") ?? "";
+    expect(text).not.toContain("図鑑");
+  });
+
+  it("自社広告：「PR・自社広告」と明示し、結果の下にだけ出す（はじめの画面では隠す）", () => {
+    open({ random: notDaily, now: () => NOW });
+    expect($("gacha-house").hidden).toBe(true);
+    spin();
+    expect($("gacha-house").hidden).toBe(false);
+    expect($("gacha-house").querySelector(".g-pr")?.textContent).toBe("PR・自社広告");
+    expect($("gacha-house").querySelector("a")?.getAttribute("href")).toBe("/?src=gacha");
+    app?.destroy();
+    open({ path: "/gacha/r/37", now: () => NOW });
+    expect($("gacha-house").hidden).toBe(false);
+    // 「これ、誰と行く？」のここ暇への導線は残す
+    expect($("gacha-home").getAttribute("href")).toBe("/?src=gacha");
+  });
+
+  it("図鑑の置き場所が使えない・壊れていても止まらない", () => {
+    const throwing = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("QuotaExceeded");
+      },
+    };
+    open({ random: notDaily, dexStorage: throwing, now: () => NOW });
+    spin();
+    expect($("gacha-dex-count").textContent).toBe("1/200");
+    app?.destroy();
+    open({ random: notDaily, dexStorage: memoryStorage({ [DEX_KEY]: '{"x":"<script>"}' }), now: () => NOW });
+    expect($("gacha-dex-count").textContent).toBe("0/200");
+    expect(serialized()).not.toContain("<script>\"");
+  });
+});
+
