@@ -4,6 +4,7 @@ import { logEvent } from "../../shared/log/log";
 import {
   isMorningDigestLate,
   MORNING_DIGEST_COUNTER,
+  MORNING_DIGEST_SENT,
   morningDigestCount,
   morningDigestDayOf,
   morningDigestPayloadOf,
@@ -60,13 +61,19 @@ const utf8 = new TextEncoder();
 /**
  * まとめを1人に届ける（consumer）。届いた時点で数え直す：その日の範囲の、夜で鳴らさなかった未読のお知らせのうち、
  * いま止めていない種別のもの。0件・遅れて届いた（日本時間の正午を過ぎた）ときは送らない。
- * 使える購読がなければ何もしない（メールに切り替えない）。1日の数（T-07 の上限）には数えない
+ * 使える購読がなければ何もしない（メールに切り替えない）。1日の数（T-07 の上限）には数えない。
+ * 送ったら、その日の送り終えた印を入れ、同じ人・同じ日のまとめがもう一度届いても送らない
  */
 export async function deliverMorningDigest(ctx: Ctx, rawPayload: unknown) {
   const { userId, day } = payloadSchema.parse(rawPayload);
   const window = nightWindowOf(day);
   if (window === null || isMorningDigestLate(day, ctx.deps.now())) {
     logEvent("notification_morning_digest", { outcome: "late" });
+    return;
+  }
+  // 送り終えていれば何もしない（同じ行が Queue でもう一度届いたとき。ふつうのお知らせの delivered_at と同じ）
+  if (await repo.hasDailyMark(ctx.env.DB, userId, day, MORNING_DIGEST_SENT)) {
+    logEvent("notification_morning_digest", { outcome: "duplicate" });
     return;
   }
   const [rows, prefs] = await Promise.all([
@@ -80,5 +87,6 @@ export async function deliverMorningDigest(ctx: Ctx, rawPayload: unknown) {
   }
   const plaintext = utf8.encode(morningDigestPayloadOf(day, count));
   const outcome = await pushToAll(ctx, userId, "morning_digest", plaintext);
+  if (outcome === "sent") await repo.putDailyMark(ctx.env.DB, userId, day, MORNING_DIGEST_SENT);
   logEvent("notification_morning_digest", { outcome: outcome === "sent" ? "sent" : "no_push" });
 }

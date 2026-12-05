@@ -14,6 +14,8 @@ export const MORNING_DIGEST_LATEST_HOUR = 12;
 
 /** 1日の数の行（notification_daily_counts）の channel。その日のまとめを積んだ印（1人1日1行） */
 export const MORNING_DIGEST_COUNTER = "morning_digest";
+/** 1日の数の行の channel。その日のまとめを送り終えた印（1人1日1行）。Queue の重複の配信・再試行で二重に送らない */
+export const MORNING_DIGEST_SENT = "morning_digest_sent";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

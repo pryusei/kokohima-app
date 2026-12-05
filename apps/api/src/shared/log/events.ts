@@ -51,8 +51,8 @@ const enumCounts = <const K extends readonly string[], O extends Options = objec
 export const NOTIFICATION_KINDS = Object.keys(CATEGORY_OF) as NotificationKind[];
 /** プッシュのログの kind：お知らせの種類と、朝のまとめ（docs/specs/T-105-morning-digest.md） */
 export const PUSH_LOG_KINDS = [...NOTIFICATION_KINDS, "morning_digest"] as const;
-/** 朝のまとめの結果：送った・使える購読がない・数えるお知らせがない・遅れて届いた（T-105） */
-const MORNING_DIGEST_OUTCOMES = ["sent", "no_push", "nothing", "late"] as const;
+/** 朝のまとめの結果：送った・使える購読がない・数えるお知らせがない・遅れて届いた・送り終えていた（T-105） */
+const MORNING_DIGEST_OUTCOMES = ["sent", "no_push", "nothing", "late", "duplicate"] as const;
 const NOTIFICATION_CHANNELS = ["push", "email", "none"] as const;
 const NOTIFICATION_OUTCOMES = ["sent", "muted", "limited", "no_address", "failed", "silent", "night"] as const;
 export const LOGIN_PROVIDERS = ["google", "apple", "line"] as const;

@@ -290,6 +290,22 @@ describe("朝のまとめ", () => {
     expect(digestLogs()).toEqual([{ event: "notification_morning_digest", outcome: "nothing" }]);
   });
 
+  it("同じまとめが Queue でもう一度届いても、送り終えていれば送らない（送り終えた印。Codex のレビュー #401）", async () => {
+    const { a, others } = await friends("べに");
+    const b = others[0]!;
+    const { endpoint, keys } = await subscribe(b);
+    await invitesAt([[a, b, NIGHT[0]]]);
+    h.clock.now = Date.parse(MORNING);
+    await deliverMorningDigest(h.ctx, { userId: b.id, day: DAY });
+    await deliverMorningDigest(h.ctx, { userId: b.id, day: DAY });
+    expect(await pushesTo(endpoint, keys)).toHaveLength(1);
+    const marks = await env.DB.prepare("SELECT channel FROM notification_daily_counts WHERE user_id = ?1 AND day = ?2 ORDER BY channel")
+      .bind(b.id, DAY)
+      .all<{ channel: string }>();
+    expect(marks.results.map((r) => r.channel)).toContain("morning_digest_sent");
+    expect(digestLogs().map((l) => (l as { outcome?: string }).outcome)).toEqual(["sent", "duplicate"]);
+  });
+
   it("遅れて届いたまとめ（日本時間の正午から）は送らない", async () => {
     const { a, others } = await friends("べに");
     const b = others[0]!;

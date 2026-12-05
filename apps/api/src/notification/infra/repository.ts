@@ -322,6 +322,23 @@ export async function queueMorningDigests(
   return queued?.meta.changes ?? 0;
 }
 
+/** 本人のその日の印（notification_daily_counts の channel = mark の行）があるか */
+export async function hasDailyMark(d1: D1Database, userId: string, day: string, mark: string) {
+  const row = await d1
+    .prepare("SELECT 1 AS found FROM notification_daily_counts WHERE user_id = ?1 AND day = ?2 AND channel = ?3")
+    .bind(userId, day, mark)
+    .first<{ found: number }>();
+  return row !== null;
+}
+
+/** 本人のその日の印を入れる（すでにあれば何もしない） */
+export async function putDailyMark(d1: D1Database, userId: string, day: string, mark: string) {
+  await d1
+    .prepare("INSERT OR IGNORE INTO notification_daily_counts (user_id, day, channel, count) VALUES (?1, ?2, ?3, 1)")
+    .bind(userId, day, mark)
+    .run();
+}
+
 /** 本人の、範囲の中に行を作った、夜で鳴らさなかった未読のお知らせの数（種類ごと）。インデックス notifications_user_inserted */
 export async function nightUnreadCounts(d1: D1Database, userId: string, from: number, to: number) {
   const { results } = await d1

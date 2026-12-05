@@ -53,7 +53,7 @@
 | 誘い（`direct_invites`）と、そこから成立した予定・参加者・.ics の鍵・リンクの参照 | 時間の終わり（代わりの時間があれば遅い方）から30日 | この仕様書 |
 | 募集（`broadcasts`）と、宛先・成立した予定・参加者・.ics の鍵・リンクの参照 | 時間の終わりから30日 | この仕様書 |
 | お知らせ（`notifications`） | 作ってから30日 | この仕様書（T-07 の90日を直す） |
-| お知らせの日ごとの数（朝のまとめを積んだ印を含む。T-105） | UTC で3日前の日付より前 | T-07 |
+| お知らせの日ごとの数（朝のまとめを積んだ印・送り終えた印を含む。T-105） | UTC で3日前の日付より前 | T-07 |
 | 招待リンク（`invite_links`） | 期限から30日 | この仕様書 |
 | グループ（`rings`。`ring_members`・`ring_connections`・グループの中の解除の記録 `ring_unfriended_pairs`（T-89）も一緒に消える） | 作った人のほかに今も入っている人がいないまま、リンクの期限から30日（止めたものも。グループでできた友達は残る）。作った人がなくすか退会するまでは残る | T-38・T-68・T-89 |
 | グループから抜けた人の行（`ring_members` の `left_at` の行と、その人の `ring_connections`） | 抜けてから30日（外された行は、グループが消えるまで残す。友達は残る） | T-68 |
@@ -296,4 +296,4 @@
 | 2026-12-02 | 2つのモニターの step の並びを手順書「1-3.」への参照にし、毎分の step の名前に `cleanup_wish_posts`・`cleanup_wish_suggestion_attempts` を足した | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 2.」「6.」） |
 | 2026-12-02 | 輪の行に、輪の中の解除の記録（`ring_unfriended_pairs`。輪と一緒に CASCADE で消える）を足した | T-89 実装PR（docs/specs/T-89-ring-rejoin-session.md） |
 | 2026-12-05 | 登録の来た元・初めて友達ができた時刻（退会のとき）と、来た元の Cookie（1時間）の行を足した | T-92 実装PR（docs/specs/T-92-signup-src-first-friend.md） |
-| 2026-12-05 | お知らせの日ごとの数の行に、朝のまとめを積んだ印（`channel = 'morning_digest'`）が入ることを書いた（期間は変えない） | T-105 実装PR（docs/specs/T-105-morning-digest.md） |
+| 2026-12-05 | お知らせの日ごとの数の行に、朝のまとめを積んだ印（`channel = 'morning_digest'`）と送り終えた印（`channel = 'morning_digest_sent'`）が入ることを書いた（期間は変えない） | T-105 実装PR（docs/specs/T-105-morning-digest.md） |

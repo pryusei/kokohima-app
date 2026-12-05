@@ -109,7 +109,7 @@
 | `notification_mail_rejected` | log | `kind`（enum）、`code`（label。Resend は状態コードの文字列、Cloudflare は `E_…`・`invalid_argument`・`invalid_from`。T-60「2.」） | 同上 |
 | `notification_mail_provider_limit` | log | `kind`（enum） | 同上 |
 | `notification_delivered` | log | `kind`、`channel`、`outcome`（enum） | 同上 |
-| `notification_morning_digest` | log | `outcome`（enum：`sent`・`no_push`・`nothing`・`late`） | notification/application/morningDigest.ts（T-105） |
+| `notification_morning_digest` | log | `outcome`（enum：`sent`・`no_push`・`nothing`・`late`・`duplicate`） | notification/application/morningDigest.ts（T-105） |
 | `health_degraded` | warn | `reason`（enum。T-13「2.」の表） | http/health.ts |
 | `rate_limit_skipped` | log | `group?`・`limiter?`（enum）、`reason`（`no_client_ip`・`no_binding`・`error`）、`name?`（errorName） | http/rateLimit.ts、app.ts |
 | `rate_limited` | log | `group`（enum） | http/rateLimit.ts、contact/routes.ts |
