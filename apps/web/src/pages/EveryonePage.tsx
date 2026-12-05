@@ -19,6 +19,8 @@ import { displayNameOf } from "../account/me";
 import { FriendWishes } from "../wish/FriendWishes";
 import { ringFriendIds, ringListQuery, ringMembersQuery } from "../rings/queries";
 import { navigate } from "../router";
+import { liveInviteForSlot } from "../invitations/nextStep";
+import { invitesQuery } from "../invitations/queries";
 import { Chip } from "../ui/form";
 
 // ホーム＝「みんな」（docs/specs/T-03-availability.md「画面」、キャンバス「4 みんな」）
@@ -35,6 +37,17 @@ function inviteLink(item: FriendAvailability) {
 }
 
 function InviteFromSlot({ item }: { item: FriendAvailability }) {
+  // 送った誘いの一覧（誘いタブと同じキー。最初の50件）。読めるまでと読めないときは今のまま「この時間に誘う」
+  const sent = useQuery(invitesQuery("sent"));
+  const invited = sent.data ? liveInviteForSlot(item, sent.data.items) : null;
+  if (invited) {
+    // この友達にこの枠の時間でもう誘っている：押しても同じ時間は送れないので、その誘いの詳細へ（docs/specs/T-112-no-dead-ends.md「3.」）
+    return (
+      <Link to={`/invites/${invited.id}`} className={`${buttonClass("ghost", { size: "s" })} self-start no-underline`}>
+        誘っています<span aria-hidden="true"> ›</span>
+      </Link>
+    );
+  }
   const to = inviteLink(item);
   if (!to) return null;
   return (
