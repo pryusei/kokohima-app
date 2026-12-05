@@ -35,7 +35,7 @@ export function LoginPage({ search }: { search: string }) {
           ログインできませんでした。もう一度お試しください。
         </p>
       )}
-      {/* アプリ内ブラウザの帯（LINE は T-28、X・Instagram・TikTok・Facebook は T-82「4.」） */}
+      {/* アプリ内ブラウザの帯（LINE は T-28、X・Instagram・TikTok・Facebook は T-82「4.」、YouTube は T-101） */}
       <InAppBrowserNotice reopenHref={withOpenExternalBrowser(`${window.location.pathname}${search}`)} />
       <LoginButtons returnTo={returnTo} />
       {/* 同意はこの1行で取る。チェックボックスも同意の記録もない（docs/specs/T-19-privacy-terms.md 決めたこと7） */}
