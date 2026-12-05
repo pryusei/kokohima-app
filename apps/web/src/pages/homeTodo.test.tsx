@@ -220,3 +220,13 @@ describe("下のタブ「誘い」の点（T-99）", () => {
     expect(within(tabs()).getByRole("link", { name: "誘い（届いています）" })).toBeInTheDocument();
   });
 });
+
+describe("友達が0人のとき（T-99）", () => {
+  it("最後の友達を解除したあとも、届いた誘いと次の予定を出す", async () => {
+    open("/", { received: [invite(1)], meetups: [meetup(1)] }, { "/api/v1/friends": empty, "/api/v1/invite-links": empty });
+    renderApp();
+    const list = await todo();
+    expect(within(list).getByRole("link", { name: /あきさんから誘いが届いています/ })).toBeVisible();
+    expect(within(list).getByRole("link", { name: /次の予定/ })).toBeVisible();
+  });
+});
