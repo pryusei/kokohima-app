@@ -94,6 +94,31 @@ test("AがBの見えている枠から誘う（あそぼ）→ Bが「行く」�
   await expect((await meetupsOf(b.page)).getByText(a.displayName)).toBeVisible();
 });
 
+test("Aが「誰を誘う？」の顔から開いた誘うフォームで、Bのここ暇のチップを押すと日時が入って「あそぼ」になり、Bに届く", async ({ browser }) => {
+  // docs/specs/T-107-invite-partner-slots.md「E2Eテスト」
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  await befriend(a, b);
+  await addNight(b.page, tomorrow());
+
+  await a.page.goto("/");
+  await a.page.getByRole("region", { name: "誰を誘う？" }).getByRole("link", { name: new RegExp(`^${b.displayName}\\s?を誘う$`) }).click();
+  const create = sheet(a.page, "誘う");
+  await expect(create.getByRole("radio", { name: b.displayName, checked: true })).toBeVisible();
+  const slots = create.getByRole("group", { name: `${b.displayName}のここ暇` });
+  await slots.getByRole("button", { name: "明日 夜 19:00〜23:00" }).click();
+  await expect(create.getByRole("button", { name: "明日", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(create.getByLabel("開始", { exact: true })).toHaveValue("19:00");
+  await expect(create.getByLabel("終了", { exact: true })).toHaveValue("23:00");
+  await expect(create.getByText("あそぼ", { exact: true })).toBeVisible();
+  await create.getByRole("button", { name: "誘う", exact: true }).click();
+  await expect(sheet(a.page).getByText("返事待ち")).toBeVisible();
+
+  await openReceived(b.page, a);
+  await expect(sheet(b.page).getByText("あそぼ", { exact: true })).toBeVisible();
+  await expect(sheet(b.page).getByText(/^\d+\/\d+（.） 19:00〜23:00$/)).toBeVisible();
+});
+
 test("AがCに、ここ暇がない時間で誘う（ここどう？）→ Cが「この時間なら」→ Aが「決める」→ 双方に成立", async ({ browser }) => {
   const a = await newUser(browser, "A");
   const c = await newUser(browser, "C");
