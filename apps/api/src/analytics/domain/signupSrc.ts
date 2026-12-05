@@ -1,3 +1,4 @@
+import { RETENTION, RETENTION_UNIT_MS } from "@kokohima/shared";
 import { SRC_SOURCES } from "./landingSource";
 
 // サインアップの流入元（docs/specs/T-92-signup-src-first-friend.md 決めたこと1〜3。Issue #346 の C1）。純粋な関数だけ。
@@ -5,9 +6,9 @@ import { SRC_SOURCES } from "./landingSource";
 
 export type SignupSrc = (typeof SRC_SOURCES)[number];
 
-/** 紹介のページの応答で置く Cookie の名前（`__Host-` を付けて置く）と、生きる秒数（ログインをはさむ間だけ。招待の Cookie と同じ1時間） */
+/** 紹介のページの応答で置く Cookie の名前（`__Host-` を付けて置く）と、生きる秒数（ログインをはさむ間だけ。`RETENTION.signupSrcCookieHours`） */
 export const SIGNUP_SRC_COOKIE = "kh_src";
-export const SIGNUP_SRC_COOKIE_MAX_AGE = 3600;
+export const SIGNUP_SRC_COOKIE_MAX_AGE = (RETENTION.signupSrcCookieHours * RETENTION_UNIT_MS.hour) / 1000;
 
 /** 決めた種類なら、その値。未指定・知らない値・空は null（集計では未分類） */
 export function parseSignupSrc(value: string | null | undefined): SignupSrc | null {
