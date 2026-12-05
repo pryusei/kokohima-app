@@ -1,4 +1,5 @@
 import type { SignupRoute } from "../../analytics/domain/landingSource";
+import { parseSignupSrc, type SignupSrc } from "../../analytics/domain/signupSrc";
 import { wakeConnectionsStatement } from "../../calendar/application/dormancy";
 import type { AppDeps, Bindings, Viewer } from "../../env";
 import { randomToken, sha256, timingSafeEqual } from "../../shared/crypto";
@@ -39,7 +40,13 @@ export type IssuedSession = {
 };
 
 /** 止めたログインの方法なら null（何も書かない） */
-export async function startLogin(ctx: Ctx, provider: OidcProviderName, returnTo: string | undefined) {
+export async function startLogin(
+  ctx: Ctx,
+  provider: OidcProviderName,
+  returnTo: string | undefined,
+  /** 紹介のページで置いた来た元（Cookie から。決めた種類だけ。docs/specs/T-92-signup-src-first-friend.md 決めたこと2） */
+  signupSrc: SignupSrc | null = null,
+) {
   if (!providerEnabled(ctx.env, provider)) return null;
   const now = ctx.deps.now();
   const state = randomToken();
@@ -54,6 +61,7 @@ export async function startLogin(ctx: Ctx, provider: OidcProviderName, returnTo:
     bindingHash: await sha256(binding),
     returnTo: sanitizeReturnTo(returnTo, ctx.env.APP_ORIGIN),
     expiresAt: now + OAUTH_TX_TTL_MS,
+    signupSrc,
   });
   const redirectUrl = await authorizeUrl(ctx.env, ctx.deps, provider, { state, nonce, codeVerifier });
   return { redirectUrl, binding };
@@ -106,6 +114,8 @@ export async function handleCallback(
       verifiedEmail(provider, claims),
       ctx.deps.now(),
       signupRoute,
+      // ログインを始めたときの来た元を、作ったときだけ利用者に移す（既存の利用者には上書きしない。決めたこと3）
+      parseSignupSrc(tx.signupSrc),
     );
 
     const loginCode = randomToken();

@@ -129,6 +129,17 @@ export function friendshipEstablishStatements(
     event(viewerId, otherId, quietForViewer),
     // 相手側の行は最後に書く。万一すでにあっても、バッチ全体を失敗させない
     friendship(otherId, viewerId),
+    // 初めて友達ができた時刻（KPI「友達がいる新規」。docs/specs/T-92-signup-src-first-friend.md 決めたこと5）。
+    // まだ入っていない人にだけ入れ、あとで解除・ブロックしても、もう一度友達になっても変えない。
+    // 友達の行があるときだけ（guard と同じく、この batch で友達になれなかったら書かない）。changes() を使わないので、後ろの文の条件を変えない
+    d1
+      .prepare(
+        `UPDATE users SET first_friend_at = ?1
+         WHERE id IN (?2, ?3) AND first_friend_at IS NULL AND withdrawn_at IS NULL
+           AND EXISTS (SELECT 1 FROM friendships WHERE user_id = ?2 AND friend_id = ?3)
+           AND EXISTS (SELECT 1 FROM friendships WHERE user_id = ?3 AND friend_id = ?2)`,
+      )
+      .bind(now, viewerId, otherId),
   ];
 }
 

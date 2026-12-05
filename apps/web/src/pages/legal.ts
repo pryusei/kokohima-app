@@ -22,13 +22,13 @@ export const EFFECTIVE_DATE_LINE = "制定日：2026年11月23日";
  * 決めたこと17の例外として7日前に予告する（docs/specs/T-77-legal-revision.md 決めたこと5・「3.」）。
  * 日付は仮の値。公表日はマージしてデプロイする日、改定日はその7日後に合わせ直す
  */
-export const REVISION_DATE_LINE: string | null = "改定日（効力が生じる日）：2026年12月8日";
+export const REVISION_DATE_LINE: string | null = "改定日（効力が生じる日）：2026年12月12日";
 
 /**
  * 予告の行。予告の間（公表日から改定日まで）だけ入れ、ほかのときは null（決めたこと14）。
  * 改定日を過ぎたら、PRIVACY_REVISION_CHANGES・TERMS_REVISION_CHANGES とともに null に戻す（「8.」の5）
  */
-export const REVISION_NOTICE_LINE: string | null = "公表日：2026年12月1日（この版は改定日から適用します。それまでは、前の版を適用します）";
+export const REVISION_NOTICE_LINE: string | null = "公表日：2026年12月5日（この版は改定日から適用します。それまでは、前の版を適用します）";
 
 /**
  * 「この改定で変わるところ」の箇条書き（決めたこと15）。予告の行があるときだけ出す。

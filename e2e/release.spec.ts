@@ -173,6 +173,35 @@ for (const width of [360, 1024, 1440]) {
   });
 }
 
+// 登録の来た元の Cookie（docs/specs/T-92-signup-src-first-friend.md 決めたこと2。Issue #346）。紹介のページは JavaScript なしのまま
+test("紹介のページを ?src=instagram で開くと、来た元の Cookie（1時間）が置かれる。知らない値なら置かない", async ({ request }) => {
+  const res = await request.get("/?src=instagram");
+  expect(res.status()).toBe(200);
+  const cookies = res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie").map((h) => h.value);
+  expect(cookies).toContain("__Host-kh_src=instagram; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax");
+  const other = await request.get("/?src=evil");
+  expect(other.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("__Host-kh_src="))).toEqual([]);
+});
+
+// 最初の1画面の安心根拠（docs/specs/T-91-lp-reassurance.md「テスト計画」。Issue #349）
+test.describe("紹介のページの最初の1画面（スマホ・JavaScript なし）", () => {
+  test.use({ viewport: { width: 375, height: 667 }, javaScriptEnabled: false });
+
+  test("375×667 で、安心の3つと「はじめる」とボタンの下の一言が最初の1画面に見える", async ({ page }) => {
+    await page.goto("/");
+    for (const name of ["無料", "アプリ不要", "予定の中身は非公開"]) {
+      const item = page.locator(".lp-assure li", { hasText: name }).first();
+      await expect(item).toBeVisible();
+      expect(((await item.boundingBox())?.y ?? 9999) + ((await item.boundingBox())?.height ?? 0)).toBeLessThanOrEqual(667);
+    }
+    for (const target of [page.getByRole("link", { name: "はじめる", exact: true }), page.getByText("※ブラウザのまま10秒で完了・勝手に投稿されません")]) {
+      await expect(target).toBeVisible();
+      const box = await target.boundingBox();
+      expect((box?.y ?? 9999) + (box?.height ?? 0)).toBeLessThanOrEqual(667);
+    }
+  });
+});
+
 test("JavaScript ありでも / は紹介のページで、「はじめる」からログインの画面に進む", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();

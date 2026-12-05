@@ -851,13 +851,14 @@ describe("紹介のページの流入元と登録した数の本文（T-83）", 
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(generated).toContain(
-      "紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンク・グループのリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。誰が開いたか・誰が登録したかが分かる情報は記録しません。",
+      "紹介のページと暇つぶしガチャを開いた回数（来た元の種類ごと・日ごとの数だけ。決めた種類にないサイトから来たときは、そのサイトのドメインも）と、登録した人の数（招待リンク・グループのリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。これらの数には、誰が開いたか・誰が登録したかが分かる情報は入れません。",
     );
     const purposes = clause("3. 使う目的").textContent ?? "";
     expect(purposes).toContain("このサービスは、広告を出しません。預かった情報を売りません。外のアクセス解析のツールは使いません。");
     expect(purposes).not.toContain("アクセス解析のツールも使いません");
     const purposeItems = Array.from(clause("3. 使う目的").querySelectorAll("ol > li")).map((li) => li.textContent?.trim());
-    expect(purposeItems).toContain("どこから来た人が多いかを日ごとの数で知り、紹介のしかたを良くするため");
+    // T-92 で「登録した人が友達とつながれているか」を足した
+    expect(purposeItems).toContain("どこから来た人が多いか、登録した人が友達とつながれているかを数で知り、紹介のしかたと使い始めの画面を良くするため");
     // AI の提案の目的は最後のまま
     expect(purposeItems.at(-1)).toBe("行きたいのひとことから、AIでお店を探してリンクとエリアを入れるため");
     const items = within(clause("8. 保存する期間"))
@@ -887,7 +888,7 @@ describe("登録までの間の数の本文（T-85）", () => {
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     const row = generated.find((t) => t?.startsWith("紹介のページと暇つぶしガチャを開いた回数"));
     expect(row).toContain(
-      "登録した人の数（招待リンク・グループのリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。誰が開いたか",
+      "登録した人の数（招待リンク・グループのリンク・誘いのリンクから来たかどうかで分けた、日ごとの数だけ）。ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）。これらの数には、誰が開いたか",
     );
     // 改定日・予告の行は、最後に改定したPR（今は T-77 の7日前の予告）が決める。日付の関係は T-77 のテストで確かめる
   });
@@ -1022,7 +1023,7 @@ describe("変更の知らせ方・管轄裁判所・要点の本文（T-77）", 
     }
   });
 
-  it("7日前に予告する（決めたこと5）：公表日は前の改定日（2026年11月30日）より後、改定日は公表日の7日後。どちらも暦にある日付", () => {
+  it("7日前に予告する（決めたこと5）：公表日は前の改定日（2026年12月5日。T-92）以後、改定日は公表日の7日後。どちらも暦にある日付", () => {
     const parse = (line: string | null, pattern: RegExp) => {
       const m = pattern.exec(line ?? "");
       expect(m).not.toBeNull();
@@ -1036,7 +1037,27 @@ describe("変更の知らせ方・管轄裁判所・要点の本文（T-77）", 
       REVISION_NOTICE_LINE,
       /^公表日：(\d{4})年(\d{1,2})月(\d{1,2})日（この版は改定日から適用します。それまでは、前の版を適用します）$/,
     );
-    expect(notice).toBeGreaterThan(Date.UTC(2026, 10, 30));
+    expect(notice).toBeGreaterThanOrEqual(Date.UTC(2026, 11, 5));
     expect((revision - notice) / 86_400_000).toBe(7);
+  });
+});
+
+// 登録の来た元と、初めて友達ができた日時（docs/specs/T-92-signup-src-first-friend.md 決めたこと8。Issue #346）
+describe("登録の来た元と初めて友達ができた日時の本文（T-92）", () => {
+  it("「2.」に預かる情報、「3.」に目的、退会で消すこと、「10.」に Cookie（1時間）", async () => {
+    window.history.replaceState(null, "", "/privacy");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
+    const two = clause("2. 預かる情報").textContent ?? "";
+    expect(two).toContain("登録したときの来た元（紹介のページのリンクに付いた、決めた種類の名前だけ。例：instagram。付いていなければ記録しません）と、初めて友達ができた日時。");
+    expect(two).toContain("これらの数には、誰が開いたか・誰が登録したかが分かる情報は入れません。");
+    expect(clause("3. 使う目的").textContent).toContain("登録した人が友達とつながれているかを数で知り");
+    expect(clause("8. 保存する期間").textContent).toContain("登録したときの来た元と初めて友達ができた日時");
+    expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
+      "紹介のページのリンクから来たとき、どこから来たか（決めた種類の名前だけ）を、ログインをはさんで登録まで引き継ぐための Cookie（1時間）",
+    );
+    // 11.の英語の段落は Google から受け取った情報だけの要約なので、来た元のことは書かない
+    expect(clause("11. Google から受け取った情報の扱い").textContent).not.toMatch(/来た元|signup|source/i);
   });
 });
