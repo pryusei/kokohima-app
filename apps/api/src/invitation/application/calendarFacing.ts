@@ -96,6 +96,9 @@ export async function declineForCancelledAvailability(
 
 export const broadcastOwnerOf = (ctx: Ctx, broadcastId: string) => repo.findBroadcastOwner(ctx.env.DB, broadcastId);
 export const inviteActorOf = (ctx: Ctx, inviteId: string) => repo.findInviteActor(ctx.env.DB, inviteId);
+/** お知らせ一覧の行に出す、予定の日付（開始。T-115）。閲覧者で絞らない：閲覧者のお知らせの対象の ID だけを渡すこと */
+export const slotStartsOf = (ctx: Ctx, subjects: { type: repo.SlotType; id: string }[]) =>
+  subjects.length === 0 ? Promise.resolve(new Map<string, number>()) : repo.findSlotStarts(ctx.env.DB, subjects);
 /** お知らせのプッシュに出す日時（開始。T-35）。閲覧者で絞らない：受け取り手が決まったお知らせの対象の ID だけを渡すこと */
 export const slotStartOf = (
   ctx: Ctx,

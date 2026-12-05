@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { localDay } from "./day";
 import { pushEndpointOrigin } from "./endpoint";
+import { listSlotOf } from "./list-slot";
 import { draftsFor } from "./events";
 import {
   ACTOR_EMAIL_DAILY_LIMIT,
@@ -206,5 +207,23 @@ describe("メールの文面", () => {
     expect(mail.text).toContain("Chrome / Windows");
     expect(mail.text).toContain("2026/10/10 9:00");
     expect(mail.text).toContain("すべての端末からログアウト");
+  });
+});
+
+describe("一覧の予定の日付の対象（docs/specs/T-115-wording.md「1.」）", () => {
+  it("誘い・募集・予定の種類だけ。別の時間と見送りは代わりの時間。対象がなければ null", () => {
+    expect(listSlotOf("invite_received", "i")).toEqual({ type: "direct_invite", id: "i" });
+    expect(listSlotOf("invite_declined", "i")).toEqual({ type: "direct_invite", id: "i" });
+    expect(listSlotOf("invite_countered", "i")).toEqual({ type: "counter", id: "i" });
+    expect(listSlotOf("invite_skipped", "i")).toEqual({ type: "counter", id: "i" });
+    expect(listSlotOf("broadcast_received", "b")).toEqual({ type: "broadcast", id: "b" });
+    expect(listSlotOf("broadcast_decided", "b")).toEqual({ type: "broadcast", id: "b" });
+    for (const kind of ["meetup_confirmed", "meetup_cancelled", "meetup_left"] as const) {
+      expect(listSlotOf(kind, "m")).toEqual({ type: "meetup", id: "m" });
+    }
+    for (const kind of ["friend_added", "availability_cancelled", "calendar_reauth", "new_login"] as const) {
+      expect(listSlotOf(kind, "x")).toBeNull();
+    }
+    expect(listSlotOf("invite_received", null)).toBeNull();
   });
 });

@@ -585,6 +585,31 @@ export async function findInviteActor(d1: D1Database, inviteId: string) {
   return row.decided_at !== null ? row.sender_id : row.recipient_id;
 }
 
+export type SlotType = "direct_invite" | "counter" | "broadcast" | "meetup";
+
+/**
+ * お知らせ一覧の行に出す、予定の日付（開始。docs/specs/T-115-wording.md「1.」）。findSlotStart を種類ごとに1つの文でまとめて読む。
+ * 返すのは「種類:ID」→ 開始（Unixミリ秒）。行がない・開始がないものは入れない。閲覧者で絞らない：閲覧者のお知らせの対象の ID だけを渡すこと
+ */
+export async function findSlotStarts(d1: D1Database, subjects: { type: SlotType; id: string }[]) {
+  const sql: Record<SlotType, string> = {
+    direct_invite: "SELECT id, starts_at AS s FROM direct_invites WHERE id IN (SELECT value FROM json_each(?1))",
+    counter: "SELECT id, counter_starts_at AS s FROM direct_invites WHERE id IN (SELECT value FROM json_each(?1))",
+    broadcast: "SELECT id, starts_at AS s FROM broadcasts WHERE id IN (SELECT value FROM json_each(?1))",
+    meetup: "SELECT id, starts_at AS s FROM meetups WHERE id IN (SELECT value FROM json_each(?1))",
+  };
+  const starts = new Map<string, number>();
+  const types = [...new Set(subjects.map((x) => x.type))];
+  await Promise.all(
+    types.map(async (type) => {
+      const ids = [...new Set(subjects.filter((x) => x.type === type).map((x) => x.id))];
+      const { results } = await d1.prepare(sql[type]).bind(JSON.stringify(ids)).all<{ id: string; s: number | null }>();
+      for (const r of results) if (r.s !== null) starts.set(`${type}:${r.id}`, r.s);
+    }),
+  );
+  return starts;
+}
+
 /**
  * お知らせのプッシュに出す日時（T-35。ロック画面に中身を出すと選んだ人だけ）。開始の時刻だけを返す。
  * counter は「この時間なら」の代わりの時間。行がなければ null
