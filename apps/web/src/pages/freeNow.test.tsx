@@ -168,7 +168,7 @@ describe("灯す", () => {
   it("友達が0人なら今ひまのボタンは出さない（招待の1つのボタンだけ。T-34）", async () => {
     everyoneTab({ "/api/v1/friends": empty, "/api/v1/me": json({ id: uuid(900), displayName: "わたし", avatarUrl: null }) });
     renderApp();
-    expect(await screen.findByText("まだ友達はいません")).toBeVisible();
+    expect(await screen.findByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
     expect(screen.queryByRole("region", { name: "今ひま" })).toBeNull();
   });
 });
