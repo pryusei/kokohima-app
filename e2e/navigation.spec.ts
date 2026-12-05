@@ -124,7 +124,7 @@ test("動きを止めない設定でも、シートは閉じる動きのあと�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/friends");
   expect(await page.evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches')).toBe(false);
-  const opener = page.getByRole("button", { name: "招待リンクを作る" });
+  const opener = page.getByRole("button", { name: /^(?:招待リンクを作る|友達にリンクを送る（LINEなど）)$/ });
   await opener.click();
   const dialog = sheet(page, "招待リンクを作る");
   await expect(dialog).toBeFocused();
