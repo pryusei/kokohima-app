@@ -5,7 +5,14 @@ import type { AppDeps, Bindings, Viewer } from "../../env";
 import { randomToken, sha256, timingSafeEqual } from "../../shared/crypto";
 import { deviceSummary } from "../domain/deviceSummary";
 import { type Provider, verifiedEmail } from "../domain/idTokenClaims";
-import { decideRefresh, nextTokenExpiry, SESSION_TTL_MS } from "../domain/refresh";
+import {
+  decideRacedRefresh,
+  decideRefresh,
+  nextTokenExpiry,
+  RACED_CHAIN_LIMIT,
+  type RefreshDecision,
+  SESSION_TTL_MS,
+} from "../domain/refresh";
 import { sanitizeReturnTo } from "../domain/returnTo";
 import { issueAccessToken } from "../infra/accessToken";
 import { avatarUrlFor } from "./avatar";
@@ -197,8 +204,21 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
   const db = repo.db(ctx.env.DB);
   const tokenHash = await sha256(cookieToken);
 
-  // 同時に使われて交換に負けた場合は、最新の状態で判定し直す（救済できることがある）
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const revokeAsReuse = async (session: { id: string; userId: string }): Promise<RefreshResult> => {
+    const sessionId = session.id;
+    // 監査ログ（T-63）に「再利用による失効」を1行残す
+    await repo.revokeSession(db, session, "reuse", now);
+    // 盗んだ側のブラウザに、お知らせの合図を届け続けない（docs/specs/T-07-notification.md）
+    await deleteSubscriptionsOfSession(ctx, sessionId);
+    logEvent("refresh_token_reuse", { sessionId });
+    return { kind: "unauthenticated" };
+  };
+
+  // 同時に使われて交換に負けた場合は、最新の状態で判定し直す（救済できることがある）。
+  // やり直しは系列をたどる本数まで（N 個が同時に来ると、最後の要求は N-1 回負けうる）
+  let first: RefreshDecision["kind"] | undefined;
+  let lastSession: { id: string; userId: string } | undefined;
+  for (let attempt = 0; attempt < 1 + RACED_CHAIN_LIMIT; attempt++) {
     const found = await repo.findRefreshToken(db, tokenHash);
     if (!found) return { kind: "unauthenticated" };
     const { token, session } = found;
@@ -206,17 +226,26 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
       token.usedAt !== null && token.replacedBy ? await repo.findRefreshTokenById(db, token.replacedBy) : null;
 
     const decision = decideRefresh(token, session, successor, now);
+    first ??= decision.kind;
+    lastSession = session;
     if (decision.kind === "reject") return { kind: "unauthenticated" };
+
+    let usedTokenId: string;
     if (decision.kind === "reuse") {
-      await repo.revokeSession(db, session, "reuse", now);
-      // 盗んだ側のブラウザに、お知らせの合図を届け続けない（docs/specs/T-07-notification.md）
-      await deleteSubscriptionsOfSession(ctx, session.id);
-      logEvent("refresh_token_reuse", { sessionId: session.id });
-      return { kind: "unauthenticated" };
+      if (attempt === 0) return revokeAsReuse(session);
+      // 交換に負けたやり直し：同じ未使用のトークンで3つ以上が同時に来ると、提示されたトークンもその次も使用済みになる。
+      // 最初の判定が rotate で印がなければ、失効させず系列の先の未使用のトークンを救済する（issue #115）
+      const chain = await loadChain(db, session.id, successor);
+      const raced = decideRacedRefresh({ first, presented: token, chain, session, now });
+      if (raced.kind === "reuse") return revokeAsReuse(session);
+      const target = raced.kind === "rescue" ? chain[raced.index] : undefined;
+      if (!target) return { kind: "unauthenticated" };
+      usedTokenId = target.id;
+    } else {
+      // rotate：このトークンを交換する。rescue：前回の応答が届かなかったとみなし、次のトークンを交換する
+      usedTokenId = decision.kind === "rescue" && successor ? successor.id : token.id;
     }
 
-    // rotate：このトークンを交換する。rescue：前回の応答が届かなかったとみなし、次のトークンを交換する
-    const usedTokenId = decision.kind === "rescue" && successor ? successor.id : token.id;
     const refreshToken = randomToken();
     const refreshExpiresAt = nextTokenExpiry(now, session.expiresAt);
     const rotated = await repo.tryRotate(db, {
@@ -234,7 +263,25 @@ export async function refresh(ctx: Ctx, cookieToken: string | undefined): Promis
       return { kind: "ok", session: { refreshToken, refreshExpiresAt, ...access } };
     }
   }
+  // やり直しを使い切った：最初が rotate なら、6つ以上が同時に来た（たどる上限を超えた）ので再利用として失効させる
+  if (first === "rotate" && lastSession) return revokeAsReuse(lastSession);
   return { kind: "unauthenticated" };
+}
+
+/** 交換に負けたやり直し用：次のトークンから replaced_by を、使用済みの間だけ同じセッションの中でたどる（最大 RACED_CHAIN_LIMIT 本） */
+async function loadChain(
+  db: repo.Db,
+  sessionId: string,
+  successor: Awaited<ReturnType<typeof repo.findRefreshTokenById>>,
+) {
+  const chain: NonNullable<typeof successor>[] = [];
+  let cur = successor;
+  while (cur && cur.sessionId === sessionId && chain.length < RACED_CHAIN_LIMIT) {
+    chain.push(cur);
+    if (cur.usedAt === null || !cur.replacedBy) break;
+    cur = await repo.findRefreshTokenById(db, cur.replacedBy);
+  }
+  return chain;
 }
 
 /** Cookieのトークンが属するセッションを失効させる。トークンがない・無効でも何もしない */

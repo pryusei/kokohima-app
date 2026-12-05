@@ -254,6 +254,8 @@ export async function tryRotate(
     .where(
       and(
         eq(refreshTokens.id, params.usedTokenId),
+        // 系列をたどって交換する相手も、同じセッションのトークンに限る（二重の守り）
+        eq(refreshTokens.sessionId, params.sessionId),
         isNull(refreshTokens.usedAt),
         // logout-all と同時に走っても、失効した直後のセッションでは交換しない
         exists(
