@@ -121,8 +121,13 @@ export function FriendPicker({
 export function DatePicker({ today, value, onChange }: { today: string; value: string; onChange: (date: string) => void }) {
   const chips = dateChips(today);
   const onChip = chips.some((c) => c.date === value);
-  const [otherPressed, setOther] = useState(false);
-  const other = otherPressed || (value !== "" && !onChip);
+  const [other, setOther] = useState(() => value !== "" && !onChip);
+  // 外から（相手のここ暇のチップで）チップにない日が入ったら開く。開いたあとは、入力欄で日付を消しても畳まない（チップを押したときだけ畳む）
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    if (value !== "" && !onChip) setOther(true);
+  }
   const labelId = useId();
   return (
     <div className="flex flex-col gap-1">
