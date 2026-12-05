@@ -57,6 +57,8 @@ export function SettingsPage() {
       <ul className="rounded-l bg-surface px-4 shadow-card">
         <Row to="/settings/calendar" label="カレンダー連携" value={status ? CALENDAR_STATUS[status] : undefined} />
         <Row to="/settings/presets" label="時間帯プリセット" value={presetNames} />
+        {/* 見せる相手は友達一覧のスイッチで選ぶので、そこへの入口（docs/specs/T-113-settings-gaps.md「5.」） */}
+        <Row to="/friends" label="ここ暇を見せる相手" />
         <Row to="/settings/notifications" label="通知の設定" />
         {/* ブロックした人（T-33）は始める日から出す */}
         {isSafetyOpenNow() && <Row to="/settings/blocks" label="ブロックした人" />}
@@ -168,11 +170,52 @@ function WithdrawSection({ reopen, name }: { reopen: boolean; name: string | nul
   );
 }
 
+/**
+ * すべての端末からログアウトの確認（docs/specs/T-113-settings-gaps.md「4.」）。止まるものは POST /auth/logout-all がすることだけを書く
+ * （セッションの失効、作った招待リンク・グループのリンク・返事待ちの誘いのリンクを止める。docs/specs/T-02-friends.md）。赤を使わない
+ */
+function LogoutAllSheet({ onClose, logoutAll }: { onClose: () => void; logoutAll: () => Promise<boolean> }) {
+  const online = useOnline();
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const submit = async () => {
+    setSending(true);
+    setFailed(false);
+    // できたらログアウトの状態になり、この画面ごと消える
+    if (!(await logoutAll())) {
+      setSending(false);
+      setFailed(true);
+    }
+  };
+  return (
+    <BottomSheet title="すべての端末からログアウトしますか？" label="すべての端末からログアウトの確認" onClose={onClose}>
+      <div className="flex flex-col gap-4">
+        <p>この端末も、ほかの端末も、ログアウトします。</p>
+        <p>作った招待リンク・グループのリンクと、返事待ちの誘いのリンクも使えなくなります。友達はそのままです。</p>
+        {failed && (
+          <p role="status" className="text-ink-muted">
+            ログアウトできませんでした。通信状態を確認して、もう一度お試しください。
+          </p>
+        )}
+        <div className="flex flex-col gap-2">
+          <Button variant="primary" block disabled={sending || !online} onClick={() => void submit()}>
+            すべての端末からログアウト
+          </Button>
+          <Button block variant="ghost" disabled={sending} onClick={onClose}>
+            やめる
+          </Button>
+        </div>
+      </div>
+    </BottomSheet>
+  );
+}
+
 export function AccountSettingsPage({ search = "" }: { search?: string }) {
   const { logout, logoutAll } = useAuth();
   const online = useOnline();
   const me = useQuery(meQuery());
   const [failed, setFailed] = useState(false);
+  const [confirmAll, setConfirmAll] = useState(false);
   const run = (action: () => Promise<boolean>) => async () => {
     setFailed(false);
     if (!(await action())) setFailed(true);
@@ -187,14 +230,25 @@ export function AccountSettingsPage({ search = "" }: { search?: string }) {
   }, [fromNewLogin]);
   return (
     <SubScreen title="アカウント" back="/settings">
-      <Section title="表示名">
-        <div className="rounded-l bg-surface p-4 shadow-card">
-          {me.data && <DisplayNameForm initial={me.data.displayName ?? ""} />}
-        </div>
-      </Section>
-      <Section title="アイコン">
-        <div className="rounded-l bg-surface p-4 shadow-card">{me.data && <AvatarForm me={me.data} />}</div>
-      </Section>
+      {/* 読み込み中・読めないときは、空の枠ではなく、ほかの画面と同じ骨組みと「もう一度」（docs/specs/T-113-settings-gaps.md「3.」） */}
+      {me.data ? (
+        <>
+          <Section title="表示名">
+            <div className="rounded-l bg-surface p-4 shadow-card">
+              <DisplayNameForm initial={me.data.displayName ?? ""} />
+            </div>
+          </Section>
+          <Section title="アイコン">
+            <div className="rounded-l bg-surface p-4 shadow-card">
+              <AvatarForm me={me.data} />
+            </div>
+          </Section>
+        </>
+      ) : me.isError ? (
+        <LoadError retry={() => void me.refetch()} />
+      ) : (
+        <Loading />
+      )}
       <Section title="ログアウト" ref={logoutSection}>
         <div className="flex flex-col gap-2 rounded-l bg-surface p-4 shadow-card">
           {fromNewLogin && (
@@ -208,9 +262,15 @@ export function AccountSettingsPage({ search = "" }: { search?: string }) {
           <Button block disabled={!online} onClick={run(logout)}>
             ログアウト
           </Button>
-          <Button block disabled={!online} onClick={run(logoutAll)}>
+          {/* 取り消せない操作なので、控えめな文字のボタンにして確認のシートを挟む（docs/specs/T-113-settings-gaps.md「4.」） */}
+          <button
+            type="button"
+            className="flex min-h-11 items-center self-center text-s text-link underline disabled:text-ink-disabled disabled:no-underline"
+            disabled={!online}
+            onClick={() => setConfirmAll(true)}
+          >
             すべての端末からログアウト
-          </Button>
+          </button>
           {online ? (
             <Note>すべての端末からログアウトすると、有効な招待リンクも使えなくなります。</Note>
           ) : (
@@ -218,6 +278,7 @@ export function AccountSettingsPage({ search = "" }: { search?: string }) {
           )}
         </div>
       </Section>
+      {confirmAll && <LogoutAllSheet onClose={() => setConfirmAll(false)} logoutAll={logoutAll} />}
       <WithdrawSection
         reopen={new URLSearchParams(search).get("withdraw") === "1"}
         name={me.data ? displayNameOf(me.data.displayName) : null}
