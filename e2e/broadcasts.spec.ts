@@ -11,7 +11,8 @@ function tomorrow() {
 /** A が友達全員（初期値）に募集する。作った募集の詳細を開いたまま、その ID を返す */
 async function createBroadcast(owner: E2EUser, opts: { expiresIn?: string; area?: string } = {}) {
   await owner.page.goto("/broadcasts/new");
-  await expect(owner.page.getByRole("list", { name: "宛先" })).toBeVisible();
+  // 宛先は「全員（n人）」の1行に畳まれている（docs/specs/T-115-wording.md「4.」）
+  await expect(owner.page.getByText(/^全員（\d+人）$/)).toBeVisible();
   await fillDate(owner.page, tomorrow());
   await owner.page.getByLabel("開始", { exact: true }).fill("10:00");
   await owner.page.getByLabel("終了", { exact: true }).fill("12:00");
@@ -26,7 +27,7 @@ async function createBroadcast(owner: E2EUser, opts: { expiresIn?: string; area?
 }
 
 async function openReceived(page: Page, owner: E2EUser) {
-  // 受け取った募集は「受信」にある（docs/specs/T-66-invites-and-form.md「1.」）
+  // 受け取った募集は「届いた」にある（docs/specs/T-66-invites-and-form.md「1.」）
   await page.goto("/invites");
   await receivedCard(page, `${owner.displayName}さんの募集`).click();
   await expect(sheet(page).getByText(`募集した人：${owner.displayName}`)).toBeVisible();

@@ -47,15 +47,15 @@ test("連携：設定で連携 → 偽の認可画面 → 「連携中」→ 「
   await expect(a.page.getByText("連携していません")).toBeVisible();
 });
 
-test("候補：連携した人の週の帯で、空いているマスに「カレンダーで空き」の点が出て、押すとここ暇になる。埋まりと重なる時間帯には出ない", async ({ browser }) => {
+test("候補：連携した人の週の帯で、空いているマスに「カレンダーの空き」の点が出て、押すとここ暇になる。埋まりと重なる時間帯には出ない", async ({ browser }) => {
   const a = await newUser(browser, "A");
   const date = tomorrow();
   await setBusy(a, [{ startsAt: at(date, "17:00"), endsAt: at(date, "18:00") }]);
   await connect(a.page);
   await a.page.goto("/availability");
-  // 点は見た目の印。読み上げの名前に「カレンダーで空き」が入る（docs/specs/T-55-availability-week-grid.md）
+  // 点は見た目の印。読み上げの名前に「カレンダーの空き」が入る（docs/specs/T-55-availability-week-grid.md）
   const night = availabilityCell(a.page, date, "夜");
-  await expect(night).toHaveAccessibleName(/ 19:00〜23:00 カレンダーで空き。押すとここ暇にする$/);
+  await expect(night).toHaveAccessibleName(/ 19:00〜23:00 カレンダーの空き。押すとここ暇にする$/);
   await expect(availabilityCell(a.page, date, "夕方")).toHaveAccessibleName(/ 16:00〜19:00。押すとここ暇にする$/);
   await night.click();
   await expect(night).toHaveAccessibleName(/ ここ暇 19:00〜23:00。押すと取り消す$/);
@@ -88,7 +88,7 @@ test("自動取り消し：A のここ暇が実予定で消え、B の誘いが�
   await expect(a.page.getByRole("heading", { name: /^自分のここ暇/ })).toBeVisible();
   await expect(availabilityCell(a.page, date, "夜")).toHaveAccessibleName(/押すとここ暇にする$/);
   await b.page.goto("/invites?tab=sent");
-  const item = b.page.getByRole("list", { name: "送信した誘い" }).getByRole("listitem").filter({ hasText: a.displayName });
+  const item = b.page.getByRole("list", { name: "送った誘い" }).getByRole("listitem").filter({ hasText: a.displayName });
   await expect(item.getByText("今回は難しいみたい")).toBeVisible();
 });
 
