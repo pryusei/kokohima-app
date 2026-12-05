@@ -13,6 +13,7 @@ export const notificationKindSchema = z.enum([
   "meetup_confirmed",
   "meetup_cancelled",
   "meetup_left",
+  "meetup_reminder",
   "friend_added",
   "availability_cancelled",
   "calendar_reauth",

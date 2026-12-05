@@ -31,6 +31,9 @@ export function textOf(n: NotificationDto): string {
       return "予定がなくなりました";
     case "meetup_left":
       return "予定から1人抜けました";
+    case "meetup_reminder":
+      // 会う前日・当日の知らせ（docs/specs/T-110-meetup-reminder.md）。一覧にはあとまで残るので「今日」「明日」を書かない
+      return withActor(n, (name) => `${name}との予定が近づいています`, "予定が近づいています");
     case "friend_added":
       return withActor(n, (name) => `${name}と友達になりました`, "友達が増えました");
     case "availability_cancelled":
@@ -56,6 +59,7 @@ export function linkOf(n: NotificationDto): string {
     case "meetup_confirmed":
     case "meetup_cancelled":
     case "meetup_left":
+    case "meetup_reminder":
       return id ? `/meetups/${id}` : "/invites";
     case "friend_added":
       return id ? `/friends/${id}` : "/friends";

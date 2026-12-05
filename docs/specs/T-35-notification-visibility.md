@@ -73,6 +73,7 @@
 | `broadcast_received` | 募集が届きました | 〇〇さんが募集しています／日時 |
 | `broadcast_decided` | 募集が決まりました！ | 〇〇さんの募集が決まりました！／日時 |
 | `meetup_confirmed` | 予定が決まりました！ | 〇〇さんと予定が決まりました！／日時 |
+| `meetup_reminder` | 予定が近づいています | 「明日 19:00〜 〇〇さんと予定があります」の1行（今日・明日でなければ日付。相手が2人以上なら名前なし。T-110） |
 | `friend_added` | 友達が増えました | 〇〇さんと友達になりました |
 | `availability_cancelled` | カレンダーの予定と重なったここ暇を〇件取り消しました | 同じ |
 | `calendar_reauth` | カレンダーの連携が切れました | 同じ |
@@ -164,3 +165,4 @@
 | 2026-11-28 | PATCH はパッチにある項目だけを書き、画面の PATCH はスイッチと見本の2択をまとめて順に送り、失敗してもあとに並んだ変更の表示は戻さないと書いた（T-07 と同じ） | pryusei/kokohima-app#116 |
 | 2026-11-29 | `meetup_confirmed` の本文を「予定が決まりました！」にした（画面の「成立」を「決まった」にしたのに合わせる） | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「7.」） |
 | 2026-11-29 | 輪に入った人の側の `FriendshipEstablished`（`quiet`）は、行を作るときに `silent` の印を入れると書いた | T-38 実装PR（docs/specs/T-38-ring-link.md） |
+| 2026-12-05 | プッシュの本文の表に、会う前日・当日の知らせ（`meetup_reminder`）を足した | T-110 実装PR（docs/specs/T-110-meetup-reminder.md「振る舞い 3.」） |

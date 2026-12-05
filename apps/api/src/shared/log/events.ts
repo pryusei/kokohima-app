@@ -142,6 +142,8 @@ export const LOG_EVENTS = {
   outbox_dispatch_capped: { level: "log", fields: { reason: oneOf(["count", "time"]), sent: count() } },
   cron_step_failed: { level: "warn", fields: { step: oneOf(CRON_STEPS), name: errorName() } },
   cleanup_capped: { level: "log", fields: { step: oneOf(CRON_STEPS), count: count() } },
+  // 会う前日・当日の知らせを積んだ数（積んだ outbox の行と、知らせないと決めた予定）。利用者・予定の ID と日時は出さない（T-110）
+  meetup_reminders_queued: { level: "log", fields: { queued: count(), skipped: count() } },
   job_failed: {
     level: "warn",
     fields: {
