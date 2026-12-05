@@ -58,7 +58,7 @@ const posts = (calls: { url: string; init: RequestInit }[]) => calls.filter((c) 
 const keyOf = (call: { init: RequestInit } | undefined) => new Headers(call?.init.headers).get("Idempotency-Key");
 
 describe("入口と画面の枠", () => {
-  it("設定のトップの「このアプリについて」の最初の行に「問い合わせ」があり、/settings/contact に移る", async () => {
+  it("設定のトップの「このアプリについて」の「よくある質問」の次の行に「問い合わせ」があり、/settings/contact に移る（T-114）", async () => {
     window.history.replaceState(null, "", "/settings");
     mockFetch({
       "/api/v1/auth/refresh": json(tokenBody()),
@@ -69,7 +69,7 @@ describe("入口と画面の枠", () => {
     renderApp();
     const section = (await screen.findByRole("heading", { name: "このアプリについて" })).closest("section") as HTMLElement;
     const links = Array.from(section.querySelectorAll("a")).map((a) => a.textContent?.replace("›", "").trim());
-    expect(links[0]).toBe("問い合わせ");
+    expect(links.slice(0, 2)).toEqual(["よくある質問", "問い合わせ"]);
     expect(links).toEqual(expect.arrayContaining(["プライバシー ポリシー", "利用規約"]));
     await userEvent.click(screen.getByRole("link", { name: /問い合わせ/ }));
     expect(await screen.findByRole("heading", { name: "問い合わせ", level: 1 })).toBeVisible();

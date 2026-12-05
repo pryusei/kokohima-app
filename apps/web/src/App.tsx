@@ -9,6 +9,7 @@ import { isContactOpenNow } from "./contact/open";
 import { BlockedUsersPage } from "./pages/BlockedUsersPage";
 import { isSafetyOpenNow } from "./safety/open";
 import { EveryonePage } from "./pages/EveryonePage";
+import { FaqPage } from "./pages/FaqPage";
 import { InstallPage } from "./pages/InstallPage";
 import { FriendDetailPage } from "./pages/FriendDetailPage";
 import { BroadcastDetailPage } from "./pages/BroadcastDetailPage";
@@ -181,6 +182,8 @@ function SignedIn({ pathname, search }: { pathname: string; search: string }) {
   // ホーム画面に追加する案内（T-25）は、iOS のアプリの中では設定のトップに置き換える（docs/specs/T-72-ios-app.md「3.」）
   if (pathname === "/settings/install") return isAppShell() ? <Redirect to="/settings" /> : <InstallPage />;
   if (pathname === "/settings/account") return <AccountSettingsPage search={search} />;
+  // よくある質問（docs/specs/T-114-faq.md）
+  if (pathname === "/settings/faq") return <FaqPage />;
   // 問い合わせ（T-24）。公開の日より前は、知らない経路と同じ扱い（みんなのタブ）
   if (pathname === "/settings/contact" && isContactOpenNow()) return <ContactPage />;
   // グループの画面（T-38・T-68）
