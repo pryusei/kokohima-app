@@ -43,16 +43,17 @@
 - `push` で、中身の `path` が「開いてよい形」なら、`showNotification` の `data: { path }` に持たせる。ない・形が違う・中身が読めないときは `data: { path: "/notifications" }`。
 - `notificationclick` で通知を閉じ、`data.path` を（もう一度形を確かめて）開く。`data` のない通知（この変更より前に出た通知）と形が違う行き先は `/notifications`。
   1. `clients.matchAll({ type: "window", includeUncontrolled: true })` で、同じ origin の窓を探す。前に出ている窓（`focused`）があればそれ、なければ最初の窓（ブラウザが最近使った順に返す）。
-  2. 窓があれば `focus()` で前に出し、その窓に `postMessage({ type: "kokohima:open", path })` を送る。
-  3. 窓がない・前に出せない（`focus()` が失敗した）ときは、`clients.openWindow(path)` で新しく開く。
+  2. 見つけた窓のそれぞれに `postMessage({ type: "kokohima:ping" }, [MessagePort])` で、知らせを受け取れるかを聞く。アプリの画面（`pushOpen.ts` が聞いている窓）だけが、渡された口に答える。紹介のページ（`/landing`、JavaScript なし）・ガチャ（`/gacha`、別の入口）・この変更より前に読み込んだ画面は答えない。返事は300ミリ秒まで待つ（押してから窓を前に出す・開くまでの許しの時間に収める。Firefox は1秒）。
+  3. 答えた窓のうち、前に出ている窓、なければ最初の窓を `focus()` で前に出し、その窓に `postMessage({ type: "kokohima:open", path })` を送る。
+  4. 答えた窓がない・前に出せない（`focus()` が失敗した）ときは、`clients.openWindow(path)` で新しく開く。
 - 開いてよい形（`packages/shared` の `isNotificationPath`。Service Worker は import できないので、`sw.js` に同じ表を持ち、単体テストで答えが同じことを確かめる）：`/notifications`、`/invites`・`/friends`・`/availability`、`/settings/calendar`、`/settings/account?from=new_login`、`/invites|broadcasts|meetups|friends/{ID}`（ID は英数字とハイフンの1〜64字）。ほかの origin・`//` で始まるもの・決めていない画面・区切りやクエリの多いものは開かない。
-- 窓の側（`apps/web/src/notifications/pushOpen.ts`。`main.tsx` で起動のときに聞き始める）：`navigator.serviceWorker` の `message` で `type` が `kokohima:open` の知らせを受け、`path` が開いてよい形なら `openFromOutside(path)`（T-72「振る舞い 5.」と同じ、外から開いた扱い。閉じると `goBack` の fallback へ移る）で移る。今と同じ画面（パスとクエリ）なら何もしない。iOS のアプリの中では Service Worker を登録しないので聞かない。
+- 窓の側（`apps/web/src/notifications/pushOpen.ts`。`main.tsx` で起動のときに聞き始める）：`navigator.serviceWorker` の `message` で、`kokohima:ping` には渡された口に答え、`type` が `kokohima:open` の知らせを受け、`path` が開いてよい形なら `openFromOutside(path)`（T-72「振る舞い 5.」と同じ、外から開いた扱い。閉じると `goBack` の fallback へ移る）で移る。今と同じ画面（パスとクエリ）なら何もしない。iOS のアプリの中では Service Worker を登録しないので聞かない。
 - ログインしていない窓では、今の振り分けのとおりログインの画面へ移り、ログインのあとに行き先へ戻る（`returnTo`）。
 - 窓を移す方法は `postMessage` にする。`WindowClient.navigate()` は使わない。理由：
   - `navigate()` は、この Service Worker が制御している窓でしか使えない。`sw.js` は `clients.claim()` をしないので、初めて開いたときの窓（登録より前に読み込んだ窓）は制御されておらず、`includeUncontrolled` で見つけても `navigate()` は失敗する。
   - `navigate()` は窓を読み込み直す。アクセストークンはメモリだけにある（CLAUDE.md）ので、読み込み直すとログインの確認がやり直しになり、開いていた画面の状態も消える。Issue の「ログインの確認がやり直し」が残る。
   - `postMessage` は制御の有無によらず届き、画面の中の移動（Universal Links と同じ `openFromOutside`）で済む。
-- 受け入れること：この変更より前に読み込んだ画面（デプロイの前から開いたままの窓）は知らせを聞かないので、窓が前に出るだけで移らない。読み込み直せば直る。
+- この変更より前に読み込んだ画面（デプロイの前から開いたままの窓）は答えないので、その窓は使わず、行き先を新しい窓で開く。
 
 ### 3. 既読
 - 変えない。プッシュから対象の画面を直接開いても、そのお知らせは既読にしない（今までどおり、お知らせ一覧を開いたときに既読にする）。
@@ -72,8 +73,8 @@
 - [x] 行き先：種類ごとの行き先、対象の ID がないときの一覧、どの行き先も開いてよい形、決めた形以外は開かない（`packages/shared/src/notificationPath.test.ts`）
 - [x] 中身：`v`・`id`・`body`・`path` だけで、種類ごとの `path` が一覧の行と同じ（`apps/api/src/notification/domain/push-message.test.ts`）
 - [x] 届いたプッシュを復号した `path` が、同じお知らせの一覧の行（`GET /api/v1/notifications`）の行き先と同じ（友達・誘い・別の時間・予定・募集）。名前・ひとこと・エリア・リンクが入らない。種類だけの文にしたときも入る（`apps/api/src/notification/visibility.test.ts`）
-- [x] Service Worker：`push` で行き先を `data` に持つ・形の違う行き先はお知らせ一覧。`notificationclick` で、開いている窓があれば前に出して知らせを送る（前に出ている窓を選ぶ）、なければ新しく開く、ほかの origin の窓には移らない、前に出せなければ新しく開く、行き先がない・形が違うときは `/notifications`、`isNotificationPath` と同じ答え（`apps/web/src/pages/notifications.test.tsx`）
-- [x] 窓の側：知らせで行き先へ移る（外から開いた扱い）、形が違う・知らない知らせでは移らない、同じ画面なら履歴を増やさない、iOS のアプリでは聞かない（`apps/web/src/notifications/pushOpen.test.ts`）
+- [x] Service Worker：`push` で行き先を `data` に持つ・形の違う行き先はお知らせ一覧。`notificationclick` で、開いている窓があれば前に出して知らせを送る（前に出ている窓を選ぶ）、なければ新しく開く、ほかの origin の窓には移らない、答えない窓（紹介のページ・ガチャ）は使わず答えたアプリの窓で開く・どれも答えなければ新しく開く、前に出せなければ新しく開く、行き先がない・形が違うときは `/notifications`、`isNotificationPath` と同じ答え（`apps/web/src/pages/notifications.test.tsx`）
+- [x] 窓の側：知らせで行き先へ移る（外から開いた扱い）、形が違う・知らない知らせでは移らない、同じ画面なら履歴を増やさない、聞かれたら（ping）答える、iOS のアプリでは聞かない（`apps/web/src/notifications/pushOpen.test.ts`）
 - [x] 他人のIDでは取得できない：API の追加・変更なし（今の T-07・T-35 のテストのまま。行き先は受け取り手あての行だけから作ることを上の復号のテストで確かめる）
 
 ### E2Eテスト（対象にする利用者の流れ）
@@ -92,3 +93,4 @@
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
 | 2026-12-05 | 作成（実装と同じPR） | Issue #374（登録後の使いやすさ監査 P1） |
+| 2026-12-05 | 「2.」窓に受け取れるかを聞き、答えた窓だけを使う | 紹介のページ・ガチャの窓を選ぶと行き先へ移れない（PR #394 のレビュー） |

@@ -58,6 +58,19 @@ describe("プッシュの行き先へ移る", () => {
     push.mockRestore();
   });
 
+  it("Service Worker に聞かれたら（ping）、渡された口に答える。画面は移らない", async () => {
+    const push = vi.spyOn(window.history, "pushState");
+    const channel = new MessageChannel();
+    const answered = new Promise((resolve) => (channel.port1.onmessage = (e) => resolve(e.data)));
+    handlePushOpenMessage({ type: "kokohima:ping" }, [channel.port2]);
+    await expect(answered).resolves.toEqual({ type: "kokohima:ping" });
+    expect(push).not.toHaveBeenCalled();
+    channel.port1.close();
+    // 口がなくても落ちない
+    handlePushOpenMessage({ type: "kokohima:ping" });
+    push.mockRestore();
+  });
+
   it("今と同じ画面なら、履歴を増やさない", () => {
     window.history.replaceState(null, "", `/invites/${INVITE}`);
     const push = vi.spyOn(window.history, "pushState");

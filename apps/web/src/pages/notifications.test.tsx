@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import swSource from "../../public/sw.js?raw";
 import { tokenStore } from "../auth/tokenStore";
+import { handlePushOpenMessage } from "../notifications/pushOpen";
 import { isNotificationPath, notificationKindSchema, notificationPathOf } from "@kokohima/shared";
 import { json, mockFetch, renderApp, tokenBody } from "../test/helpers";
 import { unreadLabel } from "../ui/Navigation";
@@ -543,13 +544,18 @@ describe("購読の送り直しとログアウト", () => {
 
 describe("Service Worker", () => {
   type FakeWindow = { url: string; focused: boolean; focus: ReturnType<typeof vi.fn>; postMessage: ReturnType<typeof vi.fn> };
-  const win = (url: string, opts: { focused?: boolean; focusFails?: boolean } = {}): FakeWindow => {
+  /** 開いている窓のふり。app が false の窓（紹介のページ・ガチャ・古い画面）は ping に答えない */
+  const win = (url: string, opts: { focused?: boolean; focusFails?: boolean; app?: boolean } = {}): FakeWindow => {
     const w: FakeWindow = {
       url,
       focused: opts.focused ?? false,
       focus: vi.fn(),
       postMessage: vi.fn(),
     };
+    w.postMessage.mockImplementation((data: unknown, ports?: MessagePort[]) => {
+      // アプリの画面の pushOpen.ts と同じく、聞かれたら渡された口に答える
+      if (opts.app !== false && (data as { type?: string } | null)?.type === "kokohima:ping") handlePushOpenMessage(data, ports ?? []);
+    });
     w.focus.mockImplementation(async () => {
       if (opts.focusFails) throw new DOMException("not allowed", "InvalidAccessError");
       return w;
@@ -638,7 +644,7 @@ describe("Service Worker", () => {
     expect(focused.focus).toHaveBeenCalled();
     expect(focused.postMessage).toHaveBeenCalledWith({ type: "kokohima:open", path: `/meetups/${ID(4)}` });
     expect(other.focus).not.toHaveBeenCalled();
-    expect(other.postMessage).not.toHaveBeenCalled();
+    expect(other.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "kokohima:open" }));
     expect(clients.openWindow).not.toHaveBeenCalled();
 
     // 前に出ている窓がなければ、最初の窓（いちばん最近使った窓）
@@ -658,8 +664,25 @@ describe("Service Worker", () => {
 
     const stuck = win("https://kokohima.app/", { focusFails: true });
     clients = await click({ path: "/availability" }, [stuck]);
-    expect(stuck.postMessage).not.toHaveBeenCalled();
+    expect(stuck.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "kokohima:open" }));
     expect(clients.openWindow).toHaveBeenCalledWith("/availability");
+  });
+
+  it("notificationclick：答えない窓（紹介のページ・ガチャ・古い画面）は前に出さず、答えたアプリの窓で開く。どれも答えなければ新しい窓で開く", async () => {
+    const landing = win("https://kokohima.app/landing", { focused: true, app: false });
+    const app = win("https://kokohima.app/availability");
+    let clients = await click({ path: `/invites/${ID(6)}` }, [landing, app]);
+    expect(landing.focus).not.toHaveBeenCalled();
+    expect(landing.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "kokohima:open" }));
+    expect(app.focus).toHaveBeenCalled();
+    expect(app.postMessage).toHaveBeenCalledWith({ type: "kokohima:open", path: `/invites/${ID(6)}` });
+    expect(clients.openWindow).not.toHaveBeenCalled();
+
+    const gacha = win("https://kokohima.app/gacha", { focused: true, app: false });
+    clients = await click({ path: `/invites/${ID(6)}` }, [gacha]);
+    expect(gacha.focus).not.toHaveBeenCalled();
+    expect(gacha.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "kokohima:open" }));
+    expect(clients.openWindow).toHaveBeenCalledWith(`/invites/${ID(6)}`);
   });
 
   it("notificationclick：行き先がない（古い通知）・決めた形でないときは、お知らせ一覧", async () => {
