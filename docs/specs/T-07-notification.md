@@ -114,6 +114,7 @@
 | `MeetupConfirmed`（`inviteId` が null でないときだけ） | `participantIds` から成立させた人を除いた人 | `meetups` | `meetup_confirmed` | 成立させた人 |
 | `MeetupCancelled` | `participantIds` から `actorId` を除いた人 | `meetups` | `meetup_cancelled` | なし |
 | `MeetupLeft` | `participantIds`（残った人） | `meetups` | `meetup_left` | なし |
+| `MeetupReminderDue`（会う前日・当日の知らせ。定期処理が参加者ごとに積む。T-110） | `userId`（予定が confirmed で始まる前、本人が抜けていないときだけ） | `meetups` | `meetup_reminder` | ほかの参加者が1人ならその人、2人以上なら なし |
 | `FriendshipEstablished` | `userId`（友達になった2人のそれぞれに1件ずつ。payload に `quiet: true` があれば、その1件は鳴らさない。輪に入った人の側。T-38） | `friends` | `friend_added` | `friendId` |
 | `AvailabilityCancelledByCalendar` | `userId` | `calendar` | `availability_cancelled`（`count` は `ranges` の数） | なし |
 | `CalendarReauthRequired` | `userId` | `calendar` | `calendar_reauth` | なし |
@@ -610,3 +611,4 @@
 | 2026-11-29 | お知らせ一覧とメールの `meetup_confirmed` を「予定が決まりました」に、メールの促す1文を返事を急かさない文にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「1.」「7.」） |
 | 2026-11-29 | `FriendshipEstablished` の `quiet`（輪に入った人の側は鳴らさない。下書きの `quiet` と、行を作るときに届け終えた印を入れること）を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-12-02 | 全体のメールの数の印を、数えられたときだけ入れる形にした（上限で止まったときに印を消す形をやめた） | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md「2.」） |
+| 2026-12-05 | 種別と受け取り手の表に、会う前日・当日の知らせ（`MeetupReminderDue` → `meetup_reminder`）を足した | T-110 実装PR（docs/specs/T-110-meetup-reminder.md） |
