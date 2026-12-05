@@ -366,7 +366,7 @@ const WeekGrid = memo(function WeekGrid({
       <caption className="sr-only">ここ暇の週の帯。押すとここ暇になります</caption>
       <thead>
         <tr>
-          <th scope="col" className="w-10">
+          <th scope="col" className="w-12">
             <span className="sr-only">時間帯</span>
           </th>
           {dates.map((date) => {
@@ -394,13 +394,17 @@ const WeekGrid = memo(function WeekGrid({
       <tbody>
         {PRESET_NAMES.map((preset: PresetName, row) => (
           <tr key={preset}>
-            <th scope="row" className="text-left text-xxs font-normal text-ink-muted">
+            <th scope="row" className="text-left text-xs font-normal text-ink-muted">
               {/* 本人の今の名前。3文字以上（「4限のあと」「バイトのあと」）は小さくして2行に折り返し、見出しの幅を変えない（T-41） */}
               <span className={`block font-bold leading-tight text-ink ${rowLabel(presets, preset).length > 2 ? "text-xs" : "text-s"}`}>
                 {rowLabel(presets, preset)}
               </span>
-              <span aria-hidden="true" className="tabular-nums">
+              {/* 名前の下に開始と終了の2行。それぞれ折り返さない（docs/specs/T-67-first-time-copy.md「2.」） */}
+              <span aria-hidden="true" className="block whitespace-nowrap tabular-nums">
                 {presets[preset].start}
+              </span>
+              <span aria-hidden="true" className="block whitespace-nowrap tabular-nums">
+                〜{presets[preset].end}
               </span>
               <span className="sr-only">
                 {presets[preset].start}〜{presets[preset].end}
@@ -494,6 +498,8 @@ export function WeekPlanner() {
   const cells = useMemo(() => itemsByCell(mineItems ?? [], presets, today), [mineItems, presets, today]);
   const ruleItems = rules.data?.items ?? [];
   const ready = mine.isSuccess && presetsResult.isSuccess;
+  // 自分のここ暇が1つもない（今日から14日の中に枠もくり返しもない）ときだけ、押すと何が起きるかを1行出す（docs/specs/T-67-first-time-copy.md「2.」）
+  const firstTime = mine.isSuccess && rules.isSuccess && (mineItems ?? []).length === 0 && ruleItems.length === 0;
 
   const { mutate } = change;
   const press = useCallback(
@@ -540,6 +546,7 @@ export function WeekPlanner() {
           }}
         />
       )}
+      {firstTime && <p className="text-s text-ink-muted">空いている枠を押すと、見せている友達に『誘っていいよ』と出ます</p>}
       <WeekGrid
         dates={dates}
         today={today}
@@ -572,7 +579,7 @@ export function WeekPlanner() {
       {calendar.rateLimited && <Note>カレンダーの空きは、少し待ってからもう一度開くと出ます</Note>}
       <div className="mt-2 flex flex-col gap-2">
         <RowLink aside="開始・終了" onClick={() => setOpen({ kind: "time" })}>
-          時間を細かく決めて入れる
+          時間を決めてここ暇にする
         </RowLink>
         <RowLink aside={ruleItems.length > 0 ? `${ruleItems.length}つ` : "なし"} onClick={() => setOpen({ kind: "rule" })}>
           くり返し

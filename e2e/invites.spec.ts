@@ -94,7 +94,7 @@ test("AがBの見えている枠から誘う（あそぼ）→ Bが「行く」�
   await expect((await meetupsOf(b.page)).getByText(a.displayName)).toBeVisible();
 });
 
-test("AがCに、ここ暇がない時間で誘う（ここどう？）→ Cが「この時間なら」→ Aが「決める」→ 双方に成立", async ({ browser }) => {
+test("AがCに、ここ暇がない時間で誘う（ここどう？）→ Cが「別の時間なら」→ Aが「決める」→ 双方に成立", async ({ browser }) => {
   const a = await newUser(browser, "A");
   const c = await newUser(browser, "C");
   await befriend(a, c);
@@ -102,21 +102,21 @@ test("AがCに、ここ暇がない時間で誘う（ここどう？）→ Cが�
 
   await openReceived(c.page, a);
   await expect(sheet(c.page).getByText("ここどう？", { exact: true })).toBeVisible();
-  await c.page.getByRole("button", { name: "この時間なら" }).click();
+  await c.page.getByRole("button", { name: "別の時間なら" }).click();
   await c.page.getByLabel("開始", { exact: true }).fill("13:00");
   await c.page.getByLabel("終了", { exact: true }).fill("15:00");
   await c.page.getByRole("button", { name: "この時間で返す" }).click();
-  await expect(sheet(c.page).getByText("この時間ならと返しました")).toBeVisible();
+  await expect(sheet(c.page).getByText("別の時間を返しました")).toBeVisible();
 
   await a.page.reload();
-  await expect(sheet(a.page).getByText("この時間なら", { exact: true })).toBeVisible();
+  await expect(sheet(a.page).getByText("別の時間が届いています", { exact: true })).toBeVisible();
   await expect(sheet(a.page).getByText(/^\d+\/\d+（.） 13:00〜15:00$/)).toBeVisible();
   await expect(sheet(a.page).getByText("最初の時間 10:00〜12:00")).toBeVisible();
 
   // 送信の一覧のカード（T-46）：スマホの幅で崩れず、Tab で着いたカードにフォーカスの輪が出る
   await a.page.goto("/invites?tab=sent");
   const card = a.page.getByRole("list", { name: "送信した誘い" }).getByRole("link").filter({ hasText: c.displayName });
-  const badge = card.getByText("この時間なら", { exact: true });
+  const badge = card.getByText("別の時間が届いています", { exact: true });
   const name = card.getByText(`${c.displayName}さんへ`);
   await expect(badge).toBeVisible();
   await expect(card.getByText("最初の時間 10:00〜12:00")).toBeVisible();

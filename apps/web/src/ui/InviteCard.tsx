@@ -18,7 +18,7 @@ type CardProps = {
   title: string;
   subtitle: string;
   when: string;
-  /** when の下に小さく添える時間（「この時間なら」が返った送信の誘いの「最初の時間 15:00〜17:00」。T-46） */
+  /** when の下に小さく添える時間（別の時間が返った送信の誘いの「最初の時間 15:00〜17:00」。T-46） */
   whenNote?: string | null;
   note?: string | null;
   status: string;

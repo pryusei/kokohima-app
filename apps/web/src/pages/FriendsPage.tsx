@@ -14,7 +14,7 @@ import { Button, buttonClass, SendButton } from "../ui/Button";
 import { EmptyState, LoadError, Loading, Note } from "../ui/feedback";
 import { useFocusAfterAction } from "../ui/focus";
 import { Link } from "../ui/Link";
-import { Section, TabScreen } from "../ui/Navigation";
+import { Section, TabIcon, TabScreen } from "../ui/Navigation";
 import { markCreatedRow, MotionRow, useRowExits } from "../ui/RowMotion";
 import { Switch } from "../ui/Switch";
 
@@ -174,7 +174,9 @@ export function FriendsPage() {
       <Section title="友達一覧" aside={friends.data ? `${friends.data.items.length}人` : undefined} headingRef={friendsHeading}>
         {friends.isPending && <Loading variant="list" />}
         {friends.isError && <LoadError retry={() => void friends.refetch()} />}
-        {friends.data?.items.length === 0 && <EmptyState title="まだ友達はいません" description="よく遊ぶ友達にリンクを送っておくと、暇が重なった時だけ静かにわかります。" />}
+        {friends.data?.items.length === 0 && (
+          <EmptyState title="まだ友達はいません" description="よく遊ぶ友達にリンクを送っておくと、暇が重なった時だけ静かにわかります。" icon={<TabIcon tab="/friends" size={56} />} />
+        )}
         {friends.data && friends.data.items.length > 0 && (
           <>
             <Note>右のスイッチで、自分の暇を見せるかを選べます。切り替えても、相手には通知されません。</Note>

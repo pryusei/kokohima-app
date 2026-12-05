@@ -19,7 +19,7 @@ import { EmptyState, FadeIn, LoadError, Loading } from "../ui/feedback";
 import { screenHeading, useFocusAfterAction } from "../ui/focus";
 import { BroadcastCard, InviteCard } from "../ui/InviteCard";
 import { Link } from "../ui/Link";
-import { Section, TabScreen } from "../ui/Navigation";
+import { Section, TabIcon, TabScreen } from "../ui/Navigation";
 import { MotionRow, useRowExits } from "../ui/RowMotion";
 import { honorificOf, meQuery, nameOfProfile } from "../account/me";
 
@@ -131,7 +131,7 @@ function SentInviteList() {
   const invites = useQuery(invitesQuery("sent"));
   if (invites.isPending) return <Loading />;
   if (invites.isError) return <LoadError retry={() => void invites.refetch()} />;
-  if (invites.data.items.length === 0) return <EmptyState title="まだ誘っていません" />;
+  if (invites.data.items.length === 0) return <EmptyState title="まだ誘っていません" icon={<TabIcon tab="/invites" size={56} />} />;
   return (
     <FadeIn>
       <ul aria-label="送信した誘い" className="flex flex-col gap-4">
@@ -188,7 +188,7 @@ function ReceivedList() {
   if (invites.isError && broadcasts.isError) return <LoadError retry={() => void Promise.all([invites.refetch(), broadcasts.refetch()])} />;
   const { waiting, rest } = splitReceived(invites.data?.items ?? [], broadcasts.data?.items ?? []);
   const loaded = invites.isSuccess && broadcasts.isSuccess;
-  if (loaded && waiting.length === 0 && rest.length === 0) return <EmptyState title="まだ誘いは届いていません" />;
+  if (loaded && waiting.length === 0 && rest.length === 0) return <EmptyState title="まだ誘いは届いていません" icon={<TabIcon tab="/invites" size={56} />} />;
   return (
     <FadeIn className="flex flex-col gap-6">
       {invites.isError && <LoadError retry={() => void invites.refetch()} />}
@@ -249,7 +249,7 @@ function MeetupList() {
   const meetups = useQuery(meetupsQuery());
   if (meetups.isPending) return <Loading />;
   if (meetups.isError) return <LoadError retry={() => void meetups.refetch()} />;
-  if (meetups.data.items.length === 0) return <EmptyState title="これからの決まった予定はありません" />;
+  if (meetups.data.items.length === 0) return <EmptyState title="これからの決まった予定はありません" icon={<TabIcon tab="/invites" size={56} />} />;
   return (
     <FadeIn>
       <ul aria-label="決まった予定" className="flex flex-col gap-4">

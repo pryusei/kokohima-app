@@ -86,7 +86,7 @@ describe("ログインの前", () => {
     expect(screen.queryByText("渋谷")).toBeNull();
     expect(screen.queryByText(/カレー/)).toBeNull();
     expect(screen.queryByRole("link", { name: /ログイン/ })).toBeNull();
-    for (const name of ["行く", "今回は難しい", "この時間なら"]) expect(screen.getByRole("button", { name })).toBeVisible();
+    for (const name of ["行く", "今回は難しい", "別の時間なら"]) expect(screen.getByRole("button", { name })).toBeVisible();
 
     await userEvent.click(screen.getByRole("button", { name: "今回は難しい" }));
     expect(screen.getByText("返事をするにはログインしてください")).toBeVisible();
@@ -98,6 +98,13 @@ describe("ログインの前", () => {
     );
     // 同意の1行（T-19「4.」）
     expect(screen.getByRole("link", { name: "利用規約" })).toBeVisible();
+    // ログインのボタンの下に「ここ暇って？」（紹介のページを新しいタブで。docs/specs/T-67-first-time-copy.md「10.」）
+    const about = screen.getByRole("link", { name: "ここ暇って？" });
+    expect(about).toHaveAttribute("href", "/");
+    expect(about).toHaveAttribute("target", "_blank");
+    expect(about).toHaveAttribute("rel", "noopener noreferrer");
+    const lastLogin = logins[logins.length - 1] as HTMLElement;
+    expect(lastLogin.compareDocumentPosition(about) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("LINE の中のブラウザでは、開き直しの帯をトークンつきで出す", async () => {
@@ -166,14 +173,14 @@ describe("ログインのあと", () => {
     expect(JSON.parse(String(post?.init.body))).toEqual({ linkInviteId: LINK_ID, response: "accept" });
   });
 
-  it("「この時間なら」は代わりの時間を選んで送る。返事を変えられる", async () => {
+  it("「別の時間なら」は代わりの時間を選んで送る。返事を変えられる", async () => {
     window.history.replaceState(null, "", "/kokodou?reply=decline");
     const { calls } = signedIn("ゆう", {
       "/api/v1/link-invites/responses": json({ ...createdInvite, status: "counter_proposed" }, 201),
     });
     renderApp();
     expect(await screen.findByRole("button", { name: "今回は難しい" })).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(screen.getByRole("button", { name: "この時間なら" }));
+    await userEvent.click(screen.getByRole("button", { name: "別の時間なら" }));
     const start = screen.getByLabelText("開始");
     await userEvent.clear(start);
     await userEvent.type(start, "20:00");

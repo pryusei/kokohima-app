@@ -12,7 +12,7 @@ import { Avatar } from "../ui/Avatar";
 import { Button, ButtonLink, buttonClass } from "../ui/Button";
 import { EmptyState, LoadError, Loading } from "../ui/feedback";
 import { Link } from "../ui/Link";
-import { TabScreen } from "../ui/Navigation";
+import { TabIcon, TabScreen } from "../ui/Navigation";
 import { everyFriendQuery } from "../account/friends";
 import { InviteLinkSheet } from "../account/InviteLinkSheet";
 import { displayNameOf } from "../account/me";
@@ -202,6 +202,7 @@ export function EveryonePage({ search = "" }: { search?: string }) {
         <EmptyState
           title="まだ友達はいません"
           description="友達を招待すると、ここに暇な時間が並びます"
+          icon={<TabIcon tab="/" size={56} />}
           action={
             <div className="flex flex-col items-center gap-3">
               <Button variant="primary" onClick={() => setInviting(true)}>

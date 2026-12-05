@@ -303,6 +303,10 @@ describe("設定の「ブロックした人」", () => {
     blocked({ "/api/v1/blocks": empty });
     renderApp();
     expect(await screen.findByText("ブロックした人はいません")).toBeVisible();
+    // 絵も今までの図形も出さず、文だけ（docs/specs/T-67-first-time-copy.md「12.」）
+    const state = screen.getByText("ブロックした人はいません").parentElement as HTMLElement;
+    expect(state.querySelector("svg")).toBeNull();
+    expect(state.querySelector('[aria-hidden="true"]')).toBeNull();
   });
 
   it("始める日より前は、設定に行を出さず、経路は設定の下の知らない経路と同じく設定のトップに置き換わる（T-81）", async () => {

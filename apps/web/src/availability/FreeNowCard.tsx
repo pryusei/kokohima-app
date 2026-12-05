@@ -249,7 +249,7 @@ export function FreeNowCard() {
         <span className="flex min-w-0 flex-col">
           <span className="text-l font-bold">今から3時間ひま</span>
           <span className="text-s tabular-nums">
-            {formatTime(next.startsAt)}〜{formatUntil(next.startsAt, next.endsAt)} ・ 押すとすぐ灯る
+            {formatTime(next.startsAt)}〜{formatUntil(next.startsAt, next.endsAt)} ・ 友達に出ます（通知はしません）
           </span>
         </span>
       </button>

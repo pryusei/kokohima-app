@@ -166,7 +166,7 @@ describe("誘いの「行く」", () => {
     expect(moment()).toBeNull();
     expect(calls.some((c) => c.url.includes("/api/v1/meetups/"))).toBe(false);
   });
-  it("「この時間なら」が返った送信の誘いで決めると、予定の（代わりの）時間で流し、最初の時間は出さない", async () => {
+  it("別の時間が返った送信の誘いで決めると、予定の（代わりの）時間で流し、最初の時間は出さない", async () => {
     const counterProposal = { startsAt: "2026-10-10T11:00:00.000Z", endsAt: "2026-10-10T14:00:00.000Z" };
     const sent = { direction: "sent", status: "counter_proposed", counterProposal };
     open(`/invites/${INVITE_ID}`, {

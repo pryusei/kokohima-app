@@ -83,6 +83,8 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
   // 開始後はキャンセルできないので、ボタンを出さない（決定事項4）
   const cancellable = m?.status === "confirmed" && Date.parse(m.startsAt) > openedAt;
   const cancelled = m?.status === "cancelled";
+  // 次にすることの案内は、取り消された予定と終わった予定では出さない（docs/specs/T-67-first-time-copy.md「4.」）
+  const upcoming = m?.status === "confirmed" && Date.parse(m.endsAt) > openedAt;
 
   return (
     <SheetScreen
@@ -129,6 +131,7 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
               ))}
             </ul>
           </div>
+          {upcoming && <Note>細かいことは、いつもの LINE などで決めてください</Note>}
           {m.message && <p className="whitespace-pre-wrap">{m.message}</p>}
           <LinkCard url={m.url} preview={m.linkPreview} />
           <MeetupCalendarActions meetup={m} />

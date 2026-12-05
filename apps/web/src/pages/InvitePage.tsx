@@ -34,6 +34,20 @@ export function readAndClearInviteToken(): string | null {
   return token;
 }
 
+/**
+ * 未ログインの受け口のログインのボタンの下に置くリンク「ここ暇って？」。紹介のページ（未ログインの /。T-44）を新しいタブで開く。
+ * 受け口の画面は残り、トークンはリンクの Cookie にあるので失わない（docs/specs/T-67-first-time-copy.md「10.」）
+ */
+export function AboutLink() {
+  return (
+    <p className="text-center">
+      <a className="inline-flex min-h-11 items-center text-link underline" href="/" target="_blank" rel="noopener noreferrer">
+        ここ暇って？
+      </a>
+    </p>
+  );
+}
+
 type State =
   | { kind: "loading" }
   | { kind: "ready"; invite: InviteLookupResponse }

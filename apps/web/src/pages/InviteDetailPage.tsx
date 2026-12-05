@@ -37,6 +37,12 @@ function optimisticStatus(action: Action): DirectInvite["status"] {
   return action.body.response === "decline" ? "declined" : "counter_proposed";
 }
 
+/** 受け取った誘いの種類の説明（docs/specs/T-67-first-time-copy.md「6.」） */
+const KIND_NOTES: Record<DirectInvite["kind"], string> = {
+  asobo: "あなたのここ暇の時間です",
+  kokodou: "ここ暇の外の時間です",
+};
+
 /** onSubmit の from：送ったときにフォーカスのあった、フォームの中の要素（なければフォーム） */
 function CounterForm({ invite, onSubmit }: { invite: DirectInvite; onSubmit: (startsAt: string, endsAt: string, from: HTMLElement) => void }) {
   const [time, setTime] = useCounterTime(invite);
@@ -185,6 +191,12 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
             <div className="flex flex-col gap-1">
               <p className="text-xl font-bold tabular-nums">{times?.when}</p>
               {times?.original && <p className="text-s text-ink-muted tabular-nums">{times.original}</p>}
+              {/* 受け取った人に「あそぼ」「ここどう？」の意味を書く。送るときにサーバーが決めた kind だけで決め、今のここ暇や見せる設定は表さない（docs/specs/T-67-first-time-copy.md「6.」） */}
+              {d.direction === "received" && <p className="text-s text-ink-muted">{KIND_NOTES[d.kind]}</p>}
+              {/* 送った誘いの返事待ちに、次に何が起きるかを書く（T-67「8.」） */}
+              {d.direction === "sent" && d.status === "pending" && (
+                <p className="text-s text-ink-muted">返事が来たら、お知らせします</p>
+              )}
               {d.area && <p className="text-ink-muted">エリア：{d.area}</p>}
             </div>
           )}
@@ -223,7 +235,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
                       今回は難しい
                     </SendButton>
                     <Button aria-pressed={countering} onClick={() => setCountering((v) => !v)}>
-                      この時間なら
+                      別の時間なら
                     </Button>
                   </ResponseButtons>
                   <Note>「今回は難しい」を選んでも、理由は伝わりません。</Note>
