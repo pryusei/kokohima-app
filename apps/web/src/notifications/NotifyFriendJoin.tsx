@@ -1,8 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isAppShell } from "../native/shell";
 import { Button, SendButton } from "../ui/Button";
 import { Note } from "../ui/feedback";
+import { sheetHeading, useFocusAfterAction } from "../ui/focus";
 import { enablePush, pushEnabled, pushSupported } from "./push";
 
 // 招待リンクを送った直後に、友達が来たらお知らせを受け取るかを聞く（docs/specs/T-97-notify-inviter.md）。
@@ -24,6 +25,9 @@ function AskPush() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // 押したボタンが消えたら、フォーカスを移す（docs/specs/T-47-a11y.md「5.」の表）。受け取る状態になったら出てきた1行、「今はしない」ならシートの見出し
+  const onLine = useRef<HTMLParagraphElement>(null);
+  const focusAfter = useFocusAfterAction(sheetHeading);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,7 +54,7 @@ function AskPush() {
   if (enabled === null || dismissed) return null;
   if (enabled) {
     return (
-      <p role="status" className="text-s text-ink-muted">
+      <p ref={onLine} tabIndex={-1} role="status" className="text-s text-ink-muted">
         {NOTIFY_ON}
       </p>
     );
@@ -58,10 +62,18 @@ function AskPush() {
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-4">
       <p className="font-bold">友達がこのリンクから入ると、ここ暇で友達になります</p>
-      <SendButton variant="secondary" block pending={enable.isPending} onClick={() => enable.mutate()}>
+      <SendButton variant="secondary" block pending={enable.isPending} onClick={(e) => {
+          focusAfter(e.currentTarget, () => onLine.current);
+          enable.mutate();
+        }}
+      >
         友達が来たらお知らせする
       </SendButton>
-      <Button variant="ghost" className="self-center" onClick={() => setDismissed(true)}>
+      <Button variant="ghost" className="self-center" onClick={(e) => {
+          focusAfter(e.currentTarget);
+          setDismissed(true);
+        }}
+      >
         今はしない
       </Button>
       {message && (

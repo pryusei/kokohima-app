@@ -91,7 +91,10 @@ describe("送ったあとにお知らせを受け取るかを聞く", () => {
     const { sheet, calls } = await openSheet();
     await userEvent.click(within(sheet).getByRole("button", { name: "共有する" }));
     await userEvent.click(await within(sheet).findByRole("button", { name: "友達が来たらお知らせする" }));
-    expect(await within(sheet).findByText(NOTIFY_ON)).toBeVisible();
+    const line = await within(sheet).findByText(NOTIFY_ON);
+    expect(line).toBeVisible();
+    // 押したボタンが消えたら、出てきた1行へフォーカスを移す（T-47「5.」の表）
+    await waitFor(() => expect(line).toHaveFocus());
     expect(requestPermission).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenCalledTimes(1);
     expect(calls.some((c) => c.url === "/api/v1/push/subscriptions" && c.init.method === "POST")).toBe(true);
@@ -106,6 +109,8 @@ describe("送ったあとにお知らせを受け取るかを聞く", () => {
     expect(text.className).not.toMatch(ERROR_COLOR);
     await userEvent.click(within(sheet).getByRole("button", { name: "今はしない" }));
     await waitFor(() => expect(within(sheet).queryByRole("button", { name: "友達が来たらお知らせする" })).toBeNull());
+    // 「今はしない」が消えたら、シートの見出しへフォーカスを移す（T-47「5.」の表）
+    await waitFor(() => expect(within(sheet).getByRole("heading", { name: "招待リンクを作る" })).toHaveFocus());
     expect(calls.some((c) => c.url === "/api/v1/push/subscriptions")).toBe(false);
   });
 
