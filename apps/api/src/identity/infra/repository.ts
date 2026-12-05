@@ -523,6 +523,8 @@ export const PERSONAL_OUTBOX_TYPES = [
   "ContactMessageSubmitted",
   // 通報（通報した人の ID で消す。まだ届けていなければ届かない。T-33「振る舞い 6.」）
   "UserReported",
+  // 朝のまとめ（本人の ID と日付。まだ送っていなければ届かない。T-105）
+  "MorningDigestDue",
 ] as const satisfies readonly OutboxType[];
 
 /**

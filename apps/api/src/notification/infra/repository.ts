@@ -262,6 +262,76 @@ export async function markReadUpTo(d1: D1Database, viewerId: string, upTo: strin
   return true;
 }
 
+// ---- 朝のまとめ（docs/specs/T-105-morning-digest.md） ----
+
+/**
+ * その日のまとめを積む人：範囲の中に行を作った、夜で鳴らさなかった未読のお知らせがあり、プッシュの購読があり、
+ * その日のまとめの印（notification_daily_counts の channel = counter）がまだない人。上限つき。
+ * お知らせは inserted_at のインデックス（notifications_inserted）の範囲で読む
+ */
+export async function morningDigestCandidates(
+  d1: D1Database,
+  w: { day: string; from: number; to: number; counter: string; limit: number },
+) {
+  const { results } = await d1
+    .prepare(
+      `SELECT DISTINCT n.user_id FROM notifications n
+       WHERE n.inserted_at >= ?1 AND n.inserted_at < ?2 AND n.outcome = 'night' AND n.read_at IS NULL
+         AND EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = n.user_id)
+         AND NOT EXISTS (SELECT 1 FROM notification_daily_counts c WHERE c.user_id = n.user_id AND c.day = ?3 AND c.channel = ?4)
+       LIMIT ?5`,
+    )
+    .bind(w.from, w.to, w.day, w.counter, w.limit)
+    .all<{ user_id: string }>();
+  return results.map((r) => r.user_id);
+}
+
+/**
+ * まとめの outbox の行（MorningDigestDue）と、その日の印を、1つの batch（1つのトランザクション）で書く。
+ * 印がまだない人にだけ outbox の行を書き、そのあとで印を入れる（同時に動いた定期処理が同じ人を積んでも、行は1人1日1つ）。
+ * 人の一覧は [{ userId, id }] の JSON 1つで渡す（バインド変数の数が人数で増えない。id は outbox の行の ID。T-70）。書いた outbox の行の数
+ */
+export async function queueMorningDigests(
+  d1: D1Database,
+  q: { day: string; counter: string; rows: { userId: string; id: string }[]; now: number },
+) {
+  if (q.rows.length === 0) return 0;
+  const rows = JSON.stringify(q.rows);
+  const [queued] = await d1.batch([
+    d1
+      .prepare(
+        `INSERT INTO outbox (id, type, payload, created_at)
+         SELECT json_extract(r.value, '$.id'), 'MorningDigestDue',
+           json_object('userId', json_extract(r.value, '$.userId'), 'day', ?2), ?4
+         FROM json_each(?1) r
+         WHERE NOT EXISTS (
+           SELECT 1 FROM notification_daily_counts c
+           WHERE c.user_id = json_extract(r.value, '$.userId') AND c.day = ?2 AND c.channel = ?3)`,
+      )
+      .bind(rows, q.day, q.counter, q.now),
+    d1
+      .prepare(
+        `INSERT OR IGNORE INTO notification_daily_counts (user_id, day, channel, count)
+         SELECT json_extract(r.value, '$.userId'), ?2, ?3, 1 FROM json_each(?1) r`,
+      )
+      .bind(rows, q.day, q.counter),
+  ]);
+  return queued?.meta.changes ?? 0;
+}
+
+/** 本人の、範囲の中に行を作った、夜で鳴らさなかった未読のお知らせの数（種類ごと）。インデックス notifications_user_inserted */
+export async function nightUnreadCounts(d1: D1Database, userId: string, from: number, to: number) {
+  const { results } = await d1
+    .prepare(
+      `SELECT kind, COUNT(*) AS n FROM notifications
+       WHERE user_id = ?1 AND inserted_at >= ?2 AND inserted_at < ?3 AND outcome = 'night' AND read_at IS NULL
+       GROUP BY kind`,
+    )
+    .bind(userId, from, to)
+    .all<{ kind: NotificationKind; n: number }>();
+  return results;
+}
+
 // ---- 設定 ----
 
 export type PreferenceRow = Record<Category, number> & { lock_screen: LockScreen };

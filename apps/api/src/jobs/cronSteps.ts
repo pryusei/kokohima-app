@@ -4,6 +4,7 @@
 
 export const CRON_STEPS = [
   // 毎分（worker.ts の runScheduled と jobs/dispatch.ts の cleanupExpired）
+  "queue_morning_digests",
   "dispatch_outbox",
   "cleanup_oauth_states",
   "cleanup_ics_tokens",
