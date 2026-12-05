@@ -17,6 +17,7 @@ import { everyFriendQuery } from "../account/friends";
 import { InviteLinkSheet } from "../account/InviteLinkSheet";
 import { displayNameOf } from "../account/me";
 import { FriendWishes } from "../wish/FriendWishes";
+import { ReachNotice } from "../notifications/ReachNotice";
 import { ringFriendIds, ringListQuery, ringMembersQuery } from "../rings/queries";
 import { navigate } from "../router";
 import { Chip } from "../ui/form";
@@ -196,6 +197,8 @@ export function EveryonePage({ search = "" }: { search?: string }) {
   // 0人で開いたまま友達が1人になったとき（LINE から戻って取り直したときなど）に、付け直して2本目を作らないように（T-65「4.」）
   return (
     <TabScreen title="みんな">
+      {/* 知らせが届かない端末の1行（docs/specs/T-103-notify-reach-notice.md「2.」）。端末と本人のことなので、友達の人数やグループの絞り込みに関係なく出す */}
+      <ReachNotice />
       {friends.data?.length === 0 ? (
         // 友達が0人：「友達を招待する」と、その下の副ボタン「ここどう？とリンクで誘う」（T-37 決めたこと11）だけを出す
         // （顔の列・募るボタン・ここ暇の一覧は出さない）
