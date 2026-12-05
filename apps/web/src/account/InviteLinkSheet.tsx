@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { ShareLinkActions } from "../line/ShareLinkActions";
+import { NotifyFriendJoin } from "../notifications/NotifyFriendJoin";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Button, SendButton } from "../ui/Button";
 import { useFocusAfterAction } from "../ui/focus";
@@ -32,6 +33,7 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
   // 招待トークンの入った URL は、このシートのメモリにだけ持つ（閉じたら捨てる。localStorage などに置かない）
   const [current, setCurrent] = useState<Current | null>(null);
   const [editing, setEditing] = useState(false);
+  const [sent, setSent] = useState(false);
   const [draft, setDraft] = useState<Settings>(DEFAULTS);
   const settingsId = useId();
   // 「もう一度作る」「この設定で作り直す」は作れると消えるので、フォーカスを「共有する」へ移す（docs/specs/T-47-a11y.md「5.」の表）
@@ -95,7 +97,9 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
           </p>
           <input aria-label="招待リンクのURL" readOnly className={`${inputClass} text-s`} value={current.link.url} />
           {/* 使える期間・人数は上の1行。閉じても作り直せることを伝える（docs/specs/T-94-invite-share-preview.md 決めたこと7） */}
-          <ShareLinkActions url={current.link.url} note="あとで作り直せます。" shareRef={shareButton} />
+          <ShareLinkActions url={current.link.url} note="あとで作り直せます。" shareRef={shareButton} onSent={() => setSent(true)} />
+          {/* 送ったあとに、友達が来たらお知らせを受け取るかを聞く（docs/specs/T-97-notify-inviter.md） */}
+          {sent && <NotifyFriendJoin />}
           {revoke.isError && (
             <p role="status" className="text-s text-ink-muted">
               前のリンクは「有効な招待リンク」に残っています。

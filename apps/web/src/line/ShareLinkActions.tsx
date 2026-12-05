@@ -18,6 +18,7 @@ export async function shareLink(url: string, lead: string) {
 /**
  * lead は「共有する」「LINEで送る」の本文の固定の文（名前・日時・ひとことは入れない）。省くと招待リンクの文。
  * note はボタンの下の1行（使える期間・人数など。docs/specs/T-94-invite-share-preview.md 決めたこと7・8）。
+ * onSent は「共有する」「LINEで送る」を押したあとに呼ぶ（招待リンクのシートが、お知らせを受け取るかを聞く。docs/specs/T-97-notify-inviter.md）。
  * shareRef は「共有する」のボタン。リンクを作ったボタンが消えたら、ここへフォーカスを移す（docs/specs/T-47-a11y.md「5.」の表）
  */
 export function ShareLinkActions({
@@ -25,18 +26,20 @@ export function ShareLinkActions({
   lead = INVITE_SHARE_LEAD,
   note,
   shareRef,
+  onSent,
 }: {
   url: string;
   lead?: string;
   note: string;
   shareRef?: Ref<HTMLButtonElement>;
+  onSent?: () => void;
 }) {
   return (
     <>
-      <Button ref={shareRef} variant="primary" onClick={() => void shareLink(url, lead)}>
+      <Button ref={shareRef} variant="primary" onClick={() => void shareLink(url, lead).then(() => onSent?.())}>
         共有する
       </Button>
-      <a className={buttonClass("secondary")} href={lineShareHref(url, lead)} target="_blank" rel="noopener noreferrer">
+      <a className={buttonClass("secondary")} href={lineShareHref(url, lead)} target="_blank" rel="noopener noreferrer" onClick={() => onSent?.()}>
         LINEで送る
       </a>
       <Note>{note}</Note>
