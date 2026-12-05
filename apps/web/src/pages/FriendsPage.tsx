@@ -10,7 +10,7 @@ import { formatDate, localDateOf } from "../availability/format";
 import { displayNameOf } from "../account/me";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
-import { Button, SendButton } from "../ui/Button";
+import { Button, buttonClass, SendButton } from "../ui/Button";
 import { EmptyState, LoadError, Loading, Note } from "../ui/feedback";
 import { useFocusAfterAction } from "../ui/focus";
 import { Link } from "../ui/Link";
@@ -154,19 +154,27 @@ export function FriendsPage() {
   const [issuing, setIssuing] = useState(false);
   const friendsHeading = useRef<HTMLHeadingElement>(null);
   const [ringing, setRinging] = useState(false);
+  // 人数が分かって0人のときだけ。読み込み中・読めないときは今のまま（2つのボタン）
+  const zero = friends.data?.items.length === 0;
 
   return (
     <TabScreen title="友達">
+      {/* 友達が0人：主のボタンは1つ（「みんな」の0人の画面とそろえる）。グループは下の文字のボタン（docs/specs/T-96-friends-zero.md 決めたこと1）。
+          人数が分かる前と後で同じ要素のまま見た目と文言だけを替える（読み込み中に押したボタンが差し替わって押した操作が消えないように） */}
       <Button variant="primary" block onClick={() => setIssuing(true)}>
-        招待リンクを作る
+        {zero ? "友達にリンクを送る（LINEなど）" : "招待リンクを作る"}
       </Button>
-      <Button block onClick={() => setRinging(true)}>
+      <button
+        type="button"
+        className={zero ? "flex min-h-11 items-center self-center text-s text-link underline" : buttonClass("secondary", { block: true })}
+        onClick={() => setRinging(true)}
+      >
         グループのリンクを作る
-      </Button>
+      </button>
       <Section title="友達一覧" aside={friends.data ? `${friends.data.items.length}人` : undefined} headingRef={friendsHeading}>
         {friends.isPending && <Loading variant="list" />}
         {friends.isError && <LoadError retry={() => void friends.refetch()} />}
-        {friends.data?.items.length === 0 && <EmptyState title="まだ友達はいません" description="招待リンクを作って、友達に送ってください" />}
+        {friends.data?.items.length === 0 && <EmptyState title="まだ友達はいません" description="よく遊ぶ友達にリンクを送っておくと、暇が重なった時だけ静かにわかります。" />}
         {friends.data && friends.data.items.length > 0 && (
           <>
             <Note>右のスイッチで、自分の暇を見せるかを選べます。切り替えても、相手には通知されません。</Note>
