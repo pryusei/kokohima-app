@@ -1,6 +1,7 @@
 import { isAppShell } from "../native/shell";
 import { buttonClass } from "../ui/Button";
 import { AppleLogo, GoogleLogo } from "./ProviderLogos";
+import { Reassurance } from "./Reassurance";
 
 // ログインのボタン（docs/specs/T-32-line-login.md「6. 画面」）。ログインの画面と招待の受け口で同じ並びにする。
 // LINE を最初に置く（招待は LINE で届き、LINE の中のブラウザでも外に出ずにログインできるため）。Google は残す
@@ -23,6 +24,10 @@ export function LoginButtons({ returnTo }: { returnTo: string }) {
   }
   return (
     <div className="flex flex-col gap-2">
+      {/* ボタンの上に安心の3つ（docs/specs/T-95-login-reassurance.md 決めたこと1）。ログインの画面と、招待・グループ・誘いのリンクの受け口で同じ */}
+      <div className="pb-1">
+        <Reassurance />
+      </div>
       {/* LINE の決まりの色（緑の地に白の太字）。トークンは index.css の brand-line。色は variant だけで決め、クラスを重ねない */}
       <a
         data-provider="line-login"
