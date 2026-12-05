@@ -40,8 +40,11 @@ test("Aが枠から誘うと「誘っています ›」で詳細を開ける。
   await expect(sheet(a.page).getByText("返事待ち")).toBeVisible();
 
   await openReceived(b.page, a);
+  // 送り終わるのを待つ（断りを送るのを少し待つ形になっても、そのまま通るように）
+  const declined = b.page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/responses"));
   await b.page.getByRole("button", { name: "今回は難しい" }).click();
   await expect(sheet(b.page).getByText("今回は難しいと返しました")).toBeVisible();
+  expect((await declined).ok()).toBe(true);
 
   await a.page.goto(inviteUrl);
   await expect(sheet(a.page).getByText("今回は難しいみたい")).toBeVisible();
@@ -71,10 +74,12 @@ test("成立した予定を「やっぱり難しい」にすると一文が出�
   await openReceived(b.page, a);
   await b.page.getByRole("button", { name: "行く" }).click();
   await b.page.getByRole("link", { name: "決まった予定を見る" }).click();
+  const cancelled = b.page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/cancel"));
   await b.page.getByRole("button", { name: "やっぱり難しい" }).click();
   await expect(sheet(b.page).getByText("やっぱり難しくなりました")).toBeVisible();
   await expect(sheet(b.page).getByText("カレンダーに入れていたら、消してください")).toBeVisible();
   await expect(sheet(b.page).getByRole("button", { name: "カレンダーに追加" })).toHaveCount(0);
+  expect((await cancelled).ok()).toBe(true);
 
   await a.page.goto(inviteUrl);
   await expect(sheet(a.page).getByText("やっぱり難しくなりました")).toBeVisible();
