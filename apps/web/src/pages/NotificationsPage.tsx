@@ -1,11 +1,12 @@
 import type { NotificationDto } from "@kokohima/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { notificationsQuery } from "../notifications/queries";
 import { linkOf, textOf } from "../notifications/text";
-import { SendButton } from "../ui/Button";
+import { notificationWhen } from "../notifications/when";
+import { Button, SendButton } from "../ui/Button";
 import { Collapse } from "../ui/Collapse";
 import { EmptyState, LoadError, Loading } from "../ui/feedback";
 import { useFocusAfterAction } from "../ui/focus";
@@ -15,6 +16,7 @@ import { useResultBand } from "../ui/ResultBand";
 
 // お知らせ一覧（docs/specs/T-07-notification.md「お知らせ一覧」、キャンバス「18 お知らせ」）。断り・キャンセルも同じ静かな見た目で出す
 // ヘッダーの鐘から開く。左上の「戻る」で、開いた画面（なければ「みんな」）へ戻る
+// 行に予定の日付と届いた時刻を出し、21件め以降は「もっと見る」で読む（docs/specs/T-115-wording.md「1.」）
 
 /** 友達追加のお知らせの「この人に見せない」（F-08）。できたらボタンを縮めて消し、結果の帯に出す（docs/specs/T-56-motion.md「M-09」） */
 function HideFromFriend({ friendId }: { friendId: string }) {
@@ -55,9 +57,16 @@ function HideFromFriend({ friendId }: { friendId: string }) {
   );
 }
 
-function Item({ n }: { n: NotificationDto }) {
+function Item({ n, now }: { n: NotificationDto; now: number }) {
   return (
-    <NotificationRow to={linkOf(n)} text={textOf(n)} unread={n.readAt === null} avatarName={n.actor?.displayName ?? null} avatarUrl={n.actor?.avatarUrl ?? null}>
+    <NotificationRow
+      to={linkOf(n)}
+      text={textOf(n)}
+      when={notificationWhen(n, now)}
+      unread={n.readAt === null}
+      avatarName={n.actor?.displayName ?? null}
+      avatarUrl={n.actor?.avatarUrl ?? null}
+    >
       {n.kind === "friend_added" && n.subjectId && <HideFromFriend friendId={n.subjectId} />}
     </NotificationRow>
   );
@@ -65,8 +74,11 @@ function Item({ n }: { n: NotificationDto }) {
 
 export function NotificationsPage() {
   const queryClient = useQueryClient();
-  const notifications = useQuery(notificationsQuery());
-  const newest = notifications.data?.items[0]?.id;
+  const notifications = useInfiniteQuery(notificationsQuery());
+  const items = useMemo(() => notifications.data?.pages.flatMap((p) => p.items) ?? [], [notifications.data]);
+  const newest = items[0]?.id;
+  // 「3分前」の基準は開いたときの時刻（描画のたびに時計を読まない）
+  const [openedAt] = useState(() => Date.now());
   const marked = useRef<string | null>(null);
 
   const { mutate: markRead } = useMutation({
@@ -84,18 +96,28 @@ export function NotificationsPage() {
   return (
     <SubScreen title="お知らせ" back="/">
       {notifications.isPending && <Loading variant="list" />}
-      {notifications.isError && (
+      {notifications.isError && !notifications.data && (
         <LoadError text="読み込めませんでした。通信状態を確認して、もう一度お試しください" retry={() => void notifications.refetch()} />
       )}
-      {notifications.data && notifications.data.items.length === 0 && (
+      {notifications.data && items.length === 0 && (
         <EmptyState title="お知らせはありません" description="誘いや返事が届くと、ここに出ます" icon={<BellIcon size={56} />} />
       )}
-      {notifications.data && notifications.data.items.length > 0 && (
+      {items.length > 0 && (
         <ul className="kh-fade -mx-4 flex flex-col border-t border-line">
-          {notifications.data.items.map((n) => (
-            <Item key={n.id} n={n} />
+          {items.map((n) => (
+            <Item key={n.id} n={n} now={openedAt} />
           ))}
         </ul>
+      )}
+      {notifications.hasNextPage && (
+        <Button className="self-center" onClick={() => void notifications.fetchNextPage()} disabled={notifications.isFetchingNextPage}>
+          もっと見る
+        </Button>
+      )}
+      {notifications.isFetchNextPageError && (
+        <p role="status" className="text-s text-ink-muted">
+          続きを読み込めませんでした。もう一度お試しください
+        </p>
       )}
     </SubScreen>
   );
