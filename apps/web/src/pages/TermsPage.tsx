@@ -1,7 +1,7 @@
 import { Clause, Internal, LegalDocument, Mail, Numbered } from "./LegalDocument";
 import { TERMS_REVISION_CHANGES } from "./legal";
 
-// 利用規約（docs/specs/T-19-privacy-terms.md「7.」の文案のとおり）
+// 利用規約（docs/specs/T-19-privacy-terms.md「7.」の文案のとおり。第11条・第13条は docs/specs/T-77-legal-revision.md「1.」）
 
 export function TermsPage() {
   return (
@@ -124,7 +124,11 @@ export function TermsPage() {
         <Numbered>
           <li>運営は、法令やサービスの変更に合わせて、この規約を変えることがあります。</li>
           <li>
-            変えるときは、変えた内容と効力が生じる日を、前もってこのページで知らせます。大事な変更は、アプリの画面かメールでもお知らせします。
+            変えるときは、変えた内容と効力が生じる日を、効力が生じる日の7日前までに、このページで知らせます。大事な変更（あなたに不利になる変更や、預かる情報・使う目的が増える変更）は、アプリの画面でも（メールアドレスを登録している人には、メールでも）お知らせします。
+          </li>
+          {/* 一般公開の前の最後の改定で外し、次の項目を3に戻す（docs/specs/T-77-legal-revision.md 決めたこと4） */}
+          <li>
+            このサービスを一般に公開するまでは、2にかかわらず、このページで知らせた日から効力が生じます。このときは、使っている人全員に、アプリの画面か、メールや LINE などで直接知らせます。ただし、あなたに不利になる変更は、2のとおり前もって知らせます。
           </li>
           <li>効力が生じた日のあとにこのサービスを使うと、変えた規約に同意したことになります。</li>
         </Numbered>
@@ -142,7 +146,9 @@ export function TermsPage() {
       <Clause title="第13条（準拠法と裁判所）">
         <Numbered>
           <li>この規約は、日本の法律に従います。</li>
-          <li>この規約やこのサービスについてのもめごとは、日本の裁判所で解決します。</li>
+          <li>
+            この規約やこのサービスについてのもめごとは、日本の裁判所で解決します。第一審は、訴えの額に応じて、訴えを起こすときの運営者の住所地を管轄する地方裁判所か簡易裁判所を、専属の合意の管轄裁判所とします。
+          </li>
         </Numbered>
       </Clause>
     </LegalDocument>

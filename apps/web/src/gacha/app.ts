@@ -14,7 +14,8 @@ import {
   type GachaData,
   type GachaItem,
 } from "./model";
-import { liveText, lineShareHref, resultUrl, sendText, xShareHref } from "./share";
+import { DEX_KEY, dailyPick, dexProgress, drawTen, headline, jstDay, maskTitle, parseDex, rates, serializeDex } from "./collection";
+import { extrasText, liveText, lineShareHref, resultUrl, sendText, xShareHref, type ShareExtras } from "./share";
 import { donSounds, type Sound } from "./sound";
 import { advance, currentStage, IDLE, planStages, skip, startMotion, type Motion, type SpinKind } from "./stages";
 import { el, reelItem, renderCard, renderRetiredCard } from "./view";
@@ -34,6 +35,8 @@ export type GachaDeps = {
   random?: (n: number) => number;
   /** 直近に出た番号を置く場所（タブのストレージ。main.ts が渡す）。使えなければ null か、投げる */
   storage?: () => Pick<Storage, "getItem" | "setItem"> | null;
+  /** 図鑑を置く場所（このブラウザに残るストレージ。main.ts が渡す。docs/specs/T-90-gacha-v3.md）。使えなければ null か、投げる */
+  dexStorage?: () => Pick<Storage, "getItem" | "setItem"> | null;
   /** レアの紙吹雪。止める関数を返す */
   confetti?: (canvas: HTMLCanvasElement) => () => void;
   now?: () => number;
@@ -70,6 +73,18 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   const pullBox = $("gacha-pullbox");
   const countText = $("gacha-count");
   const more = $<HTMLDetailsElement>("gacha-more");
+  const tenButton = $<HTMLButtonElement>("gacha-ten");
+  const tenBox = $("gacha-tenbox");
+  const tenList = $("gacha-tenlist");
+  const ratesText = $("gacha-rates");
+  const dailyText = $("gacha-daily");
+  const dexOpen = $<HTMLButtonElement>("gacha-dex-open");
+  const dexCount = $("gacha-dex-count");
+  const dexBox = $("gacha-dex");
+  const dexTotal = $("gacha-dex-total");
+  const dexCats = $("gacha-dex-cats");
+  const dexList = $("gacha-dexlist");
+  const house = $("gacha-house");
   const live = $("gacha-live");
   const send = $("gacha-send");
   const quote = $("gacha-quote");
@@ -104,6 +119,47 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
       return [];
     }
   }
+  /** 図鑑（引いた結果の番号）。使えない・壊れているときは空として続ける（止めない） */
+  const dexStore = () => {
+    try {
+      return deps.dexStorage?.() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  function loadDex(): Set<number> {
+    try {
+      return parseDex(dexStore()?.getItem(DEX_KEY) ?? null, data.items);
+    } catch {
+      return new Set();
+    }
+  }
+  let owned = loadDex();
+  /** 図鑑に足す。新しく足した番号を返す */
+  function addToDex(ids: readonly number[]): Set<number> {
+    const added = new Set(ids.filter((id) => !owned.has(id)));
+    owned = new Set([...loadDex(), ...owned, ...ids]);
+    try {
+      dexStore()?.setItem(DEX_KEY, serializeDex(owned));
+    } catch {
+      // 置けなくても、このページの間は図鑑に出す
+    }
+    renderDexSummary();
+    if (!dexBox.hidden) renderDex();
+    return added;
+  }
+  /** 今日の当たり（日本時間の日付で全員に同じ。docs/specs/T-90-gacha-v3.md「4.」）。日付が変わったら決め直す（refreshDaily） */
+  let dailyDay = jstDay(now());
+  let daily = dailyPick(data.items, dailyDay);
+  /** 開いたまま日本時間の日付をまたいだら、今日の当たりを決め直して出し直す（引く前・タブに戻ったとき） */
+  function refreshDaily() {
+    const day = jstDay(now());
+    if (day === dailyDay) return;
+    dailyDay = day;
+    daily = dailyPick(data.items, day);
+    renderDaily();
+  }
+
   function saveRecent(id: number) {
     try {
       store()?.setItem(RECENT_KEY, JSON.stringify(pushRecent(loadRecent(), id)));
@@ -204,8 +260,15 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
       sendLine.href = lineShareHref(text);
     }
     shares.hidden = it === null;
-    if (it) xLink.href = xShareHref(it);
+    if (it) xLink.href = xShareHref(it, extrasFor(it));
     shareButton.hidden = it === null || !canShare();
+  }
+
+  /** シェアの文に足すもの：自分で引いた結果だけ、図鑑の進み具合と今日の当たり（直接開いた人の結果には足さない） */
+  function extrasFor(it: GachaItem): ShareExtras {
+    if (mode === "direct") return {};
+    const { owned: n, total } = dexProgress(owned, data.items);
+    return { progress: { owned: n, total }, daily: it.id === daily?.id };
   }
 
   /** 結果を出す（ドンの段の形）。pop：跳ねて収まる動き。full：音とレアの演出（紙吹雪・札） */
@@ -217,6 +280,11 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     strip.replaceChildren();
     machine.classList.remove("is-flicker", "is-hold", "is-rare-hold");
     lightWindows(it.rare ? 11 : 4);
+    // 今日の当たりを自分で引いたら特別版のカード（docs/specs/T-90-gacha-v3.md「4.」）
+    if (mode !== "direct" && it.id === daily?.id) {
+      card.classList.add("is-daily");
+      card.querySelector(".g-top")?.append(el(doc, "span", "g-badge g-badge-daily", "今日の当たり"));
+    }
     shown = it;
     shownId = it.id;
     if (mode !== "direct") enterResult(it.id);
@@ -238,7 +306,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     motion = IDLE;
     const done = pending;
     pending = null;
-    if (done) live.textContent = liveText(done.item);
+    if (done) live.textContent = `${liveText(done.item)}${done.item.id === daily?.id && mode !== "direct" ? "（今日の当たり）" : ""}`;
   }
 
   function beginSpin(it: GachaItem, ms: number) {
@@ -341,7 +409,9 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     // 箱を動かすとフォーカスが外れるので、ボタンにあったら戻す（読み上げのためにフォーカスは動かさない。T-84「2b.」）
     const hadFocus = pullBox.contains(doc.activeElement);
     machine.after(pullBox);
+    pullBox.after(tenBox);
     shares.after(more);
+    house.hidden = false;
     if (hadFocus) lever.focus({ preventScroll: true });
     more.classList.remove("is-flat");
     more.open = false;
@@ -352,6 +422,9 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   function updateCount() {
     const n = candidates(data.items, filters, data.budgets).length;
     lever.disabled = n === 0;
+    tenButton.disabled = n === 0;
+    const r = rates(candidates(data.items, filters, data.budgets));
+    ratesText.textContent = n === 0 ? "" : `排出率：レア ${r.rarePercent}%（${r.rare.owned}件）・ノーマル ${r.normalPercent}%（${r.normal.owned}件）。どの1件も同じ確率`;
     countText.textContent = n === 0 ? "条件に合うネタがありません。条件をゆるめてみてください" : `条件に合うネタ ${n}件から1つ`;
   }
 
@@ -361,6 +434,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
       return;
     }
     if (mode === "direct") return;
+    refreshDaily();
     // 押した時点で結果を決めてから演出する（飛ばしても結果は変わらない）
     const next = pickItem(data.items, filters, loadRecent(), shown?.id ?? null, data.budgets, random);
     if (!next) {
@@ -368,9 +442,86 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
       return;
     }
     saveRecent(next.id);
+    addToDex([next.id]);
+    tenBox.hidden = true;
     const kind: SpinKind = spun ? "repeat" : "first";
     spun = true;
     show(next, kind);
+  }
+
+  /** 10連（docs/specs/T-90-gacha-v3.md「3.」）：条件に合うものから同じ確率で10回。一番の1件を台に出し、10件を下に並べる */
+  function drawTenTimes() {
+    if (motion.playing) {
+      finish();
+      return;
+    }
+    if (mode === "direct") return;
+    refreshDaily();
+    const before = new Set(owned);
+    const ten = drawTen(data.items, filters, data.budgets, random);
+    const best = headline(ten, before, daily?.id ?? null);
+    if (!best) {
+      updateCount();
+      return;
+    }
+    const added = addToDex(ten.map((it) => it.id));
+    saveRecent(best.id);
+    // 同じ結果が2回出たら、NEW は最初の1枚だけ
+    const newShown = new Set<number>();
+    tenList.replaceChildren(
+      ...ten.map((it) => {
+        const isNew = added.has(it.id) && !newShown.has(it.id);
+        if (isNew) newShown.add(it.id);
+        const badges = [
+          it.id === daily?.id ? el(doc, "span", "g-badge g-badge-daily", "今日の当たり") : null,
+          it.rare ? el(doc, "span", "g-badge", "レア") : null,
+          isNew ? el(doc, "span", "g-new", "NEW") : null,
+        ].filter((b): b is HTMLSpanElement => b !== null);
+        return el(doc, "li", it.rare ? "g-tencard is-rare" : "g-tencard", el(doc, "span", "g-tenno", `No.${it.id}`), el(doc, "span", "g-tentitle", it.title), ...badges);
+      }),
+    );
+    tenBox.hidden = false;
+    const kind: SpinKind = spun ? "repeat" : "first";
+    spun = true;
+    show(best, kind);
+  }
+
+  /** 図鑑の進み具合（頭のボタン） */
+  function renderDexSummary() {
+    const p = dexProgress(owned, data.items);
+    dexCount.textContent = `${p.owned}/${p.total}`;
+  }
+
+  /** 図鑑の画面：進み具合・カテゴリの内訳・全件（未所持は伏せ字とヒント） */
+  function renderDex() {
+    const p = dexProgress(owned, data.items);
+    dexTotal.textContent = `${p.owned}/${p.total}${p.owned === p.total ? "　コンプリート！" : ""}`;
+    const cat = (label: string, t: { owned: number; total: number }) => el(doc, "li", null, `${label} ${t.owned}/${t.total}`);
+    dexCats.replaceChildren(cat("レア", p.rare), cat("1人", p.solo), cat("誰かと", p.together), cat("屋内", p.indoor), cat("屋外", p.outdoor));
+    dexList.replaceChildren(
+      ...data.items
+        .filter((it) => !it.retired)
+        .map((it) => {
+          const has = owned.has(it.id);
+          const hint = `${data.labels.place[it.place]}・${data.labels.people[it.people]}・${data.labels.budget[it.budget]}`;
+          const li = el(
+            doc,
+            "li",
+            has ? (it.rare ? "g-dexcard is-rare" : "g-dexcard") : "g-dexcard is-locked",
+            el(doc, "span", "g-tenno", `No.${it.id}`),
+            el(doc, "span", "g-tentitle", has ? it.title : maskTitle(it.title)),
+            el(doc, "span", "g-dexhint", has ? hint : `ヒント：${hint}`),
+          );
+          if (!has) li.setAttribute("aria-label", `No.${it.id} まだ引いていない（ヒント：${hint}）`);
+          return li;
+        }),
+    );
+  }
+
+  function renderDaily() {
+    if (!daily) return;
+    dailyText.textContent = `今日の当たり：No.${daily.id}「${daily.title}」${owned.has(daily.id) ? "（図鑑に登録ずみ）" : ""}。引けたら特別版のカード`;
+    dailyText.hidden = false;
   }
 
   // 絞り込み（値は決めた一覧から作る。URL の値は描画しない）
@@ -401,6 +552,17 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   updateChips();
 
   on(lever, "click", () => draw());
+  on(tenButton, "click", () => drawTenTimes());
+  on(doc, "visibilitychange", () => {
+    if (doc.visibilityState === "visible") refreshDaily();
+  });
+  on(dexOpen, "click", () => {
+    const open = dexBox.hidden;
+    if (open) renderDex();
+    dexBox.hidden = !open;
+    dexOpen.setAttribute("aria-expanded", String(open));
+    if (open) dexBox.scrollIntoView?.({ block: "start" });
+  });
   on(soundButton, "click", () => {
     const isOn = sound.toggle();
     // 名前は「音」のまま。状態は aria-pressed で伝え、見た目の「入／切」は読ませない
@@ -419,7 +581,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     if (shown) void copy(resultUrl(shown.id));
   });
   on(shareButton, "click", () => {
-    if (shown) void share({ title: "暇つぶしガチャ", text: `今日の暇つぶし No.${shown.id}：${shown.title}`, url: resultUrl(shown.id) });
+    if (shown) void share({ title: "暇つぶしガチャ", text: `今日の暇つぶし No.${shown.id}：${shown.title}${extrasText(extrasFor(shown))}`, url: resultUrl(shown.id) });
   });
 
   // スキップ：演出のあいだ、どこを押しても・キーを押しても、すぐ結果。音の切り替えは除く
@@ -450,6 +612,7 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
   if (direct) {
     // 直接：結果と「自分もガチャを回す」（ビルドの HTML にある）。条件・件数・音は出さない
     mode = "direct";
+    house.hidden = false;
     if (direct.retired) showRetired(direct.id);
     else show(direct, "direct");
   } else {
@@ -461,7 +624,12 @@ export function startGacha(doc: Document, deps: GachaDeps): { destroy(): void } 
     updateCount();
     // JavaScript があるときだけの操作を見せる
     for (const e of [soundButton, pullBox, more]) e.hidden = false;
+    // 自社広告は結果の下にだけ出す（はじめの画面では隠す）
+    house.hidden = true;
   }
+  renderDexSummary();
+  renderDaily();
+  dexOpen.hidden = false;
 
   return {
     destroy() {

@@ -4,6 +4,11 @@
 
 /** 本番の画面のオリジン（apps/api/wrangler.jsonc の prod の routes・APP_ORIGIN） */
 export const PRODUCTION_ORIGIN = "https://kokohima.app";
+/**
+ * 本番の画面で最初に読むパス。ログインなしで SPA の index.html を返し、同じオリジンの script がある。
+ * `/` は読まない：T-44 で、Cookie がなければ script のない紹介のページを返すため（docs/specs/T-44-landing.md）
+ */
+export const PRODUCTION_ENTRY_PATH = "/privacy";
 /** 読む JS のファイルの数の上限（これを超えたら、形が違うとして止める） */
 export const MAX_SCRIPT_FILES = 50;
 
@@ -47,9 +52,10 @@ async function get(f, url, type) {
  */
 export async function findPublishedStrings(needles, { origin = PRODUCTION_ORIGIN, fetch: f = fetch } = {}) {
   const found = new Map(needles.map((n) => [n, false]));
-  const html = await get(f, `${origin}/`, /^text\/html\b/i);
+  const entry = `${origin}${PRODUCTION_ENTRY_PATH}`;
+  const html = await get(f, entry, /^text\/html\b/i);
   const queue = entryScripts(html, origin);
-  if (queue.length === 0) throw new Error(`${origin}/ に同じオリジンの script がありません`);
+  if (queue.length === 0) throw new Error(`${entry} に同じオリジンの script がありません`);
   const seen = new Set(queue);
   while (queue.length > 0) {
     const url = queue.shift();

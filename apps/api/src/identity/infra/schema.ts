@@ -15,6 +15,10 @@ export const users = sqliteTable("users", {
   withdrawalCompletedAt: integer("withdrawal_completed_at"),
   /** 毎分の掃除が後始末を最後に呼び直した時刻（T-16 決定事項12）。NULL なら呼び直していない */
   withdrawalRetriedAt: integer("withdrawal_retried_at"),
+  /** 登録したときの来た元（SRC_SOURCES の値だけ。NULL は未分類。0029。docs/specs/T-92-signup-src-first-friend.md） */
+  signupSrc: text("signup_src"),
+  /** 初めて友達ができた時刻（ミリ秒。NULL はまだ。一度入れたら変えない。0029） */
+  firstFriendAt: integer("first_friend_at"),
 });
 
 export const userIdentities = sqliteTable("user_identities", {
@@ -53,6 +57,8 @@ export const oauthTransactions = sqliteTable("oauth_transactions", {
   bindingHash: text("binding_hash").notNull(),
   returnTo: text("return_to").notNull(),
   expiresAt: integer("expires_at").notNull(),
+  /** ログインを始めたときの来た元（Cookie から。SRC_SOURCES の値だけ。0029） */
+  signupSrc: text("signup_src"),
 });
 
 export const loginCodes = sqliteTable("login_codes", {

@@ -41,11 +41,13 @@ describe("「この時間なら」を「別の時間なら」にする（「1.�
   const withoutComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
   // ログインの画面の一言「この時間なら、誘っていいよ。」は、ここ暇そのものの説明で、返事の名前ではない
   const TAGLINE = "この時間なら、誘っていいよ。";
+  // プライバシー ポリシーの言い換えは、T-77 の予告の間（〜2026-12-12）が過ぎてから入れる（docs/specs/T-67-first-time-copy.md「1.」）
+  const AFTER_NOTICE = "./PrivacyPage.tsx";
 
   it("画面の文言（apps/web/src のコメントとテストを除くソース、紹介のページ）に「この時間なら」が残っていない", () => {
     expect(Object.keys(sources).length).toBeGreaterThan(50);
     const found = Object.entries(sources)
-      .filter(([, code]) => withoutComments(code).replaceAll(TAGLINE, "").includes("この時間なら"))
+      .filter(([path, code]) => path !== AFTER_NOTICE && withoutComments(code).replaceAll(TAGLINE, "").includes("この時間なら"))
       .map(([path]) => path);
     expect(found).toEqual([]);
     const landing = readFileSync(join(import.meta.dirname, "../../landing.html"), "utf8");

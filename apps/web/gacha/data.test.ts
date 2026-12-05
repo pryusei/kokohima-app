@@ -30,10 +30,10 @@ describe("items.json", () => {
     expect(GACHA_ITEMS).toEqual(parseGachaTable(source, GACHA_LABELS));
   });
 
-  it("id は1〜100で重ならず、外した結果はまだない", () => {
+  it("id は1〜200で重ならず、外した結果はまだない（v3：v2 の100件＋追加100件。docs/specs/T-90-gacha-v3.md）", () => {
     const ids = GACHA_ITEMS.map((it) => it.id);
-    expect(new Set(ids).size).toBe(100);
-    expect([...ids].sort((a, b) => a - b)).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
+    expect(new Set(ids).size).toBe(200);
+    expect([...ids].sort((a, b) => a - b)).toEqual(Array.from({ length: 200 }, (_, i) => i + 1));
     expect(GACHA_ITEMS.filter((it) => it.retired)).toEqual([]);
   });
 
@@ -51,18 +51,18 @@ describe("items.json", () => {
       if (it.people === "together") expect(typeof it.invite, `${it.id}`).toBe("string");
       else expect(it.invite, `${it.id}`).toBeNull();
     }
-    // v2 の内訳（表の頭書き）：1人 35件・誰かと 65件
-    expect(GACHA_ITEMS.filter((it) => it.people === "solo")).toHaveLength(35);
+    // 内訳（表の頭書き）：v2・追加分ともに 1人 35件・誰かと 65件
+    expect(GACHA_ITEMS.filter((it) => it.people === "solo")).toHaveLength(70);
   });
 
-  it("レアは5件", () => {
-    expect(GACHA_ITEMS.filter((it) => it.rare)).toHaveLength(5);
+  it("レアは10件（全体の5%）", () => {
+    expect(GACHA_ITEMS.filter((it) => it.rare)).toHaveLength(10);
   });
 
-  it("v2 の内訳（予算・場所）と合う", () => {
+  it("内訳（予算・場所）が表の頭書きと合う（v2・追加分の合計）", () => {
     const count = (f: (it: GachaItem) => boolean) => GACHA_ITEMS.filter(f).length;
-    expect([count((it) => it.budget === "free"), count((it) => it.budget === "u500"), count((it) => it.budget === "u1000"), count((it) => it.budget === "u3000")]).toEqual([37, 32, 22, 9]);
-    expect([count((it) => it.place === "indoor"), count((it) => it.place === "outdoor")]).toEqual([48, 52]);
+    expect([count((it) => it.budget === "free"), count((it) => it.budget === "u500"), count((it) => it.budget === "u1000"), count((it) => it.budget === "u3000")]).toEqual([74, 64, 44, 18]);
+    expect([count((it) => it.place === "indoor"), count((it) => it.place === "outdoor")]).toEqual([96, 104]);
   });
 
   it("すべての id に OGP の画像（apps/web/public/gacha/og/<id>.jpg）と、全体の画像（default.jpg）がある", () => {
