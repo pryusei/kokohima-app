@@ -16,6 +16,8 @@ test("友達が0人なら「みんな」は「友達を招待する」と「こ�
   const dialog = sheet(page, "招待リンクを作る");
   await expect(dialog.getByLabel("招待リンクのURL")).toHaveValue(/\/invite#t=/);
   await expect(dialog.getByText("3日間・5人まで使えます")).toBeVisible();
+  // 閉じても作り直せることを伝える（docs/specs/T-94-invite-share-preview.md 決めたこと7）
+  await expect(dialog.getByText("あとで作り直せます。")).toBeVisible();
 });
 
 // T-65 招待リンクを1タップで送る・友達が1人の「みんな」（docs/specs/T-65-review-small-fixes.md「E2Eテスト」）
@@ -210,7 +212,9 @@ test("招待リンクの「LINEで送る」は、openExternalBrowser 付きの�
   const href = (await a.page.getByRole("link", { name: "LINEで送る" }).getAttribute("href")) ?? "";
   const prefix = "https://line.me/R/share?text=";
   expect(href.startsWith(prefix)).toBe(true);
-  const [, shared] = decodeURIComponent(href.slice(prefix.length)).split("\n");
+  const [lead, shared] = decodeURIComponent(href.slice(prefix.length)).split("\n");
+  // 本文の固定の文（docs/specs/T-94-invite-share-preview.md 決めたこと4）
+  expect(lead).toBe("暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓");
   const expected = new URL(url);
   expected.searchParams.set("openExternalBrowser", "1");
   expect(shared).toBe(expected.toString());

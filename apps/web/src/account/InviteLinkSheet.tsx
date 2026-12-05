@@ -94,7 +94,8 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
             {current.settings.expiresInDays}日間・{current.settings.maxUses}人まで使えます
           </p>
           <input aria-label="招待リンクのURL" readOnly className={`${inputClass} text-s`} value={current.link.url} />
-          <ShareLinkActions url={current.link.url} shareRef={shareButton} />
+          {/* 使える期間・人数は上の1行。閉じても作り直せることを伝える（docs/specs/T-94-invite-share-preview.md 決めたこと7） */}
+          <ShareLinkActions url={current.link.url} note="あとで作り直せます。" shareRef={shareButton} />
           {revoke.isError && (
             <p role="status" className="text-s text-ink-muted">
               前のリンクは「有効な招待リンク」に残っています。
