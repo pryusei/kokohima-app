@@ -110,6 +110,7 @@
 | T-91 | 紹介のページの最初の1画面に安心根拠を足す（R1） | 済み | docs/specs/T-91-lp-reassurance.md | Issue #349（親 #345）。オーナーの指示で仕様書と実装を1つのPRに。pryusei/kokohima-app#351 |
 | T-92 | サインアップの流入元の保存と、初めて友達ができた時刻（C1+C2） | 済み | docs/specs/T-92-signup-src-first-friend.md | Issue #346（親 #345）。番号は T-91 の PR で一緒に取った。pryusei/kokohima-app#352 |
 | T-96 | 友達が0人の友達タブは、主のボタンを1つにする | 作業中 | docs/specs/T-96-friends-zero.md | Issue #363（親 #357）。オーナーの指示で仕様書と実装を1つのPRに。T-93〜T-95 は別のPR |
+| T-111 | 自分のここ暇が0件の人に、静かに声をかける（「みんな」の1行） | 作業中 | docs/specs/T-111-zero-availability-nudge.md | Issue #381 の提案①（親 #369）。新機能の提案の実装で、マージの判断はオーナー。仕様書と実装を1つのPRに |
 
 ## 重なり（番号が2回使われたもの）
 
