@@ -101,3 +101,13 @@ export const slotStartOf = (
   ctx: Ctx,
   subject: { type: "direct_invite" | "counter" | "broadcast" | "meetup"; id: string },
 ) => repo.findSlotStart(ctx.env.DB, subject);
+
+/**
+ * 会う前日・当日の知らせ（T-110）を、受け取り手に今届けてよいか。受け取り手が抜けていない参加者で、予定が confirmed で、
+ * まだ始まっていないときだけ、相手（ほかの抜けていない参加者が1人ならその人、2人以上なら null）を返す。それ以外は null（届けない）
+ */
+export async function meetupReminderTargetOf(ctx: Ctx, meetupId: string, userId: string) {
+  const target = await repo.findReminderTarget(ctx.env.DB, userId, meetupId);
+  if (!target || target.status !== "confirmed" || target.startsAt <= ctx.deps.now()) return null;
+  return { actorId: target.others.length === 1 ? (target.others[0] ?? null) : null };
+}

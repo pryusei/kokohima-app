@@ -10,6 +10,7 @@ import { APPLE_APP_SITE_ASSOCIATION_PATH, appleAppSiteAssociation } from "./http
 import { fetchGachaResult, GACHA_TOP_PATH, isGachaResultPath } from "./http/gacha";
 import { isApiPath, withApiHeaders, withPageHeaders } from "./http/securityHeaders";
 import { REFRESH_COOKIE_NAME } from "./identity/cookies";
+import { queueMeetupReminders } from "./invitation/application/meetupReminders";
 import { handleBatch } from "./jobs/consumer";
 import { cleanupExpired, dispatchOutbox, recordCronRun, runCappedStep, runStep } from "./jobs/dispatch";
 import {
@@ -38,6 +39,8 @@ export async function runScheduled(cron: string, env: Bindings, deps: AppDeps) {
     return;
   }
   await runStep("dispatch_outbox", () => dispatchOutbox(ctx));
+  // 会う前日・当日の知らせを outbox に積む。積んだ行は次の実行（1分後）で流す（docs/specs/T-110-meetup-reminder.md）
+  await runStep("queue_meetup_reminders", () => queueMeetupReminders(ctx));
   await cleanupExpired(ctx);
   await runStep("heartbeat", () => recordCronRun(env.DB, "minutely", deps.now()));
 }
