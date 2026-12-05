@@ -33,7 +33,7 @@
 - 押すと、新しいタブ（`target="_blank"`、`rel="noopener noreferrer"`）で次を開く。`<a href>` で作り、JS で画面遷移しない。
   - `https://line.me/R/share?text=<encodeURIComponent(本文)>`
   - 本文：`ここ暇で友達になろう\n<LINE用の招待リンク>`。名前・ひとことは入れない（送る本人がトークで書ける）。
-  - 誘いのリンク（T-37 決めたこと13）は、同じ `lineShareHref(url, lead)` に本文の固定の文「ここどう？」を渡す（名前・日時・ひとことは入れない）。招待リンクは引数を省き、今の文のまま。「共有する」「LINEで送る」と「このURLはこの画面でしか表示できません」は、招待リンクと誘いのリンクで共通の部品（`apps/web/src/line/ShareLinkActions.tsx`）
+  - 誘いのリンク（T-37 決めたこと13）は、同じ `lineShareHref(url, lead)` に本文の固定の文「ここどう？」を渡す（名前・日時・ひとことは入れない）。招待リンクは引数を省き、今の文のまま。「共有する」「LINEで送る」と「このURLはこの画面でしか表示できません」は、招待リンクと誘いのリンクで共通の部品（`apps/web/src/line/ShareLinkActions.tsx`）。決まった予定（T-116）も同じ部品を、リンクの代わりに文だけを渡して使う（「予定をLINEで送る」が副ボタン、「共有する」が文字だけ。注意書きは出さない）
 - LINE用の招待リンク：API の応答の `url`（`${APP_ORIGIN}/invite#t=<トークン>`）の、`#` の前に `?openExternalBrowser=1` を入れたもの。フロントで作る（`withOpenExternalBrowser(url)`。`URL` で解析し、`searchParams.set("openExternalBrowser", "1")` を足す。`hash` はそのまま。共有の行き先は `lineShareHref(url)`。どちらも `apps/web/src/line/line.ts`。開き直しのリンクにも `withOpenExternalBrowser` を使う）。API の `url` の形は変えない。
 - 「共有する」（Web Share API）と「このURLはこの画面でしか表示できません」の文は今のまま。
 - 輪のリンクのシート（T-38）も同じ形で「LINEで送る」を出す。本文は `ここ暇の輪に入ってね\n<LINE用の輪のリンク>`（`lineShareHref(url, "ここ暇の輪に入ってね")`）。受け口 `/ring` の「ブラウザで開き直す」は `/ring?openExternalBrowser=1#t=<トークン>`。
@@ -95,7 +95,7 @@
 ## スコープ外
 - LINEの公式アカウントからお知らせを受け取ること（T-28b）
 - LINEでのログイン、LINEのAPI、LIFF、リッチメニュー
-- 誘い・募集・予定のURLをLINEで送るボタン（宛先はアプリの友達で、お知らせで届くため）
+- 誘い・募集・予定のURLをLINEで送るボタン（宛先はアプリの友達で、お知らせで届くため）。決まった予定は、URL を付けずに日時とエリアだけの文を送る「予定をLINEで送る」を T-116 で足した（docs/specs/T-116-meetup-share-line.md。`ShareLinkActions` に文だけを送る形と `lineTextShareHref` を足した）
 - LINE以外のアプリ内ブラウザ（Instagram・X など）の見分けと帯（T-82 で、X・Instagram・TikTok・Facebook に広げた。docs/specs/T-82-landing-3sec.md「振る舞い 4.」）
 
 ## 確認事項（合意前に解消する）
@@ -114,3 +114,4 @@
 | 2026-11-29 | 輪のリンクの共有の本文と、`/ring` の開き直しのリンクを足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-30 | 招待の受け口の帯は「友達になる」を押したあとに出すことにした | T-80 実装PR①a（docs/specs/T-80-guest-preview.md「2.」） |
 | 2026-12-01 | 見分けを `packages/shared` の `inAppBrowserOf` に移し（`isLineInAppBrowser` はそれを使う）、帯を出す場所で X・Instagram・TikTok・Facebook の帯も出すようにした | T-82 実装PR（docs/specs/T-82-landing-3sec.md 決めたこと4） |
+| 2026-12-05 | 決まった予定の「予定をLINEで送る」（URL なしの文だけ）を、同じ部品で出せるようにした。スコープ外の「予定のURLを送るボタン」に注記 | T-116 実装PR（docs/specs/T-116-meetup-share-line.md） |

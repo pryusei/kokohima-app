@@ -89,6 +89,12 @@ test("AがBの見えている枠から誘う（あそぼ）→ Bが「行く」�
   await sheet(b.page).getByRole("link", { name: "決まった予定を見る" }).click();
   await expect(b.page).toHaveURL(/\/meetups\/[0-9a-f-]+$/);
   await expect(sheet(b.page, "決まった予定")).toBeVisible();
+  // 予定をLINEで送る（docs/specs/T-116-meetup-share-line.md）。LINE は開かず、本文が日時だけで URL と名前を含まないことを見る
+  const line = sheet(b.page, "決まった予定").getByRole("link", { name: "予定をLINEで送る" });
+  await expect(line).toBeVisible();
+  const text = decodeURIComponent(((await line.getAttribute("href")) ?? "").replace("https://line.me/R/share?text=", ""));
+  expect(text).toMatch(/^\d+\/\d+（.） \d\d:\d\d〜\d\d:\d\d 決まった！どこ集合にする？$/);
+  expect(text).not.toContain(a.displayName);
 
   await expect((await meetupsOf(a.page)).getByText(b.displayName)).toBeVisible();
   await expect((await meetupsOf(b.page)).getByText(a.displayName)).toBeVisible();
