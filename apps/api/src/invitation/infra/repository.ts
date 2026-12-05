@@ -621,13 +621,17 @@ export async function meetupsToRemind(d1: D1Database, now: number, before: numbe
   return results;
 }
 
-/** 予定ごとの、抜けていない参加者（定期処理が知らせの行を作るときだけ使う） */
+/**
+ * 予定ごとの、抜けていない参加者（定期処理が知らせの行を作るときだけ使う）。
+ * 退会した人は、後始末（予定から抜ける）の前でも除く（知らせの行を積まず、相手にも数えない。T-16）
+ */
 export async function activeParticipantsOf(d1: D1Database, meetupIds: string[]) {
   if (meetupIds.length === 0) return [];
   const { results } = await d1
     .prepare(
       `SELECT meetup_id, user_id FROM meetup_participants
        WHERE meetup_id IN (SELECT value FROM json_each(?1)) AND left_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = meetup_participants.user_id AND u.withdrawn_at IS NOT NULL)
        ORDER BY meetup_id, user_id`,
     )
     .bind(JSON.stringify(meetupIds))
@@ -656,7 +660,8 @@ export async function queueMeetupReminders(
          JOIN meetups m ON m.id = json_extract(r.value, '$.meetupId')
          JOIN meetup_participants p
            ON p.meetup_id = m.id AND p.user_id = json_extract(r.value, '$.userId') AND p.left_at IS NULL
-         WHERE m.status = 'confirmed' AND m.reminder_handled_at IS NULL AND m.starts_at > ?3`,
+         WHERE m.status = 'confirmed' AND m.reminder_handled_at IS NULL AND m.starts_at > ?3
+           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.withdrawn_at IS NOT NULL)`,
       )
       .bind(JSON.stringify(q.rows), new Date(q.now).toISOString(), q.now),
     d1
@@ -678,13 +683,18 @@ export async function findReminderTarget(d1: D1Database, viewerId: string, meetu
     .prepare(
       `SELECT m.status, m.starts_at FROM meetups m
        JOIN meetup_participants p ON p.meetup_id = m.id AND p.user_id = ?2 AND p.left_at IS NULL
-       WHERE m.id = ?1`,
+       WHERE m.id = ?1 AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.withdrawn_at IS NOT NULL)`,
     )
     .bind(meetupId, viewerId)
     .first<{ status: MeetupStatus; starts_at: number }>();
   if (!row) return null;
   const { results } = await d1
-    .prepare("SELECT user_id FROM meetup_participants WHERE meetup_id = ?1 AND user_id <> ?2 AND left_at IS NULL ORDER BY user_id")
+    .prepare(
+      `SELECT user_id FROM meetup_participants
+       WHERE meetup_id = ?1 AND user_id <> ?2 AND left_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = meetup_participants.user_id AND u.withdrawn_at IS NOT NULL)
+       ORDER BY user_id`,
+    )
     .bind(meetupId, viewerId)
     .all<{ user_id: string }>();
   return { status: row.status, startsAt: row.starts_at, others: results.map((r) => r.user_id) };

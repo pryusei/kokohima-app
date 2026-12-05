@@ -333,6 +333,20 @@ describe("取り消した・抜けた予定には送らない", () => {
     expect(await pushesTo(sb)).toHaveLength(0);
   });
 
+  it("退会した直後で後始末（予定から抜ける）の前でも、退会した人の行を積まず、相手にも数えない（T-16）", async () => {
+    const { a, b } = await pair();
+    const id = await meetup(a, b, EVENING);
+    await quiet();
+    // 退会の入口の段だけが終わった状態（予定から抜けるのは非同期の後始末）
+    await env.DB.prepare("UPDATE users SET withdrawn_at = ?2 WHERE id = ?1").bind(b.id, Date.parse(EVENING_DUE) - MINUTE).run();
+
+    await cronAt(EVENING_DUE);
+    expect((await outboxOf(id)).map((r) => (JSON.parse(r.payload) as { userId: string }).userId)).toEqual([a.id]);
+    const rows = await remindersOf(id);
+    expect(rows.map((r) => r.user_id)).toEqual([a.id]);
+    expect(rows[0]?.actor_id).not.toBe(b.id);
+  });
+
   it("募集の予定：抜けた人には送らない。残りの人どうしで相手が2人以上なら名前を出さない（相手が1人ならその人）", async () => {
     const owner = await person("あき");
     const [f1, f2, f3] = [await person("べに"), await person("ちさ"), await person("だい")];
