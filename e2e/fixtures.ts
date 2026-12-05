@@ -61,7 +61,8 @@ export const sheet = (page: Page, name?: string | RegExp) => page.getByRole("dia
 /** 招待リンクの発行はシートで開く。開くと既定（3日・5人）で1本作る（docs/specs/T-65-review-small-fixes.md「4.」） */
 export async function createInviteUrl(page: Page) {
   await page.goto("/friends");
-  await page.getByRole("button", { name: "招待リンクを作る" }).click();
+  // 友達が0人のときは「友達にリンクを送る（LINEなど）」（docs/specs/T-96-friends-zero.md）
+  await page.getByRole("button", { name: /^(?:招待リンクを作る|友達にリンクを送る（LINEなど）)$/ }).click();
   const dialog = sheet(page, "招待リンクを作る");
   const field = dialog.getByLabel("招待リンクのURL");
   await expect(field).toHaveValue(/\/invite#t=/);
