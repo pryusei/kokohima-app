@@ -344,6 +344,7 @@
 - iOS
   - ホーム画面に追加した PWA でだけ、Webプッシュを受け取れる。そのため `manifest.webmanifest`（名前・アイコン・`display: standalone`）を足す。
   - 追加していない人には、設定画面で「ホーム画面に追加すると通知を受け取れます。追加しない場合はメールで届きます」と出し、追加の案内（`/settings/install`）へのリンク「追加の方法」を添える。`manifest.webmanifest` のアイコン・`id`・`scope` と案内の画面は docs/specs/T-25-installable-pwa.md。
+- この端末に購読がなく、メールも届かない人（メールアドレスのない LINE の人など）には、「みんな」の上に「この端末には、誘いの知らせが届きません 受け取る ›」の1行を出す。押すと、ここの「フロント」と同じ処理で許可を求める（通知の仕組みがないブラウザでは `/settings/install` へ）。閉じたら30日出さない。メールが届くかは `GET /me` の `receivesEmail`（docs/specs/T-103-notify-reach-notice.md）。
 
 ### メールの中身
 - 差出人は vars の `MAIL_FROM`（prod は `ここ暇 <notify@kokohima.app>`。T-12）。宛先は `getNotificationAddress`。
@@ -610,3 +611,4 @@
 | 2026-11-29 | お知らせ一覧とメールの `meetup_confirmed` を「予定が決まりました」に、メールの促す1文を返事を急かさない文にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「1.」「7.」） |
 | 2026-11-29 | `FriendshipEstablished` の `quiet`（輪に入った人の側は鳴らさない。下書きの `quiet` と、行を作るときに届け終えた印を入れること）を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-12-02 | 全体のメールの数の印を、数えられたときだけ入れる形にした（上限で止まったときに印を消す形をやめた） | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md「2.」） |
+| 2026-12-05 | 「プッシュの購読と Service Worker」に、購読がなくメールも届かない人へ「みんな」に出す1行（T-103）を足した | T-103 実装PR（docs/specs/T-103-notify-reach-notice.md） |

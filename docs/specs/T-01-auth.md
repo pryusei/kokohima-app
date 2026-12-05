@@ -27,7 +27,7 @@ API側でOpenID Connectの認可コードフロー（state・nonce・PKCE）を�
 | POST | `/api/v1/auth/refresh` | 更新用トークンCookie＋Origin | なし | 200：`refreshResponseSchema` `{ accessToken, expiresAt }` | 401 `unauthenticated` |
 | POST | `/api/v1/auth/logout` | 更新用トークンCookie＋Origin | なし | 204（Cookieを消す） | 401 `unauthenticated`（Origin不一致のみ。Cookieがない・無効でも204） |
 | POST | `/api/v1/auth/logout-all` | Bearer＋Origin | なし | 204（Cookieを消す） | 401 `unauthenticated` |
-| GET | `/api/v1/me` | Bearer | なし | 200：`meResponseSchema` `{ id, displayName, avatarUrl }` | 401 `unauthenticated`、404 `not_found`（トークンは有効だがユーザーの行がない、または退会した。T-16） |
+| GET | `/api/v1/me` | Bearer | なし | 200：`meResponseSchema` `{ id, displayName, avatarUrl, receivesEmail }`（`receivesEmail` はメールアドレスを持っているか。アドレスそのものは返さない。T-103） | 401 `unauthenticated`、404 `not_found`（トークンは有効だがユーザーの行がない、または退会した。T-16） |
 | POST | `/__e2e__/login` | E2E環境のみ（下記） | JSON：`{ user: string }`（`^[a-z0-9-]{1,64}$`） | 204（更新用トークンCookieを発行） | 404 `not_found`（E2E環境以外）、400 `validation_failed` |
 
 - スキーマは `packages/shared/src/schemas/identity.ts`。`/__e2e__/login` の入力スキーマは `apps/api/src/e2e/` に置き、sharedには置かない
@@ -281,3 +281,4 @@ API側でOpenID Connectの認可コードフロー（state・nonce・PKCE）を�
 | 2026-11-24 | LINE ログインの経路・`provider` の値・設定値を足した（詳しくは T-32） | T-32 実装PR（docs/specs/T-32-line-login.md） |
 | 2026-11-29 | `requireActiveSession` を認証の要る経路すべて（読み取りも）に通すことにし、`requireActiveSessionForWrites` を消した | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | `logout`・`logout-all` で誘いのリンクの Cookie も消し、`logout-all` で返事待ちの誘いのリンクを止めることを足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
+| 2026-12-05 | `GET /me` の応答に `receivesEmail`（メールアドレスを持っているか）を足した | T-103 実装PR（docs/specs/T-103-notify-reach-notice.md） |

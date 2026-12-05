@@ -5,6 +5,7 @@ import { removeSubscriptionBeforeLogout, resendSubscription, unsubscribeLocally 
 import { navigate } from "../router";
 import { broadcastLogout, onAuthMessage, refreshAccessToken, type RefreshOutcome } from "./refresh";
 import { clearMeetMomentSeen } from "../invitations/meetMomentSeen";
+import { clearReachNoticeDismissed } from "../notifications/reachNoticeDismissed";
 import { tokenStore } from "./tokenStore";
 
 // ログイン状態。起動時に更新用トークンでアクセストークンを取り直す
@@ -45,12 +46,17 @@ export function AuthProvider({ children, skipInitialRefresh = false }: { childre
     queryClient.clear();
     // 成立の演出を見た予定の記録も、同じ端末の次の人に残さない（docs/specs/T-43-meet-moment.md「2.」）
     clearMeetMomentSeen();
+    // 知らせが届かない端末の案内を閉じた時刻も消す（docs/specs/T-103-notify-reach-notice.md「3.」）
+    clearReachNoticeDismissed();
     setStatus("anonymous");
   }, [queryClient]);
 
   const applyOutcome = useCallback((outcome: RefreshOutcome) => {
     // 起動時などにログインが切れていたときも、前の人の成立の演出の記録を消す（docs/specs/T-43-meet-moment.md「2.」）
-    if (outcome === "unauthenticated") clearMeetMomentSeen();
+    if (outcome === "unauthenticated") {
+      clearMeetMomentSeen();
+      clearReachNoticeDismissed();
+    }
     setStatus(outcome === "ok" ? "authenticated" : outcome === "unauthenticated" ? "anonymous" : "error");
   }, []);
 
