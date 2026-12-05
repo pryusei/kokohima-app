@@ -21,7 +21,11 @@ export function withOpenExternalBrowser(url: string): string {
  * 文は招待リンクなら「ここ暇で友達になろう」、グループのリンクなら「ここ暇のグループに入ってね」（docs/specs/T-38-ring-link.md「振る舞い 8.」、T-68）
  */
 export function lineShareHref(inviteUrl: string, lead = "ここ暇で友達になろう"): string {
-  const text = `${lead}\n${withOpenExternalBrowser(inviteUrl)}`;
+  return lineTextShareHref(`${lead}\n${withOpenExternalBrowser(inviteUrl)}`);
+}
+
+/** 本文をそのまま渡す「LINEで送る」の行き先。決まった予定（docs/specs/T-116-meetup-share-line.md）は URL を付けず、文だけを送る */
+export function lineTextShareHref(text: string): string {
   return `https://line.me/R/share?text=${encodeURIComponent(text)}`;
 }
 
