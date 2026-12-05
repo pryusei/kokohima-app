@@ -395,7 +395,8 @@ describe("友達タブ", () => {
     calls.filter((c) => c.url === "/api/v1/invite-links" && c.init.method === "POST");
   const bodyOf = (c: { init: RequestInit }) => JSON.parse(String(c.init.body)) as unknown;
   const openSheet = async () => {
-    await userEvent.click(await screen.findByRole("button", { name: "招待リンクを作る" }));
+    // 友達が0人のときは「友達にリンクを送る（LINEなど）」（docs/specs/T-96-friends-zero.md）
+    await userEvent.click(await screen.findByRole("button", { name: /^(?:招待リンクを作る|友達にリンクを送る（LINEなど）)$/ }));
     return screen.getByRole("dialog", { name: "招待リンクを作る" });
   };
   const failed429 = json({ type: "about:blank", title: "Too Many Requests", status: 429, code: "rate_limited", requestId: "r" }, 429);
