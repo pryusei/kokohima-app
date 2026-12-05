@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { notificationPreferencesSchema } from "@kokohima/shared";
+import { notificationPageSchema, notificationPathOf, notificationPreferencesSchema } from "@kokohima/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createHarness } from "../../test/identity-harness";
 import { makeUsers, type User } from "../../test/users";
@@ -96,7 +96,7 @@ async function pushesTo(endpoint: string, keys: BrowserKeys) {
     pushes.map(async (p) => {
       expect(p.body?.byteLength).toBe(ENCRYPTED_LENGTH);
       expect(p.headers["content-encoding"]).toBe("aes128gcm");
-      return JSON.parse(await decryptWebPush(p.body as Uint8Array, keys)) as { v: number; id: string; body: string };
+      return JSON.parse(await decryptWebPush(p.body as Uint8Array, keys)) as { v: number; id: string; body: string; path: string };
     }),
   );
 }
@@ -276,6 +276,75 @@ describe("プッシュの本文", () => {
     // b の鍵では c あてのプッシュを読めない
     const toC = h.delivery.state.pushes.find((p) => p.url === cs.endpoint);
     await expect(decryptWebPush(toC?.body as Uint8Array, bs.keys)).rejects.toThrow();
+  });
+});
+
+describe("押したときの行き先（docs/specs/T-104-push-open-target.md）", () => {
+  const listOf = async (who: User) =>
+    notificationPageSchema.parse(await (await u.call("GET", "/api/v1/notifications", { token: who.token })).json()).items;
+
+  it("中身の path は、同じお知らせの一覧の行と同じ行き先。対象の ID だけで、名前・ひとこと・エリア・リンクは入らない", async () => {
+    const a = await person("あき");
+    const b = await person("べに");
+    const toA = await subscribeWithKeys(a);
+    const toB = await subscribeWithKeys(b);
+    await setLockScreen(b, "detailed");
+    // 友達になった（friend_added）
+    await u.befriend(a, b);
+    await flush(a.id, ["FriendshipEstablished"]);
+    // 誘いが届いた（invite_received）→ 別の時間の提案（invite_countered）
+    const first = await invite(a, b);
+    await flush(first);
+    await respond(b, first, { response: "counter", startsAt: T("06:00"), endsAt: T("07:00") });
+    await flush(first);
+    // 予定が決まった（meetup_confirmed）
+    const second = await invite(a, b, T("08:00"), T("09:00"));
+    await flush(second);
+    await respond(b, second, { response: "accept" });
+    await flush(second);
+
+    for (const [who, sub] of [[a, toA], [b, toB]] as const) {
+      const pushes = await pushesTo(sub.endpoint, sub.keys);
+      const rows = await listOf(who);
+      expect(pushes.length).toBeGreaterThan(0);
+      for (const push of pushes) {
+        const row = rows.find((r) => r.id === push.id);
+        expect(row).toBeDefined();
+        if (row) expect(push.path).toBe(notificationPathOf(row));
+        expect(Object.keys(push).sort()).toEqual(["body", "id", "path", "v"]);
+        expect(push.path).not.toMatch(/あき|べに|ひみつ|しぶや|example|%/);
+      }
+    }
+    const pathsOf = async (sub: { endpoint: string; keys: BrowserKeys }) => (await pushesTo(sub.endpoint, sub.keys)).map((p) => p.path);
+    expect(await pathsOf(toB)).toEqual([`/friends/${a.id}`, `/invites/${first}`, `/invites/${second}`]);
+    // 予定が決まった知らせは、誘いではなく予定の画面（ID は一覧の行と同じことを上で確かめた）
+    expect(await pathsOf(toA)).toEqual([`/friends/${b.id}`, `/invites/${first}`, expect.stringMatching(/^\/meetups\/[0-9a-f-]{36}$/)]);
+  });
+
+  it("募集の行き先は、その募集の画面", async () => {
+    const owner = await person("あき");
+    const f = await person("べに");
+    const g = await person("ちさ");
+    for (const who of [f, g]) await u.befriend(owner, who);
+    await flush(owner.id, ["FriendshipEstablished"]);
+    const sub = await subscribeWithKeys(f);
+    const created = await u.call("POST", "/api/v1/broadcasts", {
+      token: owner.token,
+      body: { recipientIds: [f.id, g.id], startsAt: T("02:00"), endsAt: T("03:00"), message: "ひみつ", area: "しぶや" },
+    });
+    const broadcastId = ((await created.json()) as { id: string }).id;
+    await flush(broadcastId);
+    expect((await pushesTo(sub.endpoint, sub.keys)).map((p) => p.path)).toEqual([`/broadcasts/${broadcastId}`]);
+  });
+
+  it("名前つきの文が入らず種類だけの文にしたときも、行き先は入る", async () => {
+    const { a, b } = await pair();
+    await env.DB.prepare("UPDATE users SET display_name = ?2 WHERE id = ?1").bind(a.id, "あ".repeat(400)).run();
+    const { endpoint, keys } = await subscribeWithKeys(b);
+    await setLockScreen(b, "detailed");
+    const id = await invite(a, b);
+    await flush(id);
+    expect(await pushesTo(endpoint, keys)).toEqual([expect.objectContaining({ body: "誘いが届きました", path: `/invites/${id}` })]);
   });
 });
 
