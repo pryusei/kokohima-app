@@ -437,7 +437,7 @@ describe("誘いタブと成立した予定", () => {
       "/api/v1/direct-invites": json({ items: [invite({ direction: "sent", status: "declined" })], nextCursor: null }),
     });
     renderApp();
-    const list = await screen.findByRole("list", { name: "送信した誘い" });
+    const list = await screen.findByRole("list", { name: "送った誘い" });
     expect(await within(list).findByText("今回は難しいみたい")).toBeVisible();
     expect(within(list).getByText("あきさんへ")).toBeVisible();
     expect(within(list).getByText("あそぼ")).toBeVisible();
@@ -460,7 +460,7 @@ describe("誘いタブと成立した予定", () => {
       }),
     });
     renderApp();
-    const list = await screen.findByRole("list", { name: "送信した誘い" });
+    const list = await screen.findByRole("list", { name: "送った誘い" });
     const badge = await within(list).findByText("この時間なら", { exact: true });
     expect(badge).toHaveAttribute("data-tone", "lamp");
     expect(within(list).getByText("10/10（土） 20:00〜23:00")).toBeVisible();
@@ -522,12 +522,12 @@ describe("誘いタブの切り替えと詳細の見出し（docs/specs/T-56-mot
     expect(plate.className).toMatch(/transition-transform duration-\(--duration-base\) ease-out/);
     // 項目のリンクには白い板の色・影を付けない（板は1枚だけ）
     for (const link of within(segments).getAllByRole("link")) expect(link.className).not.toMatch(/bg-surface|shadow-card/);
-    expect(within(segments).getByRole("link", { name: "送信" })).toHaveAttribute("aria-current", "page");
+    expect(within(segments).getByRole("link", { name: "送った" })).toHaveAttribute("aria-current", "page");
     await userEvent.click(within(segments).getByRole("link", { name: "決まった" }));
     expect(window.location.search).toBe("?tab=meetups");
     await waitFor(() => expect(plate.style.transform).toBe("translateX(calc(3 * (100% + 0.25rem)))"));
     expect(within(segments).getByRole("link", { name: "決まった" })).toHaveAttribute("aria-current", "page");
-    expect(within(segments).getByRole("link", { name: "送信" })).not.toHaveAttribute("aria-current");
+    expect(within(segments).getByRole("link", { name: "送った" })).not.toHaveAttribute("aria-current");
   });
 
   it("切り替えた中身はフェードで入る（FadeIn。止まった形が最終形）", async () => {
@@ -538,7 +538,7 @@ describe("誘いタブの切り替えと詳細の見出し（docs/specs/T-56-mot
       "/api/v1/direct-invites": json({ items: [invite({ direction: "sent" })], nextCursor: null }),
     });
     renderApp();
-    const list = await screen.findByRole("list", { name: "送信した誘い" });
+    const list = await screen.findByRole("list", { name: "送った誘い" });
     expect(list.parentElement).toHaveClass("kh-fade");
     expect(list.parentElement?.className).not.toMatch(/opacity-0/);
   });

@@ -240,7 +240,7 @@ test("スマホの幅で、みんなのヘッダーの自分のアイコンか�
   await expect(page.getByRole("heading", { name: "アカウント" })).toHaveCount(0);
 });
 
-test("B が A を誘うと、A の誘いタブの「受信」に灯りの点が付き、A が返事をすると消える（docs/specs/T-66-invites-and-form.md「2.」）", async ({ browser }) => {
+test("B が A を誘うと、A の誘いタブの「届いた」に灯りの点が付き、A が返事をすると消える（docs/specs/T-66-invites-and-form.md「2.」）", async ({ browser }) => {
   const a = await newUser(browser, "A");
   const b = await newUser(browser, "B");
   await befriend(a, b);
@@ -255,9 +255,9 @@ test("B が A を誘うと、A の誘いタブの「受信」に灯りの点が�
 
   await a.page.goto("/invites");
   const segments = a.page.getByRole("navigation", { name: "誘いの一覧" });
-  await expect(segments.getByRole("link", { name: /受信.*届いています/ })).toBeVisible();
+  await expect(segments.getByRole("link", { name: /届いた.*届いています/ })).toBeVisible();
   await receivedCard(a.page, b.displayName).click();
   await sheet(a.page).getByRole("button", { name: "今回は難しい" }).click();
   await a.page.goto("/invites");
-  await expect(segments.getByRole("link", { name: "受信", exact: true })).toBeVisible();
+  await expect(segments.getByRole("link", { name: "届いた", exact: true })).toBeVisible();
 });

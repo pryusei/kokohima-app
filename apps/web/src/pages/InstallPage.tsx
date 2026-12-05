@@ -12,7 +12,7 @@ const IOS_STEPS = ["Safari で開く", "共有のボタンを押す", "「ホー
 function NotificationLink() {
   return (
     <Link to="/settings/notifications" className={`${buttonClass("secondary", { block: true })} no-underline`}>
-      通知の設定へ
+      お知らせの設定へ
     </Link>
   );
 }

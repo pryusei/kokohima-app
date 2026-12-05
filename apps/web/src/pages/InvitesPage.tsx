@@ -23,11 +23,12 @@ import { Section, TabScreen } from "../ui/Navigation";
 import { MotionRow, useRowExits } from "../ui/RowMotion";
 import { honorificOf, meQuery, nameOfProfile } from "../account/me";
 
-// 誘いタブ（docs/specs/T-04-direct-invite.md・T-05-broadcast.md「画面」、キャンバス「6 誘い」）：受信・送信・募集・成立
+// 誘いタブ（docs/specs/T-04-direct-invite.md・T-05-broadcast.md「画面」、キャンバス「6 誘い」）：届いた・送った・募集・決まった
+// 切り替えの名前は見出し「届いています」と同じ言い方にそろえる（docs/specs/T-115-wording.md「3.」。URL の ?tab= は今のまま）
 
 const TABS = [
-  { id: "received", label: "受信" },
-  { id: "sent", label: "送信" },
+  { id: "received", label: "届いた" },
+  { id: "sent", label: "送った" },
   { id: "broadcasts", label: "募集" },
   { id: "meetups", label: "決まった" },
 ] as const;
@@ -134,7 +135,7 @@ function SentInviteList() {
   if (invites.data.items.length === 0) return <EmptyState title="まだ誘っていません" />;
   return (
     <FadeIn>
-      <ul aria-label="送信した誘い" className="flex flex-col gap-4">
+      <ul aria-label="送った誘い" className="flex flex-col gap-4">
         {invites.data.items.map((invite) => (
           <li key={invite.id}>
             <InviteItem invite={invite} />
@@ -151,7 +152,7 @@ export type ReceivedItem = { kind: "invite"; item: DirectInvite } | { kind: "bro
 const isWaiting = (r: ReceivedItem) => (r.kind === "invite" ? r.item.status === "pending" : r.item.status === "open" && r.item.respondedByMe !== true);
 
 /**
- * 「受信」の2つの節（docs/specs/T-66-invites-and-form.md「1.」）。上は返事を待っているもの（返事の期限の早い順）、
+ * 「届いた」の2つの節（docs/specs/T-66-invites-and-form.md「1.」）。上は返事を待っているもの（返事の期限の早い順）、
  * 下はそれ以外（作られた日時の新しい順）。受け取った募集は閲覧者ごとの状態（open／closed）と respondedByMe だけで分ける（T-05 不変条件）
  */
 export function splitReceived(invites: DirectInvite[], broadcasts: Broadcast[]) {
@@ -177,7 +178,7 @@ function ReceivedSection({ title, items }: { title: string; items: ReceivedItem[
   );
 }
 
-/** 受信：届いた誘いと受け取った募集を1つにまとめる。2つは並列に読む（取得の連鎖を作らない） */
+/** 届いた：届いた誘いと受け取った募集を1つにまとめる。2つは並列に読む（取得の連鎖を作らない） */
 function ReceivedList() {
   const invites = useQuery(invitesQuery("received"));
   const broadcasts = useQuery(broadcastsQuery("received"));
@@ -199,7 +200,7 @@ function ReceivedList() {
   );
 }
 
-/** 自分の募集（「募集」の切り替え。受け取った募集は「受信」にある。docs/specs/T-66-invites-and-form.md「1.」「4.」） */
+/** 自分の募集（「募集」の切り替え。受け取った募集は「届いた」にある。docs/specs/T-66-invites-and-form.md「1.」「4.」） */
 function OwnBroadcastList() {
   const broadcasts = useQuery(broadcastsQuery("sent"));
   // 自分のアイコン（ヘッダーと同じキャッシュ。読めないあいだは Avatar の今の振る舞い）
