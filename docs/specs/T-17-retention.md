@@ -79,7 +79,9 @@
 | 退避キュー（Queue `kokohima-*-outbox-dlq`） | Queues の保持期間（既定4日）。問い合わせのメッセージは受付番号だけ（T-24） | T-13 の手順書 |
 | セッション・更新用トークン | 失効・期限切れから30日（利用者ごとに最初の1行を残す） | T-01、pryusei/kokohima-app#82 |
 | プッシュの購読 | ログアウト・失効のとき、送れなかったとき、セッションが失効・期限切れになったら15分ごとの掃除で（残す最初のセッションの分も）、退会のとき | T-07、この仕様書、T-16 |
-| ログインの記録（`oauth_transactions`・`login_codes`） | 期限切れ | T-01 |
+| ログインの記録（`oauth_transactions`・`login_codes`。T-92 の来た元 `signup_src` も同じ行） | 期限切れ | T-01・T-92 |
+| 登録の来た元・初めて友達ができた時刻（`users.signup_src`・`users.first_friend_at`） | 退会のとき（すぐ消す） | T-92 |
+| 登録の来た元の Cookie（`__Host-kh_src`。ブラウザに置く） | 置いてから1時間（`RETENTION.signupSrcCookieHours`）。登録・ログインが終わったら消す | T-92 |
 | 冪等キー | 24時間 | T-10 |
 | 埋まりのキャッシュ（KV） | 5分 | T-10 |
 | リンクのプレビューの結果 | 参照がなく、取得から30日（取得中のまま1時間） | T-08 |
@@ -293,3 +295,4 @@
 | 2026-12-01 | 保持期間の一覧の開いた数の行に、`login_funnel_daily_counts`（400日。同じ step `cleanup_landing_counts` で消す）を足した | T-85 実装PR（docs/specs/T-85-signup-funnel.md 決めたこと4） |
 | 2026-12-02 | 2つのモニターの step の並びを手順書「1-3.」への参照にし、毎分の step の名前に `cleanup_wish_posts`・`cleanup_wish_suggestion_attempts` を足した | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 2.」「6.」） |
 | 2026-12-02 | 輪の行に、輪の中の解除の記録（`ring_unfriended_pairs`。輪と一緒に CASCADE で消える）を足した | T-89 実装PR（docs/specs/T-89-ring-rejoin-session.md） |
+| 2026-12-05 | 登録の来た元・初めて友達ができた時刻（退会のとき）と、来た元の Cookie（1時間）の行を足した | T-92 実装PR（docs/specs/T-92-signup-src-first-friend.md） |

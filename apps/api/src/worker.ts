@@ -1,6 +1,7 @@
 import { isSpaPath } from "@kokohima/shared";
 import { countFunnelStep, countPageView, type CountDeps } from "./analytics/application/counts";
 import { loginFrom } from "./analytics/domain/loginFunnel";
+import { signupSrcFromCookieHeader, signupSrcFromUrl, signupSrcSetCookie } from "./analytics/domain/signupSrc";
 import { createApp, defaultDeps } from "./app";
 import { DORMANCY_BATCH, markDormantConnections, wakeDormantConnections } from "./calendar/application/dormancy";
 import { assignSyncs } from "./calendar/application/sync";
@@ -73,7 +74,13 @@ async function fetchHome(
   }
   const res = withPageHeaders("/", await assets.fetch(target));
   res.headers.append("Vary", "Cookie");
-  if (landing && res.status === 200) countPageView("landing", request, count, ctx);
+  if (landing && res.status === 200) {
+    countPageView("landing", request, count, ctx);
+    // 登録の来た元を、ログインをはさんでも失わないよう、短い Cookie に載せる（決めた種類の `?src=` だけ。
+    // すでに来た元の Cookie があれば上書きしない＝ファーストタッチ。docs/specs/T-92-signup-src-first-friend.md 決めたこと2）
+    const src = signupSrcFromUrl(new URL(request.url));
+    if (src && !signupSrcFromCookieHeader(request.headers.get("Cookie"))) res.headers.append("Set-Cookie", signupSrcSetCookie(src));
+  }
   return res;
 }
 
