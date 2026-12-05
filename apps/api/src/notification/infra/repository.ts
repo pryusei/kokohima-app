@@ -289,7 +289,8 @@ export async function morningDigestCandidates(
 /**
  * まとめの outbox の行（MorningDigestDue）と、その日の印を、1つの batch（1つのトランザクション）で書く。
  * 印がまだない人にだけ outbox の行を書き、そのあとで印を入れる（同時に動いた定期処理が同じ人を積んでも、行は1人1日1つ）。
- * 人の一覧は [{ userId, id }] の JSON 1つで渡す（バインド変数の数が人数で増えない。id は outbox の行の ID。T-70）。書いた outbox の行の数
+ * 人の一覧は [{ userId, id }] の JSON 1つで渡す（バインド変数の数が人数で増えない。id は outbox の行の ID。T-70）。書いた outbox の行の数。
+ * 対象を読んだあとで退会した人には、outbox の行も印も書かない（退会で消した行を書き直さない。T-16）
  */
 export async function queueMorningDigests(
   d1: D1Database,
@@ -306,13 +307,15 @@ export async function queueMorningDigests(
          FROM json_each(?1) r
          WHERE NOT EXISTS (
            SELECT 1 FROM notification_daily_counts c
-           WHERE c.user_id = json_extract(r.value, '$.userId') AND c.day = ?2 AND c.channel = ?3)`,
+           WHERE c.user_id = json_extract(r.value, '$.userId') AND c.day = ?2 AND c.channel = ?3)
+           AND EXISTS (SELECT 1 FROM users u WHERE u.id = json_extract(r.value, '$.userId') AND u.withdrawn_at IS NULL)`,
       )
       .bind(rows, q.day, q.counter, q.now),
     d1
       .prepare(
         `INSERT OR IGNORE INTO notification_daily_counts (user_id, day, channel, count)
-         SELECT json_extract(r.value, '$.userId'), ?2, ?3, 1 FROM json_each(?1) r`,
+         SELECT json_extract(r.value, '$.userId'), ?2, ?3, 1 FROM json_each(?1) r
+         WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = json_extract(r.value, '$.userId') AND u.withdrawn_at IS NULL)`,
       )
       .bind(rows, q.day, q.counter),
   ]);

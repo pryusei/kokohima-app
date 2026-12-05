@@ -41,7 +41,7 @@
 - step の名前は `queue_morning_digests`（`CRON_STEPS`）。`runStep` で独立させ、outbox を流す（`dispatch_outbox`）前に置く（同じ実行で Queue に流す）。
 - いまが日本時間の7時台でなければ何もしない。日本時間に夏時間はないので、UTC に9時間を足した時で決める（T-35 と同じ）。
 - 対象：範囲（決めたこと2）に行を作った `outcome = 'night'` で未読のお知らせがあり、プッシュの購読があり、その日の印がない人。100人ずつ、最大10回（1回の実行で最大1000人）。
-- 書き方：100人を `[{ userId, id }]` の JSON 1つにして渡す（`json_each`。人数でバインド変数が増えず、D1 の1文100個の制約に当たらない。outbox の行の ID は `crypto.randomUUID()`。T-70）。1つの batch で、①印のない人だけに outbox の行を書き、②印を入れる（`INSERT OR IGNORE`）。
+- 書き方：100人を `[{ userId, id }]` の JSON 1つにして渡す（`json_each`。人数でバインド変数が増えず、D1 の1文100個の制約に当たらない。outbox の行の ID は `crypto.randomUUID()`。T-70）。1つの batch で、①印のない人だけに outbox の行を書き、②印を入れる（`INSERT OR IGNORE`）。①②とも、退会していない人（`users.withdrawn_at IS NULL`）だけに書く（対象を読んだあとで退会した人の行を、退会で消したあとに書き直さない。T-16）。
 
 ### 2. 届ける（consumer。`MorningDigestDue`）
 1. payload の `userId`・`day` を確かめる（形が違えば投げる）。
@@ -73,7 +73,7 @@
 - [x] 他人のお知らせを数えない（人ごとの件数、その人の鍵だけで読める）。前の夜の分は数えない
 - [x] 購読がない人には積まず、メールにもしない。夜のあとで種別を止めた人には送らない。正午からは送らない
 - [x] ログは `notification_morning_digest` の `outcome` だけで、利用者の ID・宛先・日付・本文を出さない（`rejectedFields` もない）
-- [x] 100人を超えても1回の実行で積み、1人1日1行。同じ人を2回積んでも outbox の行は1つ。`NOTIFICATION_START_AT` が未設定なら積まない。`MorningDigestDue` は退会で消す型に入っている
+- [x] 100人を超えても1回の実行で積み、1人1日1行。同じ人を2回積んでも outbox の行は1つ。`NOTIFICATION_START_AT` が未設定なら積まない。`MorningDigestDue` は退会で消す型に入っている。対象を読んだあとで退会した人には、outbox の行も印も書かない
 - [x] SQL がインデックスを使う（EXPLAIN QUERY PLAN。表全体を読まない）
 
 ### E2Eテスト（対象にする利用者の流れ）

@@ -398,6 +398,19 @@ describe("まとめを積む（定期処理）", () => {
     expect(await queuedFor([id!])).toHaveLength(1);
   });
 
+  it("対象を読んだあとで退会した人には、outbox の行も印も書かない（T-16）", async () => {
+    const [id] = await seedNightUsers(1);
+    await env.DB.prepare("UPDATE users SET withdrawn_at = ?2 WHERE id = ?1").bind(id, SEED_MORNING).run();
+    const day = "2026-10-21";
+    const q = { day, counter: MORNING_DIGEST_COUNTER, now: SEED_MORNING };
+    expect(await repo.queueMorningDigests(env.DB, { ...q, rows: [{ userId: id!, id: crypto.randomUUID() }] })).toBe(0);
+    expect(await queuedFor([id!])).toHaveLength(0);
+    const mark = await env.DB.prepare("SELECT COUNT(*) AS n FROM notification_daily_counts WHERE user_id = ?1 AND day = ?2 AND channel = ?3")
+      .bind(id, day, MORNING_DIGEST_COUNTER)
+      .first<{ n: number }>();
+    expect(mark?.n).toBe(0);
+  });
+
   it("NOTIFICATION_START_AT が未設定なら積まない", async () => {
     const ids = await seedNightUsers(1);
     h.clock.now = SEED_MORNING;
