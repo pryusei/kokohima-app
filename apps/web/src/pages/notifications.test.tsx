@@ -590,7 +590,7 @@ describe("Service Worker", () => {
     listeners.get("notificationclick")?.({ waitUntil, notification: { close } });
     expect(close).toHaveBeenCalled();
     expect(self.clients.openWindow).toHaveBeenCalledWith("/notifications");
-    expect([...listeners.keys()].sort()).toEqual(["notificationclick", "push"]);
-    expect(swSource).not.toMatch(/fetch\(|caches|importScripts|pushsubscriptionchange/);
+    expect([...listeners.keys()].sort()).toEqual(["activate", "fetch", "install", "notificationclick", "push"]);
+    expect(swSource).not.toMatch(/importScripts|pushsubscriptionchange/);
   });
 });
