@@ -32,11 +32,11 @@
 - 招待リンクを作ったあとの「共有する」の下に、「LINEで送る」（副ボタン）を足す。シートを開くと既定で1本作るので、開いてすぐ押せる（T-65「4.」。「設定を変える」で作り直すと、新しいリンクの URL で送る）。
 - 押すと、新しいタブ（`target="_blank"`、`rel="noopener noreferrer"`）で次を開く。`<a href>` で作り、JS で画面遷移しない。
   - `https://line.me/R/share?text=<encodeURIComponent(本文)>`
-  - 本文：`ここ暇で友達になろう\n<LINE用の招待リンク>`。名前・ひとことは入れない（送る本人がトークで書ける）。
-  - 誘いのリンク（T-37 決めたこと13）は、同じ `lineShareHref(url, lead)` に本文の固定の文「ここどう？」を渡す（名前・日時・ひとことは入れない）。招待リンクは引数を省き、今の文のまま。「共有する」「LINEで送る」と「このURLはこの画面でしか表示できません」は、招待リンクと誘いのリンクで共通の部品（`apps/web/src/line/ShareLinkActions.tsx`）
+  - 本文：`暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓\n<LINE用の招待リンク>`（T-94 決めたこと4。`INVITE_SHARE_LEAD`）。名前・ひとことは入れない（送る本人がトークで書ける）。
+  - 誘いのリンク（T-37 決めたこと13）は、同じ `lineShareHref(url, lead)` に本文の固定の文「ここどう？」を渡す（名前・日時・ひとことは入れない）。招待リンクは引数を省く。「共有する」「LINEで送る」と注意書きの1行は、招待リンクと誘いのリンクで共通の部品（`apps/web/src/line/ShareLinkActions.tsx`。注意書きの文は呼ぶ側が渡す。T-94 決めたこと7・8）
 - LINE用の招待リンク：API の応答の `url`（`${APP_ORIGIN}/invite#t=<トークン>`）の、`#` の前に `?openExternalBrowser=1` を入れたもの。フロントで作る（`withOpenExternalBrowser(url)`。`URL` で解析し、`searchParams.set("openExternalBrowser", "1")` を足す。`hash` はそのまま。共有の行き先は `lineShareHref(url)`。どちらも `apps/web/src/line/line.ts`。開き直しのリンクにも `withOpenExternalBrowser` を使う）。API の `url` の形は変えない。
-- 「共有する」（Web Share API）と「このURLはこの画面でしか表示できません」の文は今のまま。
-- 輪のリンクのシート（T-38）も同じ形で「LINEで送る」を出す。本文は `ここ暇の輪に入ってね\n<LINE用の輪のリンク>`（`lineShareHref(url, "ここ暇の輪に入ってね")`）。受け口 `/ring` の「ブラウザで開き直す」は `/ring?openExternalBrowser=1#t=<トークン>`。
+- 「共有する」（Web Share API）は「LINEで送る」と同じ文を `text` に、リンクを `url` に渡す。注意書きは「あとで作り直せます。」（T-94 決めたこと4・7）。
+- グループのリンクのシート（T-38・T-68）も同じ形で「LINEで送る」を出す。本文は `暇な時間だけ見せ合えるアプリでグループ作った。予定の中身は見えないよ。ここから入れる↓\n<LINE用のグループのリンク>`（`lineShareHref(url, RING_SHARE_LEAD)`。T-94 決めたこと5）。受け口 `/ring` の「ブラウザで開き直す」は `/ring?openExternalBrowser=1#t=<トークン>`。
 
 ### LINEのアプリ内ブラウザ向けの案内の帯
 - 出す画面：招待の受け口（`/invite`）と、ログインの画面。ほかの画面には出さない。
@@ -73,7 +73,7 @@
 
 ### 単体テスト（実装PRで必須）
 - [x] 正常系：`withOpenExternalBrowser` が `https://example.test/invite#t=abc` を `https://example.test/invite?openExternalBrowser=1#t=abc` にする。すでにクエリがあっても壊さない
-- [x] 正常系：「LINEで送る」の `href` が `https://line.me/R/share?text=` で始まり、本文を戻すと「ここ暇で友達になろう」と LINE用の招待リンクの2行になる。`target="_blank"`・`rel="noopener noreferrer"`
+- [x] 正常系：「LINEで送る」の `href` が `https://line.me/R/share?text=` で始まり、本文を戻すと T-94 決めたこと4の文と LINE用の招待リンクの2行になる。`target="_blank"`・`rel="noopener noreferrer"`
 - [x] 正常系：`isLineInAppBrowser` が、LINEの iOS・Android の UA の例で真、Safari・Chrome・ほかのアプリ内ブラウザの例で偽
 - [x] 正常系：招待の受け口で、LINEの UA・ready・未ログインで「友達になる」を押したあとだけ帯が出る（T-80）。「ブラウザで開き直す」の `href` が `/invite?openExternalBrowser=1#t=<読んだトークン>`
 - [x] 正常系：ログインの画面で、LINEの UA のときだけ帯が出る。`href` に `openExternalBrowser=1` が足されている
@@ -114,3 +114,4 @@
 | 2026-11-29 | 輪のリンクの共有の本文と、`/ring` の開き直しのリンクを足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-30 | 招待の受け口の帯は「友達になる」を押したあとに出すことにした | T-80 実装PR①a（docs/specs/T-80-guest-preview.md「2.」） |
 | 2026-12-01 | 見分けを `packages/shared` の `inAppBrowserOf` に移し（`isLineInAppBrowser` はそれを使う）、帯を出す場所で X・Instagram・TikTok・Facebook の帯も出すようにした | T-82 実装PR（docs/specs/T-82-landing-3sec.md 決めたこと4） |
+| 2026-12-05 | 招待リンク・グループのリンクの本文の文と、「共有する」に同じ文を渡すこと、注意書きを T-94 に合わせた | T-94（docs/specs/T-94-invite-share-preview.md。Issue #359） |
