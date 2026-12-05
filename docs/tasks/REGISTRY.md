@@ -107,8 +107,8 @@
 | T-88 | 撮影用のローカル環境と見本のデータ | 作業中 | docs/specs/T-88-demo-env.md | 司令塔の依頼（動画の実機パートの素材を今のアプリで撮るため）。マージはオーナー |
 | T-89 | 輪に入り直して解除した相手と友達に戻る穴と、公開の照会が失効したセッションを確かめない穴 | 作業中 | docs/specs/T-89-ring-rejoin-session.md | コードの見直し（T-38・T-48 の続き）。仕様書は #322 でマージ済み。実装PR |
 | T-90 | 暇つぶしガチャ v3（200件・図鑑・10連・今日の当たり・自社広告） | 作業中 | docs/specs/T-90-gacha-v3.md | Issue #343。オーナーの指示で仕様書と実装を1つのPRに |
-| T-91 | 紹介のページの最初の1画面に安心根拠を足す（R1） | 作業中 | docs/specs/T-91-lp-reassurance.md | Issue #349（親 #345）。オーナーの指示で仕様書と実装を1つのPRに |
-| T-92 | サインアップの流入元の保存と、初めて友達ができた時刻（C1+C2） | 作業中 | docs/specs/T-92-signup-src-first-friend.md | Issue #346（親 #345）。番号は T-91 の PR で一緒に取った |
+| T-91 | 紹介のページの最初の1画面に安心根拠を足す（R1） | 済み | docs/specs/T-91-lp-reassurance.md | Issue #349（親 #345）。オーナーの指示で仕様書と実装を1つのPRに。pryusei/kokohima-app#351 |
+| T-92 | サインアップの流入元の保存と、初めて友達ができた時刻（C1+C2） | 済み | docs/specs/T-92-signup-src-first-friend.md | Issue #346（親 #345）。番号は T-91 の PR で一緒に取った。pryusei/kokohima-app#352 |
 
 ## 重なり（番号が2回使われたもの）
 
