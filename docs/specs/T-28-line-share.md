@@ -115,3 +115,4 @@
 | 2026-11-30 | 招待の受け口の帯は「友達になる」を押したあとに出すことにした | T-80 実装PR①a（docs/specs/T-80-guest-preview.md「2.」） |
 | 2026-12-01 | 見分けを `packages/shared` の `inAppBrowserOf` に移し（`isLineInAppBrowser` はそれを使う）、帯を出す場所で X・Instagram・TikTok・Facebook の帯も出すようにした | T-82 実装PR（docs/specs/T-82-landing-3sec.md 決めたこと4） |
 | 2026-12-05 | 招待リンク・グループのリンクの本文の文と、「共有する」に同じ文を渡すこと、注意書きを T-94 に合わせた | T-94（docs/specs/T-94-invite-share-preview.md。Issue #359） |
+| 2026-12-05 | 招待リンクのシートで「共有する」「LINEで送る」を押したあとに、友達が来たらお知らせを受け取るかを聞くようにした | T-97（docs/specs/T-97-notify-inviter.md） |
