@@ -7,6 +7,7 @@ import { FreeNowCard } from "../availability/FreeNowCard";
 import { everyoneQuery, isNotFound, isRateLimited, today } from "../availability/queries";
 import { useNow } from "../availability/useNow";
 import { initialRange } from "../invitations/format";
+import { HomeTodo } from "../invitations/HomeTodo";
 import { AvailabilityChip } from "../ui/AvailabilityChip";
 import { Avatar } from "../ui/Avatar";
 import { Button, ButtonLink, buttonClass } from "../ui/Button";
@@ -196,6 +197,9 @@ export function EveryonePage({ search = "" }: { search?: string }) {
   // 0人で開いたまま友達が1人になったとき（LINE から戻って取り直したときなど）に、付け直して2本目を作らないように（T-65「4.」）
   return (
     <TabScreen title="みんな">
+      {/* 届いている誘い・決めること・次の予定は一番上（docs/specs/T-99-home-todo.md）。自分あてのものなので、
+          グループの絞り込みの外に置き、友達が0人のとき（最後の友達を解除したあとも、誘いと予定は残る）も出す */}
+      <HomeTodo />
       {friends.data?.length === 0 ? (
         // 友達が0人：「友達を招待する」と、その下の副ボタン「ここどう？とリンクで誘う」（T-37 決めたこと11）だけを出す
         // （顔の列・募るボタン・ここ暇の一覧は出さない）
@@ -244,7 +248,7 @@ function EveryoneContent({
 }) {
   return (
     <>
-      {/* グループのチップは見出しのすぐ下（docs/specs/T-68-ring-group.md「4.」） */}
+      {/* グループのチップは見出しのすぐ下（docs/specs/T-68-ring-group.md「4.」。届いていることの行があるときは、その下） */}
       {ring.rings.length > 0 && <RingFilter rings={ring.rings} ringId={ring.id} />}
       <FreeNowCard />
       {ring.faces && ring.faces.length > 0 && <WhoToInvite friends={ring.faces} />}
