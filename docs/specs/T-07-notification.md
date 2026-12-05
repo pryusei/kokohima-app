@@ -340,7 +340,7 @@
   - `push` で中身（`{ v: 1, id, body }`）の `body` を `event.waitUntil(self.registration.showNotification("ここ暇", { body, tag: "kokohima-<id>" }))` で出す。中身がない・読めないときは `{ body: "新しいお知らせがあります", tag: "kokohima" }`（T-35「Service Worker」）。
   - `notificationclick` で、お知らせ一覧（`/notifications`）を開く。
   - API を呼ばない（アクセストークンはメモリだけにあり、Service Worker には渡さない）。
-  - キャッシュをしない（このタスクではオフライン対応をしない）。
+  - キャッシュをしない（このタスクではオフライン対応をしない）。例外：オフラインで開いたときの静的な1枚だけを、`install` でキャッシュし、画面を開く要求が通信できないときに返す（docs/specs/T-113-settings-gaps.md「2.」）。
 - iOS
   - ホーム画面に追加した PWA でだけ、Webプッシュを受け取れる。そのため `manifest.webmanifest`（名前・アイコン・`display: standalone`）を足す。
   - 追加していない人には、設定画面で「ホーム画面に追加すると通知を受け取れます。追加しない場合はメールで届きます」と出し、追加の案内（`/settings/install`）へのリンク「追加の方法」を添える。`manifest.webmanifest` のアイコン・`id`・`scope` と案内の画面は docs/specs/T-25-installable-pwa.md。
@@ -610,3 +610,4 @@
 | 2026-11-29 | お知らせ一覧とメールの `meetup_confirmed` を「予定が決まりました」に、メールの促す1文を返事を急かさない文にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「1.」「7.」） |
 | 2026-11-29 | `FriendshipEstablished` の `quiet`（輪に入った人の側は鳴らさない。下書きの `quiet` と、行を作るときに届け終えた印を入れること）を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-12-02 | 全体のメールの数の印を、数えられたときだけ入れる形にした（上限で止まったときに印を消す形をやめた） | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md「2.」） |
+| 2026-12-05 | Service Worker の「キャッシュをしない」に、オフラインで開いたときの1枚の例外（T-113）を書いた | T-113 実装PR（docs/specs/T-113-settings-gaps.md「2.」） |

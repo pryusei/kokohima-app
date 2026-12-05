@@ -1,0 +1,62 @@
+/*
+ * オフラインで開いたときの1枚（apps/web/offline.html。docs/specs/T-113-settings-gaps.md「2.」）の CSS。
+ * JavaScript を置かない静的なページ。色は index.css のトークンだけ（明るい・暗い表示は端末の設定のまま）。
+ * オフラインはエラーの色にしない（静かな表示。docs/specs/T-11-design.md「オフライン」）。
+ * ビルドでは名前を固定して /offline.css に出す（Service Worker が名前でキャッシュするため。vite.config.ts）
+ */
+@import "./index.css";
+
+@layer components {
+  .off-body {
+    min-height: 100dvh;
+    margin: 0;
+  }
+  .off-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    max-width: 440px;
+    margin: 0 auto;
+    padding: 48px 16px;
+  }
+  .off-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--color-ink-muted);
+    font-weight: 800;
+    letter-spacing: 0.06em;
+  }
+  .off-logo::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-full);
+    background: var(--color-lamp);
+  }
+  .off-title {
+    margin: 16px 0 0;
+    font-size: var(--text-xl);
+    font-weight: 700;
+  }
+  .off-text {
+    margin: 0;
+    color: var(--color-ink-muted);
+  }
+  .off-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    margin-top: 8px;
+    padding: 0 16px;
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-m);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-weight: 700;
+    text-decoration: none;
+  }
+}
