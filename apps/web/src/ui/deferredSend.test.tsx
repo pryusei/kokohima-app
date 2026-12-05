@@ -123,8 +123,14 @@ describe("送るのを待つ帯（ResultBand の commit）", () => {
     expect(commit).toHaveBeenCalledTimes(1);
   });
 
-  it("指を乗せている間・フォーカスがある間は送らず、離れてから5秒で送る", () => {
+  it("フォーカスがある間は送らず、離れてから5秒で送る。指やマウスを乗せているだけでは待たない", () => {
     renderBand();
+    const hovered = vi.fn();
+    act(() => void showBand({ text: "今回は難しいにしました", undo: () => {}, commit: hovered }));
+    fireEvent.pointerEnter(screen.getByText("今回は難しいにしました").parentElement as HTMLElement);
+    advance(DEFERRED_SEND_MS);
+    expect(hovered).toHaveBeenCalledTimes(1);
+
     const commit = vi.fn();
     act(() => void showBand({ text: "やっぱり難しいにしました", undo: () => {}, commit }));
     fireEvent.focus(undoButton());

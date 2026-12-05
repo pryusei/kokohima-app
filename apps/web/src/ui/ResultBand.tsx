@@ -68,7 +68,10 @@ export function ResultBandProvider({ children }: { children: ReactNode }) {
 
 /** 読み上げの場所（live region）はいつも置いておき、中身だけを入れ替える */
 function ResultBand({ registerRef, dismissRef }: { registerRef: RefObject<Show>; dismissRef: RefObject<() => void> }) {
-  const [message, setMessage] = useState<Shown | null>(null);
+  // deferred：送るのを待つ帯（commit つき）
+  const [message, setMessage] = useState<(Shown & { deferred?: boolean }) | null>(null);
+  // 帯の中にフォーカスがあるか（送るのを待つ帯は、フォーカスがある間だけ待つ）。新しい帯は中身を作り直すので、そのたびに外す
+  const [focused, setFocused] = useState(false);
   const nextIdRef = useRef(0);
   const { exiting, start, cancel, ref } = useExitAnimation<HTMLDivElement>(MOTION_MS.fast);
   // 出ている帯があるか（閉じる関数が、出ていないときに何もしないように）
@@ -108,7 +111,8 @@ function ResultBand({ registerRef, dismissRef }: { registerRef: RefObject<Show>;
           undo?.();
         };
       }
-      setMessage({ ...m, id });
+      setFocused(false);
+      setMessage({ ...m, id, deferred: commit !== undefined });
       return {
         flush: () => {
           if (waiting.current?.id === id) flushWaiting();
@@ -158,20 +162,29 @@ function ResultBand({ registerRef, dismissRef }: { registerRef: RefObject<Show>;
   const refocus = useRef(false);
   const id = message?.id;
   const hasUndo = message?.undo !== undefined;
+  const deferred = message?.deferred === true;
 
   useEffect(() => {
-    if (id === undefined || held) return;
-    // 送るのを待つ帯は5秒。時間が来たら送ってから閉じる
-    const deferred = waiting.current?.id === id;
+    if (id === undefined || held || deferred) return;
     const timer = setTimeout(
-      () => {
-        settle(id, true);
-        start(() => setMessage((m) => (m?.id === id ? null : m)));
-      },
-      deferred ? DEFERRED_SEND_MS : hasUndo ? UNDO_TOAST_MS : RESULT_BAND_MS,
+      () => start(() => setMessage((m) => (m?.id === id ? null : m))),
+      hasUndo ? UNDO_TOAST_MS : RESULT_BAND_MS,
     );
     return () => clearTimeout(timer);
-  }, [id, held, hasUndo, start, settle]);
+  }, [id, held, deferred, hasUndo, start]);
+
+  // 送るのを待つ帯は5秒で送ってから閉じる。フォーカスがある間（キーボードで「取り消す」へ移った）だけ待ち、離れてから5秒で送る。
+  // 指やマウスを乗せているだけでは待たない（マウスを帯の上に置いたままだと、送られないままになるため）
+  useEffect(() => {
+    if (id === undefined || !deferred || focused) return;
+    const timer = setTimeout(() => {
+      settle(id, true);
+      // 乗せたまま閉じても、次の帯を止めないように（帯がなくなると pointerleave は来ない）
+      setHeld(false);
+      start(() => setMessage((m) => (m?.id === id ? null : m)));
+    }, DEFERRED_SEND_MS);
+    return () => clearTimeout(timer);
+  }, [id, deferred, focused, start, settle]);
 
   useLayoutEffect(() => {
     if (id === undefined) {
@@ -205,8 +218,14 @@ function ResultBand({ registerRef, dismissRef }: { registerRef: RefObject<Show>;
           className="kh-fade-exit pointer-events-auto mx-auto flex max-w-md animate-kh-rise items-center justify-between gap-2 rounded-l bg-ink py-1 pr-1 pl-4 text-s text-surface shadow-float lg:mx-0"
           onPointerEnter={() => setHeld(true)}
           onPointerLeave={() => setHeld(false)}
-          onFocus={() => setHeld(true)}
-          onBlur={() => setHeld(false)}
+          onFocus={() => {
+            setHeld(true);
+            setFocused(true);
+          }}
+          onBlur={() => {
+            setHeld(false);
+            setFocused(false);
+          }}
         >
           <span className="min-h-11 content-center">{message.text}</span>
           {message.undo && (
