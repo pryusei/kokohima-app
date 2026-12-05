@@ -116,12 +116,13 @@ export function FriendPicker({
 
 /**
  * 日付：チップ（今日・明日・その週の土日）と「ほかの日」。「ほかの日」を押すと日付の入力欄を開く（それまでは畳む）。
- * 始めの日付がチップにない日なら、入力欄を開いた状態で始める
+ * 日付がチップにない日なら（始めの日付・相手のここ暇のチップで入れた日付。docs/specs/T-107-invite-partner-slots.md「1.」）、入力欄を開く
  */
 export function DatePicker({ today, value, onChange }: { today: string; value: string; onChange: (date: string) => void }) {
   const chips = dateChips(today);
   const onChip = chips.some((c) => c.date === value);
-  const [other, setOther] = useState(() => value !== "" && !onChip);
+  const [otherPressed, setOther] = useState(false);
+  const other = otherPressed || (value !== "" && !onChip);
   const labelId = useId();
   return (
     <div className="flex flex-col gap-1">

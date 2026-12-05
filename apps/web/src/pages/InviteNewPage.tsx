@@ -5,20 +5,22 @@ import {
   isValidInviteRange,
   type CreatedLinkInvite,
   type ExpiresIn,
+  type Friend,
   type PresetName,
   type Presets,
   type Wish,
 } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { apiSend } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
-import { formatTime, localDateOf, PRESET_NAMES, rowLabel } from "../availability/format";
+import { formatDate, formatSlot, formatTime, localDateOf, PRESET_NAMES, relativeDay, rowLabel } from "../availability/format";
 import { friendSlotsQuery, presetsQuery, today } from "../availability/queries";
+import { useNow } from "../availability/useNow";
 import { EXPIRES, linkInviteErrorText, rangeOf, sendErrorText } from "../invitations/form";
 import { DatePicker, FriendPicker, initialPresetRange } from "../invitations/formParts";
-import { formatRange, isPresetSelected, KIND_LABELS, nextQuarter } from "../invitations/format";
+import { formatRange, initialRange, isPresetSelected, KIND_LABELS, nextQuarter } from "../invitations/format";
 import { ShareLinkActions } from "../line/ShareLinkActions";
 import { swapSheet, useLocation } from "../router";
 import { SheetScreen, useSheetLeaving } from "../ui/BottomSheet";
@@ -26,7 +28,7 @@ import { Badge } from "../ui/Badge";
 import { SubmitButton, useSubmitState } from "../ui/SubmitButton";
 import { Chip, inputClass, labelClass, textareaShortClass } from "../ui/form";
 import { everyFriendQuery } from "../account/friends";
-import { meQuery } from "../account/me";
+import { displayNameOf, meQuery } from "../account/me";
 import { Loading, Note } from "../ui/feedback";
 import { useFocusAfterAction } from "../ui/focus";
 import { wishQuery } from "../wish/queries";
@@ -85,6 +87,50 @@ function KindPreview({ friendId, date, startsAt, endsAt }: { friendId: string; d
   );
 }
 
+type Fill = { date: string; start: string; end: string };
+
+/**
+ * 「{名前}のここ暇」：相手の見えている枠（今日から14日）をチップで並べ、押すとその日付と時間を入れる
+ * （docs/specs/T-107-invite-partner-slots.md「1.」）。時間は「この時間に誘う」と同じに丸め（initialRange）、終わりかけの枠は出さない。
+ * 枠がない・読み込み中・読めないときは何も出さない（見せない相手と暇がない相手を区別させない）
+ */
+function PartnerSlots({ friend, value, onPick }: { friend: Friend; value: Fill; onPick: (fill: Fill) => void }) {
+  const labelId = useId();
+  const hintId = useId();
+  const todayDate = today();
+  const slots = useQuery(friendSlotsQuery(friend.id, todayDate));
+  const now = useNow();
+  const chips = (slots.data?.items ?? []).flatMap((slot) => {
+    const range = initialRange(slot, now);
+    if (!range) return [];
+    const date = localDateOf(slot.startsAt);
+    const fill = { date: localDateOf(range.startsAt), start: formatTime(range.startsAt), end: formatTime(range.endsAt) };
+    return [{ key: slot.startsAt, text: `${relativeDay(date, todayDate) ?? formatDate(date)} ${formatSlot(slot)}`, fill }];
+  });
+  if (chips.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs text-ink-muted">
+        <span id={labelId} className="font-bold">
+          {displayNameOf(friend.displayName)}のここ暇
+        </span>
+        <span id={hintId}>（押すとその時間が入ります）</span>
+      </span>
+      <div role="group" aria-labelledby={labelId} aria-describedby={hintId} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {chips.map((c) => (
+          <Chip
+            key={c.key}
+            selected={c.fill.date === value.date && c.fill.start === value.start && c.fill.end === value.end}
+            onClick={() => onPick(c.fill)}
+          >
+            {c.text}
+          </Chip>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function InviteForm({ initial }: { initial: Initial }) {
   const queryClient = useQueryClient();
   const sheetLeaving = useSheetLeaving();
@@ -107,6 +153,8 @@ function InviteForm({ initial }: { initial: Initial }) {
     isValidInviteRange(new Date(range.startsAt).toISOString(), new Date(range.endsAt).toISOString());
 
   const isLink = friendId === LINK_RECIPIENT;
+  // 「{名前}のここ暇」を出す相手（友達の一覧にいる人だけ。リンクで送るときは出さない）
+  const partner = isLink ? undefined : friends.data?.find((f) => f.id === friendId);
   // 作った誘いのリンク（shareUrl はこの画面のメモリにだけ持つ。作ったときの応答でだけ返る）
   const [createdLink, setCreatedLink] = useState<CreatedLinkInvite | null>(null);
   // リンクを作ると「誘う」のフォームが消えるので、フォーカスを「共有する」へ移す（docs/specs/T-47-a11y.md「5.」の表）
@@ -205,6 +253,17 @@ function InviteForm({ initial }: { initial: Initial }) {
           extra={{ value: LINK_RECIPIENT, label: "リンクで送る", name: "まだ使っていない人（リンクで送る）" }}
         />
         {isLink && <Note>最初に返事した1人と友達になります。</Note>}
+        {partner && (
+          <PartnerSlots
+            friend={partner}
+            value={{ date, start, end }}
+            onPick={(fill) => {
+              setDate(fill.date);
+              setStart(fill.start);
+              setEnd(fill.end);
+            }}
+          />
+        )}
         <DatePicker today={today()} value={date} onChange={setDate} />
         <div className="flex flex-wrap gap-2">
           {/* 今の時刻がプリセットと同じなら、そのチップを選ばれた見た目にする（docs/specs/T-65-review-small-fixes.md「5.」） */}
