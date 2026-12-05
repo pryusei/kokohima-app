@@ -11,7 +11,7 @@
 | day | 登録の日本時間の日付（コホート） |
 | src | 登録したときの来た元。分からない人は `unknown` |
 | signups | 登録した人の数（退会した人を除く） |
-| reached | 登録から168時間（7日）以内に、初めて友達ができた人の数。一度できれば、あとで解除・ブロックしても到達のまま。168時間ちょうどは入れない |
+| reached | 登録から168時間（7日）以内に、初めて友達ができた人の数。一度できれば、あとで解除・ブロックしても到達のまま。168時間ちょうどは入れない。「今」（`--now`）より後にできた友達は数えない |
 | pending | まだ168時間たっていなくて、友達もまだの人の数（「未到達」とは決めない） |
 | reach_rate | reached ÷ signups（%・小数1桁） |
 | status | pending が1人でもいれば「暫定」（率はその時点の下限）、いなければ「確定」 |
@@ -43,10 +43,10 @@ WITH p AS (
 SELECT date(u.created_at / 1000, 'unixepoch', '+9 hours') AS day,
        COALESCE(u.signup_src, 'unknown') AS src,
        COUNT(*) AS signups,
-       SUM((u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000)) AS reached,
-       SUM(NOT (u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000) AND (p.now_ms < u.created_at + 604800000)) AS pending,
-       ROUND(100.0 * SUM((u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000)) / COUNT(*), 1) AS reach_rate,
-       CASE WHEN SUM(NOT (u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000) AND (p.now_ms < u.created_at + 604800000)) > 0 THEN '暫定' ELSE '確定' END AS status
+       SUM((u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000 AND u.first_friend_at < p.now_ms)) AS reached,
+       SUM(NOT (u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000 AND u.first_friend_at < p.now_ms) AND (p.now_ms < u.created_at + 604800000)) AS pending,
+       ROUND(100.0 * SUM((u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000 AND u.first_friend_at < p.now_ms)) / COUNT(*), 1) AS reach_rate,
+       CASE WHEN SUM(NOT (u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000 AND u.first_friend_at < p.now_ms) AND (p.now_ms < u.created_at + 604800000)) > 0 THEN '暫定' ELSE '確定' END AS status
 FROM p CROSS JOIN users u
 WHERE u.withdrawn_at IS NULL AND u.created_at >= p.from_ms AND u.created_at < p.to_ms
 GROUP BY day, src
@@ -63,7 +63,7 @@ WITH p AS (
          CAST(strftime('%s', '@NOW@') AS INTEGER) * 1000 AS now_ms
 ),
 closed AS (
-  SELECT COALESCE(u.signup_src, 'unknown') AS src, (u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000) AS reached
+  SELECT COALESCE(u.signup_src, 'unknown') AS src, (u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000 AND u.first_friend_at < p.now_ms) AS reached
   FROM p CROSS JOIN users u
 WHERE u.withdrawn_at IS NULL AND u.created_at >= p.from_ms AND u.created_at < p.to_ms AND NOT (p.now_ms < u.created_at + 604800000)
 ),
@@ -86,10 +86,10 @@ WITH p AS (
 SELECT date(u.created_at / 1000, 'unixepoch', '+9 hours') AS day,
        COALESCE((SELECT i.provider FROM user_identities i WHERE i.user_id = u.id ORDER BY i.created_at, i.id LIMIT 1), 'unknown') AS provider,
        COUNT(*) AS signups,
-       SUM((u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000)) AS reached,
-       SUM(NOT (u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000) AND (p.now_ms < u.created_at + 604800000)) AS pending,
-       ROUND(100.0 * SUM((u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000)) / COUNT(*), 1) AS reach_rate,
-       CASE WHEN SUM(NOT (u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000) AND (p.now_ms < u.created_at + 604800000)) > 0 THEN '暫定' ELSE '確定' END AS status
+       SUM((u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000 AND u.first_friend_at < p.now_ms)) AS reached,
+       SUM(NOT (u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000 AND u.first_friend_at < p.now_ms) AND (p.now_ms < u.created_at + 604800000)) AS pending,
+       ROUND(100.0 * SUM((u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000 AND u.first_friend_at < p.now_ms)) / COUNT(*), 1) AS reach_rate,
+       CASE WHEN SUM(NOT (u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + 604800000 AND u.first_friend_at < p.now_ms) AND (p.now_ms < u.created_at + 604800000)) > 0 THEN '暫定' ELSE '確定' END AS status
 FROM p CROSS JOIN users u
 WHERE u.withdrawn_at IS NULL AND u.created_at >= p.from_ms AND u.created_at < p.to_ms
 GROUP BY day, provider

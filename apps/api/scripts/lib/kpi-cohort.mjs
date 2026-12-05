@@ -20,8 +20,9 @@ const PARAMS = `WITH p AS (
          CAST(strftime('%s', '@NOW@') AS INTEGER) * 1000 AS now_ms
 )`;
 
-// 人ごとの判定（friendKpi.ts の reachedFriendWithinWindow・windowClosed と同じ）
-const REACHED = `(u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + ${WINDOW_MS})`;
+// 人ごとの判定（friendKpi.ts の reachedFriendWithinWindow・windowClosed と同じ）。
+// 「今」より後にできた友達は数えない（--now で過去の時点の数を作り直すとき、その時点で分かっていたことだけにする）
+const REACHED = `(u.first_friend_at IS NOT NULL AND u.first_friend_at >= u.created_at AND u.first_friend_at < u.created_at + ${WINDOW_MS} AND u.first_friend_at < p.now_ms)`;
 const OPEN = `(p.now_ms < u.created_at + ${WINDOW_MS})`;
 // 期間の中の、退会していない人。p を外側に置き（CROSS JOIN）、登録の時刻の範囲で索引を使う
 const COHORT_FROM = `FROM p CROSS JOIN users u

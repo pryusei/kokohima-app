@@ -89,8 +89,10 @@ describe("主の表：登録の日 × 来た元（R3）", () => {
     // 12/5 の人の窓は閉じ、12/6 の人の窓はまだ開いている「今」
     for (const now of [late + KPI_WINDOW_MS + 10, early + 3 * D, early + KPI_WINDOW_MS + 10]) {
       const got = await run<CohortRow>(COHORT_SQL, "2026-12-05", "2026-12-06", now);
-      // 時刻は秒で渡すので、判定の関数にも秒に丸めた「今」を渡す
-      const want = cohortRows(users, Math.floor(now / 1000) * 1000);
+      // 時刻は秒で渡すので、判定の関数にも秒に丸めた「今」を渡す。「今」より後にできた友達は、その時点ではまだ分からない
+      const at = Math.floor(now / 1000) * 1000;
+      const known = users.map((x) => ({ ...x, firstFriendAt: x.firstFriendAt !== null && x.firstFriendAt < at ? x.firstFriendAt : null }));
+      const want = cohortRows(known, at);
       expect(got.map(({ day, src, signups, reached, pending }) => ({ day, src, signups, reached, pending }))).toEqual(want);
     }
   });
@@ -108,6 +110,13 @@ describe("主の表：登録の日 × 来た元（R3）", () => {
       { day: "2026-12-05", src: "instagram", signups: 3, reached: 1, pending: 0, reach_rate: 33.3, status: "確定" },
       { day: "2026-12-06", src: "tiktok", signups: 1, reached: 0, pending: 1, reach_rate: 0, status: "暫定" },
     ]);
+  });
+
+  it("--now で過去の時点を決めると、その時点より後にできた友達は数えない（その時点では窓が開いている人）", async () => {
+    await insert([{ id: "u1", createdAt: late, src: "instagram", firstFriendAt: late + 2 * D }]);
+    expect(await run<CohortRow>(COHORT_SQL, "2026-12-05", "2026-12-05", late + D)).toMatchObject([{ signups: 1, reached: 0, pending: 1, status: "暫定" }]);
+    expect(await run<CohortRow>(COHORT_SQL, "2026-12-05", "2026-12-05", late + 3 * D)).toMatchObject([{ signups: 1, reached: 1, pending: 0, status: "確定" }]);
+    expect(await run(PROVIDER_SQL, "2026-12-05", "2026-12-05", late + D)).toMatchObject([{ reached: 0, pending: 1 }]);
   });
 
   it("期間は日本時間の日付で、--from の日の 00:00 から --to の日の 24:00 の直前まで（どちらもその日を含む）", async () => {
