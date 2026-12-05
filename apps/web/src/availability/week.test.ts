@@ -93,9 +93,9 @@ describe("過ぎた時間帯", () => {
 
 describe("マスの名前と中身", () => {
   const night = { date: TODAY, preset: "night" as const };
-  it("空・カレンダーで空き・過ぎた", () => {
+  it("空・カレンダーの空き・過ぎた", () => {
     expect(cellName(night, cellState(undefined, false, false))).toBe("10/10（土） 夜 19:00〜23:00。押すとここ暇にする");
-    expect(cellName(night, cellState([], true, false))).toBe("10/10（土） 夜 19:00〜23:00 カレンダーで空き。押すとここ暇にする");
+    expect(cellName(night, cellState([], true, false))).toBe("10/10（土） 夜 19:00〜23:00 カレンダーの空き。押すとここ暇にする");
     expect(cellName(night, cellState(undefined, true, true))).toBe("10/10（土） 夜 過ぎた時間帯");
   });
 

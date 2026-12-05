@@ -57,7 +57,7 @@ export function SettingsPage() {
       <ul className="rounded-l bg-surface px-4 shadow-card">
         <Row to="/settings/calendar" label="カレンダー連携" value={status ? CALENDAR_STATUS[status] : undefined} />
         <Row to="/settings/presets" label="時間帯プリセット" value={presetNames} />
-        <Row to="/settings/notifications" label="通知の設定" />
+        <Row to="/settings/notifications" label="お知らせの設定" />
         {/* ブロックした人（T-33）は始める日から出す */}
         {isSafetyOpenNow() && <Row to="/settings/blocks" label="ブロックした人" />}
         <Row to="/settings/account" label="アカウント" value="名前・アイコン・退会" />
@@ -138,7 +138,7 @@ function WithdrawSection({ reopen, name }: { reopen: boolean; name: string | nul
             <p>退会すると、次のものが消えます。</p>
             <ul className="list-disc pl-6">
               <li>名前とアイコン</li>
-              <li>ここ暇（空いている時間）</li>
+              <li>ここ暇（誘っていい時間）</li>
               <li>友達</li>
               <li>カレンダーの連携</li>
               <li>お知らせ</li>

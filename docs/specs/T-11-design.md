@@ -114,7 +114,7 @@
   | `/settings` | 設定のトップ | 新しい画面。表示名と、各設定への入口 |
   | `/settings/calendar` | カレンダー連携 | 今のまま |
   | `/settings/presets` | 時間帯プリセット | 今のここ暇タブの「プリセットの境界の変更」を移す |
-  | `/settings/notifications` | 通知の設定 | 今のまま |
+  | `/settings/notifications` | お知らせの設定（T-115 で「通知の設定」から変えた） | 今のまま |
   | `/settings/contact` | 問い合わせ | 新しい画面（docs/specs/T-24-contact.md）。設定のトップの「このアプリについて」の先頭から開く。公開の日より前は行を出さない |
   | `/settings/install` | アプリとして使う | ホーム画面に追加する案内（docs/specs/T-25-installable-pwa.md）。設定のトップの「このアプリについて」の「問い合わせ」の次から開く |
   | `/settings/account` | アカウント | 今の友達タブの表示名の設定（`PATCH /me`）・ログアウト・全端末ログアウトを移す |
@@ -256,3 +256,4 @@
 | 2026-11-28 | 小さいボタンも44px、コントラストの基準、文字のリンクの `text-link`、画面の題とフォーカスの決まりを足した | T-47 実装PR（docs/specs/T-47-a11y.md） |
 | 2026-11-28 | 主な操作を墨色にし、設定の入口をヘッダーの自分のアイコンに移した | T-62 実装PR（docs/specs/T-62-ui-polish.md「U-07」「U-13」） |
 | 2026-11-29 | 画面の文言を引いているところを「決まった」「決まった予定を見る」に合わせた（画面の「成立」を「決まった」にした） | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「7.」） |
+| 2026-12-05 | `/settings/notifications` の画面の名前を「お知らせの設定」にした | T-115 実装PR（docs/specs/T-115-wording.md「3.」） |
