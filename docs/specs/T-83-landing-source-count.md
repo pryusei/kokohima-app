@@ -1,6 +1,7 @@
 # T-83 仕様書：紹介のページの流入元を日ごとに数える
 
 - 状態：実装済み（実装PR #317）
+- 変更：T-92（docs/specs/T-92-signup-src-first-friend.md）で、紹介のページの `?src=` を登録した利用者の行（`users.signup_src`）にも残すようにした（Cookie → ログインの開始の記録 → 利用者）。日ごとの数はこのまま
 - タスク票：なし（この仕様書が兼ねる。司令塔の割り振り「流入元計測（Referer ホスト日次集計）。2週目の判定の前提」。番号は T-82 の仕様書PRで台帳 docs/tasks/REGISTRY.md に足した）
 - 関係する要件：NF-08（個人が特定されない集計）、要求定義書「収益の方針」
 - 関係する仕様書：T-44（docs/specs/T-44-landing.md。決めたこと9「解析・追跡はしない。Worker も `/` の要求を数えたり記録したりしない」をこの仕様書で変える）、T-12（docs/specs/T-12-release.md「振り分け」）、T-19（プライバシー ポリシー）、T-17（保存期間）、T-64（docs/specs/T-64-log-allowlist.md）、T-82（docs/specs/T-82-landing-3sec.md）
@@ -144,3 +145,4 @@ pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "SEL
 | 2026-11-30 | main（T-37。#272）を取り込み、誘いのリンクの Cookie（`__Host-kh_link_invite`）も経路 `handoff` に含めた。ポリシーの文を「招待リンク・輪のリンク・誘いのリンク」にした | T-37 のマージ |
 | 2026-11-30 | プライバシー ポリシーの文の「輪」を「グループ」にした（画面の言葉の言い換え） | T-68 実装PR（docs/specs/T-68-ring-group.md 決めたこと2） |
 | 2026-12-01 | プライバシー ポリシーの「2.」の T-83 の行に、T-85 のログインの画面を開いた回数と、ログインを始めた・終えた回数の文を足した。掃除（400日）に `login_funnel_daily_counts` を含めた。`page_views` の回数の上限を T-85 の数にも使う | T-85 実装PR（docs/specs/T-85-signup-funnel.md 決めたこと4・5） |
+| 2026-12-05 | 登録の来た元を利用者の行にも残す変更は T-92、と頭に書いた | T-92 |
