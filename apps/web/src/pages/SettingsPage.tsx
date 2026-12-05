@@ -64,6 +64,8 @@ export function SettingsPage() {
       </ul>
       <Section title="このアプリについて">
         <ul className="rounded-l bg-surface px-4 shadow-card">
+          {/* よくある質問（T-114）は、問い合わせの前に置く */}
+          <Row to="/settings/faq" label="よくある質問" />
           {/* 問い合わせ（T-24）は公開の日から出す */}
           {isContactOpenNow() && <Row to="/settings/contact" label="問い合わせ" />}
           {/* ホーム画面に追加する案内（T-25）は、iOS のアプリの中では出さない（docs/specs/T-72-ios-app.md「3.」） */}
