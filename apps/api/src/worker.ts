@@ -149,7 +149,12 @@ export async function routeRequest(
   if (request.method !== "GET" && request.method !== "HEAD") {
     return withPageHeaders(pathname, new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } }));
   }
-  const count: CountDeps = { db: env.DB, now: deps.now, rateLimit: (key) => deps.rateLimit(env, "RL_PUBLIC", key) };
+  const count: CountDeps = {
+    db: env.DB,
+    now: deps.now,
+    // 判定できない（unavailable）ときは数える側に倒す（http/rateLimit.ts の既定と同じ。T-18）
+    rateLimit: async (key) => (await deps.rateLimit(env, "RL_PUBLIC", key)) !== "limited",
+  };
   if (pathname === "/") return fetchHome(request, env.ASSETS, count, ctx);
   // 暇つぶしガチャの結果のページ：データにある番号だけ。ほかは /gacha へリダイレクト（docs/specs/T-84-gacha.md「振る舞い 5.」・T-86 決めたこと8）
   // 返したページ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie によらず数える（docs/specs/T-83-landing-source-count.md 決めたこと9）

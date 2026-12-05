@@ -336,6 +336,7 @@
   - ブラウザが購読を切り替えたときも、別の人がログインしたときも、ここで追いつく。
   - Service Worker は API を呼ばないので、`pushsubscriptionchange` では何もしない。
 - ログアウトするとき、フロントは `getSubscription()` の endpoint で `DELETE /push/subscriptions` を呼んでからログアウトする。呼べなくても、サーバーがセッションの購読を消す。
+- 購読（`enablePush` の `pushManager.subscribe` と、`resendSubscription` の失敗）と Service Worker の登録（`registerServiceWorker`）の失敗は、画面のエラー（`push_subscribe`・`sw_register`）として受け口に送る。`ApiError` と、利用者が通知を許可しなかったことは送らない（docs/specs/T-18-client-errors.md「2.」）。
 - Service Worker（`apps/web/public/sw.js`）
   - `push` で中身（`{ v: 1, id, body }`）の `body` を `event.waitUntil(self.registration.showNotification("ここ暇", { body, tag: "kokohima-<id>" }))` で出す。中身がない・読めないときは `{ body: "新しいお知らせがあります", tag: "kokohima" }`（T-35「Service Worker」）。
   - `notificationclick` で、お知らせ一覧（`/notifications`）を開く。
@@ -606,6 +607,7 @@
 | 2026-11-28 | メールを送る口を1つにし、Resend と Cloudflare Email Service を `MAIL_PROVIDER` で選ぶようにした（どの環境も Resend のまま）。`notification_mail_rejected` は `status` でなく `code` を出す。E2E の偽のメールは送る口で差し替える | T-60 実装PR①（docs/specs/T-60-cloudflare-email.md） |
 | 2026-11-28 | 「外部とのつなぎ方」で、Resend の項目（再試行で二重に送らない・公式で確かめたこと・429）と送る口の項目を分け、Cloudflare はまれな二重送信を受け入れると書いた。E2E のメールは送る口で差し替えると書いた。E2E の drain は `notification_deliver` を Queue に流さない | T-60 実装PR①のレビュー（PR #237） |
 | 2026-11-28 | 設定の部分更新を、パッチにある項目だけを1つの文で書くと明記した。設定画面の PATCH を順に送り、失敗時はその項目だけを戻し、あとに並んだ PATCH が変える項目は戻さないと書いた（T-35 の `lockScreen` も同じ扱い） | pryusei/kokohima-app#116（同時の部分更新で変更が失われる） |
+| 2026-11-29 | 「プッシュの購読と Service Worker」に、購読と登録の失敗を画面のエラーとして送ることを足した | T-18 実装PR（docs/specs/T-18-client-errors.md） |
 | 2026-11-29 | 誘い・募集・友達の組のメールに、きっかけの人ごとの1日10通の上限を足した（数える順番・印・ログ `notification_mail_actor_limit`） | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | お知らせ一覧とメールの `meetup_confirmed` を「予定が決まりました」に、メールの促す1文を返事を急かさない文にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「1.」「7.」） |
 | 2026-11-29 | `FriendshipEstablished` の `quiet`（輪に入った人の側は鳴らさない。下書きの `quiet` と、行を作るときに届け終えた印を入れること）を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |

@@ -42,6 +42,9 @@ export type Bindings = {
   /** おおよその回数の上限（Rate Limiting）。認証なしの経路は IP、認証のある経路は利用者 ID をキーにする */
   RL_PUBLIC?: RateLimit;
   RL_USER?: RateLimit;
+  /** 画面のエラーの受け口の、IP ごとと全体の回数の上限（docs/specs/T-18-client-errors.md「API」） */
+  RL_CLIENT_ERRORS_IP?: RateLimit;
+  RL_CLIENT_ERRORS_GLOBAL?: RateLimit;
   /** リンクのプレビューの画像（R2。docs/specs/T-08-link-preview.md） */
   OGP_IMAGES: R2Bucket;
   /** アイコンの画像（R2。docs/specs/T-27-avatar-upload.md） */
@@ -77,7 +80,10 @@ export type Bindings = {
   E2E_MODE?: string;
 };
 
-export type RateLimiterName = "RL_PUBLIC" | "RL_USER";
+export type RateLimiterName = "RL_PUBLIC" | "RL_USER" | "RL_CLIENT_ERRORS_IP" | "RL_CLIENT_ERRORS_GLOBAL";
+
+/** 回数の上限の判定の結果。unavailable は判定できなかった（バインディングがない・例外。T-18） */
+export type RateLimitOutcome = "allowed" | "limited" | "unavailable";
 
 export type JobMessage =
   /** createdAt は outbox の行を作った時刻（T-07 の「古い outbox の行」の線引きに使う） */
@@ -113,8 +119,8 @@ export type AppDeps = {
      */
     quietHours: boolean;
   };
-  /** 回数の上限の判定（T-10）。E2E では上限を実質なしにする */
-  rateLimit: (env: Bindings, limiter: RateLimiterName, key: string) => Promise<boolean>;
+  /** 回数の上限の判定（T-10）。E2E では上限を実質なしにする。判定できないときの扱いは rateLimit のミドルウェアが決める（T-18） */
+  rateLimit: (env: Bindings, limiter: RateLimiterName, key: string) => Promise<RateLimitOutcome>;
   /** KV のキャッシュを使うか（E2E では使わない） */
   cacheEnabled: boolean;
   linkPreview: {
