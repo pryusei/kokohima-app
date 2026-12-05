@@ -109,7 +109,9 @@
 | T-90 | 暇つぶしガチャ v3（200件・図鑑・10連・今日の当たり・自社広告） | 作業中 | docs/specs/T-90-gacha-v3.md | Issue #343。オーナーの指示で仕様書と実装を1つのPRに |
 | T-91 | 紹介のページの最初の1画面に安心根拠を足す（R1） | 済み | docs/specs/T-91-lp-reassurance.md | Issue #349（親 #345）。オーナーの指示で仕様書と実装を1つのPRに。pryusei/kokohima-app#351 |
 | T-92 | サインアップの流入元の保存と、初めて友達ができた時刻（C1+C2） | 済み | docs/specs/T-92-signup-src-first-friend.md | Issue #346（親 #345）。番号は T-91 の PR で一緒に取った。pryusei/kokohima-app#352 |
+| T-94 | 招待を LINE で送ったときの見え方（OGP・送る文・注意書き） | 作業中 | docs/specs/T-94-invite-share-preview.md | Issue #359（親 #357）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-96 | 友達が0人の友達タブは、主のボタンを1つにする | 作業中 | docs/specs/T-96-friends-zero.md | Issue #363（親 #357）。オーナーの指示で仕様書と実装を1つのPRに。T-93〜T-95 は別のPR |
+| T-97 | 招待リンクを送った直後に、友達が来たらお知らせを受け取るかを聞く | 作業中 | docs/specs/T-97-notify-inviter.md | Issue #361（親 #357）。オーナーの指示で仕様書と実装を1つのPRに。T-94 の PR の上に積む |
 
 ## 重なり（番号が2回使われたもの）
 

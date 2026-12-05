@@ -29,7 +29,7 @@
 5. **OGP と canonical**（静的な HTML に書く。X・LINE などのクローラーは JavaScript を動かさない）：
    - 紹介のページ（`landing.html`。T-82 決めたこと6）：`og:type`「website」・`og:site_name`「ここ暇」・`og:locale`「ja_JP」・`og:title`「ここ暇」・`og:description`（`meta description` と同じ）・`og:image`「https://kokohima.app/landing/og.jpg」（1200×630 の JPEG。紹介のページの最初の1画面を撮ったもの。大きさを `og:image:width`・`og:image:height` でも書く）・`og:url`「https://kokohima.app/」・`twitter:card`「summary_large_image」・`<link rel="canonical" href="https://kokohima.app/">`。
    - 暇つぶしガチャ（`/gacha`・`/gacha/r/<id>`）：今の OGP はそのまま。`og:url` と同じ URL の `<link rel="canonical">` を足す。
-   - SPA（`index.html`）は変えない（パスごとに canonical を静的に書けないため）。
+   - SPA（`index.html`）は変えない（パスごとに canonical を静的に書けないため）。リンクの受け口（`/invite`・`/group`・`/ring`・`/kokodou`）だけは、Worker が固定の OGP を足す（docs/specs/T-94-invite-share-preview.md 決めたこと1）。
 6. **壊さないもの**：`/gacha/r/<id>` の HTML と OGP・ない番号の `/gacha` へのリダイレクト（T-86）・リンクの受け口・API・`/` のログインの Cookie による振り分け（T-44）・開いた回数の数え方（T-83・T-85。404 は数えない）・WAF（このタスクでは触らない。`/wp-...` などは 404 になる）。
 
 ## 実装で決めたこと
@@ -76,7 +76,7 @@
 - [x] 本番と同じ形（`e2e/release.spec.ts`）：`/robots.txt` が `text/plain`、`/sitemap.xml` が XML で `/gacha/r/1` を含む。`/definitely-not-a-page-xyz` が 404 で案内のページ（トップへのリンク）が出て CSP の違反がない。`/privacy`・`/login`・`/invites/abc` を直接開くと 200。`/` に OGP と canonical
 
 ## スコープ外
-- SPA の画面ごとの OGP・canonical（招待リンクなどのプレビューのカード）。
+- SPA の画面ごとの OGP・canonical（リンクの受け口のカードは T-94 で足した）。
 - WAF の規則（オーナーの判断待ち）。
 - 構造化データ（JSON-LD）・検索エンジンへの登録。
 
@@ -90,3 +90,4 @@
 | 2026-12-01 | レビューの指摘を反映：iOS のアプリ用のビルドに入らないことのテスト（`apps/web/seo/appBuild.test.ts`）を足し、T-12・T-19・T-44・T-82・T-83・T-84 の古い記述（振り分け・`not_found_handling`・外のオリジンの検査・`/gacha/xyz`）を直した | 実装PRのレビュー |
 | 2026-12-01 | 作成 | 司令塔のリレー（オーナーの指示・最優先。公開前チェックリストとの照合で見つかった robots.txt・sitemap.xml・ソフト404・OGP） |
 | 2026-12-02 | SPA の経路にグループのリンクの受け口 `/group` を足した | T-68 実装PR（docs/specs/T-68-ring-group.md 決めたこと2） |
+| 2026-12-05 | リンクの受け口に Worker で固定の OGP を足すことを、決めたこと5とスコープ外に書いた | T-94（docs/specs/T-94-invite-share-preview.md。Issue #359） |
