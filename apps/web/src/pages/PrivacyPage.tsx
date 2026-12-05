@@ -2,7 +2,7 @@ import { PLATFORM_RETENTION, RETENTION } from "@kokohima/shared";
 import { Bullets, Clause, External, LegalDocument, Mail, Numbered, SubClause } from "./LegalDocument";
 import { PRIVACY_REVISION_CHANGES } from "./legal";
 
-// プライバシー ポリシー（docs/specs/T-19-privacy-terms.md「6.」の文案のとおり）。
+// プライバシー ポリシー（docs/specs/T-19-privacy-terms.md「6.」の文案のとおり。要点と14.は docs/specs/T-77-legal-revision.md「2.」）。
 // 保存期間の数は packages/shared の RETENTION から出す（文に数を直書きしない。「9.」）
 
 const R = RETENTION;
@@ -14,6 +14,19 @@ export function PrivacyPage() {
   return (
     <LegalDocument title="プライバシー ポリシー" changes={PRIVACY_REVISION_CHANGES}>
       <p>ここ暇 運営（以下「運営」）は、Web アプリ「ここ暇」（以下「このサービス」）で預かる個人情報を、次のとおり扱います。</p>
+
+      {/* 本文の言い換えだけ。新しい約束は足さず、番号も付けない（docs/specs/T-77-legal-revision.md「2.」決めたこと3） */}
+      <Clause title="要点">
+        <Bullets>
+          <li>カレンダーからは、空き／埋まりの時刻だけを受け取ります。予定のタイトル・場所・参加者は、取得も保存もしません（「2.」）。</li>
+          <li>「見せない」にした友達には、暇がないときと同じに見えます。ブロック・通報は、相手に知らせません（「4.」）。</li>
+          <li>広告を出さず、預かった情報を売らず、外のアクセス解析のツールは使いません（「3.」）。</li>
+          <li>
+            誘い・募集は、予定が終わってから{R.invitationsDays}日で消えます。退会すると、名前・友達・ここ暇などをすぐに消します（相手のために残るものは「8.」）。
+          </li>
+          <li>くわしくは下の本文のとおりで、本文が優先します。</li>
+        </Bullets>
+      </Clause>
 
       <Clause title="1. 運営者と連絡先">
         <Bullets>
@@ -578,7 +591,11 @@ export function PrivacyPage() {
       <Clause title="14. このポリシーの変更">
         <Bullets>
           <li>法令やサービスの変更に合わせて、このポリシーを変えることがあります。</li>
-          <li>大事な変更は、効力が生じる日より前に、アプリの画面かメールでお知らせします。</li>
+          <li>
+            変えるときは、効力が生じる日の7日前までに、このページで知らせます。大事な変更（預かる情報・使う目的・任せる事業者が増える変更など）は、アプリの画面でも（メールアドレスを登録している人には、メールでも）お知らせします。
+          </li>
+          {/* 利用規約の第11条3と同じPRで外す（docs/specs/T-77-legal-revision.md 決めたこと4） */}
+          <li>このサービスを一般に公開するまでは、利用規約の第11条3のとおりです。</li>
           <li>変えたときは、このページの制定日の下に改定日を書きます（2回めからは、改定日を書き換えます）。</li>
         </Bullets>
       </Clause>
