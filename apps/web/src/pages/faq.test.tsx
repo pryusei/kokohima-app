@@ -124,22 +124,48 @@ describe("問い合わせへの案内（T-24 の公開の日から）", () => {
   });
 });
 
-// 答えは、根拠の画面の注記・規約・ポリシーと同じ言い方にする（docs/specs/T-114-faq.md「2.」）。根拠の文が変わったら、ここが落ちる
+// 答えの文ごとの根拠（docs/specs/T-114-faq.md 決めたこと3・「2.」）。根拠の文が変わったり、根拠のない文を足したりすると、ここが落ちる。
+// [答えの文, 根拠のファイル（このフォルダーから）, 言い換えたときは根拠の文（省くと答えの文と同じ。末尾の「。」は除いて探す）]
+const DOCS = "../../../../docs/";
+const API = "../../../api/src/";
+const SOURCES: readonly (readonly [string, string, string?])[] = [
+  ["切り替えても、相手には通知されません。", `FriendsPage.tsx`],
+  ["「見せない」にした友達には、暇がないときと同じに見えます。", `PrivacyPage.tsx`],
+  ["「今回は難しい」は相手に伝わりますが、理由は伝えません。", `TermsPage.tsx`],
+  ["断りの知らせは鳴らさず、相手のお知らせ一覧にだけ残ります。", `NotificationSettingsPage.tsx`, "断り・見送り・取り消しと、夜22時〜朝7時は鳴らさず、お知らせ一覧にだけ残します"],
+  ["募集に応じなかったことは、相手に知らせません。", `TermsPage.tsx`],
+  ["誰にも知らせません。", `RingDetailPage.tsx`],
+  ["抜けても友達はそのままです。", `RingDetailPage.tsx`],
+  ["このあと入る人とは友達になりません。", `RingDetailPage.tsx`],
+  ["30日のあいだ、作った人の一覧に残ります。", `RingDetailPage.tsx`],
+  ["「見せる」にした友達にだけ見えます。", `PrivacyPage.tsx`, "「見せる」にした友達にだけ「ここ暇」"],
+  ["初めて友達になったときは「見せる」です。", `${DOCS}requirements.md`, "初期値は「見せる」"],
+  ["友達でない人には、同じグループに入っていても見えません。", `PrivacyPage.tsx`, "友達でない人に、あなたの「ここ暇」は見えません。"],
+  ["見せるかは、友達タブの一覧のスイッチで、友達ごとに選べます。", `FriendsPage.tsx`, "右のスイッチで、自分の暇を見せるかを選べます。"],
+  ["カレンダーからは、空き／埋まりの時刻だけを受け取ります。", `PrivacyPage.tsx`],
+  ["予定のタイトル・場所・参加者は、取得も保存もしません。", `PrivacyPage.tsx`],
+  ["予定があることや予定の中身は、友達に見えません。", `CalendarSettingsPage.tsx`],
+  ["「通知の設定」で、受け取るお知らせと、この端末のプッシュ通知を確かめてください。", `NotificationSettingsPage.tsx`, "<Section title=\"受け取るお知らせ\">"],
+  ["断り・見送り・取り消しは鳴らさず、お知らせ一覧にだけ残します。", `NotificationSettingsPage.tsx`, "断り・見送り・取り消しと、夜22時〜朝7時は鳴らさず、お知らせ一覧にだけ残します"],
+  // 夜に止めるのはプッシュ通知だけ（購読のない人にはメールを送る。T-35 決めたこと6）
+  ["夜22時〜朝7時は、プッシュ通知を鳴らさず、お知らせ一覧にだけ残します。", `${API}notification/application/delivery.ts`, "夜（日本時間の22時〜7時）は鳴らさない。メールにも切り替えず、お知らせ一覧にだけ残す"],
+  ["名前・友達・ここ暇などをすぐに消します。", `PrivacyPage.tsx`],
+  ["退会は取り消せません。", `SettingsPage.tsx`],
+  ["友達の誘い・募集・予定の履歴には「退会したユーザー」と残ります。", `SettingsPage.tsx`],
+  ["これからの決まった予定は「やっぱり難しい」になり、相手に知らせます。", `SettingsPage.tsx`],
+  ["退会は、設定の「アカウント」からできます。", `SettingsPage.tsx`, "<Row to=\"/settings/account\" label=\"アカウント\" value=\"名前・アイコン・退会\" />"],
+];
+
 describe("根拠の文と食い違わない", () => {
   const source = (file: string) => readFileSync(join(import.meta.dirname, file), "utf8");
-  it.each([
-    ["FriendsPage.tsx", "切り替えても、相手には通知されません。"],
-    ["PrivacyPage.tsx", "「見せない」にした友達には、暇がないときと同じに見えます。"],
-    ["TermsPage.tsx", "「今回は難しい」は相手に伝わりますが、理由は伝えません。"],
-    ["TermsPage.tsx", "募集に応じなかったことは、相手に知らせません。"],
-    ["RingDetailPage.tsx", "抜けても友達はそのままです。このあと入る人とは友達になりません。誰にも知らせません。30日のあいだ、作った人の一覧に残ります。"],
-    ["PrivacyPage.tsx", "友達でない人に、あなたの「ここ暇」は見えません。"],
-    ["PrivacyPage.tsx", "カレンダーからは、空き／埋まりの時刻だけを受け取ります。予定のタイトル・場所・参加者は、取得も保存もしません"],
-    ["CalendarSettingsPage.tsx", "予定があることや予定の中身は、友達に見えません。"],
-    ["NotificationSettingsPage.tsx", "断り・見送り・取り消しと、夜22時〜朝7時は鳴らさず、お知らせ一覧にだけ残します"],
-    ["SettingsPage.tsx", "友達の誘い・募集・予定の履歴には「退会したユーザー」と残ります。"],
-    ["SettingsPage.tsx", "これからの決まった予定は「やっぱり難しい」になり、相手に知らせます。"],
-  ])("%s：%s", (file, text) => {
-    expect(source(file)).toContain(text);
+  const sentences = FAQS.flatMap(({ a }) => a.flatMap((line) => line.split(/(?<=。)/)));
+
+  it("答えのどの文にも、根拠が1つある（根拠のない文を足さない）", () => {
+    expect([...sentences].sort()).toEqual(SOURCES.map(([text]) => text).sort());
+  });
+
+  const rows = SOURCES.map(([text, file, original]): [string, string, string] => [text, file, original ?? text.replace(/。$/, "")]);
+  it.each(rows)("%s（%s）", (_text, file, original) => {
+    expect(source(file)).toContain(original);
   });
 });
