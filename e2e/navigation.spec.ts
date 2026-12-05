@@ -150,6 +150,20 @@ test("みんなタブを下へスクロールして誘いタブへ移り、み�
   await page.setViewportSize({ width: 390, height: 420 });
   await page.goto("/");
   await expect(page.getByRole("region", { name: "誰を誘う？" })).toBeVisible();
+  // A はここ暇が0件なので、上に1行が開く（docs/specs/T-111-zero-availability-nudge.md）。開き終わって高さが落ち着いてから測る
+  await expect(page.getByRole("region", { name: "今週のここ暇" })).toBeVisible();
+  let lastHeight = -1;
+  await expect
+    .poll(
+      async () => {
+        const height = Number(await page.evaluate("document.documentElement.scrollHeight"));
+        const settled = height === lastHeight;
+        lastHeight = height;
+        return settled;
+      },
+      { intervals: [400] },
+    )
+    .toBe(true);
   const tabs = page.getByRole("navigation", { name: "タブ" });
   await expect(tabs).not.toHaveAttribute("inert");
   await page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)");
