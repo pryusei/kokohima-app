@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../auth/tokenStore";
 import { broadcastStatusText, decideLabel, isPresetSelected, initialRange, inviteTimes, linkLabel, nextQuarter, statusText } from "../invitations/format";
-import { json, mockFetch, renderApp, tokenBody, waitForShellGone } from "../test/helpers";
+import { fakeTimersAt, json, mockFetch, passDeferredSend, renderApp, tokenBody, waitForShellGone } from "../test/helpers";
 
 // 時計は 2026-10-10T00:00:00Z（東京は土曜 09:00）
 const FRIEND_ID = "22222222-2222-4222-8222-222222222222";
@@ -377,10 +377,13 @@ describe("誘いの詳細と返答", () => {
       [`/api/v1/direct-invites/${INVITE_ID}`]: json(invite()),
       [`/api/v1/direct-invites/${INVITE_ID}/responses`]: () => new Promise<Response>((resolve) => (fail = resolve)),
     });
+    const user = fakeTimersAt("2026-10-10T00:00:00Z");
     renderApp();
-    await userEvent.click(await screen.findByRole("button", { name: "今回は難しい" }));
+    await user.click(await screen.findByRole("button", { name: "今回は難しい" }));
     expect(await screen.findByText("今回は難しいと返しました")).toBeVisible();
     expect(screen.queryByRole("button", { name: "行く" })).toBeNull();
+    // 「今回は難しい」は5秒待ってから送る（docs/specs/T-106-undo-decline.md）
+    await passDeferredSend();
     fail(new Response(null, { status: 503 }));
     expect(await screen.findByText("送れませんでした。もう一度お試しください")).toBeVisible();
     expect(await screen.findByRole("button", { name: "行く" })).toBeVisible();
@@ -494,10 +497,14 @@ describe("誘いタブと成立した予定", () => {
       "/api/v1/meetups": empty,
       "/api/v1/direct-invites": empty,
     });
+    const user = fakeTimersAt("2026-10-10T00:00:00Z");
     renderApp();
-    await userEvent.click(await screen.findByRole("button", { name: "やっぱり難しい" }));
+    await user.click(await screen.findByRole("button", { name: "やっぱり難しい" }));
     expect(await screen.findByText("やっぱり難しくなりました")).toBeVisible();
-    expect(calls.some((c) => c.url.endsWith("/cancel"))).toBe(true);
+    // 送るのは5秒後（docs/specs/T-106-undo-decline.md）
+    expect(calls.some((c) => c.url.endsWith("/cancel"))).toBe(false);
+    await passDeferredSend();
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/cancel"))).toBe(true));
   });
 });
 

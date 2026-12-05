@@ -7,6 +7,7 @@ import { keys } from "../api/keys";
 import { tokenStore } from "../auth/tokenStore";
 import { json, mockFetch, renderApp, tokenBody, type Route } from "../test/helpers";
 import { useFocusAfterAction } from "./focus";
+import { DEFERRED_SEND_MS } from "./ResultBand";
 
 // 押したボタンが消えたときのフォーカス（docs/specs/T-47-a11y.md「5.」の表）を、実際の画面で確かめる。
 // 押したときに1回だけ予約し、そのあとの描き直し（読み直し・30秒ごとの時刻）ではフォーカスを奪わない
@@ -260,12 +261,16 @@ describe("予約を使ったあとの描き直しでは、フォーカスを動�
       [`/api/v1/direct-invites/${INVITE_ID}`]: [json(invite()), json(invite({ status: "declined" })), json(invite({ status: "declined", message: "またね" }))],
       [`/api/v1/direct-invites/${INVITE_ID}/responses`]: json(invite({ status: "declined" })),
     });
+    const user = fakeAllTimers("2026-10-10T00:00:00Z");
     const queryClient = client();
     renderApp(queryClient);
     const sheet = await screen.findByRole("dialog");
-    await userEvent.click(await within(sheet).findByRole("button", { name: "今回は難しい" }));
+    await user.click(await within(sheet).findByRole("button", { name: "今回は難しい" }));
     const heading = within(sheet).getByRole("heading", { name: "あき", level: 2 });
     await waitFor(() => expect(heading).toHaveFocus());
+    // 「今回は難しい」は5秒待ってから送る（docs/specs/T-106-undo-decline.md）。送って読み直したあとも見出しのまま
+    await advance(DEFERRED_SEND_MS);
+    await waitFor(() => expect(within(sheet).getByText("今回は難しいと返しました")).toBeVisible());
     dropFocus();
     await act(() => queryClient.invalidateQueries({ queryKey: keys.invites.detail(INVITE_ID) }));
     expect(await within(sheet).findByText("またね")).toBeVisible();

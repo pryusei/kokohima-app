@@ -137,8 +137,11 @@ test("3人の予定でBが「やっぱり難しい」→ Bの「成立」から�
 
   await openReceived(b.page, a);
   await b.page.getByRole("link", { name: "決まった予定を見る" }).click();
+  // 送るのは帯の5秒のあと（docs/specs/T-106-undo-decline.md）
+  const left = b.page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/cancel"));
   await b.page.getByRole("button", { name: "やっぱり難しい" }).click();
   await expect(sheet(b.page).getByText("やっぱり難しくなりました")).toBeVisible();
+  expect((await left).ok()).toBe(true);
 
   await meetupsOf(b.page);
   await expect(b.page.getByText("これからの決まった予定はありません")).toBeVisible();
