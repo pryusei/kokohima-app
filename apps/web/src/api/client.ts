@@ -97,10 +97,13 @@ export async function apiSend<T>(
   path: string,
   body: unknown,
   schema?: ZodType<T>,
-  options: { idempotencyKey?: string } = {},
+  options: { idempotencyKey?: string; keepalive?: boolean } = {},
 ): Promise<T | undefined> {
   const headers = options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : undefined;
-  const res = await apiFetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  // keepalive：画面を閉じる間際に送るもの（5秒待ってから送る断り。docs/specs/T-106-undo-decline.md「3.」）を、閉じても最後まで送る
+  const init: RequestInit = { method, headers, body: body === undefined ? undefined : JSON.stringify(body) };
+  if (options.keepalive) init.keepalive = true;
+  const res = await apiFetch(path, init);
   if (!schema || res.status === 204) return undefined;
   return schema.parse(await res.json());
 }

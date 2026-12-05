@@ -257,7 +257,10 @@ test("B が A を誘うと、A の誘いタブの「受信」に灯りの点が�
   const segments = a.page.getByRole("navigation", { name: "誘いの一覧" });
   await expect(segments.getByRole("link", { name: /受信.*届いています/ })).toBeVisible();
   await receivedCard(a.page, b.displayName).click();
+  // 「今回は難しい」は帯の5秒のあとに送る（docs/specs/T-106-undo-decline.md）。送り終えてから開き直す
+  const declined = a.page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/responses"));
   await sheet(a.page).getByRole("button", { name: "今回は難しい" }).click();
+  await declined;
   await a.page.goto("/invites");
   await expect(segments.getByRole("link", { name: "受信", exact: true })).toBeVisible();
 });

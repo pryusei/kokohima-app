@@ -144,8 +144,12 @@ test("AがBに誘う → Bが「今回は難しい」→ Aの送信の一覧に�
   await sendFromFriendDetail(a.page, b);
 
   await openReceived(b.page, a);
+  // 「今回は難しい」は帯に「取り消す」を5秒出してから送る（docs/specs/T-106-undo-decline.md）
+  const declined = b.page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/responses"));
   await b.page.getByRole("button", { name: "今回は難しい" }).click();
   await expect(sheet(b.page).getByText("今回は難しいと返しました")).toBeVisible();
+  await expect(b.page.getByTestId("result-band")).toContainText("今回は難しいにしました");
+  expect((await declined).ok()).toBe(true);
 
   await a.page.goto("/invites?tab=sent");
   const item = a.page.getByRole("list", { name: "送信した誘い" }).getByRole("listitem").filter({ hasText: b.displayName });
@@ -161,8 +165,11 @@ test("成立した予定で「やっぱり難しい」→ 双方の「成立」�
   await openReceived(b.page, a);
   await b.page.getByRole("button", { name: "行く" }).click();
   await b.page.getByRole("link", { name: "決まった予定を見る" }).click();
+  // 送るのは帯の5秒のあと（docs/specs/T-106-undo-decline.md）
+  const cancelled = b.page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/cancel"));
   await b.page.getByRole("button", { name: "やっぱり難しい" }).click();
   await expect(sheet(b.page).getByText("やっぱり難しくなりました")).toBeVisible();
+  expect((await cancelled).ok()).toBe(true);
 
   for (const page of [a.page, b.page]) {
     await page.goto("/invites?tab=meetups");
@@ -170,6 +177,37 @@ test("成立した予定で「やっぱり難しい」→ 双方の「成立」�
   }
   await a.page.goto(inviteUrl);
   await expect(sheet(a.page).getByText("やっぱり難しくなりました")).toBeVisible();
+});
+
+test("成立した予定で「やっぱり難しい」→ 帯の「取り消す」→ 何も送らず、予定は双方に残る（T-106）", async ({ browser }) => {
+  // docs/specs/T-106-undo-decline.md「E2Eテスト」
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  await befriend(a, b);
+  await sendFromFriendDetail(a.page, b);
+  await openReceived(b.page, a);
+  await b.page.getByRole("button", { name: "行く" }).click();
+  await b.page.getByRole("link", { name: "決まった予定を見る" }).click();
+  const cancels: string[] = [];
+  b.page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/cancel")) cancels.push(r.url());
+  });
+
+  await b.page.getByRole("button", { name: "やっぱり難しい" }).click();
+  await expect(sheet(b.page).getByText("やっぱり難しくなりました")).toBeVisible();
+  const band = b.page.getByTestId("result-band");
+  await expect(band).toContainText("やっぱり難しいにしました");
+  await band.getByRole("button", { name: "取り消す" }).click();
+  await expect(band).toContainText("元に戻しました");
+  await expect(sheet(b.page).getByText("決まった", { exact: true })).toBeVisible();
+  await expect(sheet(b.page).getByRole("button", { name: "やっぱり難しい" })).toBeVisible();
+
+  // 画面を離れても（離れたら待たずに送る決まり）送らない。予定は双方に残る
+  await b.page.goto("/invites?tab=meetups");
+  await expect(b.page.getByRole("list", { name: "決まった予定" }).getByRole("listitem")).toHaveCount(1);
+  await meetupsOf(a.page);
+  await expect(a.page.getByRole("list", { name: "決まった予定" }).getByRole("listitem")).toHaveCount(1);
+  expect(cancels).toHaveLength(0);
 });
 
 test("成立の演出（T-43）：Bが「行く」で流れ、再読み込みでは流さない。Aは最初に開いた1回だけで、動きを減らす設定では止まった一枚絵", async ({ browser }) => {
