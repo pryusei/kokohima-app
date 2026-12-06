@@ -27,7 +27,11 @@ export const INVITE_SHARE_LEAD = "暇な時間だけ見せ合えるアプリ入�
  * 文は招待リンクなら INVITE_SHARE_LEAD、グループのリンクなら RING_SHARE_LEAD、誘いのリンクなら「ここどう？」（docs/specs/T-94-invite-share-preview.md 決めたこと4〜6）
  */
 export function lineShareHref(inviteUrl: string, lead = INVITE_SHARE_LEAD): string {
-  const text = `${lead}\n${withOpenExternalBrowser(inviteUrl)}`;
+  return lineTextShareHref(`${lead}\n${withOpenExternalBrowser(inviteUrl)}`);
+}
+
+/** 本文をそのまま渡す「LINEで送る」の行き先。決まった予定（docs/specs/T-116-meetup-share-line.md）は URL を付けず、文だけを送る */
+export function lineTextShareHref(text: string): string {
   return `https://line.me/R/share?text=${encodeURIComponent(text)}`;
 }
 

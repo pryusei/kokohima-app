@@ -33,7 +33,7 @@
 - 押すと、新しいタブ（`target="_blank"`、`rel="noopener noreferrer"`）で次を開く。`<a href>` で作り、JS で画面遷移しない。
   - `https://line.me/R/share?text=<encodeURIComponent(本文)>`
   - 本文：`暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓\n<LINE用の招待リンク>`（T-94 決めたこと4。`INVITE_SHARE_LEAD`）。名前・ひとことは入れない（送る本人がトークで書ける）。
-  - 誘いのリンク（T-37 決めたこと13）は、同じ `lineShareHref(url, lead)` に本文の固定の文「ここどう？」を渡す（名前・日時・ひとことは入れない）。招待リンクは引数を省く。「共有する」「LINEで送る」と注意書きの1行は、招待リンクと誘いのリンクで共通の部品（`apps/web/src/line/ShareLinkActions.tsx`。注意書きの文は呼ぶ側が渡す。T-94 決めたこと7・8）
+  - 誘いのリンク（T-37 決めたこと13）は、同じ `lineShareHref(url, lead)` に本文の固定の文「ここどう？」を渡す（名前・日時・ひとことは入れない）。招待リンクは引数を省く。「共有する」「LINEで送る」と注意書きの1行は、招待リンクと誘いのリンクで共通の部品（`apps/web/src/line/ShareLinkActions.tsx`。注意書きの文は呼ぶ側が渡す。T-94 決めたこと7・8）。決まった予定（T-116）も同じ部品を、リンクの代わりに文だけを渡して使う（「予定をLINEで送る」が副ボタン、「共有する」が文字だけ。注意書きは出さない）
 - LINE用の招待リンク：API の応答の `url`（`${APP_ORIGIN}/invite#t=<トークン>`）の、`#` の前に `?openExternalBrowser=1` を入れたもの。フロントで作る（`withOpenExternalBrowser(url)`。`URL` で解析し、`searchParams.set("openExternalBrowser", "1")` を足す。`hash` はそのまま。共有の行き先は `lineShareHref(url)`。どちらも `apps/web/src/line/line.ts`。開き直しのリンクにも `withOpenExternalBrowser` を使う）。API の `url` の形は変えない。
 - 「共有する」（Web Share API）は「LINEで送る」と同じ文を `text` に、リンクを `url` に渡す。注意書きは「あとで作り直せます。」（T-94 決めたこと4・7）。
 - グループのリンクのシート（T-38・T-68）も同じ形で「LINEで送る」を出す。本文は `暇な時間だけ見せ合えるアプリでグループ作った。予定の中身は見えないよ。ここから入れる↓\n<LINE用のグループのリンク>`（`lineShareHref(url, RING_SHARE_LEAD)`。T-94 決めたこと5）。受け口 `/ring` の「ブラウザで開き直す」は `/ring?openExternalBrowser=1#t=<トークン>`。
@@ -95,7 +95,7 @@
 ## スコープ外
 - LINEの公式アカウントからお知らせを受け取ること（T-28b）
 - LINEでのログイン、LINEのAPI、LIFF、リッチメニュー
-- 誘い・募集・予定のURLをLINEで送るボタン（宛先はアプリの友達で、お知らせで届くため）
+- 誘い・募集・予定のURLをLINEで送るボタン（宛先はアプリの友達で、お知らせで届くため）。決まった予定は、URL を付けずに日時とエリアだけの文を送る「予定をLINEで送る」を T-116 で足した（docs/specs/T-116-meetup-share-line.md。`ShareLinkActions` に文だけを送る形と `lineTextShareHref` を足した）
 - LINE以外のアプリ内ブラウザ（Instagram・X など）の見分けと帯（T-82 で、X・Instagram・TikTok・Facebook に広げた。docs/specs/T-82-landing-3sec.md「振る舞い 4.」。YouTube は T-101。docs/specs/T-101-youtube-inapp.md）
 
 ## 確認事項（合意前に解消する）
@@ -117,3 +117,4 @@
 | 2026-12-05 | 招待リンク・グループのリンクの本文の文と、「共有する」に同じ文を渡すこと、注意書きを T-94 に合わせた | T-94（docs/specs/T-94-invite-share-preview.md。Issue #359） |
 | 2026-12-05 | 招待リンクのシートで「共有する」「LINEで送る」を押したあとに、友達が来たらお知らせを受け取るかを聞くようにした | T-97（docs/specs/T-97-notify-inviter.md） |
 | 2026-12-05 | スコープ外の行に、YouTube の帯（T-101）を書き足した | T-101 実装PR（docs/specs/T-101-youtube-inapp.md） |
+| 2026-12-05 | 決まった予定の「予定をLINEで送る」（URL なしの文だけ）を、同じ部品で出せるようにした。スコープ外の「予定のURLを送るボタン」に注記 | T-116 実装PR（docs/specs/T-116-meetup-share-line.md） |
