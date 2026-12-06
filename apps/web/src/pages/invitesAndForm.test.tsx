@@ -190,7 +190,8 @@ describe("「3.」自分の募集の後ろのタブ", () => {
       });
       const view = renderApp();
       const sheet = await screen.findByRole("dialog");
-      await within(sheet).findByText(/11:00|19:00|10\/11/);
+      // 読み込んだ募集の時間が出るまで待つ（締め切りの行「… 10/11（日） 19:00 まで」とは別の要素。T-108）
+      await within(sheet).findByText("10/11（日） 19:00〜21:00");
       await userEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
       await waitFor(() => expect(window.location.pathname + window.location.search).toBe(expected));
       view.unmount();

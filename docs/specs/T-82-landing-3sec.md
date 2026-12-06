@@ -54,8 +54,8 @@ TikTok などの短い動画から、スマートフォンのアプリ内ブラ�
 - 「決まったら、予定に。」の場面は外す（3つめの1行に移したため）。
 
 ### 4. アプリ内ブラウザの帯（決めたこと4）
-- 見分け：`packages/shared/src/inAppBrowser.ts`（T-85 の Worker でも使うため）に `inAppBrowserOf(userAgent)` を置き、`"line" | "tiktok" | "instagram" | "x" | "facebook" | null` を返す。Instagram の UA に Facebook の目印が入ることがあるので、Instagram を Facebook より先に見る。UA の目印：LINE は今のまま「 Line/」、TikTok は「BytedanceWebview」か「musical_ly」、Instagram は「Instagram」、Facebook は「FBAN」か「FBAV」、X は「Twitter」。
-- 出す場所：今 `LineBrowserNotice` を出している4つ（ログインの画面・招待の受け口・輪の受け口・ここどう？の受け口（T-37））。それぞれ今と同じ条件（未ログイン・トークンを読めたときなど）。帯は `apps/web/src/line/InAppBrowserNotice.tsx`。LINE のときは今の帯のまま。ほかのアプリのときは「〇〇の中で開いています。Googleでログインするときは、ブラウザで開き直してください。」と「右上（または右下）のメニューから［ブラウザで開く］を選んでください。」。LINE の `openExternalBrowser=1` のような開き直しのリンクはないので、ボタンは出さない。
+- 見分け：`packages/shared/src/inAppBrowser.ts`（T-85 の Worker でも使うため）に `inAppBrowserOf(userAgent)` を置き、`"line" | "tiktok" | "instagram" | "x" | "facebook" | "youtube" | null` を返す（`youtube` は T-101。docs/specs/T-101-youtube-inapp.md）。Instagram の UA に Facebook の目印が入ることがあるので、Instagram を Facebook より先に見る。UA の目印：LINE は今のまま「 Line/」、TikTok は「BytedanceWebview」か「musical_ly」、Instagram は「Instagram」、Facebook は「FBAN」か「FBAV」、X は「Twitter」、YouTube は「com.google.ios.youtube」（iOS だけ。T-101 決めたこと2）。
+- 出す場所：今 `LineBrowserNotice` を出している4つ（ログインの画面・招待の受け口・輪の受け口・ここどう？の受け口（T-37））。それぞれ今と同じ条件（未ログイン・トークンを読めたときなど）。帯は `apps/web/src/line/InAppBrowserNotice.tsx`。LINE のときは今の帯のまま。ほかのアプリのときは「〇〇の中で開いています。Googleでログインするときは、ブラウザで開き直してください。」と「右上（または右下）のメニューから［ブラウザで開く］を選んでください。」。YouTube のときだけは、T-101 決めたこと3の1文。LINE の `openExternalBrowser=1` のような開き直しのリンクはないので、ボタンは出さない。
 - 帯の文は仮。「LINEでログイン」「Googleでログイン」が TikTok などのアプリ内ブラウザで通るかは、オーナーが実機で確かめる（確認事項1）。結果が出るまでは上の仮の文で実装し、通ると分かったら帯に「『LINEでログイン』なら、このまま続けられます。」を足す。
 - 色：静かな案内（`bg-surface-sunken`）。赤やエラー色を使わない。
 
@@ -112,3 +112,4 @@ TikTok などの短い動画から、スマートフォンのアプリ内ブラ�
 | 2026-12-01 | 決めたこと4を実装した（実装PR）。見分けの関数の置き場所を `packages/shared/src/inAppBrowser.ts` に直し、帯を出す場所にここどう？の受け口（T-37）を足した | T-85 の Worker でも使うため。T-37 で帯の場所が4つになったため |
 | 2026-12-01 | 決めたこと6（OGP）を T-87 で実装した。画像は `og.jpg`（JPEG）にし、本番と同じ形で撮った。canonical も足し、`landingProblems` は本番のオリジンを外とみないようにした。テストは `apps/web/src/landingOgp.test.ts` | T-87 実装PR |
 | 2026-12-05 | 最初の1画面の文言は T-91 が正、と頭に書いた | T-91 |
+| 2026-12-05 | 「4.」の見分けと帯に YouTube（iOS）を足した。文は T-101 決めたこと3 | T-101 実装PR（docs/specs/T-101-youtube-inapp.md） |

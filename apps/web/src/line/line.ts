@@ -17,10 +17,16 @@ export function withOpenExternalBrowser(url: string): string {
 }
 
 /**
- * 「LINEで送る」の行き先。本文は固定の文とリンクだけ（名前・ひとことは入れない）。
- * 文は招待リンクなら「ここ暇で友達になろう」、グループのリンクなら「ここ暇のグループに入ってね」（docs/specs/T-38-ring-link.md「振る舞い 8.」、T-68）
+ * 招待リンクを送るときの本文の固定の文（「LINEで送る」と「共有する」で同じ。docs/specs/T-94-invite-share-preview.md 決めたこと4）。
+ * 受け取った人に、何のアプリで、何が見えないかが伝わる文にする。名前・ひとことは入れない
  */
-export function lineShareHref(inviteUrl: string, lead = "ここ暇で友達になろう"): string {
+export const INVITE_SHARE_LEAD = "暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓";
+
+/**
+ * 「LINEで送る」の行き先。本文は固定の文とリンクだけ（名前・ひとことは入れない）。
+ * 文は招待リンクなら INVITE_SHARE_LEAD、グループのリンクなら RING_SHARE_LEAD、誘いのリンクなら「ここどう？」（docs/specs/T-94-invite-share-preview.md 決めたこと4〜6）
+ */
+export function lineShareHref(inviteUrl: string, lead = INVITE_SHARE_LEAD): string {
   const text = `${lead}\n${withOpenExternalBrowser(inviteUrl)}`;
   return `https://line.me/R/share?text=${encodeURIComponent(text)}`;
 }

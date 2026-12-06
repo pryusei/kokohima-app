@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import {
+  broadcastDeadlineText,
   broadcastStatusText,
   broadcastStatusTone,
   formatRange,
@@ -120,6 +121,7 @@ function ReceivedBroadcastItem({ b }: { b: Broadcast }) {
       title={`${honorificOf(b.owner)}の募集`}
       subtitle="暇な人いる？"
       when={formatRange(b)}
+      whenNote={broadcastDeadlineText(b)}
       note={b.message}
       status={broadcastStatusText(b)}
       tone={broadcastStatusTone(b)}
@@ -223,6 +225,7 @@ function OwnBroadcastList() {
                 title="暇な人いる？"
                 subtitle="自分の募集"
                 when={formatRange(b)}
+                whenNote={broadcastDeadlineText(b)}
                 note={b.message}
                 status={broadcastStatusText(b)}
                 tone={broadcastStatusTone(b)}

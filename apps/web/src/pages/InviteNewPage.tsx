@@ -39,8 +39,13 @@ import { wishQuery } from "../wish/queries";
 const MINUTE_MS = 60 * 1000;
 /** 「相手」の「まだ使っていない人（リンクで送る）」の値（docs/specs/T-37-invite-from-invitation.md「5.」）。友達の ID（UUID）とは重ならない */
 const LINK_RECIPIENT = "link";
-/** 誘いのリンクの「LINEで送る」の本文の文（名前・日時・ひとことは入れない。docs/specs/T-37-invite-from-invitation.md 決めたこと13） */
+/**
+ * 誘いのリンクの「共有する」「LINEで送る」の本文の文（名前・日時・ひとことは入れない。docs/specs/T-37-invite-from-invitation.md 決めたこと13）。
+ * 招待リンクの文（T-94）にはそろえない（日時を決めた1回の誘いなので。docs/specs/T-94-invite-share-preview.md 決めたこと6）
+ */
 const LINK_INVITE_SHARE_LEAD = "ここどう？";
+/** 共有のボタンの下の1行（docs/specs/T-94-invite-share-preview.md 決めたこと8） */
+const LINK_INVITE_SHARE_NOTE = "返事の期限まで、最初に返事した1人が使えます。";
 
 type Initial = { friendId: string; date: string; start: string; end: string; area: string; message: string; url: string };
 
@@ -225,7 +230,7 @@ function InviteForm({ initial }: { initial: Initial }) {
           「ここどう？」のリンクを作りました
         </p>
         <p className="tabular-nums text-ink-muted">{formatRange(createdLink)}</p>
-        <ShareLinkActions url={createdLink.shareUrl} lead={LINK_INVITE_SHARE_LEAD} shareRef={shareButton} />
+        <ShareLinkActions url={createdLink.shareUrl} lead={LINK_INVITE_SHARE_LEAD} note={LINK_INVITE_SHARE_NOTE} shareRef={shareButton} />
       </div>
     );
   }
