@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
 import { signatureOf, useIdempotencyKey } from "../api/idempotency";
 import { keys } from "../api/keys";
-import { broadcastStatusText, broadcastStatusTone, formatRange } from "../invitations/format";
+import { broadcastDeadlineText, broadcastStatusText, broadcastStatusTone, formatRange } from "../invitations/format";
 import { MeetMoment, useMeetMoment } from "../invitations/MeetMoment";
 import { broadcastQuery } from "../invitations/queries";
 import { MeetupCalendarActions } from "../calendar/MeetupCalendarActions";
@@ -134,6 +134,7 @@ export function BroadcastDetailPage({ broadcastId }: { broadcastId: string }) {
   const b = broadcast.data;
   const owner = b?.direction === "received" ? nameOfProfile(b.owner) : null;
   const ownerNamed = b?.direction === "received" ? honorificOf(b.owner) : null;
+  const deadline = b ? broadcastDeadlineText(b) : null;
 
   return (
     <SheetScreen
@@ -194,6 +195,13 @@ export function BroadcastDetailPage({ broadcastId }: { broadcastId: string }) {
             <div className="flex flex-col gap-1">
               <p className="text-xl font-bold tabular-nums">{formatRange(b)}</p>
               {b.area && <p className="text-ink-muted">エリア：{b.area}</p>}
+            </div>
+          )}
+          {deadline && (
+            // 締め切り（docs/specs/T-108-broadcast-deadline.md「1.」）。募集した人には、決めないまま過ぎたときのことも添える
+            <div className="flex flex-col gap-1">
+              <p className={b.direction === "sent" ? "font-bold tabular-nums" : "text-ink-muted tabular-nums"}>{deadline}</p>
+              {b.direction === "sent" && <Note>過ぎると、応じた人には「締め切りました」と出ます</Note>}
             </div>
           )}
           {b.message && <p className="whitespace-pre-wrap">{b.message}</p>}
