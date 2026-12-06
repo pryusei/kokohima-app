@@ -79,9 +79,14 @@ describe("募集の作成", () => {
       [`/api/v1/broadcasts/${ID}`]: json(broadcast()),
     });
     renderApp();
-    const list = await screen.findByRole("list", { name: "宛先" });
+    // 宛先は「全員（3人）」の1行に畳まれていて、「変える」で一覧を開く（docs/specs/T-115-wording.md「4.」）
+    expect(await screen.findByText("全員（3人）")).toBeVisible();
+    expect(screen.queryByRole("list", { name: "宛先" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "宛先を変える" }));
+    const list = screen.getByRole("list", { name: "宛先" });
     expect(within(list).getAllByRole("checkbox").every((c) => (c as HTMLInputElement).checked)).toBe(true);
     await userEvent.click(within(list).getByLabelText("友3"));
+    expect(screen.getByText("2人")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "募集する" }));
     await waitFor(() => expect(window.location.pathname).toBe(`/broadcasts/${ID}`));
     const post = calls.find((c) => c.url === "/api/v1/broadcasts" && c.init.method === "POST");
@@ -104,7 +109,7 @@ describe("募集の作成", () => {
       }),
     });
     renderApp();
-    await screen.findByRole("list", { name: "宛先" });
+    await screen.findByRole("button", { name: "宛先を変える" });
     const chip = (name: string) => screen.getByRole("button", { name });
     // 初めは次の時間帯プリセット（昼）が選ばれている（docs/specs/T-66-invites-and-form.md「6.」）
     expect(chip("昼")).toHaveAttribute("aria-pressed", "true");
@@ -126,7 +131,7 @@ describe("募集の作成", () => {
       [`/api/v1/broadcasts/${ID}`]: json(broadcast()),
     });
     renderApp();
-    await screen.findByRole("list", { name: "宛先" });
+    await screen.findByRole("button", { name: "宛先を変える" });
     await userEvent.click(screen.getByRole("button", { name: "募集する" }));
     const done = await screen.findByRole("button", { name: "募りました" });
     expect(done).toHaveTextContent("✓募りました");
@@ -141,14 +146,17 @@ describe("募集の作成", () => {
     newPage("", many);
     renderApp();
     expect(await screen.findByText("一度に送れるのは100人までです")).toBeVisible();
-    expect(screen.getByText("宛先（100人）")).toBeVisible();
+    // 全員ではないので「全員」とは出さない
+    expect(screen.getByText("100人")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "宛先を変える" }));
     expect(screen.getByLabelText("友101")).not.toBeChecked();
   });
 
   it("宛先が1人だと送れない", async () => {
     newPage("", [friend(1), friend(2)]);
     renderApp();
-    await userEvent.click(await screen.findByLabelText("友2"));
+    await userEvent.click(await screen.findByRole("button", { name: "宛先を変える" }));
+    await userEvent.click(screen.getByLabelText("友2"));
     expect(screen.getByRole("button", { name: "募集する" })).toBeDisabled();
     expect(screen.getByText(/2人以上を選んでください/)).toBeVisible();
   });
@@ -176,6 +184,50 @@ describe("募集の作成", () => {
     expect(screen.getByLabelText("エリア（任意）")).toHaveValue("渋谷");
     expect(screen.getByLabelText("ひとこと（任意）")).toHaveValue("ごはん");
     expect(screen.getByLabelText("開始", { exact: true })).toHaveValue("");
+  });
+});
+
+describe("募集の作成の長さ（docs/specs/T-115-wording.md「4.」）", () => {
+  it("宛先は1行に畳み、開いた一覧は内側でスクロールしない。開いたら閉じない", async () => {
+    newPage("", [friend(1), friend(2)]);
+    renderApp();
+    const change = await screen.findByRole("button", { name: "宛先を変える" });
+    expect(change).toHaveTextContent("変える ›");
+    expect(screen.getByText("全員（2人）")).toBeVisible();
+    await userEvent.click(change);
+    const list = screen.getByRole("list", { name: "宛先" });
+    expect(list.className).not.toMatch(/overflow-y-auto|max-h-/);
+    expect(screen.queryByRole("button", { name: "宛先を変える" })).toBeNull();
+    // 全員を外しても一覧は開いたまま
+    for (const name of ["友1", "友2"]) await userEvent.click(within(list).getByLabelText(name));
+    expect(screen.getByText("0人")).toBeVisible();
+    expect(screen.getByRole("list", { name: "宛先" })).toBeVisible();
+  });
+
+  it("エリア・ひとこと・リンクは「＋ 場所やひとことを足す」に畳み、押すと出る", async () => {
+    newPage("", [friend(1), friend(2)]);
+    renderApp();
+    const more = await screen.findByRole("button", { name: "＋ 場所やひとことを足す" });
+    expect(screen.queryByLabelText("エリア（任意）")).toBeNull();
+    await userEvent.click(more);
+    expect(screen.getByLabelText("エリア（任意）")).toBeVisible();
+    expect(screen.getByLabelText("ひとこと（任意）")).toBeVisible();
+    expect(screen.getByLabelText("リンク（任意）")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "＋ 場所やひとことを足す" })).toBeNull();
+  });
+
+  it("再募集で宛先が2人に満たないときは、一覧とエリア・ひとことを開いて始める", async () => {
+    const past = broadcast({
+      status: "expired",
+      message: "ごはん",
+      recipients: [friend(1), friend(5)].map(({ id, displayName, avatarUrl }) => ({ id, displayName, avatarUrl, withdrawn: false })),
+    });
+    newPage(`?from=${ID}`, [friend(1), friend(2)], { [`/api/v1/broadcasts/${ID}`]: json(past) });
+    renderApp();
+    expect(await screen.findByRole("list", { name: "宛先" })).toBeVisible();
+    expect(screen.getByText("1人")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "宛先を変える" })).toBeNull();
+    expect(screen.getByLabelText("ひとこと（任意）")).toHaveValue("ごはん");
   });
 });
 

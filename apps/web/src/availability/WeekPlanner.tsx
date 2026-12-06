@@ -282,7 +282,7 @@ function Legend({ calendar }: { calendar: boolean }) {
       {calendar && (
         <span className="flex items-center gap-1">
           <span className="inline-block size-1.5 rounded-full bg-meet" />
-          カレンダーで空き
+          カレンダーの空き
         </span>
       )}
     </p>
@@ -643,7 +643,7 @@ export function WeekPlanner() {
           <Link to="/settings/calendar" className="text-link underline">
             設定
           </Link>
-          からもう一度連携すると、空いている時間に点が付きます
+          からもう一度連携すると、カレンダーの空きに点が付きます
         </Note>
       )}
       {calendar.unavailable && <Note>カレンダーを読み込めませんでした</Note>}

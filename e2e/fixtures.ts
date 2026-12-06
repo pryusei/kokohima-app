@@ -81,7 +81,7 @@ export function dateLabel(date: string) {
 
 /**
  * ここ暇タブの週の帯のマス（docs/specs/T-55-availability-week-grid.md）。名前は「11/25（水） 夜 …」（時間帯の部分は行の今の名前。T-41）で始まり、
- * 続きに状態（ここ暇・くり返しのここ暇・カレンダーで空き）と押すと何が起きるかが入る
+ * 続きに状態（ここ暇・くり返しのここ暇・カレンダーの空き）と押すと何が起きるかが入る
  */
 export const availabilityCell = (page: Page, date: string, preset: string) =>
   page.getByRole("button", { name: new RegExp(`^${dateLabel(date)} ${preset} `) });
@@ -144,7 +144,7 @@ export async function openExtras(scope: Page | Locator) {
   if (await more.isVisible()) await more.click();
 }
 
-/** 誘いタブの「受信」（届いた誘いと受け取った募集。docs/specs/T-66-invites-and-form.md「1.」）で、text を含むカード */
+/** 誘いタブの「届いた」（届いた誘いと受け取った募集。docs/specs/T-66-invites-and-form.md「1.」）で、text を含むカード */
 export function receivedCard(page: Page, text: string) {
   return page.getByRole("main").getByRole("link").filter({ hasText: text });
 }

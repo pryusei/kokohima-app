@@ -219,8 +219,8 @@ describe("2. 誘いタブの空の一覧", () => {
   };
 
   it.each([
-    ["受信", "received", "まだ誘いは届いていません"],
-    ["送信", "sent", "まだ誘っていません"],
+    ["届いた", "received", "まだ誘いは届いていません"],
+    ["送った", "sent", "まだ誘っていません"],
     ["決まった", "meetups", "これからの決まった予定はありません"],
   ])("%s：空の状態の下に「みんなのここ暇を見る ›」。押すと「みんな」へ", async (_name, tab, title) => {
     openTab(tab);
@@ -242,7 +242,7 @@ describe("2. 誘いタブの空の一覧", () => {
       "/api/v1/link-invites": empty,
     });
     renderApp();
-    await screen.findByRole("list", { name: "送信した誘い" });
+    await screen.findByRole("list", { name: "送った誘い" });
     expect(screen.queryByRole("link", { name: "みんなのここ暇を見る" })).toBeNull();
   });
 });

@@ -94,10 +94,10 @@ describe("問いと答え", () => {
     expect(answerOf(QUESTIONS[4] as string)).toHaveTextContent("予定のタイトル・場所・参加者は、取得も保存もしません。");
   });
 
-  it("「知らせが届かないときは？」から通知の設定へ移れる", async () => {
+  it("「知らせが届かないときは？」からお知らせの設定へ移れる", async () => {
     openFaq();
     const item = (await screen.findByRole("heading", { name: "知らせが届かないときは？", level: 2 })).closest("li") as HTMLElement;
-    expect(within(item).getByRole("link", { name: "通知の設定へ" })).toHaveAttribute("href", "/settings/notifications");
+    expect(within(item).getByRole("link", { name: "お知らせの設定へ" })).toHaveAttribute("href", "/settings/notifications");
   });
 
   it("API は画面の枠（ログイン・名前の確かめ・ナビの未読の数）の分だけで、よくある質問のために何も読まない", async () => {
@@ -145,7 +145,7 @@ const SOURCES: readonly (readonly [string, string, string?])[] = [
   ["カレンダーからは、空き／埋まりの時刻だけを受け取ります。", `PrivacyPage.tsx`],
   ["予定のタイトル・場所・参加者は、取得も保存もしません。", `PrivacyPage.tsx`],
   ["予定があることや予定の中身は、友達に見えません。", `CalendarSettingsPage.tsx`],
-  ["「通知の設定」で、受け取るお知らせと、この端末のプッシュ通知を確かめてください。", `NotificationSettingsPage.tsx`, "<Section title=\"受け取るお知らせ\">"],
+  ["「お知らせの設定」で、受け取るお知らせと、この端末のプッシュ通知を確かめてください。", `NotificationSettingsPage.tsx`, "<Section title=\"受け取るお知らせ\">"],
   ["断り・見送り・取り消しは鳴らさず、お知らせ一覧にだけ残します。", `NotificationSettingsPage.tsx`, "断り・見送り・取り消しと、夜22時〜朝7時は鳴らさず、お知らせ一覧にだけ残します"],
   // 夜に止めるのはプッシュ通知だけ（購読のない人にはメールを送る。T-35 決めたこと6）
   ["夜22時〜朝7時は、プッシュ通知を鳴らさず、お知らせ一覧にだけ残します。", `${API}notification/application/delivery.ts`, "夜（日本時間の22時〜7時）は鳴らさない。メールにも切り替えず、お知らせ一覧にだけ残す"],

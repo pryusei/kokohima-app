@@ -35,6 +35,7 @@ import { ringFriendIds, ringListQuery, ringMembersQuery } from "../rings/queries
 
 // 募集の作成（docs/specs/T-05-broadcast.md「画面」、キャンバス「11 募集の作成」）。後ろに「みんな」を出したシートで開く。「もう一度募集する」は ?from=<募集のID> で開く
 // 宛先の上のグループのチップで、グループの友達をまとめて選ぶ。?ring=<id> で開くと、そのグループの友達を選んだ状態（docs/specs/T-68-ring-group.md「5.」）
+// 宛先は「全員（2人）」の1行に畳み、「変える」で一覧を開く。エリア・ひとこと・リンクは誘うフォームと同じく畳む（docs/specs/T-115-wording.md「4.」）
 
 const MINUTE_MS = 60 * 1000;
 
@@ -147,6 +148,10 @@ function BroadcastForm({ friends, initial, ringChoices }: { friends: Friend[]; i
   const [message, setMessage] = useState(initial.message);
   const [url, setUrl] = useState(initial.url);
   const [expiresIn, setExpiresIn] = useState<ExpiresIn>("until_start");
+  // 宛先の一覧は畳んで始める。初めから2人に満たないとき（再募集で友達が減ったなど）は開いて始める。開いたあとは閉じない
+  const [recipientsOpen, setRecipientsOpen] = useState(initial.recipientIds.length < BROADCAST_MIN_RECIPIENTS);
+  // エリア・ひとこと・リンクは畳む。値が入って開いたとき（再募集・行きたい）は開いた状態で始め、開いたあとは閉じない
+  const [extrasOpen, setExtrasOpen] = useState(initial.area !== "" || initial.message !== "" || initial.url !== "");
   const presets = useQuery(presetsQuery());
   const range = date && start && end ? rangeOf(date, start, end) : null;
   const validRange =
@@ -203,26 +208,39 @@ function BroadcastForm({ friends, initial, ringChoices }: { friends: Friend[]; i
       }}
     >
       <fieldset className="flex flex-col gap-1">
-        <legend className="text-xs font-bold text-ink-muted">宛先（{recipientIds.length}人）</legend>
+        <legend className="text-xs font-bold text-ink-muted">宛先</legend>
         <RingChips choices={ringChoices} recipientIds={recipientIds} onChange={setRecipientIds} />
         {friends.length > BROADCAST_MAX_RECIPIENTS && (
           <p className="text-s text-ink-muted">一度に送れるのは100人までです</p>
         )}
-        <ul aria-label="宛先" className="flex max-h-56 flex-col overflow-y-auto rounded-l border border-line px-3">
-          {friends.map((f) => (
-            <li key={f.id}>
-              <label className="flex min-h-11 items-center gap-2 border-b border-line last:border-b-0">
-                <input
-                  className="size-5 accent-action"
-                  type="checkbox"
-                  checked={recipientIds.includes(f.id)}
-                  onChange={(e) => toggle(f.id, e.target.checked)}
-                />
-                {displayNameOf(f.displayName)}
-              </label>
-            </li>
-          ))}
-        </ul>
+        <div className="flex min-h-11 items-center gap-2">
+          <span className="font-bold">
+            {friends.length > 0 && recipientIds.length === friends.length ? `全員（${recipientIds.length}人）` : `${recipientIds.length}人`}
+          </span>
+          {!recipientsOpen && (
+            <button type="button" aria-label="宛先を変える" className="min-h-11 text-link" onClick={() => setRecipientsOpen(true)}>
+              変える<span aria-hidden="true"> ›</span>
+            </button>
+          )}
+        </div>
+        {/* 開いた一覧は内側でスクロールさせない（画面ごとスクロールする） */}
+        {recipientsOpen && (
+          <ul aria-label="宛先" className="flex flex-col rounded-l border border-line px-3">
+            {friends.map((f) => (
+              <li key={f.id}>
+                <label className="flex min-h-11 items-center gap-2 border-b border-line last:border-b-0">
+                  <input
+                    className="size-5 accent-action"
+                    type="checkbox"
+                    checked={recipientIds.includes(f.id)}
+                    onChange={(e) => toggle(f.id, e.target.checked)}
+                  />
+                  {displayNameOf(f.displayName)}
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
         {!enoughRecipients && <p className="text-s text-ink-muted">2人以上を選んでください（1人なら個別に誘えます）</p>}
       </fieldset>
       <DatePicker today={today()} value={date} onChange={setDate} />
@@ -244,18 +262,26 @@ function BroadcastForm({ friends, initial, ringChoices }: { friends: Friend[]; i
           <input className={inputClass} type="time" step={900} value={end} onChange={(e) => setEnd(e.target.value)} />
         </label>
       </div>
-      <label className={labelClass}>
-        エリア（任意）
-        <input className={inputClass} value={area} onChange={(e) => setArea(e.target.value)} />
-      </label>
-      <label className={labelClass}>
-        ひとこと（任意）
-        <textarea className={textareaShortClass} value={message} onChange={(e) => setMessage(e.target.value)} />
-      </label>
-      <label className={labelClass}>
-        リンク（任意）
-        <input type="url" className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} />
-      </label>
+      {extrasOpen ? (
+        <>
+          <label className={labelClass}>
+            エリア（任意）
+            <input className={inputClass} value={area} onChange={(e) => setArea(e.target.value)} />
+          </label>
+          <label className={labelClass}>
+            ひとこと（任意）
+            <textarea className={textareaShortClass} value={message} onChange={(e) => setMessage(e.target.value)} />
+          </label>
+          <label className={labelClass}>
+            リンク（任意）
+            <input type="url" className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} />
+          </label>
+        </>
+      ) : (
+        <button type="button" className="min-h-11 self-start font-bold text-ink" onClick={() => setExtrasOpen(true)}>
+          ＋ 場所やひとことを足す
+        </button>
+      )}
       <label className={labelClass}>
         返事の期限
         <select className={inputClass} value={expiresIn} onChange={(e) => setExpiresIn(e.target.value as ExpiresIn)}>
