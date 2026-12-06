@@ -197,19 +197,19 @@ export function EveryonePage({ search = "" }: { search?: string }) {
   return (
     <TabScreen title="みんな">
       {friends.data?.length === 0 ? (
-        // 友達が0人：「友達を招待する」と、その下の副ボタン「ここどう？とリンクで誘う」（T-37 決めたこと11）だけを出す
-        // （顔の列・募るボタン・ここ暇の一覧は出さない）
+        // 友達が0人：主のボタン「友達にリンクを送る（LINEなど）」と、その下の文字のリンク「ここどう？とリンクで誘う」だけを出す
+        // （顔の列・募るボタン・ここ暇の一覧は出さない。docs/specs/T-93-first-step.md 決めたこと6・#348 R2）
         <EmptyState
-          title="まだ友達はいません"
-          description="友達を招待すると、ここに暇な時間が並びます"
+          title="まずは1人だけ、暇を共有してみよう"
+          description="まだ誰もいません。よく遊ぶ友達にリンクを送っておくと、暇が重なった時だけ静かにわかります。"
           action={
-            <div className="flex flex-col items-center gap-3">
+            <div className="flex flex-col items-center gap-1">
               <Button variant="primary" onClick={() => setInviting(true)}>
-                友達を招待する
+                友達にリンクを送る（LINEなど）
               </Button>
-              <ButtonLink to="/invites/new?link=1" variant="secondary">
+              <Link to="/invites/new?link=1" className="flex min-h-11 items-center text-s text-link underline">
                 ここどう？とリンクで誘う
-              </ButtonLink>
+              </Link>
             </div>
           }
         />
