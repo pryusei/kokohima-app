@@ -13,7 +13,11 @@ export const UNDO_TOAST_MS = 6000;
 /** 文だけのものを出しておく長さ */
 export const RESULT_BAND_MS = 3500;
 
-export type BandMessage = { text: string; undo?: () => void };
+/**
+ * undo：「取り消す」。action：「取り消す」の前に並べるもう1つの操作（週の帯の「毎週この時間にする」。docs/specs/T-109-recurrence-multi-weekday.md「2.」）。
+ * action は undo と一緒にだけ使う（出しておく長さは「取り消す」があるものと同じ）
+ */
+export type BandMessage = { text: string; undo?: () => void; action?: { label: string; run: () => void } };
 type Shown = BandMessage & { id: number };
 
 type Show = (message: BandMessage) => void;
@@ -108,6 +112,14 @@ function ResultBand({ registerRef, dismissRef }: { registerRef: RefObject<Show>;
   }, [id]);
 
   const used = message !== null && usedId === message.id;
+  // 帯の操作（「取り消す」「毎週この時間にする」）は、どちらか1つを一度だけ（続けて押しても2回送らない）
+  const press = (run: (() => void) | undefined) => {
+    if (used || !message) return;
+    setUsedId(message.id);
+    setHeld(false);
+    refocus.current = true;
+    run?.();
+  };
   return createPortal(
     <div
       ref={box}
@@ -121,32 +133,38 @@ function ResultBand({ registerRef, dismissRef }: { registerRef: RefObject<Show>;
           key={message.id}
           ref={ref}
           data-exiting={exiting ? "" : undefined}
-          className="kh-fade-exit pointer-events-auto mx-auto flex max-w-md animate-kh-rise items-center justify-between gap-2 rounded-l bg-ink py-1 pr-1 pl-4 text-s text-surface shadow-float lg:mx-0"
+          className={`kh-fade-exit pointer-events-auto mx-auto flex max-w-md animate-kh-rise items-center justify-between gap-x-2 rounded-l bg-ink py-1 pr-1 pl-4 text-s text-surface shadow-float lg:mx-0 ${
+            message.action ? "flex-wrap" : ""
+          }`}
           onPointerEnter={() => setHeld(true)}
           onPointerLeave={() => setHeld(false)}
           onFocus={() => setHeld(true)}
           onBlur={() => setHeld(false)}
         >
-          <span className="min-h-11 content-center">{message.text}</span>
-          {message.undo && (
-            <button
-              type="button"
-              aria-disabled={used || undefined}
-              className="min-h-11 shrink-0 rounded-m px-3 font-bold text-surface underline underline-offset-4"
-              onClick={() => {
-                if (used) return;
-                setUsedId(message.id);
-                setHeld(false);
-                refocus.current = true;
-                message.undo?.();
-              }}
-            >
-              取り消す
-            </button>
+          <span className={`min-h-11 content-center ${message.action ? "basis-full" : ""}`}>{message.text}</span>
+          {(message.action || message.undo) && (
+            /* 2つあるときは、一文を1行めに置き、ボタンを2行めの右に並べる（390px で一文とボタン2つが1行に入らないため） */
+            <span className="ml-auto flex shrink-0 gap-1">
+              {message.action && <BandButton label={message.action.label} used={used} onPress={() => press(message.action?.run)} />}
+              {message.undo && <BandButton label="取り消す" used={used} onPress={() => press(message.undo)} />}
+            </span>
           )}
         </div>
       )}
     </div>,
     document.body,
+  );
+}
+
+function BandButton({ label, used, onPress }: { label: string; used: boolean; onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-disabled={used || undefined}
+      className="min-h-11 shrink-0 rounded-m px-3 font-bold text-surface underline underline-offset-4"
+      onClick={onPress}
+    >
+      {label}
+    </button>
   );
 }

@@ -13,6 +13,7 @@
     "deploy:prod": "pnpm --filter web build && pnpm run check:release && node scripts/check-wrangler-config.mjs --deploy && node scripts/check-web-dist.mjs --deploy && wrangler deploy --dry-run --env prod --outdir dist && node scripts/check-api-dist.mjs && wrangler deploy --env prod",
     "db:migrate:prod": "wrangler d1 migrations apply DB --remote --env prod",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "kpi:cohort": "node scripts/kpi-cohort.mjs",
     "cf-typegen": "wrangler types",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

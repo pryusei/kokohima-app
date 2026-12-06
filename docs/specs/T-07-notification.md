@@ -6,7 +6,7 @@
 
 ## 概要
 各コンテキストが outbox に書いたイベントから、受け取り手ごとの「お知らせ」を作る。通知の中身はアプリのお知らせ一覧でだけ読む。
-- Webプッシュは、RFC 8291 で暗号化した中身（種類に応じた文。本人が選んだときだけ相手の名前と日時も）で知らせる。押すとお知らせ一覧が開く。プッシュのサービス（Apple・Google・Mozilla・Microsoft）は中身を読めない（T-35 で決定事項2を改めた。docs/specs/T-35-notification-visibility.md）。
+- Webプッシュは、RFC 8291 で暗号化した中身（種類に応じた文。本人が選んだときだけ相手の名前と日時も）で知らせる。押すと、お知らせ一覧の行と同じ対象の画面（誘いの詳細など）が、開いている窓の中で開く（T-104。docs/specs/T-104-push-open-target.md）。プッシュのサービス（Apple・Google・Mozilla・Microsoft）は中身を読めない（T-35 で決定事項2を改めた。docs/specs/T-35-notification-visibility.md）。
 - 断り・見送り・予定の取り消し・予定から抜けたは、プッシュもメールも送らない。夜（日本時間の22時〜7時）はプッシュを鳴らさない（T-35）。
 - メールは、プッシュで届けられない人に送る。本文は、お知らせの種類の短い説明だけ（決定事項3・6）。新端末のログインだけは、全員にメールで送る。
 - 種別ごとに止められる。1日の上限を超えた分は送らない（決定事項4・8）。どちらもお知らせ一覧には残る。
@@ -337,8 +337,8 @@
   - Service Worker は API を呼ばないので、`pushsubscriptionchange` では何もしない。
 - ログアウトするとき、フロントは `getSubscription()` の endpoint で `DELETE /push/subscriptions` を呼んでからログアウトする。呼べなくても、サーバーがセッションの購読を消す。
 - Service Worker（`apps/web/public/sw.js`）
-  - `push` で中身（`{ v: 1, id, body }`）の `body` を `event.waitUntil(self.registration.showNotification("ここ暇", { body, tag: "kokohima-<id>" }))` で出す。中身がない・読めないときは `{ body: "新しいお知らせがあります", tag: "kokohima" }`（T-35「Service Worker」）。
-  - `notificationclick` で、お知らせ一覧（`/notifications`）を開く。
+  - `push` で中身（`{ v: 1, id, body, path }`）の `body` を `event.waitUntil(self.registration.showNotification("ここ暇", { body, tag: "kokohima-<id>", data: { path } }))` で出す。中身がない・読めないときは `{ body: "新しいお知らせがあります", tag: "kokohima" }`（T-35「Service Worker」）。
+  - `notificationclick` で、中身の `path`（お知らせ一覧の行と同じ行き先）を開く。開いている窓があれば前に出してその窓の中で移り、なければ新しい窓で開く。行き先がない・決めた形でないときはお知らせ一覧（`/notifications`）（T-104「2.」）。
   - API を呼ばない（アクセストークンはメモリだけにあり、Service Worker には渡さない）。
   - キャッシュをしない（このタスクではオフライン対応をしない）。
 - iOS
@@ -365,7 +365,7 @@
 - 画面は `/notifications`。最終的なデザインでは、一覧をシートにすることがある。
 - ナビに「お知らせ」を足し、未読があれば数を出す（赤を使わない）。T-11 で、タブから外してヘッダーの鐘にした（未読99は「99+」）。
 - 一覧を開いたら、見えているいちばん新しい `id` で `POST /notifications/read` を呼ぶ。
-- 1件ずつ種類に合った文言を出し、押すと対象の画面へ移る。
+- 1件ずつ種類に合った文言を出し、押すと対象の画面へ移る。行き先は `packages/shared` の `notificationPathOf` で決め、プッシュを押したときの行き先（T-104）と同じにする。
   - 誘い：`/invites/{id}`
   - 募集：`/broadcasts/{id}`
   - 予定：`/meetups/{id}`
@@ -531,7 +531,7 @@
 - [ ] 友達追加のお知らせの「この人に見せない」。
 - [ ] 設定のスイッチ。
 - [ ] アプリを開いたときの購読の送り直しと、ログアウトの前の解除。
-- [ ] Service Worker：`push` で決まった文言を `waitUntil` で出し、`notificationclick` で `/notifications` を開く。
+- [ ] Service Worker：`push` で決まった文言を `waitUntil` で出し、`notificationclick` で `/notifications` を開く（T-104 で、中身の行き先を開く形に改めた）。
 
 ### E2Eテスト（対象にする利用者の流れ）
 - [ ] 誘いのお知らせ（メール）
@@ -610,3 +610,4 @@
 | 2026-11-29 | お知らせ一覧とメールの `meetup_confirmed` を「予定が決まりました」に、メールの促す1文を返事を急かさない文にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「1.」「7.」） |
 | 2026-11-29 | `FriendshipEstablished` の `quiet`（輪に入った人の側は鳴らさない。下書きの `quiet` と、行を作るときに届け終えた印を入れること）を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-12-02 | 全体のメールの数の印を、数えられたときだけ入れる形にした（上限で止まったときに印を消す形をやめた） | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md「2.」） |
+| 2026-12-05 | プッシュの中身に行き先（`path`）を足し、押すとお知らせ一覧ではなく対象の画面を、開いている窓の中で開くようにした。一覧の行き先を `packages/shared` の `notificationPathOf` に移した | T-104 実装PR（docs/specs/T-104-push-open-target.md） |

@@ -2,7 +2,7 @@ import { friendPageSchema, type Friend } from "@kokohima/shared";
 import { apiGet } from "../api/client";
 import { keys } from "../api/keys";
 
-// 友達全員（募集の宛先、行きたいの見せない相手を選ぶため、続きのページも読む）
+// 友達全員（友達タブの友達一覧、「みんな」の顔の列、募集の宛先、行きたいの見せない相手。続きのページも読む。docs/specs/T-102-friends-all.md）
 
 export const everyFriendQuery = () => ({
   queryKey: keys.friends.everyone(),

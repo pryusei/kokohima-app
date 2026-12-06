@@ -241,10 +241,21 @@ describe("グループのリンクのシート", () => {
     expect(within(dialog).queryByLabelText("グループの名前")).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "リンクを作る" })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "コピー" })).toBeVisible();
-    expect(within(dialog).getByText("このURLはこの画面でしか表示できません。今のうちにグループの人に送ってください。")).toBeVisible();
+    // 選んだ期間と、閉じても作り直せること（docs/specs/T-94-invite-share-preview.md 決めたこと8）
+    expect(within(dialog).getByText("7日間使えます。あとでグループの画面から作り直せます。")).toBeVisible();
+    expect(within(dialog).queryByText(/この画面でしか表示できません/)).toBeNull();
     const line = within(dialog).getByRole("link", { name: "LINEで送る" }).getAttribute("href") ?? "";
     const text = new URL(line).searchParams.get("text");
-    expect(text).toBe("ここ暇のグループに入ってね\nhttps://app.test/group?openExternalBrowser=1#t=tok");
+    expect(text).toBe("暇な時間だけ見せ合えるアプリでグループ作った。予定の中身は見えないよ。ここから入れる↓\nhttps://app.test/group?openExternalBrowser=1#t=tok");
+    // 「共有する」も同じ本文（docs/specs/T-94-invite-share-preview.md 決めたこと5）
+    const share = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    try {
+      await userEvent.click(within(dialog).getByRole("button", { name: "共有する" }));
+      expect(share).toHaveBeenCalledWith({ text: "暇な時間だけ見せ合えるアプリでグループ作った。予定の中身は見えないよ。ここから入れる↓", url: "https://app.test/group#t=tok" });
+    } finally {
+      Reflect.deleteProperty(navigator, "share");
+    }
     const post = calls.find((c) => c.url === "/api/v1/rings" && c.init.method === "POST");
     expect(JSON.parse(String(post?.init.body))).toEqual({ name: "地元", expiresInDays: 7 });
   });
