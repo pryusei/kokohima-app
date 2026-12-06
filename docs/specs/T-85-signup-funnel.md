@@ -6,12 +6,12 @@
 - 関係する仕様書：T-83（docs/specs/T-83-landing-source-count.md。同じ形の日ごとの数）、T-82（docs/specs/T-82-landing-3sec.md 決めたこと4。アプリ内ブラウザの見分け `inAppBrowserOf`）、T-01（ログイン）、T-32（LINE ログイン）、T-19（プライバシー ポリシー）、T-64（ログの許可リスト）
 
 ## 概要
-ランディングの表示（T-83）と登録（T-83）の間が数えられていない。ログインの画面の表示、Google・LINE への出発、戻ってきた結果を、T-83 と同じ日ごとの数で D1 に残し、どこで止まっているかを見る。アプリ内ブラウザの種類（LINE・X・Instagram・TikTok・Facebook・通常）でも分ける。誰が開いたか・誰がログインしたかは残さない。
+ランディングの表示（T-83）と登録（T-83）の間が数えられていない。ログインの画面の表示、Google・LINE への出発、戻ってきた結果を、T-83 と同じ日ごとの数で D1 に残し、どこで止まっているかを見る。アプリ内ブラウザの種類（LINE・X・Instagram・TikTok・Facebook・YouTube・通常）でも分ける。誰が開いたか・誰がログインしたかは残さない。
 
 ## 決めたこと
 1. **数える段は3つ。** ① `GET /login` を返した（静的アセットの 200）、② `GET /api/v1/auth/{provider}/start` に来た、③ callback の結果（成功・失敗の理由）。登録は T-83 の `signup_daily_counts` のまま。
 2. **ログインの画面は、どこから来たかを `from` で分ける。** ランディングのリンクに `?from=` を付ける：ヘッダーの「ログイン」＝`lp_header`、「はじめる」＝`lp_hero`、「灯りをつけにいく」＝`lp_end`。値はこの3つと `other`（決めた値にない・付いていない）だけを残す。
-3. **アプリ内ブラウザの種類は、要求の User-Agent から `inAppBrowserOf`（T-82）で決める。** `line`・`x`・`instagram`・`tiktok`・`facebook`・`normal`（どれでもない）。User-Agent そのものは残さない。
+3. **アプリ内ブラウザの種類は、要求の User-Agent から `inAppBrowserOf`（T-82）で決める。** `line`・`x`・`instagram`・`tiktok`・`facebook`・`youtube`・`normal`（どれでもない）。`youtube` は T-101（docs/specs/T-101-youtube-inapp.md）で足した。User-Agent そのものは残さない。
 4. **表は1つ、日ごとに1行。** T-83 と同じく、返事のあと（`ctx.waitUntil`）に足す。失敗しても返事とログインは変えない（`funnel_count_failed`。許可リストに足す）。ボットは数えない。同じ IP からの数え過ぎは T-83 と同じ回数の上限（`page_views`）で抑える。保存は400日（T-83 と同じ掃除）。
 5. **プライバシー ポリシー**（予告なし。改定日はマージしてデプロイする日）：「2.」の T-83 の行に「ログインの画面を開いた回数と、ログインを始めた・終えた回数（紹介のページのどのリンクから来たか・ログインの方法・アプリ内ブラウザの種類・結果ごとの、日ごとの数だけ）」を足す。
 
@@ -35,7 +35,7 @@ CREATE TABLE login_funnel_daily_counts (
   step TEXT NOT NULL,      -- 'login_view' | 'auth_start' | 'callback_ok' | 'callback_fail'
   provider TEXT NOT NULL,  -- login_view は ''。ほかは 'google' | 'line' | 'apple'
   detail TEXT NOT NULL,    -- login_view は from（決めたこと2）。callback_ok は 'new'（利用者を作った）か 'existing'。callback_fail は失敗の理由（LOGIN_FAILURE_REASONS のどれか）。auth_start は ''
-  browser TEXT NOT NULL,   -- 決めたこと3の6つのどれか
+  browser TEXT NOT NULL,   -- 決めたこと3の7つのどれか（youtube は T-101 で足した。適用済みの 0027 のコメントは6つのまま）
   count INTEGER NOT NULL,
   PRIMARY KEY (day, step, provider, detail, browser)
 );
@@ -77,3 +77,4 @@ CREATE TABLE login_funnel_daily_counts (
 | 2026-12-01 | 実装：状態を実装済みに、テスト計画に印を付け、「実装で決めたこと」（マイグレーションの番号 0027、置き場所、`handleCallback` の戻り値、`unexpected` も理由に含めること）を足した | T-85 実装PR |
 | 2026-12-01 | プライバシー ポリシーの「8. 保存する期間」にも、ログインの画面から登録までの数（400日）を足した | 本文と実装を合わせる（実装PRのレビュー） |
 | 2026-12-01 | ログインに失敗して戻ってきた `/login?error=` を数えないことにした。プライバシー ポリシーの文を、実際の分け方（どのリンクから来たか・結果）に合わせた | 実装PRのセキュリティのレビュー |
+| 2026-12-05 | 決めたこと3の値に `youtube` を足した（7つ）。マイグレーションは足さない（列は TEXT のまま） | T-101 実装PR（docs/specs/T-101-youtube-inapp.md 決めたこと4） |
