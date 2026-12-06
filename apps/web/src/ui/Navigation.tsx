@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 import { meQuery } from "../account/me";
+import { useInvitesTabDot } from "../invitations/todo";
 import { unreadCountQuery } from "../notifications/queries";
 import { Avatar } from "./Avatar";
 import { goBack, useLocation } from "../router";
@@ -147,8 +148,9 @@ const NAV_ICON =
 
 /**
  * 1つのリンク（docs/specs/T-56-motion.md「M-07」）。今いる場所は、塗りのアイコンと、アイコンの下の短い線（ink）。
- * PC の左のナビは bg-head。黄色（lamp）はタブに使わない。
- * onCurrent があると、今いる場所をもう一度押したときに移らず、それを呼ぶ（タブは一番上へ戻る）
+ * PC の左のナビは bg-head。今いる場所の印に黄色（lamp）は使わない。
+ * onCurrent があると、今いる場所をもう一度押したときに移らず、それを呼ぶ（タブは一番上へ戻る）。
+ * dot があると、アイコンの右上に灯りの点を付け、読み上げの名前に dot の文を足す（docs/specs/T-99-home-todo.md。数は出さない）
  */
 function NavLink({
   to,
@@ -157,6 +159,7 @@ function NavLink({
   filled,
   label,
   onCurrent,
+  dot,
   children,
 }: {
   to: string;
@@ -165,6 +168,7 @@ function NavLink({
   filled?: ReactNode;
   label: string;
   onCurrent?: () => void;
+  dot?: string;
   children?: ReactNode;
 }) {
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -176,11 +180,14 @@ function NavLink({
     <Link
       to={to}
       current={current}
-      aria-label={label}
+      aria-label={dot ? `${label}${dot}` : label}
       onClick={onClick}
       className={`${NAV_LINK} ${current ? "text-ink lg:bg-head" : "text-ink-muted lg:hover:bg-surface-sunken"}`}
     >
-      <span className={NAV_ICON}>{current && filled ? filled : icon}</span>
+      <span className={`relative ${NAV_ICON}`}>
+        {current && filled ? filled : icon}
+        {dot && <span aria-hidden="true" data-testid={`tab-dot-${label}`} className="absolute -top-0.5 -right-1 size-2 rounded-full bg-lamp" />}
+      </span>
       <span aria-hidden="true" className="lg:flex-1">
         {children ?? label}
       </span>
@@ -267,7 +274,7 @@ function DesktopExtrasWithUnread({ pathname }: { pathname: string }) {
  * 下のタブの地と上の線は画面の幅いっぱいにし、4つのタブは中央の448px（本文の列と同じ幅）に並べる（docs/specs/T-62-ui-polish.md「U-04」）。
  * 画面の切り替え（View Transitions）では動かさない（view-transition-name。docs/specs/T-56-motion.md「M-13」）
  */
-function NavFrame({ pathname, inert, extras }: { pathname: string; inert?: boolean; extras: ReactNode }) {
+function NavFrame({ pathname, inert, extras, dots }: { pathname: string; inert?: boolean; extras: ReactNode; dots?: Partial<Record<TabPath, string>> }) {
   const desktop = useDesktop();
   return (
     <nav
@@ -281,7 +288,7 @@ function NavFrame({ pathname, inert, extras }: { pathname: string; inert?: boole
         </span>
       )}
       {TABS.map((t) => (
-        <NavLink key={t.to} to={t.to} current={pathname === t.to} icon={t.icon} filled={t.filled} label={t.label} onCurrent={scrollToTop} />
+        <NavLink key={t.to} to={t.to} current={pathname === t.to} icon={t.icon} filled={t.filled} label={t.label} onCurrent={scrollToTop} dot={dots?.[t.to]} />
       ))}
       {desktop && extras}
     </nav>
@@ -293,7 +300,15 @@ function NavFrame({ pathname, inert, extras }: { pathname: string; inert?: boole
  */
 export function TabBar() {
   const { pathname } = useLocation();
-  return <NavFrame pathname={pathname} extras={<DesktopExtrasWithUnread pathname={pathname} />} />;
+  // 「誘い」の点：返事や決めることを待っているものがあるとき（docs/specs/T-99-home-todo.md）。ログインの確認中の殻（TabShell）では読まない
+  const invitesDot = useInvitesTabDot();
+  return (
+    <NavFrame
+      pathname={pathname}
+      extras={<DesktopExtrasWithUnread pathname={pathname} />}
+      dots={invitesDot ? { "/invites": "（届いています）" } : undefined}
+    />
+  );
 }
 
 /** 鐘のボタンの読み上げ。API の未読の数は99で頭打ち（UNREAD_CAP）なので、99は「99件以上」 */
