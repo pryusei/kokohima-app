@@ -12,8 +12,8 @@ export const LOGIN_FROMS = ["lp_header", "lp_hero", "lp_end"] as const;
 export const LOGIN_FROM_VALUES = [...LOGIN_FROMS, "other"] as const;
 export type LoginFrom = (typeof LOGIN_FROM_VALUES)[number];
 
-/** 列 `browser` の値（決めたこと3）。どのアプリ内ブラウザでもなければ normal */
-export const FUNNEL_BROWSERS = ["line", "x", "instagram", "tiktok", "facebook", "normal"] as const;
+/** 列 `browser` の値（決めたこと3。youtube は T-101 で足した）。どのアプリ内ブラウザでもなければ normal */
+export const FUNNEL_BROWSERS = ["line", "x", "instagram", "tiktok", "facebook", "youtube", "normal"] as const;
 export type FunnelBrowser = (typeof FUNNEL_BROWSERS)[number];
 
 /** callback_ok の detail（利用者を新しく作ったか） */

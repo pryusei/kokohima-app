@@ -190,7 +190,8 @@ describe("「3.」自分の募集の後ろのタブ", () => {
       });
       const view = renderApp();
       const sheet = await screen.findByRole("dialog");
-      await within(sheet).findByText(/11:00|19:00|10\/11/);
+      // 読み込んだ募集の時間が出るまで待つ（締め切りの行「… 10/11（日） 19:00 まで」とは別の要素。T-108）
+      await within(sheet).findByText("10/11（日） 19:00〜21:00");
       await userEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
       await waitFor(() => expect(window.location.pathname + window.location.search).toBe(expected));
       view.unmount();
@@ -269,6 +270,9 @@ describe("「6.」誘うフォーム", () => {
         <>
           <DatePicker today="2026-10-07" value={v} onChange={setV} />
           <output data-testid="v">{v}</output>
+          <button type="button" onClick={() => setV("2026-10-22")}>
+            外から入れる
+          </button>
         </>
       );
     }
@@ -284,6 +288,18 @@ describe("「6.」誘うフォーム", () => {
     render(<Harness initial="2026-10-20" />);
     expect(screen.getByLabelText("ほかの日の日付")).toHaveValue("2026-10-20");
     expect(screen.getByRole("button", { name: "ほかの日" })).toHaveAttribute("aria-pressed", "true");
+    // 自動で開いた入力欄は、日付を消しても畳まない（打ち直せる）。チップを押したら畳む
+    fireEvent.change(screen.getByLabelText("ほかの日の日付"), { target: { value: "" } });
+    expect(screen.getByLabelText("ほかの日の日付")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("ほかの日の日付"), { target: { value: "2026-10-21" } });
+    expect(screen.getByTestId("v")).toHaveTextContent("2026-10-21");
+    await userEvent.click(screen.getByRole("button", { name: "今日" }));
+    expect(screen.queryByLabelText("ほかの日の日付")).toBeNull();
+    // 外から（相手のここ暇のチップで）チップにない日が入ったら開き、消しても畳まない
+    await userEvent.click(screen.getByRole("button", { name: "外から入れる" }));
+    expect(screen.getByLabelText("ほかの日の日付")).toHaveValue("2026-10-22");
+    fireEvent.change(screen.getByLabelText("ほかの日の日付"), { target: { value: "" } });
+    expect(screen.getByLabelText("ほかの日の日付")).toBeInTheDocument();
   });
 
   const invitePage = (search: string) => {
