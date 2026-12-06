@@ -22,7 +22,7 @@
 2. **sitemap.xml**（XML。sitemaps.org の `urlset`）：`https://kokohima.app/`・`/gacha`・`/gacha/r/<id>`（外した結果（`retired`）を除くすべて）・`/privacy`・`/terms`。ビルドで `items.json` から作る（中身を差し替えても手で直さない）。`lastmod` などは付けない（変わった日を正しく持っていないため）。ログインが要る画面と、リンクの受け口は入れない。
 3. **ソフト404をやめる。** Worker の振り分けで、次のどれでもないパスは 404 と「ページが見つかりません」のページを返す。
    - `/api/`・`/.well-known/apple-app-site-association`・`/`・`/gacha`・`/gacha/r/...`（今のまま）
-   - SPA の経路（`packages/shared` に表を置き、画面の振り分け（`App.tsx`）と同じにする）：`/availability`・`/invites`・`/friends`・`/login`・`/auth/complete`・`/invite`・`/kokodou`・`/ring`・`/group`・`/privacy`・`/terms`・`/welcome`・`/notifications`・`/settings` と `/settings/<1つ>`（設定の下の知らない経路は今のとおり設定のトップに移す。T-81）・`/invites/new`・`/broadcasts/new`・`/invites/<id>`・`/broadcasts/<id>`・`/meetups/<id>`・`/friends/<id>`・`/rings/<id>`
+   - SPA の経路（`packages/shared` に表を置き、画面の振り分け（`App.tsx`）と同じにする）：`/availability`・`/invites`・`/friends`・`/login`・`/auth/complete`・`/invite`・`/kokodou`・`/ring`・`/group`・`/privacy`・`/terms`・`/welcome`・`/start`（T-93）・`/notifications`・`/settings` と `/settings/<1つ>`（設定の下の知らない経路は今のとおり設定のトップに移す。T-81）・`/invites/new`・`/broadcasts/new`・`/invites/<id>`・`/broadcasts/<id>`・`/meetups/<id>`・`/friends/<id>`・`/rings/<id>`
    - 静的なファイル（ビルドの `dist` にあるもの：`/assets/...`・`/sw.js`・`/manifest.webmanifest`・アイコン・`/landing/...`・`/gacha/og/...`・`/robots.txt`・`/sitemap.xml` など）
    SPA の経路は、Worker が `index.html` を返す（パスを `/` に置き換えて静的アセットから取る）。静的アセットの設定は `not_found_handling` を `single-page-application` から `none` にする（ないファイルを `index.html` で埋めない）。
 4. **404 のページ**：ビルドの入口に `notfound.html` を足す（JavaScript なし・`noindex`）。ここ暇の見た目（T-11 のトークン）で、「ページが見つかりません」・短い説明・「ここ暇のトップへ」（`/`）・「暇つぶしガチャ」（`/gacha`）。断り・エラーの色は使わない（静かな表示）。`/notfound` を直接開いても 404。`HEAD` は本文なしの 404。iOS のアプリ用のビルドには入れない。
