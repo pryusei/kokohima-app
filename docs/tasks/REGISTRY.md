@@ -121,6 +121,7 @@
 | T-102 | 友達タブの友達一覧を最後まで出す | 作業中 | docs/specs/T-102-friends-all.md | Issue #372（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-104 | プッシュを押したら、その誘いの画面を開く | 作業中 | docs/specs/T-104-push-open-target.md | Issue #374（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-106 | 「やっぱり難しい」などに5秒の「取り消す」 | 作業中 | docs/specs/T-106-undo-decline.md | Issue #376（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
+| T-107 | 誘うフォームに相手のここ暇を出し、押すとその時間が入る | 作業中 | docs/specs/T-107-invite-partner-slots.md | Issue #377（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-108 | 募集の締め切りを詳細とカードに出す | 作業中 | docs/specs/T-108-broadcast-deadline.md | Issue #378 の①（親 #369）。オーナーの指示で仕様書と実装を1つのPRに。③（締め切り前の知らせ）はオーナーの判断待ち |
 | T-109 | くり返しを、曜日を複数選んで1回で入れる | 作業中 | docs/specs/T-109-recurrence-multi-weekday.md | Issue #379（親 #369）。オーナーの指示で仕様書と実装を1つのPRに。T-97〜T-108 は別のPR |
 

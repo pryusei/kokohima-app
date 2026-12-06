@@ -99,7 +99,9 @@ describe("押せる部品は44px以上（「1.」）", () => {
   });
 
   it("「この時間に誘う」は小さなボタン（size=\"s\"、見た目ごと44px。T-62「U-08」）。お知らせの行のリンクは min-h-11", () => {
-    expect(source("pages/EveryonePage.tsx")).toMatch(/className=\{`\$\{buttonClass\("secondary", \{ size: "s" \}\)\} self-start no-underline`\}>\s*この時間に誘う/);
+    // 「みんな」と友達の詳細で同じ部品（docs/specs/T-107-invite-partner-slots.md「2.」）
+    expect(source("invitations/SlotInviteLink.tsx")).toMatch(/className=\{`\$\{buttonClass\("secondary", \{ size: "s" \}\)\} no-underline \$\{className\}`\}>\s*この時間に誘う/);
+    expect(source("pages/EveryonePage.tsx")).toMatch(/<SlotInviteLink friendId=\{item\.friend\.id\} slot=\{item\} className="self-start" \/>/);
     render(
       <ul>
         <NotificationRow to="/invites/i1" text="あきさんから誘いが届きました" unread={false} avatarName="あき" />

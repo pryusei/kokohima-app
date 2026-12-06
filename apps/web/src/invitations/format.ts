@@ -96,6 +96,17 @@ export function initialRange(slot: { startsAt: string; endsAt: string }, now: nu
   return { startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString() };
 }
 
+/**
+ * 友達の枠の時間を入れた誘いの作成の URL（「みんな」と友達の詳細の「この時間に誘う」。docs/specs/T-107-invite-partner-slots.md「2.」）。
+ * 時間は initialRange と同じに丸める。終わりかけの枠は null
+ */
+export function slotInvitePath(friendId: string, slot: { startsAt: string; endsAt: string }, now: number) {
+  const range = initialRange(slot, now);
+  if (!range) return null;
+  const params = new URLSearchParams({ friend: friendId, startsAt: range.startsAt, endsAt: range.endsAt });
+  return `/invites/new?${params.toString()}`;
+}
+
 /** 募集の状態の文言（docs/specs/T-05-broadcast.md「画面」）。宛先の人には人数を出さない */
 export function broadcastStatusText(b: Pick<Broadcast, "status" | "direction" | "responseCount" | "respondedByMe">) {
   switch (b.status) {
