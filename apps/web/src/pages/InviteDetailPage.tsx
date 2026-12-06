@@ -20,6 +20,7 @@ import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
 import { sheetHeading, useFocusAfterAction } from "../ui/focus";
 import { ResponseButtons } from "../ui/HeadCount";
 import { LinkCard } from "../ui/LinkCard";
+import { useDeferredSend } from "../ui/deferredSend";
 import { MoreButton, usePersonActionsToggle } from "../safety/MoreButton";
 import { PersonActions } from "../safety/PersonActions";
 
@@ -29,6 +30,17 @@ import { PersonActions } from "../safety/PersonActions";
 type Action =
   | { path: "responses"; body: { response: "accept" } | { response: "decline" } | { response: "counter"; startsAt: string; endsAt: string } }
   | { path: "decide"; body: { decision: "accept" | "skip" } };
+
+/** 送るもの。previous は押した時点の誘い（失敗したら戻す先）、idempotencyKey は押した時に作ったキー */
+type Send = { action: Action; previous?: DirectInvite; idempotencyKey: string; keepalive?: boolean };
+
+/**
+ * 確認を出さず、結果の帯に「取り消す」を5秒出してから送る断り（docs/specs/T-106-undo-decline.md）。帯の一文。
+ * 「行く」「別の時間なら」「決める」はすぐ送る
+ */
+const DEFERRED_TEXT = { decline: "今回は難しいにしました", skip: "見送りにしました" } as const;
+
+const pathOf = (inviteId: string, action: Action) => `/api/v1/direct-invites/${encodeURIComponent(inviteId)}/${action.path}`;
 
 /** 押したらすぐに表示する状態（楽観的更新）。成立の予定のIDなどはサーバーの応答で埋める */
 function optimisticStatus(action: Action): DirectInvite["status"] {
@@ -90,17 +102,14 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
   // 返答・決定は押したらすぐ表示を変え、失敗したら戻して静かな文言を出す。409 なら最新の状態を読み直す
   const idempotency = useIdempotencyKey();
   const act = useMutation({
-    mutationFn: (action: Action) => {
-      const path = `/api/v1/direct-invites/${encodeURIComponent(inviteId)}/${action.path}`;
-      return apiSend("POST", path, action.body, directInviteSchema, {
-        idempotencyKey: idempotency.keyFor(signatureOf(path, action.body)),
-      });
-    },
-    onMutate: async (action) => {
+    mutationFn: ({ action, idempotencyKey, keepalive }: Send) =>
+      apiSend("POST", pathOf(inviteId, action), action.body, directInviteSchema, { idempotencyKey, keepalive }),
+    onMutate: async ({ action, previous: pressed }) => {
       setFailed(null);
       setCountering(false);
       await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<DirectInvite>(key);
+      // 5秒待ってから送る断りは、押した時点の誘いに戻す（今のキャッシュは、もう断った見た目）
+      const previous = pressed ?? queryClient.getQueryData<DirectInvite>(key);
       const status = optimisticStatus(action);
       if (status === "confirmed") setMetByMe(true);
       queryClient.setQueryData<DirectInvite>(key, (d) => d && { ...d, status });
@@ -125,6 +134,27 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
       await queryClient.invalidateQueries({ queryKey: keys.meetups.all() });
     },
   });
+
+  const send = (action: Action) =>
+    act.mutate({ action, idempotencyKey: idempotency.keyFor(signatureOf(pathOf(inviteId, action), action.body)) });
+
+  // 「今回は難しい」「見送る」：押したらすぐ断った見た目にし（楽観的更新）、送るのは帯が終わってから。「取り消す」なら押す前に戻す
+  const deferSend = useDeferredSend();
+  const sendLater = (action: Action, text: string) => {
+    setFailed(null);
+    setCountering(false);
+    const idempotencyKey = idempotency.keyFor(signatureOf(pathOf(inviteId, action), action.body));
+    void queryClient.cancelQueries({ queryKey: key });
+    const previous = queryClient.getQueryData<DirectInvite>(key);
+    queryClient.setQueryData<DirectInvite>(key, (d) => d && { ...d, status: optimisticStatus(action) });
+    deferSend({
+      text,
+      send: () => act.mutate({ action, previous, idempotencyKey, keepalive: true }),
+      undo: () => {
+        if (previous) queryClient.setQueryData(key, previous);
+      },
+    });
+  };
 
   if (invite.error instanceof ApiError && invite.error.status === 404) {
     return (
@@ -222,14 +252,14 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
                   <ResponseButtons>
                     <SendButton variant="primary" onClick={(e) => {
                         focusAfter(e.currentTarget);
-                        act.mutate({ path: "responses", body: { response: "accept" } });
+                        send({ path: "responses", body: { response: "accept" } });
                       }}
                     >
                       行く
                     </SendButton>
                     <SendButton onClick={(e) => {
                         focusAfter(e.currentTarget);
-                        act.mutate({ path: "responses", body: { response: "decline" } });
+                        sendLater({ path: "responses", body: { response: "decline" } }, DEFERRED_TEXT.decline);
                       }}
                     >
                       今回は難しい
@@ -244,7 +274,7 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
                       invite={d}
                       onSubmit={(startsAt, endsAt, from) => {
                         focusAfter(from);
-                        act.mutate({ path: "responses", body: { response: "counter", startsAt, endsAt } });
+                        send({ path: "responses", body: { response: "counter", startsAt, endsAt } });
                       }}
                     />
                   )}
@@ -260,14 +290,14 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
                   <ResponseButtons>
                     <SendButton variant="primary" onClick={(e) => {
                         focusAfter(e.currentTarget);
-                        act.mutate({ path: "decide", body: { decision: "accept" } });
+                        send({ path: "decide", body: { decision: "accept" } });
                       }}
                     >
                       {d.counterProposal ? decideLabel(d.counterProposal) : "決める"}
                     </SendButton>
                     <SendButton onClick={(e) => {
                         focusAfter(e.currentTarget);
-                        act.mutate({ path: "decide", body: { decision: "skip" } });
+                        sendLater({ path: "decide", body: { decision: "skip" } }, DEFERRED_TEXT.skip);
                       }}
                     >
                       見送る
