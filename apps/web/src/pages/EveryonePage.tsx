@@ -6,7 +6,6 @@ import { formatDate, formatSlot, isNow, localDateOf, relativeDay } from "../avai
 import { FreeNowCard } from "../availability/FreeNowCard";
 import { everyoneQuery, isNotFound, isRateLimited, today } from "../availability/queries";
 import { useNow } from "../availability/useNow";
-import { initialRange } from "../invitations/format";
 import { HomeTodo } from "../invitations/HomeTodo";
 import { SlotInviteLink } from "../invitations/SlotInviteLink";
 import { AvailabilityChip } from "../ui/AvailabilityChip";
