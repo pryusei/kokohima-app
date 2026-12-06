@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useAuth } from "../auth/AuthProvider";
+import { navigate } from "../router";
 import { Button } from "../ui/Button";
 import { Loading, Note } from "../ui/feedback";
 import { DisplayNameForm } from "./DisplayNameForm";
@@ -18,7 +19,13 @@ function NamePage() {
       <p className="font-bold text-ink-muted">ここ暇</p>
       <h1 className="text-xl font-bold">表示名を決めてください</h1>
       <Note>友達に見える名前で、あとで設定から変えられます。</Note>
-      <DisplayNameForm submitLabel="これで始める" />
+      {/* 「みんな」を開こうとしていたときだけ、最初の一歩の画面へ（docs/specs/T-93-first-step.md 決めたこと1）。ほかの画面はそのまま出す */}
+      <DisplayNameForm
+        submitLabel="これで始める"
+        onSaved={() => {
+          if (window.location.pathname === "/") navigate("/start", { replace: true });
+        }}
+      />
       <Button
         variant="ghost"
         disabled={loggingOut}
