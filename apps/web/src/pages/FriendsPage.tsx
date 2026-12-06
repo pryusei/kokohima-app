@@ -1,15 +1,17 @@
-import { friendPageSchema, inviteLinkPageSchema, ringPageSchema, type Friend, type InviteLink } from "@kokohima/shared";
+import { inviteLinkPageSchema, type Friend, type InviteLink } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type RefObject } from "react";
 import { apiGet, apiSend } from "../api/client";
 import { keys } from "../api/keys";
+import { everyFriendQuery } from "../account/friends";
 import { InviteLinkSheet } from "../account/InviteLinkSheet";
 import { RingLinkSheet } from "../account/RingLinkSheet";
+import { ringListQuery } from "../rings/queries";
 import { formatDate, localDateOf } from "../availability/format";
 import { displayNameOf } from "../account/me";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
-import { Button, SendButton } from "../ui/Button";
+import { Button, buttonClass, SendButton } from "../ui/Button";
 import { EmptyState, LoadError, Loading, Note } from "../ui/feedback";
 import { useFocusAfterAction } from "../ui/focus";
 import { Link } from "../ui/Link";
@@ -17,36 +19,30 @@ import { Section, TabScreen } from "../ui/Navigation";
 import { markCreatedRow, MotionRow, useRowExits } from "../ui/RowMotion";
 import { Switch } from "../ui/Switch";
 
-// 友達タブ（docs/specs/T-02-friends.md「画面」、キャンバス「7 友達」「17 招待リンクの発行」）。輪のリンクと節「輪」（docs/specs/T-38-ring-link.md）
-
-type FriendPage = { items: Friend[]; nextCursor: string | null };
-
+// 友達タブ（docs/specs/T-02-friends.md「画面」、キャンバス「7 友達」「17 招待リンクの発行」）。グループのリンクと節「グループ」（docs/specs/T-38-ring-link.md・T-68-ring-group.md）
 
 function FriendRow({ friend }: { friend: Friend }) {
   const queryClient = useQueryClient();
   const [failed, setFailed] = useState(false);
 
-  // 「自分の暇を見せる」は楽観的更新（data-fetching スキル）
+  // 「自分の暇を見せる」は楽観的更新（data-fetching スキル）。一覧は友達全員のキャッシュ（`everyFriendQuery`。ほかの画面と共有。docs/specs/T-102-friends-all.md）
   const toggle = useMutation({
     mutationFn: (sharesMyAvailability: boolean) =>
       apiSend("PATCH", `/api/v1/friends/${friend.id}`, { sharesMyAvailability }),
     onMutate: async (sharesMyAvailability) => {
       setFailed(false);
-      await queryClient.cancelQueries({ queryKey: keys.friends.list() });
-      const previous = queryClient.getQueryData<FriendPage>(keys.friends.list());
-      queryClient.setQueryData<FriendPage>(keys.friends.list(), (page) =>
-        page && {
-          ...page,
-          items: page.items.map((f) => (f.id === friend.id ? { ...f, sharesMyAvailability } : f)),
-        },
+      await queryClient.cancelQueries({ queryKey: keys.friends.everyone() });
+      const previous = queryClient.getQueryData<Friend[]>(keys.friends.everyone());
+      queryClient.setQueryData<Friend[]>(keys.friends.everyone(), (friends) =>
+        friends?.map((f) => (f.id === friend.id ? { ...f, sharesMyAvailability } : f)),
       );
       return { previous };
     },
     onError: (_err, _vars, context) => {
-      if (context?.previous) queryClient.setQueryData(keys.friends.list(), context.previous);
+      if (context?.previous) queryClient.setQueryData(keys.friends.everyone(), context.previous);
       setFailed(true);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.friends.list() }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.friends.everyone() }),
   });
 
   const name = displayNameOf(friend.displayName);
@@ -127,18 +123,18 @@ function ActiveInviteLinks({ friendsHeading }: { friendsHeading: RefObject<HTMLH
   );
 }
 
-/** 節「輪」：入っている輪があるときだけ（docs/specs/T-38-ring-link.md「振る舞い 8.」）。押すと輪の画面 */
+/** 節「グループ」：入っているグループがあるときだけ（docs/specs/T-38-ring-link.md「振る舞い 8.」）。押すとグループの画面 */
 function MyRings() {
-  const rings = useQuery({ queryKey: keys.rings.list(), queryFn: () => apiGet("/api/v1/rings?limit=50", ringPageSchema) });
+  const rings = useQuery(ringListQuery());
   if (!rings.data || rings.data.items.length === 0) return null;
   return (
-    <Section title="輪">
-      <ul aria-label="輪" className="rounded-l bg-surface px-4 shadow-card">
+    <Section title="グループ">
+      <ul aria-label="グループ" className="rounded-l bg-surface px-4 shadow-card">
         {rings.data.items.map((ring) => (
           <li key={ring.id} className="border-b border-line last:border-b-0">
             <Link to={`/rings/${ring.id}`} className="flex min-h-11 items-center justify-between gap-2 py-2 text-ink no-underline">
               <span className="min-w-0 flex-1 truncate">{ring.name}</span>
-              {ring.isOwner && <Badge tone="quiet">作った輪</Badge>}
+              {ring.isOwner && <Badge tone="quiet">作ったグループ</Badge>}
               <span aria-hidden="true">›</span>
             </Link>
           </li>
@@ -149,28 +145,37 @@ function MyRings() {
 }
 
 export function FriendsPage() {
-  const friends = useQuery({ queryKey: keys.friends.list(), queryFn: () => apiGet("/api/v1/friends", friendPageSchema) });
+  // 続きのページも最後まで読む（全員と本当の人数を出す。docs/specs/T-102-friends-all.md）
+  const friends = useQuery(everyFriendQuery());
   const [issuing, setIssuing] = useState(false);
   const friendsHeading = useRef<HTMLHeadingElement>(null);
   const [ringing, setRinging] = useState(false);
+  // 人数が分かって0人のときだけ。読み込み中・読めないときは今のまま（2つのボタン）
+  const zero = friends.data?.length === 0;
 
   return (
     <TabScreen title="友達">
+      {/* 友達が0人：主のボタンは1つ（「みんな」の0人の画面とそろえる）。グループは下の文字のボタン（docs/specs/T-96-friends-zero.md 決めたこと1）。
+          人数が分かる前と後で同じ要素のまま見た目と文言だけを替える（読み込み中に押したボタンが差し替わって押した操作が消えないように） */}
       <Button variant="primary" block onClick={() => setIssuing(true)}>
-        招待リンクを作る
+        {zero ? "友達にリンクを送る（LINEなど）" : "招待リンクを作る"}
       </Button>
-      <Button block onClick={() => setRinging(true)}>
-        輪のリンクを作る
-      </Button>
-      <Section title="友達一覧" aside={friends.data ? `${friends.data.items.length}人` : undefined} headingRef={friendsHeading}>
+      <button
+        type="button"
+        className={zero ? "flex min-h-11 items-center self-center text-s text-link underline" : buttonClass("secondary", { block: true })}
+        onClick={() => setRinging(true)}
+      >
+        グループのリンクを作る
+      </button>
+      <Section title="友達一覧" aside={friends.data ? `${friends.data.length}人` : undefined} headingRef={friendsHeading}>
         {friends.isPending && <Loading variant="list" />}
         {friends.isError && <LoadError retry={() => void friends.refetch()} />}
-        {friends.data?.items.length === 0 && <EmptyState title="まだ友達はいません" description="招待リンクを作って、友達に送ってください" />}
-        {friends.data && friends.data.items.length > 0 && (
+        {friends.data?.length === 0 && <EmptyState title="まだ友達はいません" description="よく遊ぶ友達にリンクを送っておくと、暇が重なった時だけ静かにわかります。" />}
+        {friends.data && friends.data.length > 0 && (
           <>
             <Note>右のスイッチで、自分の暇を見せるかを選べます。切り替えても、相手には通知されません。</Note>
             <ul aria-label="友達一覧" className="kh-fade rounded-l bg-surface px-4 shadow-card">
-              {friends.data.items.map((f) => (
+              {friends.data.map((f) => (
                 <FriendRow key={f.id} friend={f} />
               ))}
             </ul>

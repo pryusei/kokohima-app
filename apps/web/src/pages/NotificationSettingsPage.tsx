@@ -2,7 +2,7 @@ import type { NotificationPreferences } from "@kokohima/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { SendButton } from "../ui/Button";
-import { Note } from "../ui/feedback";
+import { LoadError, Loading, Note } from "../ui/feedback";
 import { Link } from "../ui/Link";
 import { Section, SubScreen } from "../ui/Navigation";
 import { useResultBand } from "../ui/ResultBand";
@@ -111,6 +111,9 @@ export function NotificationSettingsPage() {
     <SubScreen title="通知の設定" back="/settings">
       <Section title="受け取るお知らせ">
         <Note>切り替えると、すぐに保存されます。止めた種類は、プッシュ通知もメールも届かず、お知らせ一覧にだけ残ります。</Note>
+        {/* 読み込み中・読めないときは、ほかの画面と同じ骨組みと「もう一度」（docs/specs/T-113-settings-gaps.md「3.」） */}
+        {preferences.isPending && <Loading />}
+        {preferences.isError && !preferences.data && <LoadError retry={() => void preferences.refetch()} />}
         {preferences.data && (
           <div className="rounded-l bg-surface px-4 shadow-card">
             {CATEGORIES.map((c) => (

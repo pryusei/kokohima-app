@@ -395,7 +395,8 @@ describe("友達タブ", () => {
     calls.filter((c) => c.url === "/api/v1/invite-links" && c.init.method === "POST");
   const bodyOf = (c: { init: RequestInit }) => JSON.parse(String(c.init.body)) as unknown;
   const openSheet = async () => {
-    await userEvent.click(await screen.findByRole("button", { name: "招待リンクを作る" }));
+    // 友達が0人のときは「友達にリンクを送る（LINEなど）」（docs/specs/T-96-friends-zero.md）
+    await userEvent.click(await screen.findByRole("button", { name: /^(?:招待リンクを作る|友達にリンクを送る（LINEなど）)$/ }));
     return screen.getByRole("dialog", { name: "招待リンクを作る" });
   };
   const failed429 = json({ type: "about:blank", title: "Too Many Requests", status: 429, code: "rate_limited", requestId: "r" }, 429);
@@ -407,7 +408,9 @@ describe("友達タブ", () => {
     expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(URL1);
     expect(within(sheet).getByText("3日間・5人まで使えます")).toBeVisible();
     expect(within(sheet).getByRole("button", { name: "共有する" })).toBeVisible();
-    expect(within(sheet).getByText(/この画面でしか表示できません/)).toBeVisible();
+    // 不安にさせる注意書きはやめ、閉じても作り直せることを伝える（docs/specs/T-94-invite-share-preview.md 決めたこと7）
+    expect(within(sheet).getByText("あとで作り直せます。")).toBeVisible();
+    expect(within(sheet).queryByText(/この画面でしか表示できません/)).toBeNull();
     expect(within(sheet).queryByRole("button", { name: "招待リンクを作る" })).toBeNull();
     expect(posts(calls).map(bodyOf)).toEqual([{ expiresInDays: 3, maxUses: 5 }]);
     // 期間と人数は「設定を変える」にたたむ（初めは閉じている）
@@ -421,11 +424,29 @@ describe("友達タブ", () => {
     const href = line.getAttribute("href") ?? "";
     expect(href.startsWith("https://line.me/R/share?text=")).toBe(true);
     expect(decodeURIComponent(href.slice("https://line.me/R/share?text=".length))).toBe(
-      "ここ暇で友達になろう\nhttp://localhost:5173/invite?openExternalBrowser=1#t=abc",
+      "暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓\nhttp://localhost:5173/invite?openExternalBrowser=1#t=abc",
     );
     // URL はメモリだけに持つ
     for (const store of [localStorage, sessionStorage]) {
       for (let i = 0; i < store.length; i += 1) expect(store.getItem(store.key(i)!)).not.toContain("t=abc");
+    }
+  });
+
+  it("「共有する」は、LINEで送ると同じ本文と URL を Web Share API に渡す（docs/specs/T-94-invite-share-preview.md 決めたこと4）", async () => {
+    const share = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    try {
+      renderFriends({ "/api/v1/invite-links": linkRoutes([created(LINK_ID, URL1)]) });
+      renderApp();
+      const sheet = await openSheet();
+      await within(sheet).findByLabelText("招待リンクのURL");
+      await userEvent.click(within(sheet).getByRole("button", { name: "共有する" }));
+      expect(share).toHaveBeenCalledWith({
+        text: "暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓",
+        url: URL1,
+      });
+    } finally {
+      Reflect.deleteProperty(navigator, "share");
     }
   });
 

@@ -16,7 +16,7 @@ import { deleteExceptionsBefore, deleteManualStartedBefore } from "../availabili
 import { deleteInvitesEndedBefore } from "../invitation/infra/repository";
 import { deleteBroadcastsEndedBefore } from "../invitation/infra/broadcastRepository";
 import { deleteInviteLinksExpiredBefore } from "../social/infra/repository";
-import { deleteRingsExpiredBefore } from "../social/infra/ringRepository";
+import { deleteLeftMembersBefore, deleteRingLinkIssuesBefore, deleteRingsExpiredBefore } from "../social/infra/ringRepository";
 import { deleteFinishedLinkInvites } from "../invitation/application/linkInvites";
 import { MAX_LENGTH_MS } from "../availability/domain/validation";
 import { retryIncompleteWithdrawals } from "../identity/application/withdrawal";
@@ -76,11 +76,14 @@ export function toJobMessage(row: { id: string; type: string; payload: string; c
   };
 }
 
-/** 取り出す型（T-06 の型と、T-07 の通知だけの型） */
-export const DISPATCHED_TYPES = [...CALENDAR_TYPES, ...NOTIFICATION_ONLY_TYPES] as const;
+/** 朝のまとめ（docs/specs/T-105-morning-digest.md）。お知らせは作らず、夜で鳴らさなかったお知らせの数を1通で知らせる */
+export const MORNING_DIGEST_TYPES = ["MorningDigestDue"] as const satisfies readonly OutboxType[];
+
+/** 取り出す型（T-06 の型と、T-07 の通知だけの型と、朝のまとめ） */
+export const DISPATCHED_TYPES = [...CALENDAR_TYPES, ...NOTIFICATION_ONLY_TYPES, ...MORNING_DIGEST_TYPES] as const;
 
 /**
- * いま取り出す型。`NOTIFICATION_START_AT` が未設定なら、通知だけの型は流さず、処理済みにもしない
+ * いま取り出す型。`NOTIFICATION_START_AT` が未設定なら、通知だけの型と朝のまとめは流さず、処理済みにもしない
  * （設定したあとで、その時刻より後の行から流れる）
  */
 export const dispatchedTypes = (env: Bindings): readonly string[] =>
@@ -177,8 +180,14 @@ export async function cleanupExpired(ctx: Ctx) {
     deleteBroadcastsEndedBefore(d1, cutoff, BROADCAST_CLEANUP_BATCH),
   );
   await runCappedStep("cleanup_invite_links", CLEANUP_BATCH, () => deleteInviteLinksExpiredBefore(d1, cutoff, CLEANUP_BATCH));
-  // 輪（期限から30日。止めたものも。輪でできた友達は残る。docs/specs/T-38-ring-link.md「データ」）
-  await runCappedStep("cleanup_rings", CLEANUP_BATCH, () => deleteRingsExpiredBefore(d1, cutoff, CLEANUP_BATCH));
+  // グループ（作った人しかいないまま、リンクの期限から30日。止めたものも。グループでできた友達は残る。docs/specs/T-68-ring-group.md「データ」）
+  await runCappedStep("cleanup_rings", CLEANUP_BATCH, () => deleteRingsExpiredBefore(d1, now - RETENTION.ringsDays * DAY_MS, CLEANUP_BATCH));
+  // グループから抜けた人の行（抜けてから30日。その人のグループでできた組の記録も。友達は残る）
+  await runCappedStep("cleanup_ring_left_members", CLEANUP_BATCH, () =>
+    deleteLeftMembersBefore(d1, now - RETENTION.ringLeftMembersDays * DAY_MS, CLEANUP_BATCH),
+  );
+  // グループの作成・新しいリンクの記録（作る回数を数えるだけ。24時間）
+  await runCappedStep("cleanup_ring_link_issues", CLEANUP_BATCH, () => deleteRingLinkIssuesBefore(d1, now - DAY_MS, CLEANUP_BATCH));
   // 誘いのリンク：返事が来た・無効にした・期限が過ぎたものを、作ってから24時間で消す（docs/specs/T-37-invite-from-invitation.md「データ」）
   await runCappedStep("cleanup_link_invites", CLEANUP_BATCH, () => deleteFinishedLinkInvites(d1, now, CLEANUP_BATCH));
   await runCappedStep("cleanup_recurrence_exceptions", CLEANUP_BATCH, () =>

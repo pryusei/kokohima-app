@@ -159,26 +159,31 @@ describe("空の状態（友達の有無で分ける）", () => {
     expect(screen.queryByText("まだ友達はいません")).toBeNull();
   });
 
-  it("友達が0人：「まだ友達はいません」と「友達を招待する」、その下の「ここどう？とリンクで誘う」だけ（T-37）。招待を押すと発行のシートが開く", async () => {
+  it("友達が0人：R2 の見出しと説明、主のボタン「友達にリンクを送る（LINEなど）」、その下の文字のリンク「ここどう？とリンクで誘う」だけ（T-93 決めたこと6）。主のボタンで発行のシートが開く", async () => {
     everyoneTab({
       "/api/v1/friends": empty,
       "/api/v1/invite-links": inviteLinks,
       "/api/v1/me": json({ id: uuid(900), displayName: "わたし", avatarUrl: null }),
     });
     renderApp();
-    expect(await screen.findByText("まだ友達はいません")).toBeVisible();
-    expect(screen.getByText("友達を招待すると、ここに暇な時間が並びます")).toBeVisible();
+    expect(await screen.findByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
+    expect(screen.getByText("まだ誰もいません。よく遊ぶ友達にリンクを送っておくと、暇が重なった時だけ静かにわかります。")).toBeVisible();
+    expect(screen.queryByText("まだ友達はいません")).toBeNull();
     expect(screen.queryByRole("region", { name: "誰を誘う？" })).toBeNull();
     expect(screen.queryByRole("link", { name: "暇な人いる？と募る" })).toBeNull();
     expect(screen.queryByText("まだ友達のここ暇はありません")).toBeNull();
     const main = screen.getByRole("main");
-    expect(within(main).getAllByRole("button")).toHaveLength(1);
-    const links = within(main).getAllByRole("link");
+    // 自分のここ暇が0件のときの1行（docs/specs/T-111-zero-availability-nudge.md）の「入れる」「閉じる」は数えない
+    const outsideNudge = (els: HTMLElement[]) => els.filter((el) => !el.closest('[aria-label="今週のここ暇"]'));
+    expect(outsideNudge(within(main).getAllByRole("button"))).toHaveLength(1);
+    const links = outsideNudge(within(main).getAllByRole("link"));
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAccessibleName("ここどう？とリンクで誘う");
     expect(links[0]).toHaveAttribute("href", "/invites/new?link=1");
+    // 文字のリンク（ボタンの形にしない）
+    expect(links[0]?.className).toMatch(/\btext-link underline\b/);
 
-    await userEvent.click(screen.getByRole("button", { name: "友達を招待する" }));
+    await userEvent.click(screen.getByRole("button", { name: "友達にリンクを送る（LINEなど）" }));
     const sheet = await screen.findByRole("dialog", { name: "招待リンクを作る" });
     // 開くと既定で1本作り、URL を出す（docs/specs/T-65-review-small-fixes.md「4.」）
     expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(INVITE_URL);
@@ -203,7 +208,7 @@ describe("空の状態（友達の有無で分ける）", () => {
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderApp(client);
-    await userEvent.click(await screen.findByRole("button", { name: "友達を招待する" }));
+    await userEvent.click(await screen.findByRole("button", { name: "友達にリンクを送る（LINEなど）" }));
     const sheet = await screen.findByRole("dialog", { name: "招待リンクを作る" });
     expect(await within(sheet).findByLabelText("招待リンクのURL")).toHaveValue(`${INVITE_URL}1`);
 
@@ -257,6 +262,8 @@ describe("募るボタンの場所（友達の人数で分ける）", () => {
     expect(await screen.findByText("友達を読み込めませんでした")).toBeVisible();
     expect(screen.getByRole("link", { name: "暇な人いる？と募る" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "友達を招待する" })).toBeNull();
+    // 読めないことを0人として扱わない（#348 R2 の受け入れ基準）
+    expect(screen.queryByText("まずは1人だけ、暇を共有してみよう")).toBeNull();
   });
 });
 

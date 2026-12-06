@@ -22,18 +22,21 @@ export async function insertInviteLinkWithinLimit(
     INSERT INTO invite_links (id, owner_id, token_hash, max_uses, uses, expires_at, created_at)
     SELECT ${row.id}, ${row.ownerId}, ${row.tokenHash}, ${row.maxUses}, ${row.uses}, ${row.expiresAt}, ${row.createdAt}
     WHERE ((SELECT COUNT(*) FROM invite_links WHERE owner_id = ${row.ownerId} AND created_at > ${since})
-        + (SELECT COUNT(*) FROM rings WHERE owner_id = ${row.ownerId} AND created_at > ${since})) < ${limit}
+        + (SELECT COUNT(*) FROM ring_link_issues WHERE owner_id = ${row.ownerId} AND created_at > ${since})) < ${limit}
       AND EXISTS (SELECT 1 FROM users WHERE id = ${row.ownerId} AND withdrawn_at IS NULL)
   `);
   return result.meta.changes === 1;
 }
 
-/** 閲覧者が直近（since 以降）に作った招待リンクと輪のリンクの作成日時（無効化したもの・止めたものも数える） */
+/**
+ * 閲覧者が直近（since 以降）に作った招待リンクと、グループの作成・新しいリンクの日時（無効化したもの・止めたもの・なくしたグループも数える。
+ * グループは rings ではなく ring_link_issues で数える。docs/specs/T-68-ring-group.md「データ」）
+ */
 export async function recentInviteCreatedAts(db: Db, ownerId: string, since: number) {
   const rows = await db.all<{ created_at: number }>(sql`
     SELECT created_at FROM invite_links WHERE owner_id = ${ownerId} AND created_at > ${since}
     UNION ALL
-    SELECT created_at FROM rings WHERE owner_id = ${ownerId} AND created_at > ${since}
+    SELECT created_at FROM ring_link_issues WHERE owner_id = ${ownerId} AND created_at > ${since}
   `);
   return rows.map((r) => r.created_at);
 }
@@ -126,6 +129,17 @@ export function friendshipEstablishStatements(
     event(viewerId, otherId, quietForViewer),
     // 相手側の行は最後に書く。万一すでにあっても、バッチ全体を失敗させない
     friendship(otherId, viewerId),
+    // 初めて友達ができた時刻（KPI「友達がいる新規」。docs/specs/T-92-signup-src-first-friend.md 決めたこと5）。
+    // まだ入っていない人にだけ入れ、あとで解除・ブロックしても、もう一度友達になっても変えない。
+    // 友達の行があるときだけ（guard と同じく、この batch で友達になれなかったら書かない）。changes() を使わないので、後ろの文の条件を変えない
+    d1
+      .prepare(
+        `UPDATE users SET first_friend_at = ?1
+         WHERE id IN (?2, ?3) AND first_friend_at IS NULL AND withdrawn_at IS NULL
+           AND EXISTS (SELECT 1 FROM friendships WHERE user_id = ?2 AND friend_id = ?3)
+           AND EXISTS (SELECT 1 FROM friendships WHERE user_id = ?3 AND friend_id = ?2)`,
+      )
+      .bind(now, viewerId, otherId),
   ];
 }
 
@@ -210,29 +224,40 @@ function ringConnectionsPurgeStatement(d1: D1Database, a: string, b: string) {
 
 /**
  * 両方向の行を消す。閲覧者側の行がなければ false（友達でない）。
- * also は同じ batch（トランザクション）で走らせる、ほかのコンテキストの文（公開設定の「見せる」の行を消す文。T-17「7.」）
+ * also は同じ batch（トランザクション）で走らせる、ほかのコンテキストの文（公開設定の「見せる」の行を消す文。T-17「7.」）。
+ * before は友達の行を消す文より前に走らせる文（輪の中の解除の記録。友達だった組だけを書くため。T-89「データ」）
  */
-export async function deleteFriendship(d1: D1Database, userId: string, friendId: string, also: D1PreparedStatement[] = []) {
-  const [mine] = await d1.batch([
+export async function deleteFriendship(
+  d1: D1Database,
+  userId: string,
+  friendId: string,
+  also: D1PreparedStatement[] = [],
+  before: D1PreparedStatement[] = [],
+) {
+  const results = await d1.batch([
+    ...before,
     d1.prepare("DELETE FROM friendships WHERE user_id = ?1 AND friend_id = ?2").bind(userId, friendId),
     d1.prepare("DELETE FROM friendships WHERE user_id = ?1 AND friend_id = ?2").bind(friendId, userId),
     ringConnectionsPurgeStatement(d1, userId, friendId),
     ...also,
   ]);
-  return mine?.meta.changes === 1;
+  return results[before.length]?.meta.changes === 1;
 }
 
 /**
  * 退会（T-16 入口を止める段）：本人の招待リンクと、両方向の友達の行と、両方向のブロックの行（T-33）を消す文。
- * 輪（T-38）：作った輪（入っていた人の一覧から消え、リンクは404）と、入っていた輪の行と、輪でできた組の記録も消す
+ * グループ（T-38・T-68）：作ったグループ（入っていた人の一覧から消え、リンクは404）と、入っていたグループの行と、グループでできた組の記録と、
+ * 作った回数の記録も消す。本人が入った組のグループの中の解除の記録（T-89）も消す（作ったグループの記録は rings の削除の CASCADE で消える）
  * （users の行は退会でも残るので、CASCADE には頼らない）
  */
 export function withdrawalPurgeStatements(d1: D1Database, userId: string): D1PreparedStatement[] {
   return [
     d1.prepare("DELETE FROM invite_links WHERE owner_id = ?").bind(userId),
+    d1.prepare("DELETE FROM ring_unfriended_pairs WHERE user_low = ?1 OR user_high = ?1").bind(userId),
     d1.prepare("DELETE FROM ring_connections WHERE ring_id IN (SELECT id FROM rings WHERE owner_id = ?1) OR user_id = ?1 OR friend_id = ?1").bind(userId),
     d1.prepare("DELETE FROM ring_members WHERE ring_id IN (SELECT id FROM rings WHERE owner_id = ?1) OR user_id = ?1").bind(userId),
     d1.prepare("DELETE FROM rings WHERE owner_id = ?").bind(userId),
+    d1.prepare("DELETE FROM ring_link_issues WHERE owner_id = ?").bind(userId),
     d1.prepare("DELETE FROM friendships WHERE user_id = ?1 OR friend_id = ?1").bind(userId),
     d1.prepare("DELETE FROM blocks WHERE blocker_id = ?1 OR blocked_id = ?1").bind(userId),
   ];
@@ -249,10 +274,19 @@ export async function isBlockedEitherWay(d1: D1Database, a: string, b: string) {
 /**
  * ブロックの行を書き（すでにあれば最初の時刻のまま）、両方向の友達の行を消す。also は同じ batch で走らせる文
  * （公開設定の「見せる」の行を消す文。友達の解除と同じ。T-17「7.」）。どちらかが退会していればブロックの行は書かない
- * （退会の削除はもう済んでいて、書くと消えずに残るため。同じ文の中で確かめる）
+ * （退会の削除はもう済んでいて、書くと消えずに残るため。同じ文の中で確かめる）。
+ * before はブロックの行を書く文より前に走らせる文（輪の中の解除の記録。T-89「データ」）
  */
-export async function blockInBatch(d1: D1Database, blockerId: string, blockedId: string, now: number, also: D1PreparedStatement[] = []) {
+export async function blockInBatch(
+  d1: D1Database,
+  blockerId: string,
+  blockedId: string,
+  now: number,
+  also: D1PreparedStatement[] = [],
+  before: D1PreparedStatement[] = [],
+) {
   await d1.batch([
+    ...before,
     d1
       .prepare(
         `INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at)

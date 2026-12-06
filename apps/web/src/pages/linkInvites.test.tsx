@@ -81,8 +81,19 @@ describe("誘いの作成：まだ使っていない人（リンクで送る）"
     const line = await screen.findByRole("link", { name: "LINEで送る" });
     const text = decodeURIComponent((line.getAttribute("href") ?? "").slice("https://line.me/R/share?text=".length));
     expect(text.split("\n")).toEqual(["ここどう？", "https://app.test/kokodou?openExternalBrowser=1#t=secret-token"]);
+    // 「共有する」も同じ本文（「ここどう？」のまま。docs/specs/T-94-invite-share-preview.md 決めたこと6）
+    const share = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    try {
+      await userEvent.click(screen.getByRole("button", { name: "共有する" }));
+      expect(share).toHaveBeenCalledWith({ text: "ここどう？", url: SHARE_URL });
+    } finally {
+      Reflect.deleteProperty(navigator, "share");
+    }
     expect(screen.getByRole("button", { name: "共有する" })).toBeVisible();
-    expect(screen.getByText(/この画面でしか表示できません/)).toBeVisible();
+    // 使える条件の1行（docs/specs/T-94-invite-share-preview.md 決めたこと8）
+    expect(screen.getByText("返事の期限まで、最初に返事した1人が使えます。")).toBeVisible();
+    expect(screen.queryByText(/この画面でしか表示できません/)).toBeNull();
     const post = calls.find((c) => c.url === "/api/v1/link-invites" && c.init.method === "POST");
     expect(JSON.parse(String(post?.init.body))).toEqual({
       startsAt: "2026-10-10T10:00:00.000Z",
@@ -93,9 +104,9 @@ describe("誘いの作成：まだ使っていない人（リンクで送る）"
       expiresIn: "until_start",
     });
     expect(new Headers(post?.init.headers).get("Idempotency-Key")).toBeNull();
-    // 招待リンクの本文は変えない
+    // 招待リンクの本文（引数を省いたとき。T-94）とは別
     expect(decodeURIComponent(lineShareHref("https://app.test/invite#t=x").split("text=")[1] ?? "").split("\n")[0]).toBe(
-      "ここ暇で友達になろう",
+      "暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓",
     );
   });
 

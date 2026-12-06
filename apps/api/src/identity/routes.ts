@@ -10,6 +10,8 @@ import type { AppEnv } from "../env";
 import { countFunnelStep, type CountDeps } from "../analytics/application/counts";
 import { signupRoute } from "../analytics/domain/landingSource";
 import { callbackOkDetail, type FunnelRow } from "../analytics/domain/loginFunnel";
+import { parseSignupSrc, SIGNUP_SRC_COOKIE } from "../analytics/domain/signupSrc";
+import { deleteCookie, getCookie } from "hono/cookie";
 import { clearLinkCookies, hasLinkCookie } from "../http/inviteCookie";
 import { revokeAllLinkInvites } from "../invitation/application/linkInvites";
 import { problem, problemFrom } from "../http/problem";
@@ -84,7 +86,9 @@ export function identityRoutes() {
       countStep(c, { step: "auth_start", provider, detail: "" });
       const parsed = authStartQuerySchema.safeParse(c.req.query());
       const returnTo = parsed.success ? parsed.data.returnTo : undefined;
-      const started = await auth.startLogin(ctx(c), provider, returnTo);
+      // 紹介のページで置いた来た元（決めた種類だけ）を、ログインの開始の記録に写す（docs/specs/T-92-signup-src-first-friend.md 決めたこと2）
+      const signupSrc = parseSignupSrc(getCookie(c, SIGNUP_SRC_COOKIE, "host"));
+      const started = await auth.startLogin(ctx(c), provider, returnTo, signupSrc);
       if (!started) {
         c.header("Cache-Control", "no-store");
         return loginFailed(c);
@@ -109,6 +113,8 @@ export function identityRoutes() {
     if (result.kind === "ok") countStep(c, { step: "callback_ok", provider, detail: callbackOkDetail(result.created) });
     if (result.kind === "failed") countStep(c, { step: "callback_fail", provider, detail: result.reason });
     if (result.kind !== "ok") return loginFailed(c);
+    // 来た元の Cookie は使い終わったので消す（利用者の行に移した。既存の利用者なら何もしない）
+    deleteCookie(c, SIGNUP_SRC_COOKIE, { prefix: "host", path: "/", secure: true });
     c.header("Cache-Control", "no-store");
     c.header("Referrer-Policy", "no-referrer");
     // コードはフラグメントに入れ、サーバーのログやRefererに残さない

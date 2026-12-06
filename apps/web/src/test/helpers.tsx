@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, vi } from "vitest";
 import { App } from "../App";
 import { AuthProvider } from "../auth/AuthProvider";
+import { DEFERRED_SEND_MS } from "../ui/ResultBand";
 
 export type Route = (req: { url: string; init: RequestInit }) => Response | Promise<Response>;
 
@@ -32,6 +34,21 @@ export function mockFetch(routes: Record<string, Route | Route[]>) {
 export const json = (body: unknown, status = 200) => () =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+/**
+ * 一覧の読み取り（GET）には空のページを返し、それ以外（作成など）だけを route で順に返す。
+ * 下のタブの点が、作成と同じパスの一覧（direct-invites?box=… など）を読むため（docs/specs/T-99-home-todo.md）
+ */
+export function writesOnly(route: Route | Route[]): Route {
+  const list = Array.isArray(route) ? route : [route];
+  let n = 0;
+  return (req) => {
+    if ((req.init.method ?? "GET") === "GET") return json({ items: [], nextCursor: null })();
+    const r = list[Math.min(n++, list.length - 1)];
+    if (!r) throw new Error("no route");
+    return r(req);
+  };
+}
+
 export const tokenBody = (accessToken = "access-1") => ({
   accessToken,
   expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
@@ -55,3 +72,17 @@ export function renderApp(client = new QueryClient({ defaultOptions: { queries: 
 export async function waitForShellGone() {
   await waitFor(() => expect(document.querySelector('nav[aria-label="タブ"][inert]')).toBeNull());
 }
+
+/**
+ * 5秒待ってから送る断り（docs/specs/T-106-undo-decline.md）を試すとき：setTimeout も偽にし（時刻は at）、実時間でも少しずつ進める。
+ * 返す userEvent を使う
+ */
+export function fakeTimersAt(at: string) {
+  vi.useRealTimers();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(at));
+  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+}
+
+/** 結果の帯の「取り消す」を押さずに5秒たたせる（待っていた断りを送らせる）。fakeTimersAt のあとで使う */
+export const passDeferredSend = () => act(() => vi.advanceTimersByTimeAsync(DEFERRED_SEND_MS));

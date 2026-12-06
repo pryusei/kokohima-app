@@ -3,19 +3,21 @@ import { createInviteUrl, expect, friendList, loginAs, newPage, newUser, sheet, 
 // T-02 友達と招待リンク（docs/specs/T-02-friends.md「E2Eテスト」）
 // 相手を見分けるため、テスト用ユーザーに一意な表示名を付ける
 
-test("友達が0人なら「みんな」は「友達を招待する」と「ここどう？とリンクで誘う」（T-37）だけで、招待を押すと招待リンクの発行のシートが開く", async ({ browser }) => {
-  // docs/specs/T-34-kokodou-entry.md「E2Eテスト」。招待リンクを作れるよう、表示名つきのユーザーにする
+test("友達が0人なら「みんな」は「友達にリンクを送る（LINEなど）」と「ここどう？とリンクで誘う」だけで、主のボタンで招待リンクの発行のシートが開く", async ({ browser }) => {
+  // docs/specs/T-34-kokodou-entry.md「E2Eテスト」・T-93 決めたこと6（#348 R2）。招待リンクを作れるよう、表示名つきのユーザーにする
   const { page } = await newUser(browser, "A");
   await page.goto("/");
-  await expect(page.getByText("まだ友達はいません")).toBeVisible();
+  await expect(page.getByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
   await expect(page.getByRole("link", { name: "暇な人いる？と募る" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "誰を誘う？" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "ここどう？とリンクで誘う" })).toHaveAttribute("href", "/invites/new?link=1");
-  await page.getByRole("button", { name: "友達を招待する" }).click();
+  await page.getByRole("button", { name: "友達にリンクを送る（LINEなど）" }).click();
   // 開くと既定で1本作り、すぐ送れる（docs/specs/T-65-review-small-fixes.md「4.」）
   const dialog = sheet(page, "招待リンクを作る");
   await expect(dialog.getByLabel("招待リンクのURL")).toHaveValue(/\/invite#t=/);
   await expect(dialog.getByText("3日間・5人まで使えます")).toBeVisible();
+  // 閉じても作り直せることを伝える（docs/specs/T-94-invite-share-preview.md 決めたこと7）
+  await expect(dialog.getByText("あとで作り直せます。")).toBeVisible();
 });
 
 // T-65 招待リンクを1タップで送る・友達が1人の「みんな」（docs/specs/T-65-review-small-fixes.md「E2Eテスト」）
@@ -151,15 +153,36 @@ test("名前のないユーザーが招待を開くと、名前を入れて「�
   await context.close();
 });
 
-test("名前のないユーザーでアプリを開くと名前の画面が出て、決めると「みんな」が開く", async ({ browser }) => {
+// T-93 最初の一歩（docs/specs/T-93-first-step.md「E2Eテスト」）
+test("名前のないユーザーでアプリを開くと名前の画面が出て、決めると最初の一歩。ここ暇を1つ出し、招待リンクを作り、「みんな」へ進める", async ({ browser }) => {
   const context = await browser.newContext();
   const page = await newPage(context);
   await loginAs(context, "n");
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "表示名を決めてください" })).toBeVisible();
-  await page.getByLabel("表示名").fill(uniqueName("N"));
+  const name = uniqueName("N");
+  await page.getByLabel("表示名").fill(name);
   await page.getByRole("button", { name: "これで始める" }).click();
+  await expect(page.getByRole("heading", { name: `${name}さん、ようこそ`, level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/start$/);
+  await expect(page.getByRole("heading", { name: "お知らせを受け取る" })).toHaveCount(0);
+
+  // ここ暇を1つ出す（終わっていない最初の時間帯）
+  const one = page.getByRole("region", { name: /のここ暇を1つ出す$/ });
+  await one.getByRole("button", { disabled: false }).first().click();
+  await expect(page.getByText("出しました")).toBeVisible();
+
+  // 友達にリンクを送る：発行のシートで1本作る
+  await page.getByRole("button", { name: "友達にリンクを送る（LINEなど）" }).click();
+  const dialog = sheet(page, "招待リンクを作る");
+  await expect(dialog.getByLabel("招待リンクのURL")).toHaveValue(/\/invite#t=/);
+  await expect(dialog.getByRole("link", { name: "LINEで送る" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole("button", { name: "「みんな」へ" }).click();
   await expect(page.getByRole("heading", { name: "みんな" })).toBeVisible();
+  await expect(page.getByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
   await context.close();
 });
 
@@ -210,7 +233,9 @@ test("招待リンクの「LINEで送る」は、openExternalBrowser 付きの�
   const href = (await a.page.getByRole("link", { name: "LINEで送る" }).getAttribute("href")) ?? "";
   const prefix = "https://line.me/R/share?text=";
   expect(href.startsWith(prefix)).toBe(true);
-  const [, shared] = decodeURIComponent(href.slice(prefix.length)).split("\n");
+  const [lead, shared] = decodeURIComponent(href.slice(prefix.length)).split("\n");
+  // 本文の固定の文（docs/specs/T-94-invite-share-preview.md 決めたこと4）
+  expect(lead).toBe("暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓");
   const expected = new URL(url);
   expected.searchParams.set("openExternalBrowser", "1");
   expect(shared).toBe(expected.toString());

@@ -6,13 +6,15 @@ import {
   inviteLookupRequestSchema,
   joinRingRequestSchema,
   listQuerySchema,
+  renewRingLinkRequestSchema,
   ringLookupRequestSchema,
   updateFriendRequestSchema,
+  updateRingRequestSchema,
 } from "@kokohima/shared";
 import { Hono, type Context } from "hono";
 import * as z from "zod";
 import type { AppEnv } from "../env";
-import { optionalViewerId, requireActiveSession, requireAuth, requireSameOrigin } from "../identity/middleware";
+import { optionalActiveViewerId, requireActiveSession, requireAuth, requireSameOrigin } from "../identity/middleware";
 import {
   clearInviteCookie,
   clearRingCookie,
@@ -78,8 +80,9 @@ export function socialRoutes() {
     if (!body.success) return validationFailed(c, body.error);
     // 本文のトークン（最初に開いたとき）か、招待Cookieのトークン（ログインをはさんだ後）
     const token = body.data.token ?? getInviteCookie(c);
-    // ログインしていれば、発行者との間のブロックを確かめる（使えないリンクと同じ404。T-33）
-    const found = await social.lookupInvite(ctx(c), token, (await optionalViewerId(c)) ?? undefined);
+    // ログインしていれば、発行者との間のブロックを確かめる（使えないリンクと同じ404。T-33）。
+    // 失効・退会したセッションのアクセストークンは未ログインと同じ（docs/specs/T-89-ring-rejoin-session.md 決めたこと7）
+    const found = await social.lookupInvite(ctx(c), token, (await optionalActiveViewerId(c)) ?? undefined);
     if (!found || !token) {
       clearInviteCookie(c);
       return notFound(c);
@@ -152,8 +155,9 @@ export function socialRoutes() {
       if (!body.success) return validationFailed(c, body.error);
       // 本文のトークン（最初に開いたとき）か、輪のCookieのトークン（ログインをはさんだ後）
       const token = body.data.token ?? getRingCookie(c);
-      // Bearer は外された人・ブロック・alreadyMember・members の除外にだけ使う。正しくなければ未ログインと同じ
-      const found = await rings.lookupRing(ctx(c), token, (await optionalViewerId(c)) ?? undefined);
+      // Bearer は外された人・ブロック・解除の記録・alreadyMember・members の除外にだけ使う。
+      // 正しくない・セッションが失効している（ログアウト・退会のあと）なら未ログインと同じ（docs/specs/T-89-ring-rejoin-session.md 決めたこと7）
+      const found = await rings.lookupRing(ctx(c), token, (await optionalActiveViewerId(c)) ?? undefined);
       if (!found || !token) {
         clearRingCookie(c);
         return notFound(c);
@@ -182,6 +186,48 @@ export function socialRoutes() {
           result.kind === "joined" ? 201 : 200,
         );
     }
+  });
+
+  // グループ（docs/specs/T-68-ring-group.md「API」）。入っていない・存在しない・作った人でない、は同じ404
+  app.get("/rings/:id", requireAuth, requireActiveSession, async (c) => {
+    const id = uuid.safeParse(c.req.param("id"));
+    const ring = id.success ? await rings.getRing(ctx(c), c.var.viewer.userId, id.data) : null;
+    if (!ring) return notFound(c);
+    c.header("Cache-Control", "no-store");
+    return c.json(ring);
+  });
+
+  app.patch("/rings/:id", requireAuth, requireActiveSession, async (c) => {
+    const id = uuid.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const body = updateRingRequestSchema.safeParse(await json(c));
+    if (!body.success) return validationFailed(c, body.error);
+    const ring = await rings.renameRing(ctx(c), c.var.viewer.userId, id.data, body.data);
+    if (!ring) return notFound(c);
+    c.header("Cache-Control", "no-store");
+    return c.json(ring);
+  });
+
+  app.delete("/rings/:id", requireAuth, requireActiveSession, async (c) => {
+    const id = uuid.safeParse(c.req.param("id"));
+    if (!id.success || !(await rings.deleteRing(ctx(c), c.var.viewer.userId, id.data))) return notFound(c);
+    return c.body(null, 204);
+  });
+
+  app.post("/rings/:id/link", requireAuth, requireActiveSession, async (c) => {
+    const id = uuid.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const body = renewRingLinkRequestSchema.safeParse(await json(c));
+    if (!body.success) return validationFailed(c, body.error);
+    const result = await rings.renewRingLink(ctx(c), c.var.viewer.userId, id.data, body.data);
+    if (result.kind === "not_found") return notFound(c);
+    if (result.kind === "rate_limited") {
+      const res = problem(c.get("requestId"), 429, "rate_limited", "Too Many Requests");
+      res.headers.set("Retry-After", String(result.retryAfterSeconds));
+      return res;
+    }
+    c.header("Cache-Control", "no-store");
+    return c.json(result.link, 201);
   });
 
   app.get("/rings/:id/members", requireAuth, requireActiveSession, async (c) => {

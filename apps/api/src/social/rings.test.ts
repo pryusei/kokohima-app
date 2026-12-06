@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import {
+  createdLinkInviteSchema,
   createdRingSchema,
   friendPageSchema,
   joinRingResponseSchema,
@@ -110,17 +111,17 @@ describe("domain", () => {
     expect(isRingUsable({ ...ring, ownerWithdrawn: true }, 50)).toBe(false);
     expect(isRingUsable({ ...ring, seats: RING_MAX_MEMBERS }, 50)).toBe(false);
     expect(isRingUsable({ ...ring, seats: RING_MAX_MEMBERS - 1 }, 50)).toBe(true);
-    expect(isRingUsable(ring, 50, { removed: true, blockedWithOwner: false, left: false })).toBe(false);
-    expect(isRingUsable(ring, 50, { removed: false, blockedWithOwner: true, left: false })).toBe(false);
+    expect(isRingUsable(ring, 50, { removed: true, blockedWithOwner: false, left: false, unfriendedWithOwner: false })).toBe(false);
+    expect(isRingUsable(ring, 50, { removed: false, blockedWithOwner: true, left: false, unfriendedWithOwner: false })).toBe(false);
   });
 
   it("isRingUsable：10人でも、抜けた人（席を持っている）は入り直せる。入っている人・入っていない人は使えない（決めたこと18・19）", () => {
     const full = { ...ring, seats: RING_MAX_MEMBERS };
-    expect(isRingUsable(full, 50, { removed: false, blockedWithOwner: false, left: true })).toBe(true);
-    expect(isRingUsable(full, 50, { removed: false, blockedWithOwner: false, left: false })).toBe(false);
+    expect(isRingUsable(full, 50, { removed: false, blockedWithOwner: false, left: true, unfriendedWithOwner: false })).toBe(true);
+    expect(isRingUsable(full, 50, { removed: false, blockedWithOwner: false, left: false, unfriendedWithOwner: false })).toBe(false);
     expect(isRingUsable(full, 50)).toBe(false);
-    expect(isRingUsable({ ...full, revokedAt: 1 }, 50, { removed: false, blockedWithOwner: false, left: true })).toBe(false);
-    expect(isRingUsable(full, 50, { removed: false, blockedWithOwner: true, left: true })).toBe(false);
+    expect(isRingUsable({ ...full, revokedAt: 1 }, 50, { removed: false, blockedWithOwner: false, left: true, unfriendedWithOwner: false })).toBe(false);
+    expect(isRingUsable(full, 50, { removed: false, blockedWithOwner: true, left: true, unfriendedWithOwner: false })).toBe(false);
   });
 
   it("connectTargets：作った人はいつも。オフなら作った人だけ。選んだ connects の人だけ。自分とブロックの相手は除く", () => {
@@ -133,11 +134,34 @@ describe("domain", () => {
       ...extra,
     });
     const all = [m("o", "r0"), m("b", "r1"), m("c", "r2", { connects: false }), m("d", "r3", { left: true }), m("e", "r4"), m("f", "r5", { removed: true })];
-    const base = { ownerId: "o", viewerId: "v", members: all, blocked: new Set<string>() };
+    const base = { ownerId: "o", viewerId: "v", members: all, blocked: new Set<string>(), unfriended: new Set<string>() };
     expect(connectTargets({ ...base, connectWithMembers: false, memberRefs: ["r1"] })).toEqual(["o"]);
     expect(connectTargets({ ...base, connectWithMembers: true, memberRefs: ["r1", "r2", "r3", "r5"] }).sort()).toEqual(["b", "o"]);
     expect(connectTargets({ ...base, connectWithMembers: true, memberRefs: ["r1", "r4"], blocked: new Set(["e"]) }).sort()).toEqual(["b", "o"]);
     expect(connectTargets({ ...base, viewerId: "b", connectWithMembers: true, memberRefs: ["r1"] })).toEqual(["o"]);
+  });
+
+  it("connectTargets：閲覧者との組に解除の記録（T-89）がある相手は、memberRefs に入っていても、作った人でも除く", () => {
+    const m = (userId: string, ref: string) => ({ userId, ref, connects: true, left: false, removed: false });
+    const base = {
+      ownerId: "o",
+      viewerId: "v",
+      members: [m("o", "r0"), m("b", "r1"), m("c", "r2")],
+      blocked: new Set<string>(),
+      connectWithMembers: true,
+      memberRefs: ["r1", "r2"],
+    };
+    expect(connectTargets({ ...base, unfriended: new Set<string>() }).sort()).toEqual(["b", "c", "o"]);
+    expect(connectTargets({ ...base, unfriended: new Set(["b"]) }).sort()).toEqual(["c", "o"]);
+    expect(connectTargets({ ...base, unfriended: new Set(["o"]) }).sort()).toEqual(["b", "c"]);
+    expect(connectTargets({ ...base, connectWithMembers: false, memberRefs: [], unfriended: new Set(["o"]) })).toEqual([]);
+  });
+
+  it("isRingUsable：作った人との解除の記録（T-89）があれば、抜けた人でも、入っている人でも使えない", () => {
+    const facts = { removed: false, blockedWithOwner: false, left: false, unfriendedWithOwner: true };
+    expect(isRingUsable(ring, 50, facts)).toBe(false);
+    expect(isRingUsable(ring, 50, { ...facts, left: true })).toBe(false);
+    expect(isRingUsable(ring, 50, { ...facts, unfriendedWithOwner: false })).toBe(true);
   });
 
   it("外す・抜けるの読み直し", () => {
@@ -156,7 +180,8 @@ describe("作る", () => {
     const a = await u.user("あき");
     const before = await counts();
     const ring = await createRing(a);
-    expect(ring.url).toMatch(/^https:\/\/app\.test\/ring#t=[A-Za-z0-9_-]{43}$/);
+    // 画面の言葉に合わせて /group（docs/specs/T-68-ring-group.md 決めたこと2）
+    expect(ring.url).toMatch(/^https:\/\/app\.test\/group#t=[A-Za-z0-9_-]{43}$/);
     const row = await env.DB.prepare("SELECT * FROM rings WHERE id = ?1").bind(ring.id).first<Record<string, unknown>>();
     expect(row?.token_hash).not.toBe(ring.token);
     expect(JSON.stringify(row)).not.toContain(ring.token);
@@ -661,7 +686,8 @@ describe("外す・抜ける・止める", () => {
     expect((await remove(a, ring.id, dRef)).status).toBe(204);
     expect((await remove(a, ring.id, await refOf(ring.id, a.id))).status).toBe(409);
     expect((await remove(a, ring.id, crypto.randomUUID())).status).toBe(404);
-    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["あき", "べに", "ちか"]);
+    // 閲覧者自身の行は出さない（T-68「出力」）
+    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["べに", "ちか"]);
   });
 
   it("外された人の席が空き、別の人が入れる", async () => {
@@ -710,8 +736,8 @@ describe("外す・抜ける・止める", () => {
     expect((await lookupOk(ring.token, e)).members.map((m) => m.displayName)).toEqual(["ちか", "でん"]);
     expect(ringPageSchema.parse(await (await u.call("GET", "/api/v1/rings", { token: b.token })).json()).items).toEqual([]);
     const ownerView = await members(a, ring.id);
-    expect(ownerView.map((m) => m.displayName)).toEqual(["あき", "べに", "ちか", "でん"]);
-    expect(Object.keys(ownerView[1]!).sort()).toEqual(Object.keys(ownerView[2]!).sort());
+    expect(ownerView.map((m) => m.displayName)).toEqual(["べに", "ちか", "でん"]);
+    expect(Object.keys(ownerView[0]!).sort()).toEqual(Object.keys(ownerView[1]!).sort());
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_members WHERE ring_id = ?1 AND removed_at IS NULL").bind(ring.id).first<{ n: number }>())?.n).toBe(4);
     expect((await u.call("POST", `/api/v1/rings/${ring.id}/leave`, { token: b.token })).status).toBe(204);
     expect((await u.call("POST", `/api/v1/rings/${ring.id}/leave`, { token: a.token })).status).toBe(409);
@@ -768,7 +794,7 @@ describe("外す・抜ける・止める", () => {
     const f = await u.user();
     expect((await lookup(ring.token, { viewer: f })).status).toBe(404);
     expect((await join(f, ring)).status).toBe(404);
-    expect((await members(a, ring.id))).toHaveLength(4);
+    expect((await members(a, ring.id))).toHaveLength(3);
     expect((await remove(a, ring.id, await refOf(ring.id, b.id))).status).toBe(204);
     expect((await u.call("POST", `/api/v1/rings/${ring.id}/revoke`, { token: a.token })).status).toBe(204);
     const list = ringPageSchema.parse(await (await u.call("GET", "/api/v1/rings", { token: a.token })).json());
@@ -787,19 +813,18 @@ describe("一覧と他人のID", () => {
     const ring = await createRing(a);
     await joinAll(b, ring);
     await joinAll(c, ring);
-    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["あき", "べに", "ちか"]);
-    // べにが作った人をブロック → 作った人の一覧から消える。ちかから見たのと同じ形のまま
+    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["べに", "ちか"]);
+    // べにが作った人をブロック → 外したのと同じ（閲覧者自身の行は出さない。T-68）
     await blocks.blockConfirmed(h.ctx, b.id, a.id);
     const afterBlock = await members(a, ring.id);
-    expect(afterBlock.map((m) => m.displayName)).toEqual(["あき", "ちか"]);
-    expect(Object.keys(afterBlock[1] ?? {}).sort()).toEqual(Object.keys((await members(a, ring.id))[1] ?? {}).sort());
+    expect(afterBlock.map((m) => m.displayName)).toEqual(["ちか"]);
     await blocks.unblock(h.ctx, b.id, a.id);
-    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["あき", "ちか"]);
+    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["ちか"]);
     expect((await lookup(ring.token, { viewer: b })).status).toBe(404);
     expect((await join(b, ring)).status).toBe(404);
     // 作った人がちかをブロックしても同じ
     await blocks.blockConfirmed(h.ctx, a.id, c.id);
-    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual(["あき"]);
+    expect((await members(a, ring.id)).map((m) => m.displayName)).toEqual([]);
   });
 
   it("作った人がブロックした人は、その輪でできた友達（両方向）と「見せる」がなくなり、あとから入る人の members に出ず、友達にもならない。前から友達だった組は残る", async () => {
@@ -845,8 +870,8 @@ describe("一覧と他人のID", () => {
     await joinAll(c, ringB);
     // c が b をブロック：b の輪から c が外れ、a の輪には2人とも残る
     await blocks.blockConfirmed(h.ctx, c.id, b.id);
-    expect((await members(a, ringA.id)).map((m) => m.displayName)).toEqual(["あき", "べに", "ちか"]);
-    expect((await members(b, ringB.id)).map((m) => m.displayName)).toEqual(["べに"]);
+    expect((await members(a, ringA.id)).map((m) => m.displayName)).toEqual(["べに", "ちか"]);
+    expect((await members(b, ringB.id)).map((m) => m.displayName)).toEqual([]);
     expect(await friendIds(c)).toEqual([a.id]);
     // c の輪の一覧には a の輪だけ
     expect(ringPageSchema.parse(await (await u.call("GET", "/api/v1/rings", { token: c.token })).json()).items.map((r) => r.id)).toEqual([ringA.id]);
@@ -880,7 +905,7 @@ describe("一覧と他人のID", () => {
     expect(mine.id).toBeTruthy();
   });
 
-  it("A の輪の人の一覧・外す・止めるを B（入っている人を含む）が呼ぶと404。B の一覧に、B が入っていない輪が出ない", async () => {
+  it("A の輪の外す・止めるを B（入っている人を含む）が呼ぶと404。一覧は入っている人だけが読める。B の一覧に、B が入っていない輪が出ない", async () => {
     const a = await u.user();
     const b = await u.user();
     const c = await u.user();
@@ -888,7 +913,8 @@ describe("一覧と他人のID", () => {
     await joinAll(b, ring);
     await joinAll(c, ring);
     for (const who of [b, c]) {
-      expect((await u.call("GET", `/api/v1/rings/${ring.id}/members`, { token: who.token })).status).toBe(404);
+      // 一覧は入っている人も読める（T-68 決めたこと7）
+      expect((await u.call("GET", `/api/v1/rings/${ring.id}/members`, { token: who.token })).status).toBe(200);
       expect((await u.call("POST", `/api/v1/rings/${ring.id}/revoke`, { token: who.token })).status).toBe(404);
     }
     expect((await remove(b, ring.id, await refOf(ring.id, c.id))).status).toBe(404);
@@ -950,19 +976,24 @@ describe("退会・掃除・ログアウト・お知らせ・ログ", () => {
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_connections WHERE user_id = ?1 OR friend_id = ?1").bind(b.id).first<{ n: number }>())?.n).toBe(0);
   });
 
-  it("掃除：期限から30日を過ぎた輪を、止めたものも消し、輪でできた友達は残る。期限前のものは消さない", async () => {
+  it("掃除：作った人しかいないまま期限から30日を過ぎた輪を、止めたものも消す。ほかに入っている人がいる輪と期限前の輪は消さない。輪でできた友達は残る（T-68「データ」）", async () => {
     const a = await u.user();
     const b = await u.user();
     const old = await createRing(a);
     await joinAll(b, old);
     const revoked = await createRing(a);
     await u.call("POST", `/api/v1/rings/${revoked.id}/revoke`, { token: a.token });
+    const lonely = await createRing(a);
     const fresh = await createRing(a);
-    await env.DB.prepare("UPDATE rings SET expires_at = ?2 WHERE id IN (?1, ?3)").bind(old.id, h.clock.now - RETENTION_MS - 1, revoked.id).run();
+    await env.DB.prepare("UPDATE rings SET expires_at = ?2 WHERE id IN (?1, ?3, ?4)").bind(old.id, h.clock.now - RETENTION_MS - 1, revoked.id, lonely.id).run();
     await cleanupExpired(h.ctx);
-    const left = await env.DB.prepare("SELECT id FROM rings WHERE owner_id = ?1").bind(a.id).all<{ id: string }>();
-    expect(left.results.map((r) => r.id)).toEqual([fresh.id]);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_members WHERE ring_id IN (?1, ?2)").bind(old.id, revoked.id).first<{ n: number }>())?.n).toBe(0);
+    const kept = await env.DB.prepare("SELECT id FROM rings WHERE owner_id = ?1").bind(a.id).all<{ id: string }>();
+    expect(kept.results.map((r) => r.id).sort()).toEqual(sorted(old.id, fresh.id));
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_members WHERE ring_id IN (?1, ?2)").bind(revoked.id, lonely.id).first<{ n: number }>())?.n).toBe(0);
+    // b が抜けると、作った人しかいない輪になり、次の掃除で消える。友達は残る
+    await u.call("POST", `/api/v1/rings/${old.id}/leave`, { token: b.token });
+    await cleanupExpired(h.ctx);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM rings WHERE id = ?1").bind(old.id).first<{ n: number }>())?.n).toBe(0);
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_connections WHERE ring_id = ?1").bind(old.id).first<{ n: number }>())?.n).toBe(0);
     expect(await friendIds(b)).toEqual([a.id]);
   });
@@ -1032,5 +1063,482 @@ describe("退会・掃除・ログアウト・お知らせ・ログ", () => {
     for (const s of spies) s.mockRestore();
     const text = lines.join("\n");
     for (const secret of [ring.token, "ひみつの輪", "あきのひみつ", "べにのひみつ", a.id, b.id]) expect(text).not.toContain(secret);
+  });
+});
+
+// 輪に入り直して解除した相手と友達に戻る穴と、公開の照会が失効したセッションを確かめない穴（docs/specs/T-89-ring-rejoin-session.md「テスト計画」）
+describe("輪の中の解除の記録と、失効したセッションの照会（T-89）", () => {
+  beforeEach(async () => {
+    // ブロック（POST /blocks）を始める日より後にする（T-33）
+    h = await createHarness({ safetyStartAt: 0 });
+    u = makeUsers(h);
+    // このファイルの中では D1 の行がテストをまたいで残るので、記録の表だけは毎回空にしてから数える
+    await env.DB.prepare("DELETE FROM ring_unfriended_pairs").run();
+  });
+
+  type Pair = { ring_id: string; user_low: string; user_high: string };
+  const pairOf = (ringId: string, x: string, y: string): Pair => ({ ring_id: ringId, user_low: x < y ? x : y, user_high: x < y ? y : x });
+  const byKey = (p: Pair) => `${p.ring_id}:${p.user_low}:${p.user_high}`;
+  async function records(): Promise<Pair[]> {
+    const { results } = await env.DB.prepare("SELECT ring_id, user_low, user_high FROM ring_unfriended_pairs").all<Pair>();
+    return results.sort((x, y) => byKey(x).localeCompare(byKey(y)));
+  }
+  const expected = (...pairs: Pair[]) => [...pairs].sort((x, y) => byKey(x).localeCompare(byKey(y)));
+  const unfriend = (who: User, friendId: string) => u.call("DELETE", `/api/v1/friends/${friendId}`, { token: who.token });
+  const leave = (who: User, ringId: string) => u.call("POST", `/api/v1/rings/${ringId}/leave`, { token: who.token });
+  const blockApi = (who: User, userId: string) => u.call("POST", "/api/v1/blocks", { token: who.token, body: { userId } });
+  /** a と b の組の FriendshipEstablished の数（どちらあてでも） */
+  const pairEvents = async (a: User, b: User) =>
+    (
+      await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM outbox WHERE type = 'FriendshipEstablished' AND payload LIKE '%' || ?1 || '%' AND payload LIKE '%' || ?2 || '%'",
+      )
+        .bind(a.id, b.id)
+        .first<{ n: number }>()
+    )?.n ?? 0;
+  const pairConnections = async (a: User, b: User) =>
+    (
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM ring_connections WHERE (user_id = ?1 AND friend_id = ?2) OR (user_id = ?2 AND friend_id = ?1)")
+        .bind(a.id, b.id)
+        .first<{ n: number }>()
+    )?.n ?? 0;
+  /** 抜けた人が、ref を選んで入り直す */
+  async function rejoin(who: User, ring: Created, choose: User[]) {
+    h.clock.now += 1;
+    const refs = await Promise.all(choose.map((c) => refOf(ring.id, c.id)));
+    const res = await join(who, ring, { memberRefs: refs });
+    expect(res.status).toBe(201);
+    return joinRingResponseSchema.parse(await res.json());
+  }
+
+  describe("解除・ブロックで記録する", () => {
+    it("輪でできた友達を解除すると、2人がどちらも行を持つ輪のすべてに組の記録が1行ずつできる（どちらがしたかの列はない）。片方しかいない輪にはできない", async () => {
+      const o = await u.user("おー");
+      const o2 = await u.user("おーに");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const ring = await createRing(o);
+      const second = await createRing(o2);
+      const onlyB = await createRing(o2);
+      await joinAll(a, ring);
+      await joinAll(b, ring);
+      await joinAll(a, second);
+      await joinAll(b, second);
+      await joinAll(b, onlyB);
+      const before = await counts();
+      expect((await unfriend(b, a.id)).status).toBe(204);
+      expect(await records()).toEqual(expected(pairOf(ring.id, a.id, b.id), pairOf(second.id, a.id, b.id)));
+      const columns = await env.DB.prepare("SELECT name FROM pragma_table_info('ring_unfriended_pairs') ORDER BY cid").all<{ name: string }>();
+      expect(columns.results.map((c) => c.name)).toEqual(["ring_id", "user_low", "user_high"]);
+      // 外に知らせない（outbox に何も書かない）
+      expect((await counts()).outbox).toBe(before.outbox);
+    });
+
+    it("前から（招待リンクで）友達だった2人が同じ輪にいて解除しても記録ができる（決めたこと1）。抜けた・外された行も「行を持つ」に入る", async () => {
+      const o = await u.user("おー");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const c = await u.user("ちか");
+      await u.befriend(a, b);
+      await u.befriend(a, c);
+      const ring = await createRing(o);
+      await joinAll(a, ring);
+      await joinAll(b, ring);
+      await joinAll(c, ring);
+      expect((await leave(b, ring.id)).status).toBe(204);
+      expect((await remove(o, ring.id, await refOf(ring.id, c.id))).status).toBe(204);
+      expect((await unfriend(a, b.id)).status).toBe(204);
+      expect((await unfriend(a, c.id)).status).toBe(204);
+      expect(await records()).toEqual(expected(pairOf(ring.id, a.id, b.id), pairOf(ring.id, a.id, c.id)));
+    });
+
+    it("友達でない相手の解除は404で、記録もできない。batch の途中で失敗すると、記録も友達の行も残ったまま", async () => {
+      const o = await u.user("おー");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const c = await u.user("ちか");
+      const ring = await createRing(o);
+      await joinAll(a, ring);
+      await joinAll(b, ring);
+      // c は a だけを選んで入る（b とは友達でない）
+      expect((await join(c, ring, { memberRefs: [await refOf(ring.id, a.id)] })).status).toBe(201);
+      expect((await unfriend(c, b.id)).status).toBe(404);
+      expect(await records()).toEqual([]);
+
+      const original = env.DB.batch.bind(env.DB);
+      const spy = vi
+        .spyOn(env.DB, "batch")
+        .mockImplementationOnce(async (statements) => original([...statements, env.DB.prepare("INSERT INTO no_such_table VALUES (1)")]));
+      expect((await unfriend(b, a.id)).status).toBe(500);
+      spy.mockRestore();
+      expect(await records()).toEqual([]);
+      expect(await friendIds(b)).toEqual(sorted(o.id, a.id));
+      expect(await friendIds(a)).toEqual(sorted(o.id, b.id, c.id));
+    });
+
+    it("ブロックも記録する：同じ輪にいる友達でない C・D で C が D をブロック → 外す → D が抜けて入り直し、C を選んでも友達にならない", async () => {
+      const o = await u.user("おー");
+      const c = await u.user("ちか");
+      const d = await u.user("でん");
+      const ring = await createRing(o);
+      await joinAll(c, ring);
+      // d はチェックを外して入る（c とは友達でない）
+      expect((await join(d, ring, { memberRefs: [] })).status).toBe(201);
+      await blocks.blockConfirmed(h.ctx, c.id, d.id);
+      expect(await records()).toEqual([pairOf(ring.id, c.id, d.id)]);
+      expect(await blocks.unblock(h.ctx, c.id, d.id)).toBe(true);
+      // ブロックを外しても記録は消えない
+      expect(await records()).toEqual([pairOf(ring.id, c.id, d.id)]);
+      expect((await leave(d, ring.id)).status).toBe(204);
+      const again = await rejoin(d, ring, [c]);
+      expect(again.newFriends).toEqual([]);
+      expect(await friendIds(d)).toEqual([o.id]);
+      expect(await pairConnections(c, d)).toBe(0);
+    });
+
+    it("作った人と輪の人のブロックでも記録ができ、今のとおり輪から外される。すでにブロックしていて何も書かない経路は記録も書かない", async () => {
+      const o = await u.user("おー");
+      const e = await u.user("えみ");
+      const ring = await createRing(o);
+      await joinAll(e, ring);
+      expect((await blockApi(o, e.id)).status).toBe(204);
+      expect(await records()).toEqual([pairOf(ring.id, o.id, e.id)]);
+      const row = await env.DB.prepare("SELECT removed_at FROM ring_members WHERE ring_id = ?1 AND user_id = ?2")
+        .bind(ring.id, e.id)
+        .first<{ removed_at: number | null }>();
+      expect(row?.removed_at).not.toBeNull();
+      // 2回目（hasOwnBlock の経路）。記録を消してから送っても、書き直さない
+      await env.DB.prepare("DELETE FROM ring_unfriended_pairs").run();
+      expect((await blockApi(o, e.id)).status).toBe(204);
+      expect(await records()).toEqual([]);
+    });
+  });
+
+  describe("入り直し", () => {
+    it("B が A（作った人でない）を解除 → B が抜けて入り直し、A を選んでも友達にならない（ring_connections・friendships・FriendshipEstablished なし）。入ったことは201で、ほかの選んだ人とは友達になる", async () => {
+      const o = await u.user("おー");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const e = await u.user("えみ");
+      const ring = await createRing(o);
+      await joinAll(a, ring);
+      await joinAll(b, ring);
+      expect((await unfriend(b, a.id)).status).toBe(204);
+      expect((await leave(b, ring.id)).status).toBe(204);
+      await joinAll(e, ring);
+      // b の受け口には a が出ない
+      expect((await lookupOk(ring.token, b)).members.map((m) => m.displayName)).toEqual(["えみ"]);
+      const events = await pairEvents(a, b);
+      const again = await rejoin(b, ring, [a, e]);
+      expect(again.alreadyMember).toBe(false);
+      expect(again.newFriends.map((f) => f.id)).toEqual([e.id]);
+      expect(await friendIds(b)).toEqual(sorted(o.id, e.id));
+      expect(await friendIds(a)).toEqual(sorted(o.id, e.id));
+      expect(await pairConnections(a, b)).toBe(0);
+      expect(await pairEvents(a, b)).toBe(events);
+    });
+
+    it("向きを変えても同じ：A が B を解除 → B が入り直しても、A が入り直しても友達にならない", async () => {
+      const o = await u.user("おー");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const ring = await createRing(o);
+      await joinAll(a, ring);
+      await joinAll(b, ring);
+      expect((await unfriend(a, b.id)).status).toBe(204);
+      expect((await leave(b, ring.id)).status).toBe(204);
+      expect((await rejoin(b, ring, [a])).newFriends).toEqual([]);
+      expect((await leave(a, ring.id)).status).toBe(204);
+      expect((await rejoin(a, ring, [b])).newFriends).toEqual([]);
+      expect(await friendIds(a)).toEqual([o.id]);
+      expect(await friendIds(b)).toEqual([o.id]);
+      expect(await pairConnections(a, b)).toBe(0);
+    });
+
+    it("batch は SQL でも守る（connectTargets を通さずに A を candidateIds に渡しても、記録があれば書かない）", async () => {
+      const o = await u.user("おー");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const ring = await createRing(o);
+      await joinAll(a, ring);
+      await joinAll(b, ring);
+      expect((await unfriend(b, a.id)).status).toBe(204);
+      expect((await leave(b, ring.id)).status).toBe(204);
+      const tokenHash =
+        (await env.DB.prepare("SELECT token_hash FROM rings WHERE id = ?1").bind(ring.id).first<{ token_hash: string }>())?.token_hash ?? "";
+      const outcome = await ringRepo.joinInBatch(env.DB, {
+        ringId: ring.id,
+        tokenHash,
+        viewerId: b.id,
+        connects: true,
+        memberRefs: [await refOf(ring.id, a.id)],
+        candidateIds: [o.id, a.id],
+        now: h.clock.now,
+      });
+      expect(outcome).toEqual({ kind: "joined", newFriendIds: [] });
+      expect(await friendIds(b)).toEqual([o.id]);
+      expect(await pairConnections(a, b)).toBe(0);
+    });
+
+    it("作った人との記録：O が B を解除（または C が O を解除）すると、ログインした lookup・join は404（抜けていなくても）。本文・Cookie の消し方は期限切れ・止めた・作った人とのブロックと同じ。未ログインの lookup は200", async () => {
+      const o = await u.user("おー");
+      const b = await u.user("べに");
+      const c = await u.user("ちか");
+      const d = await u.user("でん");
+      const ring = await createRing(o);
+      await joinAll(b, ring);
+      await joinAll(c, ring);
+      const bodies: string[] = [];
+      const cleared: string[] = [];
+      const expect404 = async (res: Response) => {
+        expect(res.status).toBe(404);
+        const p = problemSchema.parse(await res.json());
+        bodies.push(JSON.stringify({ ...p, requestId: undefined }));
+        cleared.push(cookieHeader(res, RING_COOKIE)?.replace(/=.*?;/, "=;") ?? "");
+      };
+      expect((await unfriend(o, b.id)).status).toBe(204);
+      // 抜けていない b
+      await expect404(await lookup(ring.token, { viewer: b }));
+      await expect404(await join(b, ring));
+      expect((await leave(b, ring.id)).status).toBe(204);
+      const before = await counts();
+      await expect404(await lookup(ring.token, { viewer: b }));
+      await expect404(await join(b, ring));
+      expect(await counts()).toEqual(before);
+      // 向き：c が作った人を解除
+      expect((await unfriend(c, o.id)).status).toBe(204);
+      await expect404(await lookup(ring.token, { viewer: c }));
+      await expect404(await join(c, ring));
+      // 未ログインは200（ほかの人と同じ）
+      expect((await lookup(ring.token)).status).toBe(200);
+
+      // 比べる：期限切れ・止めた・作った人とのブロック
+      const expired = await createRing(o);
+      await env.DB.prepare("UPDATE rings SET expires_at = ?2 WHERE id = ?1").bind(expired.id, h.clock.now).run();
+      await expect404(await lookup(expired.token));
+      await expect404(await join(d, expired));
+      const revoked = await createRing(o);
+      await u.call("POST", `/api/v1/rings/${revoked.id}/revoke`, { token: o.token });
+      await expect404(await lookup(revoked.token, { viewer: d }));
+      const blockedRing = await createRing(o);
+      await env.DB.prepare("INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?1, ?2, 0)").bind(o.id, d.id).run();
+      await expect404(await lookup(blockedRing.token, { viewer: d }));
+      await expect404(await join(d, blockedRing));
+
+      expect(new Set(bodies).size).toBe(1);
+      expect(new Set(cleared).size).toBe(1);
+      expect(cleared[0]).toContain("Max-Age=0");
+    });
+
+    it("lookup の members：記録のある相手は、ログインした閲覧者の members に出ない。ほかの閲覧者には出る。形・項目は除かないときと同じ", async () => {
+      const o = await u.user("おー");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const c = await u.user("ちか");
+      const ring = await createRing(o);
+      await joinAll(a, ring);
+      await joinAll(b, ring);
+      await joinAll(c, ring);
+      expect((await unfriend(b, a.id)).status).toBe(204);
+      const names = async (who: User) => (await lookupOk(ring.token, who)).members.map((m) => m.displayName);
+      expect(await names(c)).toEqual(["あき", "べに"]);
+      expect(await names(b)).toEqual(["ちか"]);
+      expect(await names(a)).toEqual(["ちか"]);
+      const shape = (r: RingLookupResponse) => ({ top: Object.keys(r).sort(), member: r.members.map((m) => Object.keys(m).sort()) });
+      expect(shape(await lookupOk(ring.token, b))).toEqual(shape(await lookupOk(ring.token, a)));
+      expect(shape(await lookupOk(ring.token, b)).top).toEqual(shape(await lookupOk(ring.token)).top);
+      expect(JSON.stringify(await lookupOk(ring.token, b))).not.toMatch(/unfriend/i);
+    });
+
+    it("ほかの経路は止めない：記録のある2人も、招待リンク・誘いのリンク・新しい輪では友達になれる。招待リンクで戻ってまた解除しても記録は1行のまま", async () => {
+      const o = await u.user("おー");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const ring = await createRing(o);
+      await joinAll(a, ring);
+      await joinAll(b, ring);
+      expect((await unfriend(b, a.id)).status).toBe(204);
+      // 招待リンク
+      await u.befriend(a, b);
+      expect(await friendIds(b)).toEqual(sorted(o.id, a.id));
+      expect((await unfriend(a, b.id)).status).toBe(204);
+      expect(await records()).toEqual([pairOf(ring.id, a.id, b.id)]);
+      // 誘いのリンク（T-37）
+      const created = await u.call("POST", "/api/v1/link-invites", {
+        token: a.token,
+        body: { startsAt: "2026-10-10T11:00:00.000Z", endsAt: "2026-10-10T13:00:00.000Z", area: "渋谷", message: "ここどう？" },
+      });
+      expect(created.status).toBe(201);
+      const link = createdLinkInviteSchema.parse(await created.json());
+      const linkToken = decodeURIComponent(link.shareUrl.split("#t=")[1] ?? "");
+      const replied = await u.call("POST", "/api/v1/link-invites/responses", {
+        token: b.token,
+        body: { linkInviteId: link.id, response: "accept" },
+        cookie: `__Host-kh_link_invite=${linkToken}`,
+      });
+      expect(replied.status).toBe(201);
+      expect(await friendIds(b)).toEqual(sorted(o.id, a.id));
+      expect((await unfriend(b, a.id)).status).toBe(204);
+      expect(await records()).toEqual([pairOf(ring.id, a.id, b.id)]);
+      // 新しい輪
+      const fresh = await createRing(o);
+      await joinAll(a, fresh);
+      const joined = await joinAll(b, fresh);
+      expect(joined.newFriends.map((f) => f.id)).toEqual([a.id]);
+      expect(await records()).toEqual([pairOf(ring.id, a.id, b.id)]);
+    });
+  });
+
+  describe("他人のID・退会・掃除・ログ", () => {
+    it("他人の組の記録は作れない：C が友達でない B を DELETE /friends・POST /blocks しても404で記録はできない。C が A をブロックすると C・A の組だけ。記録を返す経路はない", async () => {
+      const o = await u.user("おー");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const c = await u.user("ちか");
+      const ring = await createRing(o);
+      await joinAll(a, ring);
+      await joinAll(b, ring);
+      expect((await join(c, ring, { memberRefs: [await refOf(ring.id, a.id)] })).status).toBe(201);
+      expect((await unfriend(c, b.id)).status).toBe(404);
+      expect((await blockApi(c, b.id)).status).toBe(404);
+      expect(await records()).toEqual([]);
+      expect((await blockApi(c, a.id)).status).toBe(204);
+      expect(await records()).toEqual([pairOf(ring.id, a.id, c.id)]);
+      // どの応答にも記録の有無の項目がない
+      const texts = [
+        await (await lookup(ring.token, { viewer: a })).text(),
+        await (await lookup(ring.token, { viewer: b })).text(),
+        await (await u.call("GET", "/api/v1/rings", { token: c.token })).text(),
+        await (await u.call("GET", `/api/v1/rings/${ring.id}/members`, { token: o.token })).text(),
+        await (await u.call("GET", "/api/v1/friends", { token: a.token })).text(),
+      ];
+      for (const t of texts) expect(t).not.toMatch(/unfriend/i);
+    });
+
+    it("退会：A が退会すると、A が入った組の記録と、A が作った輪の記録がすべて消える。ほかの組の記録は残る", async () => {
+      const o = await u.user("おー");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const c = await u.user("ちか");
+      const ring = await createRing(o);
+      await joinAll(a, ring);
+      await joinAll(b, ring);
+      await joinAll(c, ring);
+      expect((await unfriend(b, c.id)).status).toBe(204);
+      expect((await unfriend(a, b.id)).status).toBe(204);
+      const own = await createRing(a);
+      await joinAll(b, own);
+      await joinAll(c, own);
+      expect((await unfriend(c, b.id)).status).toBe(204);
+      expect(await records()).toEqual(expected(pairOf(ring.id, b.id, c.id), pairOf(ring.id, a.id, b.id), pairOf(own.id, b.id, c.id)));
+      expect((await u.call("POST", "/api/v1/me/withdrawal", { token: a.token, body: { confirm: "withdraw" } })).status).toBe(204);
+      expect(await records()).toEqual([pairOf(ring.id, b.id, c.id)]);
+    });
+
+    it("掃除：グループが消えると、そのグループの記録も消える。人が残っているグループの記録は、期限から30日を過ぎても残る（T-68）", async () => {
+      const o = await u.user("おー");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const old = await createRing(o);
+      await joinAll(a, old);
+      await joinAll(b, old);
+      expect((await unfriend(b, a.id)).status).toBe(204);
+      const fresh = await createRing(o);
+      await joinAll(a, fresh);
+      await joinAll(b, fresh);
+      expect((await unfriend(a, b.id)).status).toBe(204);
+      expect(await records()).toEqual(expected(pairOf(old.id, a.id, b.id), pairOf(fresh.id, a.id, b.id)));
+      // T-68：グループは、作った人しかいないまま期限から30日で消える。old は2人とも抜け、fresh は2人とも入ったまま
+      for (const who of [a, b]) expect((await u.call("POST", `/api/v1/rings/${old.id}/leave`, { token: who.token })).status).toBe(204);
+      await env.DB.prepare("UPDATE rings SET expires_at = ?2 WHERE id IN (?1, ?3)").bind(old.id, h.clock.now - RETENTION_MS - 1, fresh.id).run();
+      await cleanupExpired(h.ctx);
+      expect(await records()).toEqual([pairOf(fresh.id, a.id, b.id)]);
+    });
+
+    it("ログに記録の組・利用者 ID を出さない", async () => {
+      const lines: string[] = [];
+      const spies = (["log", "info", "warn", "error"] as const).map((m) =>
+        vi.spyOn(console, m).mockImplementation((...args: unknown[]) => {
+          lines.push(args.map(String).join(" "));
+        }),
+      );
+      const o = await u.user("おー");
+      const a = await u.user("あき");
+      const b = await u.user("べに");
+      const ring = await createRing(o);
+      await joinAll(a, ring);
+      await joinAll(b, ring);
+      await unfriend(b, a.id);
+      await blockApi(o, a.id);
+      await leave(b, ring.id);
+      await join(b, ring, { memberRefs: [await refOf(ring.id, a.id)] });
+      await lookup(ring.token, { viewer: a });
+      for (const s of spies) s.mockRestore();
+      const text = lines.join("\n");
+      for (const secret of [o.id, a.id, b.id, ring.id, ring.token]) expect(text).not.toContain(secret);
+    });
+  });
+
+  describe("失効したセッションの照会（決めたこと7・8）", () => {
+    it("ログアウト・全端末ログアウト・退会のあとに残ったアクセストークンでの lookup は、未ログインと同じ200（alreadyMember は false、ブロックの相手も出る、外された人・作った人とブロックした人も404にしない）。生きているセッションでは今までどおり", async () => {
+      const o = await u.user("おー");
+      const b = await u.user("べに");
+      const f = await u.user("ふう");
+      const r = await u.user("りん");
+      const k = await u.user("けい");
+      const w = await u.user("わか");
+      const ring = await createRing(o);
+      await joinAll(b, ring);
+      await joinAll(r, ring);
+      await joinAll(k, ring);
+      await joinAll(w, ring);
+      expect((await remove(o, ring.id, await refOf(ring.id, r.id))).status).toBe(204);
+      // f が b をブロック、作った人が k をブロック（どちらも輪から外さない形で行を入れる）
+      await env.DB.prepare("INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?1, ?2, 0), (?3, ?4, 0)").bind(f.id, b.id, o.id, k.id).run();
+      // 生きているセッション
+      expect((await lookupOk(ring.token, b)).alreadyMember).toBe(true);
+      expect((await lookupOk(ring.token, f)).members.map((m) => m.displayName)).not.toContain("べに");
+      expect((await lookup(ring.token, { viewer: r })).status).toBe(404);
+      expect((await lookup(ring.token, { viewer: k })).status).toBe(404);
+
+      // 失効させる：b・k は全端末ログアウト、f・r はログアウト、w は退会
+      for (const who of [b, k]) expect((await u.call("POST", "/api/v1/auth/logout-all", { token: who.token })).status).toBe(204);
+      for (const who of [f, r]) {
+        expect((await u.call("POST", "/api/v1/auth/logout", { cookie: `__Host-kh_rt=${who.refreshToken}` })).status).toBe(204);
+      }
+      expect((await u.call("POST", "/api/v1/me/withdrawal", { token: w.token, body: { confirm: "withdraw" } })).status).toBe(204);
+
+      const anonRes = await lookup(ring.token);
+      expect(anonRes.status).toBe(200);
+      const anon = ringLookupResponseSchema.parse(await anonRes.json());
+      expect(anon.alreadyMember).toBe(false);
+      expect(anon.members.map((m) => m.displayName)).toContain("べに");
+      for (const who of [b, f, r, k, w]) {
+        const res = await lookup(ring.token, { viewer: who });
+        expect(res.status, who.name).toBe(200);
+        expect(ringLookupResponseSchema.parse(await res.json()), who.name).toEqual(anon);
+        expect(cookieHeader(res, RING_COOKIE), who.name).toContain(ring.token);
+      }
+    });
+
+    it("optionalViewerId は消え、apps/api/src のどこからも読まれていない。認証を求めない経路で Bearer を読むのは optionalActiveViewerId だけ", () => {
+      const sources = import.meta.glob<string>(["../**/*.ts", "!../**/*.test.ts"], { query: "?raw", import: "default", eager: true });
+      expect(Object.keys(sources).length).toBeGreaterThan(50);
+      for (const [file, text] of Object.entries(sources)) {
+        expect(text, file).not.toContain("optionalViewerId");
+        // アクセストークンを確かめるのは identity の middleware だけ（requireAuth と optionalActiveViewerId）
+        if (!file.endsWith("identity/middleware.ts") && !file.endsWith("identity/infra/accessToken.ts")) {
+          expect(text, file).not.toContain("verifyAccessToken");
+        }
+      }
+      const middleware = Object.entries(sources).find(([file]) => file.endsWith("identity/middleware.ts"))?.[1] ?? "";
+      expect(middleware.match(/verifyAccessToken\(/g)).toHaveLength(2);
+      // 公開の照会（招待リンク・輪のリンク・誘いのリンクの lookup）は optionalActiveViewerId で読む
+      // このファイルと同じ場所の social/routes.ts は "./routes.ts" で入る
+      const routes = Object.entries(sources).filter(([file]) => /^(\.\/|\.\.\/invitation\/)routes\.ts$/.test(file));
+      expect(routes).toHaveLength(2);
+      const uses = routes.map(([, text]) => (text.match(/optionalActiveViewerId\(c\)/g) ?? []).length);
+      expect(uses.reduce((x, y) => x + y, 0)).toBe(3);
+    });
   });
 });

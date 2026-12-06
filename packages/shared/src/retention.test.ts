@@ -9,6 +9,7 @@ describe("保存期間の数（T-19「9.」）", () => {
       notificationsDays: 30,
       inviteLinksDays: 30,
       ringsDays: 30,
+      ringLeftMembersDays: 30,
       deadSessionsDays: 30,
       dormantAfterDays: 30,
       availabilityGraceDays: 1,
@@ -28,6 +29,7 @@ describe("保存期間の数（T-19「9.」）", () => {
       linkInviteMaxDays: 7,
       auditEventsDays: 30,
       landingCountsDays: 400,
+      signupSrcCookieHours: 1,
       idempotencyKeysHours: 24,
       freeBusyCacheMinutes: 5,
     });

@@ -1,8 +1,10 @@
 // 輪のリンクのルール（docs/specs/T-38-ring-link.md「前提」「振る舞い」）。D1には触れない純粋な関数
 // 守りは SQL の条件（infra/ringRepository.ts）。ここは、同じ判定をアプリ側で先に行うためと、テストのためのもの
 
-/** 輪の人数の上限（作った人を含む。決めたこと8） */
-export const RING_MAX_MEMBERS = 10;
+import { RING_MAX_MEMBERS } from "@kokohima/shared";
+
+// 人数の上限は packages/shared の定数1つ（docs/specs/T-68-ring-group.md 決めたこと6）
+export { RING_MAX_MEMBERS };
 
 export type RingState = {
   ownerId: string;
@@ -22,6 +24,8 @@ export type RingViewerFacts = {
   blockedWithOwner: boolean;
   /** 閲覧者がこの輪から抜けた人か（外されていない）。抜けた人は席を持ったままなので、人数の判定から外す（決めたこと18） */
   left: boolean;
+  /** 作った人と閲覧者の組に、この輪の解除の記録があるか（docs/specs/T-89-ring-rejoin-session.md 決めたこと3） */
+  unfriendedWithOwner: boolean;
 };
 
 /**
@@ -32,7 +36,7 @@ export function isRingUsable(ring: RingState, now: number, viewer?: RingViewerFa
   if (ring.revokedAt !== null || ring.expiresAt <= now || ring.ownerWithdrawn) return false;
   // 抜けた人の席は空かない（決めたこと18）ので、抜けた人が入り直すときは人数で止めない
   if (ring.seats >= RING_MAX_MEMBERS && !viewer?.left) return false;
-  if (viewer && (viewer.removed || viewer.blockedWithOwner)) return false;
+  if (viewer && (viewer.removed || viewer.blockedWithOwner || viewer.unfriendedWithOwner)) return false;
   return true;
 }
 
@@ -47,7 +51,7 @@ export type RingCandidate = {
 /**
  * 入る人が友達になる相手（決めたこと1・2・5・6）：作った人はいつも。
  * connectWithMembers が true なら、memberRefs のうち、今も「この輪の人と友達になる」で入っている人。
- * 閲覧者自身と、閲覧者との間にブロックがある人は除く
+ * 閲覧者自身と、閲覧者との間にブロックがある人と、閲覧者との組にこの輪の解除の記録がある人（T-89。作った人も）は除く
  */
 export function connectTargets(params: {
   ownerId: string;
@@ -56,8 +60,9 @@ export function connectTargets(params: {
   memberRefs: readonly string[];
   members: readonly RingCandidate[];
   blocked: ReadonlySet<string>;
+  unfriended: ReadonlySet<string>;
 }): string[] {
-  const { ownerId, viewerId, connectWithMembers, memberRefs, members, blocked } = params;
+  const { ownerId, viewerId, connectWithMembers, memberRefs, members, blocked, unfriended } = params;
   const targets = new Set<string>([ownerId]);
   if (connectWithMembers) {
     const refs = new Set(memberRefs);
@@ -67,6 +72,7 @@ export function connectTargets(params: {
   }
   targets.delete(viewerId);
   for (const id of blocked) targets.delete(id);
+  for (const id of unfriended) targets.delete(id);
   return [...targets];
 }
 
@@ -86,4 +92,24 @@ export function leaveOutcome(row: { isOwner: boolean; left: boolean; removed: bo
   if (!row || row.removed) return "not_found";
   if (row.isOwner) return "owner";
   return row.left ? "already_left" : "not_found";
+}
+
+// ---- グループ（docs/specs/T-68-ring-group.md「前提」） ----
+
+/** 作った人だけの操作（名前を変える・新しいリンクを作る・なくす）を、その閲覧者がしてよいか */
+export function canManageRing(ring: { ownerId: string }, viewerId: string): boolean {
+  return ring.ownerId === viewerId;
+}
+
+/** リンクで今入れるか（作った人の画面の「〇〇まで入れます」。止めていない・期限内・10人に達していない） */
+export function isLinkActive(ring: { expiresAt: number; revokedAt: number | null; seats: number }, now: number): boolean {
+  return ring.revokedAt === null && ring.expiresAt > now && ring.seats < RING_MAX_MEMBERS;
+}
+
+/**
+ * 新しいリンクを作ったあとのリンクの状態（止めたのを戻し、期限を新しくする。前のトークンは使えなくなる）。
+ * 状態の遷移はこの関数で決め、infra の条件付きの UPDATE が同じ値を書く
+ */
+export function renewedLink(params: { now: number; expiresInDays: 1 | 3 | 7 }): { expiresAt: number; revokedAt: null } {
+  return { expiresAt: params.now + params.expiresInDays * 24 * 60 * 60 * 1000, revokedAt: null };
 }

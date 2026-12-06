@@ -17,11 +17,21 @@ export function withOpenExternalBrowser(url: string): string {
 }
 
 /**
- * 「LINEで送る」の行き先。本文は固定の文とリンクだけ（名前・ひとことは入れない）。
- * 文は招待リンクなら「ここ暇で友達になろう」、輪のリンクなら「ここ暇の輪に入ってね」（docs/specs/T-38-ring-link.md「振る舞い 8.」）
+ * 招待リンクを送るときの本文の固定の文（「LINEで送る」と「共有する」で同じ。docs/specs/T-94-invite-share-preview.md 決めたこと4）。
+ * 受け取った人に、何のアプリで、何が見えないかが伝わる文にする。名前・ひとことは入れない
  */
-export function lineShareHref(inviteUrl: string, lead = "ここ暇で友達になろう"): string {
-  const text = `${lead}\n${withOpenExternalBrowser(inviteUrl)}`;
+export const INVITE_SHARE_LEAD = "暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓";
+
+/**
+ * 「LINEで送る」の行き先。本文は固定の文とリンクだけ（名前・ひとことは入れない）。
+ * 文は招待リンクなら INVITE_SHARE_LEAD、グループのリンクなら RING_SHARE_LEAD、誘いのリンクなら「ここどう？」（docs/specs/T-94-invite-share-preview.md 決めたこと4〜6）
+ */
+export function lineShareHref(inviteUrl: string, lead = INVITE_SHARE_LEAD): string {
+  return lineTextShareHref(`${lead}\n${withOpenExternalBrowser(inviteUrl)}`);
+}
+
+/** 本文をそのまま渡す「LINEで送る」の行き先。決まった予定（docs/specs/T-116-meetup-share-line.md）は URL を付けず、文だけを送る */
+export function lineTextShareHref(text: string): string {
   return `https://line.me/R/share?text=${encodeURIComponent(text)}`;
 }
 

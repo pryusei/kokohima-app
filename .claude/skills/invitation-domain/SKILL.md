@@ -21,12 +21,13 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 決める／見送る（この時間なら） | Decide（accept）/ Skip | 「この時間なら」への送信者の決定（docs/specs/T-04-direct-invite.md） |
 | 決める | Decide | 募集の締め |
 | 応じる／応じるのをやめる | Respond / Withdraw | 募集の宛先の人の操作。断る操作はない |
+| 締め切り（「決めるなら 12/6（日） 16:00 まで」「募集は … まで」） | expiresAt（募集の） | 募集の期限。閲覧者から見て open のときだけ、募集の詳細とカードに出す（docs/specs/T-108-broadcast-deadline.md） |
 | 締め切りました | （画面の状態 closed） | 宛先の人に、決まったか期限切れかを区別させずに出す |
 | 決まった（決まった予定） | Meetup | 会うことが決まった予定 |
 | やっぱり難しい | MeetupCancel ／ MeetupLeave | 成立後の定型キャンセル。募集の予定では押した人だけが抜ける（MeetupLeave） |
 | お知らせ | Notification | アプリの中で読む通知の1件（notification コンテキスト。docs/specs/T-07-notification.md）。メールは種類だけ、プッシュは種類（本人が選んだときは相手の名前と日時も。docs/specs/T-35-notification-visibility.md）を伝える |
 | ロック画面に出す中身 | lockScreen（hidden／detailed） | 「出さない」（初期値。種類だけ）／「名前と日時を出す」。どちらでもひとこと・エリア・リンクは出さない（T-35） |
-| 鳴らさない知らせ | SILENT_KINDS | 断り・見送り・予定の取り消し・抜けた。プッシュもメールも送らず、お知らせ一覧にだけ残す（T-35）。種類によらず1件だけ鳴らさないもの（輪に入った人の側の「友達になりました」）は、下書きの `quiet` で表す（T-38） |
+| 鳴らさない知らせ | SILENT_KINDS | 断り・見送り・予定の取り消し・抜けた。プッシュもメールも送らず、お知らせ一覧にだけ残す（T-35）。種類によらず1件だけ鳴らさないもの（グループに入った人の側の「友達になりました」）は、下書きの `quiet` で表す（T-38） |
 | リンクのプレビュー | LinkPreview | 誘い・募集・行きたいに添えたリンクの OGP のカード（link-preview コンテキスト。docs/specs/T-08-link-preview.md）。取れるまでと取れなかったときはドメインだけ |
 | 見せる／見せない | SharingPolicy | 自分のここ暇を友達ごとに見せるか（初期値：見せる） |
 | 行きたい | Wish | 行きたい店やしたいことを、日時を決めずに置いておくもの（wish コンテキスト。docs/specs/T-22-wishlist.md）。状態の遷移はない |
@@ -34,13 +35,17 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | ここ暇って？（見本） | GuestSample | ログインの前の受け口（ゲストページ）に出す、作り物のデータの画面の見本。本物のデータを使わず、API を呼ばない（docs/specs/T-80-guest-preview.md「6.」） |
 | 問い合わせ | ContactMessage | 設定から運営に送る問い合わせ（contact コンテキスト。docs/specs/T-24-contact.md）。Slack の非公開のチャンネルに届く |
 | 受付番号 | receiptId | 問い合わせの outbox の id。T-13 の問い合わせ番号（requestId）とは別 |
-| 輪 | Ring | 輪のリンクで入った人の集まり。作った人を含めて10人まで。期限から30日で消える（social。docs/specs/T-38-ring-link.md）。フォーカスの輪（T-46・T-47）とは別 |
-| 輪のリンク | RingLink（`rings.token_hash`） | 輪に入るためのリンク。LINE グループなどに貼る |
-| 輪に入る | RingJoin | 作った人と、選んだ輪の人と友達になること |
-| この輪の人と友達になる | connectWithMembers | 入るときの選択（既定はオン）。オフなら作った人とだけ友達 |
-| 輪から外す | RingMemberRemoval | 作った人の操作。その輪でできた、その人との友達もなくなる。誰にも知らせない |
-| 輪から抜ける | RingLeave | 入った人の操作。友達はそのまま。あとから入る人と友達にならなくなる |
+| グループ | Ring | グループのリンクで入った人の集まり。作った人を含めて10人まで。作った人がなくすか退会するまで残る（作った人しかいないグループは、リンクの期限から30日で消える）（social。docs/specs/T-38-ring-link.md・T-68-ring-group.md）。画面の言葉は T-68 で「輪」から「グループ」にした（コードの名前は Ring のまま） |
+| グループのリンク | RingLink（`rings.token_hash`） | グループに入るためのリンク（`/group#t=`。前に作った `/ring#t=` も開ける）。いつも1本。LINE グループなどに貼る |
+| グループに入る | RingJoin | 作った人と、選んだグループの人と友達になること |
+| このグループの人と友達になる | connectWithMembers | 入るときの選択（既定はオン）。オフなら作った人とだけ友達 |
+| グループから外す | RingMemberRemoval | 作った人の操作。そのグループでできた、その人との友達もなくなる。誰にも知らせない |
+| グループから抜ける | RingLeave | 入った人の操作。友達はそのまま。あとから入る人と友達にならなくなる。行は30日で消える |
 | リンクを止める | RingRevoke | 作った人の操作。もう誰も入れない |
+| 新しいリンクを作る | RingLinkRenewal | 作った人の操作。前のリンクは使えなくなる（T-68） |
+| グループをなくす | RingDelete | 作った人の操作。グループでできた友達は残る。誰にも知らせない（T-68） |
+| グループの名前を変える | RingRename | 作った人の操作。誰にも知らせない（T-68） |
+| グループの中の解除の記録 | RingUnfriendRecord（`ring_unfriended_pairs`） | 同じグループにいる2人が解除・ブロックした組。そのグループでは2人はもう友達にならない（作った人との記録がある人は、そのグループに入れない）。どちらがしたかは持たない（docs/specs/T-89-ring-rejoin-session.md） |
 | ブロック | Block | 相手を切る。友達の解除と同じことをし、ブロックの間はどちらの向きの招待リンクでも友達にならない（social。docs/specs/T-33-block-report.md）。相手には知らせない |
 | 通報 | Report | 運営に知らせる（contact。outbox の型は UserReported）。問い合わせと同じ Slack に届く。相手には知らせない |
 | 「…」のシート | PersonActions | 相手への操作（見せる／見せない → 友達を解除 → ブロック → 通報）。友達の詳細・届いた誘い・届いた募集から開く |

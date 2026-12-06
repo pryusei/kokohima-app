@@ -9,8 +9,13 @@ export const RETENTION = {
   notificationsDays: 30,
   /** 招待リンク：期限から */
   inviteLinksDays: 30,
-  /** 輪と輪のリンク：期限から（止めたものも。輪でできた友達は残る。T-38） */
+  /**
+   * グループ：作った人のほかに誰も入っていないまま、リンクの期限から（止めたものも。グループでできた友達は残る）。
+   * 作った人がなくすか退会するまでは残る（T-38・T-68）
+   */
   ringsDays: 30,
+  /** グループから抜けた人の行：抜けてから（外された人の行は、グループがなくなるまで残す。T-68） */
+  ringLeftMembersDays: 30,
   /** ログインの記録（セッション・更新用トークン）：失効・期限切れから */
   deadSessionsDays: 30,
   /** カレンダーの連携の休眠：最後に使ってから */
@@ -52,6 +57,8 @@ export const RETENTION = {
   auditEventsDays: 30,
   /** 紹介のページ・暇つぶしガチャを開いた数と、登録した人の数（日ごとの数だけ）：日付が日本時間の今日のこの日数前より前なら消す（T-83） */
   landingCountsDays: 400,
+  /** 登録の来た元の Cookie（`__Host-kh_src`。値は決めた種類の名前だけ）：置いてから。登録したら消す（T-92） */
+  signupSrcCookieHours: 1,
   /** 冪等キー */
   idempotencyKeysHours: 24,
   /** カレンダーの埋まりのキャッシュ（KV） */

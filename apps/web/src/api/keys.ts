@@ -3,11 +3,10 @@ export const keys = {
   me: () => ["me"] as const,
   friends: {
     all: () => ["friends"] as const,
-    list: () => ["friends", "list"] as const,
     detail: (id: string) => ["friends", "detail", id] as const,
     /** 今も友達か（友達でなければ null。相手への操作のシート。T-33） */
     status: (id: string) => ["friends", "status", id] as const,
-    /** 友達全員（募集の宛先を選ぶため、続きのページも読む） */
+    /** 友達全員（続きのページも読む）。友達タブの友達一覧、「みんな」の顔の列、募集の宛先などで共有する（T-102） */
     everyone: () => ["friends", "everyone"] as const,
   },
   // ここ暇。自分の枠が変わると「みんな」の重なりの印も変わるので、まとめて無効にできるよう all の下に置く
@@ -16,7 +15,8 @@ export const keys = {
     mine: (from: string) => ["availability", "mine", from] as const,
     rules: () => ["availability", "rules"] as const,
     presets: () => ["availability", "presets"] as const,
-    everyone: (from: string) => ["availability", "everyone", from] as const,
+    // グループで絞るときは ringId をキーの最後に足す（グループで絞らないときは "all"。docs/specs/T-68-ring-group.md「4.」）
+    everyone: (from: string, ringId?: string) => ["availability", "everyone", from, ringId ?? "all"] as const,
     friend: (id: string, from: string) => ["availability", "friend", id, from] as const,
     /** カレンダーの空きの候補。自分の枠が変わると候補も変わるので availability の下に置く */
     calendarFree: (from: string) => ["availability", "calendar-free", from] as const,
@@ -68,7 +68,7 @@ export const keys = {
   linkInvites: {
     list: () => ["link-invites", "list"] as const,
   },
-  // 輪（docs/specs/T-38-ring-link.md）。入る・外す・抜ける・止めるで一覧と輪の人が変わるので、まとめて無効にできるよう all を持つ
+  // グループ（docs/specs/T-38-ring-link.md・T-68-ring-group.md）。入る・外す・抜ける・止める・名前・なくすで一覧と人が変わるので、まとめて無効にできるよう all を持つ
   rings: {
     all: () => ["rings"] as const,
     list: () => ["rings", "list"] as const,

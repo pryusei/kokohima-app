@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import landingHtml from "../landing.html?raw";
@@ -37,6 +37,24 @@ describe("紹介のページ（T-78）", () => {
     }
   });
 
+  // 撮り直したときに、HTML の大きさの属性を直し忘れないように（Issue #353）
+  it("画像の実際の大きさが、img の width・height と同じ", () => {
+    for (const img of section("screens").querySelectorAll("img")) {
+      const file = readFileSync(join(import.meta.dirname, "../public", img.getAttribute("src") ?? ""));
+      expect(webpSize(file), img.getAttribute("src") ?? "").toEqual({
+        width: Number(img.getAttribute("width")),
+        height: Number(img.getAttribute("height")),
+      });
+    }
+  });
+
+  it("alt に、撮った日で変わる日付・曜日を書かない（撮り直すと食い違うため。Issue #353）", () => {
+    for (const img of section("screens").querySelectorAll("img")) {
+      const alt = img.getAttribute("alt") ?? "";
+      expect(alt).not.toMatch(/\d+月\d+日|\d+\/\d+|[月火水木金土日]曜/);
+    }
+  });
+
   it("「さわってみる」のマスは21個のチェックボックスで、名前は「土 昼」〜「金 夜」。初めは「金 夜」「土 昼」だけ入っている", () => {
     const boxes = [
       ...section("try").querySelectorAll<HTMLInputElement>(
@@ -65,9 +83,25 @@ describe("紹介のページ（T-78）", () => {
     );
   });
 
-  it("月曜の場面に、輪の1行がある", () => {
+  it("月曜の場面に、グループの1行がある", () => {
     expect(section("step-1").textContent).toContain(
-      "輪は、サークルやクラスなど、いつものメンバーで入るリンクで、入った人どうしが友達になります。",
+      "グループは、サークルやクラスなど、いつものメンバーで入るリンクで、入った人どうしが友達になります。",
     );
   });
 });
+
+/** WebP の画像の大きさ（RIFF の中の VP8・VP8L・VP8X の見出しから読む） */
+function webpSize(buf: Buffer): { width: number; height: number } {
+  expect(buf.toString("ascii", 0, 4)).toBe("RIFF");
+  expect(buf.toString("ascii", 8, 12)).toBe("WEBP");
+  const chunk = buf.toString("ascii", 12, 16);
+  if (chunk === "VP8 ") {
+    return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+  }
+  if (chunk === "VP8L") {
+    const bits = buf.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+  }
+  expect(chunk).toBe("VP8X");
+  return { width: buf.readUIntLE(24, 3) + 1, height: buf.readUIntLE(27, 3) + 1 };
+}

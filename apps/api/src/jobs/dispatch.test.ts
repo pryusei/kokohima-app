@@ -513,6 +513,10 @@ describe("インデックスを使う（EXPLAIN QUERY PLAN）", () => {
       // 輪を消すときの子（T-38）
       ["ring_members", "ring_id"],
       ["ring_connections", "ring_id"],
+      // 輪の中の解除の記録（T-89）。退会で本人の行を消すときの検索も
+      ["ring_unfriended_pairs", "ring_id"],
+      ["ring_unfriended_pairs", "user_low"],
+      ["ring_unfriended_pairs", "user_high"],
       ["link_invites", "direct_invite_id"],
     ] as const) {
       const plan = await queryPlan(env.DB, { sql: `SELECT 1 FROM ${table} WHERE ${column} = ?1`, binds: ["x"] });

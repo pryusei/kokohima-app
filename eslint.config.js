@@ -101,7 +101,8 @@ export default tseslint.config(
 
 /** 暇つぶしガチャの画面の禁止（docs/specs/T-84-gacha.md「セキュリティの要件3」「認可と秘匿」、docs/specs/T-86-gacha-spin.md） */
 function gachaRules({ allowSessionStorage }) {
-  const storage = ["localStorage", ...(allowSessionStorage ? [] : ["sessionStorage"]), "indexedDB", "fetch", "XMLHttpRequest", "eval"];
+  // main.ts だけ、直近の番号（sessionStorage。T-86）と図鑑（localStorage。T-90）を読める
+  const storage = [...(allowSessionStorage ? [] : ["localStorage", "sessionStorage"]), "indexedDB", "fetch", "XMLHttpRequest", "eval"];
   return {
     "no-eval": "error",
     "no-implied-eval": "error",
@@ -119,14 +120,14 @@ function gachaRules({ allowSessionStorage }) {
       })),
       ...storage.map((property) => ({
         property,
-        message: "ガチャの画面は eval・ストレージ・fetch を使わない（sessionStorage は main.ts だけ。docs/specs/T-84-gacha.md「認可と秘匿」・T-86）",
+        message: "ガチャの画面は eval・ストレージ・fetch を使わない（sessionStorage・localStorage は main.ts だけ。docs/specs/T-84-gacha.md「認可と秘匿」・T-86）",
       })),
     ],
     "no-restricted-globals": [
       "error",
       ...storage.map((name) => ({
         name,
-        message: "ガチャの画面は eval・ストレージ・fetch を使わない（sessionStorage は main.ts だけ。docs/specs/T-84-gacha.md・T-86）",
+        message: "ガチャの画面は eval・ストレージ・fetch を使わない（sessionStorage・localStorage は main.ts だけ。docs/specs/T-84-gacha.md・T-86）",
       })),
     ],
   };

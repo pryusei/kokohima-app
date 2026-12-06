@@ -18,14 +18,29 @@ export function Field({ label, children }: { label: ReactNode; children: ReactNo
   );
 }
 
-/** 日付・時間帯などのチップ。選んでいるものは action の面 */
-export function Chip({ selected = false, onClick, children }: { selected?: boolean; onClick: () => void; children: ReactNode }) {
+/** 日付・時間帯などのチップ。選んでいるものは action の面。fill は並べた枠の幅いっぱいに広げる（曜日の7つを1行に並べる。T-109） */
+export function Chip({
+  selected = false,
+  disabled = false,
+  fill = false,
+  onClick,
+  children,
+}: {
+  selected?: boolean;
+  disabled?: boolean;
+  fill?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
       aria-pressed={selected}
+      disabled={disabled}
       onClick={onClick}
-      className={`min-h-11 rounded-full border px-3.5 tabular-nums ${selected ? "border-action bg-action text-on-action" : "border-line bg-surface text-ink"}`}
+      className={`min-h-11 rounded-full border tabular-nums ${fill ? "w-full px-1" : "shrink-0 px-3.5"} ${
+        disabled ? "border-line bg-surface-sunken text-ink-muted" : selected ? "border-action bg-action text-on-action" : "border-line bg-surface text-ink"
+      }`}
     >
       {children}
     </button>

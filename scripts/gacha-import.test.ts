@@ -14,11 +14,11 @@ const table = (...rows: string[][]) => `# 表\n\n- 総件数：…\n\n${HEAD}${r
 const parse = (md: string) => parseGachaTable(md, GACHA_LABELS);
 
 describe("parseGachaTable", () => {
-  it("v2 の表（items.source.md）を読む：100件・番号の順", () => {
+  it("v3 の表（items.source.md）を読む：200件・番号の順", () => {
     const items = parse(readFileSync(join(import.meta.dirname, "../packages/shared/src/gacha/items.source.md"), "utf8"));
-    expect(items).toHaveLength(100);
+    expect(items).toHaveLength(200);
     expect(items[36]).toMatchObject({ id: 37, people: "together", rare: false });
-    expect(items.map((it) => it.id)).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
+    expect(items.map((it) => it.id)).toEqual(Array.from({ length: 200 }, (_, i) => i + 1));
   });
 
   it("表の値を、予算・人数・場所の値と、誘い文句（―は null）・レア（★）に直す", () => {

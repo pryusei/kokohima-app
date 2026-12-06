@@ -15,7 +15,8 @@ import {
 // 見本の利用者だけを使い、本番の利用者のデータは使わない
 
 const OUT = join(import.meta.dirname, "../apps/web/public/landing");
-const VIEW = { width: 390, height: 844 };
+// 下のタブの帯が切り出す範囲に入らないよう、縦を長めにする
+const VIEW = { width: 390, height: 1000 };
 
 function inDays(n: number) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(
@@ -29,7 +30,7 @@ test("紹介のページの「みんな」と「ここ暇」の画像", async ({
     const context = await browser.newContext({
       viewport: VIEW,
       deviceScaleFactor: 2,
-      colorScheme: "light",
+      colorScheme: "dark",
     });
     await loginAs(context, key, displayName);
     return { context, page: await newPage(context), displayName };
@@ -46,7 +47,8 @@ test("紹介のページの「みんな」と「ここ暇」の画像", async ({
   await addAvailability(friends[1]!.page, inDays(3), "昼");
   await addAvailability(friends[2]!.page, inDays(2), "夕方");
   await addAvailability(friends[0]!.page, inDays(5), "夜");
-  await addAvailability(me.page, inDays(2), "夜");
+  // 「みんな」は自分のここ暇と重なる暇を先に出すので、重なりを一番早い時間（みおの夕方）にし、時間の順に並べる
+  await addAvailability(me.page, inDays(2), "夕方");
   await addAvailability(me.page, inDays(4), "昼");
 
   mkdirSync(OUT, { recursive: true });
@@ -101,7 +103,7 @@ test("紹介のページの「みんな」と「ここ暇」の画像", async ({
       Buffer.from(dataUrl.split(",")[1] ?? "", "base64"),
     );
   };
-  await shoot("/", "minna.webp", "あや", 640);
+  await shoot("/", "minna.webp", "あや", 756);
   // ここ暇は週の帯と「くり返し」まで（下の行きたいの欄は、ほかのタスクで変わりやすいので写さない）
-  await shoot("/availability", "week.webp", "行きたい", 470);
+  await shoot("/availability", "week.webp", "行きたい", 490);
 });

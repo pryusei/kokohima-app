@@ -34,7 +34,7 @@ export function firstStepDay(presets: Presets, now: number) {
   return { date, label: "今日", ended };
 }
 
-function OneAvailability() {
+export function OneAvailability() {
   const queryClient = useQueryClient();
   const presets = useQuery(presetsQuery());
   // 画面を開いた時刻で、今日か明日か・終わったプリセットを決める

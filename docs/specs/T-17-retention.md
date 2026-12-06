@@ -53,9 +53,11 @@
 | 誘い（`direct_invites`）と、そこから成立した予定・参加者・.ics の鍵・リンクの参照 | 時間の終わり（代わりの時間があれば遅い方）から30日 | この仕様書 |
 | 募集（`broadcasts`）と、宛先・成立した予定・参加者・.ics の鍵・リンクの参照 | 時間の終わりから30日 | この仕様書 |
 | お知らせ（`notifications`） | 作ってから30日 | この仕様書（T-07 の90日を直す） |
-| お知らせの日ごとの数 | UTC で3日前の日付より前 | T-07 |
+| お知らせの日ごとの数（朝のまとめを積んだ印・送り終えた印を含む。T-105） | UTC で3日前の日付より前 | T-07 |
 | 招待リンク（`invite_links`） | 期限から30日 | この仕様書 |
-| 輪と輪のリンク（`rings`。`ring_members`・`ring_connections` も一緒に消える） | 期限から30日（止めたものも。輪でできた友達は残る） | T-38 |
+| グループ（`rings`。`ring_members`・`ring_connections`・グループの中の解除の記録 `ring_unfriended_pairs`（T-89）も一緒に消える） | 作った人のほかに今も入っている人がいないまま、リンクの期限から30日（止めたものも。グループでできた友達は残る）。作った人がなくすか退会するまでは残る | T-38・T-68・T-89 |
+| グループから抜けた人の行（`ring_members` の `left_at` の行と、その人の `ring_connections`） | 抜けてから30日（外された行は、グループが消えるまで残す。友達は残る） | T-68 |
+| グループの作成・新しいリンクの記録（`ring_link_issues`） | 作ってから24時間（作る回数を数えるだけ） | T-68 |
 | 誘いのリンク（`link_invites`） | 返事が来た・無効にしたら中身（エリア・ひとこと・リンク）をすぐ消す。返事が来た・無効にした・期限が過ぎた行は作ってから24時間（返事待ちは最長7日）。返事でできた誘いは「2.」のとおり | T-37 |
 | くり返しの例外（`recurrence_exceptions`） | 日付が UTC の今日の2日前より前（日付から3日目に消える） | この仕様書 |
 | 公開設定の「見せる」の行（`sharing_policies`、`visible = 1`） | 友達でなくなったとき・退会のとき | この仕様書、T-16 |
@@ -77,7 +79,9 @@
 | 退避キュー（Queue `kokohima-*-outbox-dlq`） | Queues の保持期間（既定4日）。問い合わせのメッセージは受付番号だけ（T-24） | T-13 の手順書 |
 | セッション・更新用トークン | 失効・期限切れから30日（利用者ごとに最初の1行を残す） | T-01、pryusei/kokohima-app#82 |
 | プッシュの購読 | ログアウト・失効のとき、送れなかったとき、セッションが失効・期限切れになったら15分ごとの掃除で（残す最初のセッションの分も）、退会のとき | T-07、この仕様書、T-16 |
-| ログインの記録（`oauth_transactions`・`login_codes`） | 期限切れ | T-01 |
+| ログインの記録（`oauth_transactions`・`login_codes`。T-92 の来た元 `signup_src` も同じ行） | 期限切れ | T-01・T-92 |
+| 登録の来た元・初めて友達ができた時刻（`users.signup_src`・`users.first_friend_at`） | 退会のとき（すぐ消す） | T-92 |
+| 登録の来た元の Cookie（`__Host-kh_src`。ブラウザに置く） | 置いてから1時間（`RETENTION.signupSrcCookieHours`）。登録・ログインが終わったら消す | T-92 |
 | 冪等キー | 24時間 | T-10 |
 | 埋まりのキャッシュ（KV） | 5分 | T-10 |
 | リンクのプレビューの結果 | 参照がなく、取得から30日（取得中のまま1時間） | T-08 |
@@ -113,7 +117,9 @@
 
 ### 5. 招待リンク
 - 期限 `expires_at` が今から30日より前の行を消す（ちょうど30日の行は残る。使い切ったもの・無効化したものも、期限で消える。期限は最長7日。T-02）。1回に1000行。
-- 輪（T-38）も同じ：`rings` の期限が今から30日より前の行を、止めたものも消す（step は `cleanup_rings`。1回に1000行。`ring_members`・`ring_connections` は CASCADE で一緒に消える）。輪でできた友達（`friendships`）は消さない。
+- グループ（T-38・T-68）：`rings` の期限が今から30日より前で、作った人のほかに `left_at IS NULL AND removed_at IS NULL` の行がないものを、止めたものも消す（step は `cleanup_rings`。1回に1000行。`ring_members`・`ring_connections`・`ring_unfriended_pairs`（T-89）は CASCADE で一緒に消える）。グループでできた友達（`friendships`）は消さない。
+- グループから抜けた行（T-68）：`left_at` が今から30日より前で `removed_at IS NULL` の行を、そのグループのその人の `ring_connections`（両方向）と一緒に消す（step は `cleanup_ring_left_members`。1回に1000行）。
+- グループの作成・新しいリンクの記録（T-68）：`ring_link_issues` の作ってから24時間を過ぎた行を消す（step は `cleanup_ring_link_issues`。1回に1000行）。
 - 誘いのリンク（T-37）：返事が来た・無効にした・期限が過ぎたリンクのうち、作ってから24時間（上限を数える窓）を過ぎたものを消す（step は `cleanup_link_invites`。1回に1000行。INDEX(`created_at`)）。返事待ちで期限前のものは消さない。数は `packages/shared/src/retention.ts` の `linkInvitesHours`・`linkInviteMaxDays`
 
 ### 6. くり返しの例外
@@ -283,7 +289,11 @@
 | 2026-11-29 | 表に1日の数（`daily_counts`）を足し、AI 提案の回数の記録に `subject_key` を書いた | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | 保持期間の一覧と「5.」に輪（期限から30日。step は `cleanup_rings`）を足し、`cleanup_capped_minutely` の並びにも足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | 誘いのリンクの保持期間と掃除の step（`cleanup_link_invites`）を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
+| 2026-11-29 | グループの保持（作った人しかいないまま期限から30日）、抜けた行（30日）、`ring_link_issues`（24時間）を足した | T-68 実装PR（docs/specs/T-68-ring-group.md） |
 | 2026-11-29 | 「カレンダーの連携の行」を、退会のとき（一時的な失敗が続くときは72時間を過ぎた次の試行）にした | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |
 | 2026-11-30 | 保持期間の一覧に、開いた数と登録した数（400日）を足し、毎分の step に `cleanup_landing_counts` を足した | T-83 実装PR（docs/specs/T-83-landing-source-count.md「振る舞い 5.」） |
 | 2026-12-01 | 保持期間の一覧の開いた数の行に、`login_funnel_daily_counts`（400日。同じ step `cleanup_landing_counts` で消す）を足した | T-85 実装PR（docs/specs/T-85-signup-funnel.md 決めたこと4） |
 | 2026-12-02 | 2つのモニターの step の並びを手順書「1-3.」への参照にし、毎分の step の名前に `cleanup_wish_posts`・`cleanup_wish_suggestion_attempts` を足した | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 2.」「6.」） |
+| 2026-12-02 | 輪の行に、輪の中の解除の記録（`ring_unfriended_pairs`。輪と一緒に CASCADE で消える）を足した | T-89 実装PR（docs/specs/T-89-ring-rejoin-session.md） |
+| 2026-12-05 | 登録の来た元・初めて友達ができた時刻（退会のとき）と、来た元の Cookie（1時間）の行を足した | T-92 実装PR（docs/specs/T-92-signup-src-first-friend.md） |
+| 2026-12-05 | お知らせの日ごとの数の行に、朝のまとめを積んだ印（`channel = 'morning_digest'`）と送り終えた印（`channel = 'morning_digest_sent'`）が入ることを書いた（期間は変えない） | T-105 実装PR（docs/specs/T-105-morning-digest.md） |

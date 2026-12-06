@@ -29,6 +29,9 @@ function appVersion(): string {
   return new Date().toISOString().replace(/\D/g, "").slice(0, 12);
 }
 
+/** オフラインの1枚の CSS の出力の名前（apps/web/public/sw.js の OFFLINE_URLS と同じ） */
+export const OFFLINE_CSS_NAME = "offline.css";
+
 /** iOS のアプリ用のビルドだけ、index.html に CSP の meta を入れる（docs/specs/T-72-ios-app.md「2.」） */
 function appCspMeta(apiOrigin: string): Plugin {
   return {
@@ -85,7 +88,14 @@ export default defineConfig(({ mode, command }) => {
               gacha: fileURLToPath(new URL("./gacha.html", import.meta.url)),
               // 404 のページ（docs/specs/T-87-seo-basics.md 決めたこと4）。iOS のアプリには入れない
               notfound: fileURLToPath(new URL("./notfound.html", import.meta.url)),
+              // オフラインで開いたときの1枚（docs/specs/T-113-settings-gaps.md「2.」）。iOS のアプリは Service Worker を使わないので入れない
+              offline: fileURLToPath(new URL("./offline.html", import.meta.url)),
             }),
+      },
+      output: {
+        // オフラインの1枚の CSS だけ、名前を固定して /offline.css に出す（Service Worker が名前でキャッシュするため。T-113「2.」）。
+        // ほかは vite の既定（assets/[name]-[hash][extname]）のまま
+        assetFileNames: (asset) => (asset.names.includes(OFFLINE_CSS_NAME) ? OFFLINE_CSS_NAME : "assets/[name]-[hash][extname]"),
       },
     },
   },

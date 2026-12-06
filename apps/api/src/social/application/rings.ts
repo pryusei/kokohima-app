@@ -1,11 +1,11 @@
-import type { CreateRingRequest, JoinRingRequest } from "@kokohima/shared";
+import type { CreateRingRequest, JoinRingRequest, RenewRingLinkRequest, UpdateRingRequest } from "@kokohima/shared";
 import { unfriendPurgeSharingStatements } from "../../availability/application/sharing";
 import type { AppDeps, Bindings } from "../../env";
 import { getPublicProfiles, getRingMemberProfiles } from "../../identity/application/auth";
 import { decodeCursor, encodeCursor } from "../../shared/cursor";
 import { randomToken, sha256 } from "../../shared/crypto";
 import { DAY_MS, expiresAt, ISSUE_LIMIT_PER_DAY, issueRetryAfterSeconds } from "../domain/inviteLink";
-import { connectTargets, isRingUsable, leaveOutcome, removalOutcome, type LeaveOutcome, type RemoveOutcome } from "../domain/ring";
+import { canManageRing, connectTargets, isLinkActive, isRingUsable, leaveOutcome, removalOutcome, renewedLink, type LeaveOutcome, type RemoveOutcome } from "../domain/ring";
 import * as repo from "../infra/repository";
 import * as rings from "../infra/ringRepository";
 
@@ -19,6 +19,9 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const MAX_TOKEN_LENGTH = 128;
 
 export class BadCursor extends Error {}
+
+/** グループのリンクの URL（画面の言葉に合わせて /group。前に作った /ring のリンクも同じ受け口で開く。docs/specs/T-68-ring-group.md 決めたこと2） */
+const ringLinkUrl = (ctx: Ctx, token: string) => `${ctx.env.APP_ORIGIN}/group#t=${token}`;
 
 export type CreateRingResult =
   | { kind: "created"; ring: { id: string; name: string; url: string; expiresAt: string; createdAt: string } }
@@ -53,7 +56,7 @@ export async function createRing(ctx: Ctx, viewerId: string, input: Required<Cre
   return {
     kind: "created",
     // トークンはフラグメントに入れ、作ったときの応答でだけ返す（T-02 と同じ）
-    ring: { id, name: input.name, url: `${ctx.env.APP_ORIGIN}/ring#t=${token}`, expiresAt: iso(exp), createdAt: iso(now) },
+    ring: { id, name: input.name, url: ringLinkUrl(ctx, token), expiresAt: iso(exp), createdAt: iso(now) },
   };
 }
 
@@ -87,18 +90,114 @@ export async function listRings(ctx: Ctx, viewerId: string, limit: number, curso
   };
 }
 
-/** 作った人が見る輪の人。作った人の輪でなければ null（404） */
+/** グループの1件（docs/specs/T-68-ring-group.md「出力」）。入っていなければ null（404） */
+export async function getRing(ctx: Ctx, viewerId: string, ringId: string) {
+  const row = await rings.ringDetailFor(ctx.env.DB, ringId, viewerId);
+  if (!row) return null;
+  // 作った人の ID は、閲覧者が入っているグループの行から SQL で引いたものだけ
+  const owner = (await getRingMemberProfiles(ctx, [row.ownerId])).get(row.ownerId);
+  const isOwner = canManageRing(row, viewerId);
+  const now = ctx.deps.now();
+  return {
+    id: row.id,
+    name: row.name,
+    isOwner,
+    owner: { displayName: owner?.displayName ?? null, avatarUrl: owner?.avatarUrl ?? null },
+    // リンクの状態は作った人にだけ返す。URL は返さない（作ったときの応答でだけ返す）
+    link: isOwner
+      ? { expiresAt: iso(row.expiresAt), active: isLinkActive(row, now) }
+      : null,
+  };
+}
+
+/**
+ * グループの人（docs/specs/T-68-ring-group.md「出力」）。入っていなければ null（404）。
+ * friendId は、絞り込みと募集のチップに入れる人（今も入っていて閲覧者の友達）だけに入れる
+ */
 export async function listRingMembers(ctx: Ctx, viewerId: string, ringId: string) {
-  const rows = await rings.ownerMembers(ctx.env.DB, ringId, viewerId);
-  if (rows.length === 0) return null;
+  const rows = await rings.membersFor(ctx.env.DB, ringId, viewerId);
+  if (!rows) return null;
+  const viewerIsOwner = await rings.ownsRing(ctx.env.DB, ringId, viewerId);
+  // 渡す ID は、閲覧者の条件で SQL から引いたグループの人だけ
   const profiles = await getRingMemberProfiles(ctx, rows.map((r) => r.userId));
   return {
     items: rows.map((r) => {
       const p = profiles.get(r.userId);
-      return { ref: r.ref, displayName: p?.displayName ?? null, avatarUrl: p?.avatarUrl ?? null, isOwner: r.isOwner, joinedAt: iso(r.joinedAt) };
+      const friend = r.sharesMine !== null;
+      return {
+        ref: r.ref,
+        displayName: p?.displayName ?? null,
+        avatarUrl: p?.avatarUrl ?? null,
+        isOwner: r.isOwner,
+        joinedAt: viewerIsOwner ? iso(r.joinedAt) : null,
+        friendId: friend ? r.userId : null,
+        sharesMyAvailability: r.sharesMine,
+      };
     }),
     nextCursor: null,
   };
+}
+
+/** 他のコンテキスト向け：閲覧者がそのグループに今も入っているか（「みんな」の絞り込みの404。docs/specs/T-68-ring-group.md「API」） */
+export async function isRingMember(env: Bindings, viewerId: string, ringId: string) {
+  return (await rings.ringDetailFor(env.DB, ringId, viewerId)) !== null;
+}
+
+/**
+ * 他のコンテキスト向け：閲覧者に見せるグループの人を返す SQL の部品（docs/specs/T-68-ring-group.md「前提」）。
+ * 「みんな」の絞り込みは、枠を読む文に `user_id IN (この部品)` を足す。ring・viewer はバインドの名前
+ */
+export const ringMembersVisibleTo = rings.ringMembersVisibleTo;
+
+/** 名前を変える（誰にも知らせない）。作った人のグループでなければ null（404） */
+export async function renameRing(ctx: Ctx, viewerId: string, ringId: string, input: UpdateRingRequest) {
+  if (!(await rings.renameOwnRing(ctx.env.DB, ringId, viewerId, input.name))) return null;
+  return getRing(ctx, viewerId, ringId);
+}
+
+/** グループをなくす（誰にも知らせない。グループでできた友達は残る）。作った人のグループでなければ false（404） */
+export async function deleteRing(ctx: Ctx, viewerId: string, ringId: string) {
+  return rings.deleteOwnRing(ctx.env.DB, ringId, viewerId);
+}
+
+export type RenewRingLinkResult =
+  | { kind: "renewed"; link: { url: string; expiresAt: string } }
+  | { kind: "not_found" }
+  | { kind: "rate_limited"; retryAfterSeconds: number };
+
+/** 新しいリンクを作る（作った人。前のリンクは使えなくなる。招待リンク・グループの作成とあわせて24時間20本） */
+export async function renewRingLink(
+  ctx: Ctx,
+  viewerId: string,
+  ringId: string,
+  input: Required<RenewRingLinkRequest>,
+): Promise<RenewRingLinkResult> {
+  const d1 = ctx.env.DB;
+  if (!(await rings.ownsRing(d1, ringId, viewerId))) return { kind: "not_found" };
+  const now = ctx.deps.now();
+  const since = now - DAY_MS;
+  const db = repo.db(d1);
+  const rateLimited = async () => ({
+    kind: "rate_limited" as const,
+    retryAfterSeconds: issueRetryAfterSeconds(await repo.recentInviteCreatedAts(db, viewerId, since), now) ?? 1,
+  });
+  if (issueRetryAfterSeconds(await repo.recentInviteCreatedAts(db, viewerId, since), now) !== null) return rateLimited();
+
+  const token = randomToken();
+  const exp = renewedLink({ now, expiresInDays: input.expiresInDays }).expiresAt;
+  const renewed = await rings.renewLinkWithinLimit(d1, {
+    issueId: crypto.randomUUID(),
+    ringId,
+    viewerId,
+    tokenHash: await sha256(token),
+    expiresAt: exp,
+    now,
+    since,
+    limit: ISSUE_LIMIT_PER_DAY,
+  });
+  if (renewed) return { kind: "renewed", link: { url: ringLinkUrl(ctx, token), expiresAt: iso(exp) } };
+  // 書けなかった：読み直し、自分のグループなら上限、ほかは404
+  return (await rings.ownsRing(d1, ringId, viewerId)) ? rateLimited() : { kind: "not_found" };
 }
 
 /** 止める。作った人の輪でなければ false（404） */
@@ -132,7 +231,8 @@ type UsableRing = { ring: rings.RingRow; tokenHash: string; alreadyMember: boole
 
 /**
  * トークンの輪が使えるか（「振る舞い 2.」の1）。使えなければ理由にかかわらず null。
- * viewerId があれば、外された人・作った人とのブロックも確かめる。入っている人にも、使えない輪は null（決めたこと19）
+ * viewerId があれば、外された人・作った人とのブロック・作った人との解除の記録（T-89 決めたこと3）も確かめる。
+ * 入っている人にも、使えない輪は null（決めたこと19）
  */
 async function usableRing(ctx: Ctx, token: string | undefined, viewerId: string | undefined): Promise<UsableRing | null> {
   if (!token || token.length > MAX_TOKEN_LENGTH) return null;
@@ -175,7 +275,7 @@ export type JoinResult =
 
 /** 入る（「振る舞い 3.」） */
 export async function joinRing(ctx: Ctx, viewerId: string, token: string | undefined, input: JoinRingRequest): Promise<JoinResult> {
-  // 1. Cookie のトークンの輪。使えなければ（外された人・作った人とのブロックを含む）404
+  // 1. Cookie のトークンの輪。使えなければ（外された人・作った人とのブロック・作った人との解除の記録を含む）404
   const found = await usableRing(ctx, token, viewerId);
   if (!found) return { kind: "not_found" };
   const { ring } = found;
@@ -199,6 +299,8 @@ export async function joinRing(ctx: Ctx, viewerId: string, token: string | undef
     memberRefs,
     members,
     blocked: new Set(members.filter((m) => m.blocked).map((m) => m.userId)),
+    // この輪で閲覧者と解除・ブロックした組の相手（T-89 決めたこと1・2）。作った人との記録は 1 の usableRing で404にしている
+    unfriended: new Set(members.filter((m) => m.unfriended).map((m) => m.userId)),
   });
   const outcome = await rings.joinInBatch(ctx.env.DB, {
     ringId: ring.id,
