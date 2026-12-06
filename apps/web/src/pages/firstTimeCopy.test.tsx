@@ -107,9 +107,9 @@ describe("決まった予定の次にすること（「4.」）", () => {
     const participants = screen.getByText("参加する人").parentElement as HTMLElement;
     expect(participants.nextElementSibling).toBe(note);
     expect(note.className).not.toMatch(/red|rose|error/);
-    // 「LINEで送る」は足さない（決めたこと1）
-    expect(screen.queryByRole("button", { name: /LINE/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: /LINE/ })).toBeNull();
+    // 「予定をLINEで送る」（T-116）は案内の1行より下に出る（決めたこと1）
+    const line = screen.getByRole("link", { name: "予定をLINEで送る" });
+    expect(note.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("取り消された予定には出さない", async () => {
