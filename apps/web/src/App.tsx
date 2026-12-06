@@ -26,6 +26,7 @@ import { KokodouPage } from "./pages/KokodouPage";
 import { RingDetailPage } from "./pages/RingDetailPage";
 import { RingPage } from "./pages/RingPage";
 import { LoginPage } from "./pages/LoginPage";
+import { FirstStepPage } from "./pages/FirstStepPage";
 import { WelcomePage } from "./pages/WelcomePage";
 import { AccountSettingsPage, PresetSettingsPage, SettingsPage } from "./pages/SettingsPage";
 import { behindTab, navigate, useLocation, useNavigationScroll } from "./router";
@@ -174,6 +175,8 @@ function Routes() {
 /** ログイン済みで、表示名がある人の画面 */
 function SignedIn({ pathname, search }: { pathname: string; search: string }) {
   if (pathname === "/welcome") return <WelcomePage />;
+  // 名前を決めた直後の最初の一歩（docs/specs/T-93-first-step.md）
+  if (pathname === "/start") return <FirstStepPage />;
   if (pathname === "/notifications") return <NotificationsPage />;
   if (pathname === "/settings") return <SettingsPage />;
   if (pathname === "/settings/calendar") return <CalendarSettingsPage search={search} />;
