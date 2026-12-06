@@ -19,6 +19,8 @@ export const SPA_EXACT_PATHS = [
   "/privacy",
   "/terms",
   "/welcome",
+  // 名前を決めた直後の最初の一歩（docs/specs/T-93-first-step.md）
+  "/start",
   "/notifications",
   "/settings",
   "/invites/new",
