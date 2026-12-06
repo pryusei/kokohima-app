@@ -30,6 +30,11 @@ export const meResponseSchema = z.object({
   id: z.uuid(),
   displayName: z.string().nullable(),
   avatarUrl: z.string().nullable(),
+  /**
+   * 誘いなどの知らせがメールで届くか（メールアドレスを持っているか。docs/specs/T-103-notify-reach-notice.md「1.」）。
+   * アドレスそのものは返さない。サーバーはいつも入れる。項目のない応答（古い版の API）は true（届く）として読み、案内を出さない側に倒す
+   */
+  receivesEmail: z.boolean().default(true),
 });
 export type MeResponse = z.infer<typeof meResponseSchema>;
 

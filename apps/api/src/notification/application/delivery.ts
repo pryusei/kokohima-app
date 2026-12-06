@@ -102,7 +102,7 @@ async function pushPlaintext(ctx: Ctx, n: repo.NotificationRow, mode: LockScreen
   }
   const encode = (m: LockScreen) => {
     const body = pushBodyFor({ kind: n.kind, count: n.count, actor, startsAt }, m, timezone);
-    return body === null ? null : utf8.encode(pushPayloadOf(n.id, body));
+    return body === null ? null : utf8.encode(pushPayloadOf({ id: n.id, kind: n.kind, subjectId: n.subject_id }, body));
   };
   const full = encode(mode);
   // 区切りの1バイトを足しても詰め物の長さに入るか
