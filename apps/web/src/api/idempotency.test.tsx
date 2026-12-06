@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../auth/tokenStore";
-import { json, mockFetch, renderApp, tokenBody, type Route } from "../test/helpers";
+import { json, mockFetch, renderApp, tokenBody, writesOnly, type Route } from "../test/helpers";
 
 // Idempotency-Key の付け方（docs/specs/T-10-idempotency-cache-ratelimit.md「Web」）。時計は 2026-10-10T00:00:00Z
 
@@ -41,7 +41,7 @@ function newInvite(responses: Route[]) {
     }),
     "/api/v1/me/presets": presets,
     [`/api/v1/friends/${FRIEND_ID}/availabilities`]: json({ items: [], nextCursor: null }),
-    "/api/v1/direct-invites": responses,
+    "/api/v1/direct-invites": writesOnly(responses),
   });
 }
 
