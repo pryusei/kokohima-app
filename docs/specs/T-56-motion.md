@@ -212,7 +212,7 @@
   - ここ暇の追加（main の `AvailabilityPage.tsx` の「追加しました」）は、シートの一番下の `text-s text-ink-muted` の一文。2回目も同じ文のまま。**T-55 がここ暇タブを週の帯に作り直し、この一文はなくなる**。T-55 は代わりに、下のタブの上に数秒出す一文と「取り消す」（`apps/web/src/ui/UndoToast.tsx`、6秒、`kh-rise` で下から出る）と、押したマスの「ぽん」（`kh-pop`）を足している（作業中のブランチ `feat/T-55-availability-week-grid`）。
   - 今ひま（T-40、`availability/FreeNowCard.tsx`）は、やめたあとに灯りのボタンの場所を、灰色の「今ひまをやめました」と「元に戻す」（5秒）に置き換える。
 - **振る舞い**：
-  - 画面に1つだけの「結果の帯」を置く。部品は T-55 の `UndoToast` を正とし、アプリ全体で1つにする（`ResultBandProvider` を `App` に置き、`useResultBand().show({ text, undo? })` で出す。T-55 の `WeekPlanner` もこれを使うように直す）。
+  - 画面に1つだけの「結果の帯」を置く。部品は T-55 の `UndoToast` を正とし、アプリ全体で1つにする（`ResultBandProvider` を `App` に置き、`useResultBand().show({ text, undo? })` で出す。T-55 の `WeekPlanner` もこれを使うように直す）。（T-109 で、「取り消す」の前に並べるもう1つの操作 `action?: { label, run }` を足した。週の帯の「毎週この時間にする」。2つのうち1つを一度だけ押せる。docs/specs/T-109-recurrence-multi-weekday.md「2.」）
     - context に渡すのは、変わらない `show` の関数だけにする。今出している帯の文言・タイマーなどの状態は `ResultBand` の部品の中だけで持ち（`show` は `ResultBand` の中の更新を呼ぶ）、帯を出すたびに `useResultBand` を使う画面が描き直されないようにする（`vercel-react-best-practices` の rerender の決まり）。
     - 位置：T-55 のとおり、下のタブの上（スマホ）・左のナビの右（PC）。シートを開いているときはシートの上に重ねる（重なりの順をシートより上にする。`z-40`、シートは `z-30`）。中身を押し下げない（`position: fixed`）。シートの後ろの `#root` は `inert` なので、帯は `body` の直下に描く（T-55 のシートの中に出していた一文 `inline` はやめ、帯に一本化する）。
     - 読み上げ：`role="status"` の場所はいつも置いておき、中身だけを入れ替える（T-55 のまま）。
@@ -499,4 +499,5 @@
 | 2026-11-24 | 実装PR③のレビューで直した：`Collapse` は開き終わったら中身を切らない（`data-settled`）・幅の開閉（`axis="x"`）を足した（0-4）。自分の行きたいは幅で開閉し、光るのはカードの地。ブロックした人の失敗の文言は一覧の側に持つ。招待リンクの増えた行の印は友達タブから作ったときだけ（M-10）。`FadeIn` の対象の画面を並べた（M-06）。カードの hover の影は押している間は付けない（M-11）。最初のエントリにも `key` を付ける（M-07）。オフラインの帯は親の `gap` を中に持つ（V-2） | 実装PR③のレビュー（pryusei/kokohima-app#224） |
 | 2026-11-29 | `action` が墨色になったので、「操作の青」を「操作の色」に直した | T-62 実装PR（docs/specs/T-62-ui-polish.md「U-07」） |
 | 2026-11-29 | 画面の文言を引いているところを「届いています」「決まった」「決まった予定を見る」に合わせた（振る舞いは変えない） | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「1.」「7.」） |
+| 2026-12-05 | M-09 の結果の帯に、「取り消す」と並べるもう1つの操作（`action`）を足した | T-109（docs/specs/T-109-recurrence-multi-weekday.md「2.」） |
 | 2026-12-05 | M-09 に、断りを送るのを待つ帯（5秒。帯が終わったら送る）を足した | T-106 実装PR（docs/specs/T-106-undo-decline.md） |
