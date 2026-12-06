@@ -1,20 +1,22 @@
 import { DEFAULT_PRESETS, recurrenceRuleSchema, type PresetName, type RecurrenceRuleDto } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError, apiSend, isIdempotencyConflict } from "../api/client";
-import { signatureOf, useIdempotencyKey } from "../api/idempotency";
+import { apiSend } from "../api/client";
+import { signatureOf, useIdempotencyKeys } from "../api/idempotency";
 import { keys } from "../api/keys";
 import { useFocusNextRow } from "../ui/focus";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Button, SendButton } from "../ui/Button";
 import { LoadError, Loading, Note } from "../ui/feedback";
 import { markCreatedRow, MotionRow, useRowExits } from "../ui/RowMotion";
-import { Field, inputClass } from "../ui/form";
+import { Chip, Field, inputClass } from "../ui/form";
 import { asEnd, formatDate, PRESET_LABELS, PRESET_NAMES, rowLabel, slotLabelOf, WEEKDAYS } from "./format";
 import { presetsQuery, rulesQuery } from "./queries";
+import { createRules, hasGroup, outcomeText, toggleGroup, toggleWeekday, WEEK_ORDER, WEEKDAY_GROUP, weekdaysText, WEEKEND_GROUP } from "./recurrence";
 
 // 「くり返し」のシート（docs/specs/T-55-availability-week-grid.md「振る舞い 4.」。中身は T-03 のくり返し）
 // 一覧・削除・外した日を戻す と、追加のフォームを1つのシートの中で切り替える（シートを重ねない）
+// 追加は曜日をいくつでも選び、1回の送信で曜日の数だけルールを作る（docs/specs/T-109-recurrence-multi-weekday.md）
 
 /** 「毎週金曜 4限のあと 16:15〜19:00」。名前は作ったときのその行の名前（T-41） */
 export function ruleText(rule: RecurrenceRuleDto) {
@@ -29,32 +31,74 @@ export function ruleSummary(rule: RecurrenceRuleDto) {
   return `毎週${WEEKDAYS[rule.weekday]} ${label ? PRESET_LABELS[label] : `${rule.start}〜`}`;
 }
 
+/** 曜日のチップの行（読み上げでは「曜日（いくつでも）」のまとまり） */
+function WeekdayChips({ selected, onChange }: { selected: number[]; onChange: (next: number[]) => void }) {
+  return (
+    <div role="group" aria-labelledby="recurrence-weekdays" className="flex flex-col gap-1">
+      <span id="recurrence-weekdays" className="text-xs font-bold text-ink-muted">
+        曜日（いくつでも）
+      </span>
+      <div className="grid grid-cols-7 gap-1">
+        {WEEK_ORDER.map((w) => (
+          <Chip key={w} fill selected={selected.includes(w)} onClick={() => onChange(toggleWeekday(selected, w))}>
+            {WEEKDAYS[w]}
+          </Chip>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <Chip selected={hasGroup(selected, WEEKDAY_GROUP)} onClick={() => onChange(toggleGroup(selected, WEEKDAY_GROUP))}>
+          平日
+        </Chip>
+        <Chip selected={hasGroup(selected, WEEKEND_GROUP)} onClick={() => onChange(toggleGroup(selected, WEEKEND_GROUP))}>
+          土日
+        </Chip>
+      </div>
+    </div>
+  );
+}
+
 function AddRecurrenceForm({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient();
   // 選択肢は本人の今の各行の名前
   const presets = useQuery(presetsQuery()).data ?? DEFAULT_PRESETS;
-  const [weekday, setWeekday] = useState(6);
+  // 曜日はいくつでも選べる（月曜からの並び）。最初は何も選ばない（docs/specs/T-109-recurrence-multi-weekday.md「1.」）
+  const [weekdays, setWeekdays] = useState<number[]>([]);
   const [mode, setMode] = useState<PresetName | "custom">("night");
   const [start, setStart] = useState("19:00");
   const [end, setEnd] = useState("23:00");
 
-  const ruleIdempotency = useIdempotencyKey();
+  // 曜日（送る内容）ごとのキー。通信できなかった・5xx のあとに押し直すと、その曜日は同じキー（T-10）
+  const ruleIdempotency = useIdempotencyKeys();
   const create = useMutation({
-    mutationFn: () => {
-      const path = "/api/v1/recurrence-rules";
-      const body = mode === "custom" ? { weekday, start, end: asEnd(end) } : { weekday, preset: mode };
-      return apiSend("POST", path, body, recurrenceRuleSchema, {
-        idempotencyKey: ruleIdempotency.keyFor(signatureOf(path, body)),
-      });
-    },
-    onSettled: (_data, error) => ruleIdempotency.settle(error),
-    onSuccess: (rule) => {
+    mutationFn: () =>
+      createRules(weekdays, async (weekday) => {
+        const path = "/api/v1/recurrence-rules";
+        const body = mode === "custom" ? { weekday, start, end: asEnd(end) } : { weekday, preset: mode };
+        const signature = signatureOf(path, body);
+        try {
+          const rule = await apiSend("POST", path, body, recurrenceRuleSchema, { idempotencyKey: ruleIdempotency.keyFor(signature) });
+          ruleIdempotency.settle(signature, null);
+          return rule;
+        } catch (error) {
+          ruleIdempotency.settle(signature, error);
+          throw error;
+        }
+      }),
+    onSuccess: (outcome) => {
       // 一覧に戻ったときに、増えた行を開いて一度だけ光らせる（docs/specs/T-56-motion.md「M-10」）
-      if (rule) markCreatedRow(rule.id);
-      void queryClient.invalidateQueries({ queryKey: keys.availability.all() });
-      onDone();
+      for (const { rule } of outcome.made) if (rule) markCreatedRow(rule.id);
+      if (outcome.made.length > 0) void queryClient.invalidateQueries({ queryKey: keys.availability.all() });
+      if (outcome.failed.length === 0) {
+        onDone();
+        return;
+      }
+      // 作れた曜日は選ぶのをやめ、作れなかった曜日を選んだまま残す（押し直すと、残りだけを送る）
+      const made = new Set(outcome.made.map((m) => m.weekday));
+      setWeekdays((current) => current.filter((w) => !made.has(w)));
     },
   });
+  const outcome = create.data;
+  const time = mode === "custom" ? `${start}〜${end}` : rowLabel(presets, mode);
 
   return (
     <>
@@ -63,18 +107,10 @@ function AddRecurrenceForm({ onDone }: { onDone: () => void }) {
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          create.mutate();
+          if (weekdays.length > 0) create.mutate();
         }}
       >
-        <Field label="曜日">
-          <select aria-label="曜日" className={inputClass} value={weekday} onChange={(e) => setWeekday(Number(e.target.value))}>
-            {WEEKDAYS.map((w, i) => (
-              <option key={w} value={i}>
-                {w}曜
-              </option>
-            ))}
-          </select>
-        </Field>
+        <WeekdayChips selected={weekdays} onChange={setWeekdays} />
         <Field label="時間帯">
           <select aria-label="時間帯" className={inputClass} value={mode} onChange={(e) => setMode(e.target.value as PresetName | "custom")}>
             {PRESET_NAMES.map((p) => (
@@ -96,20 +132,16 @@ function AddRecurrenceForm({ onDone }: { onDone: () => void }) {
             </Field>
           </div>
         )}
-        <SendButton type="submit" variant="primary" block pending={create.isPending}>
-          くり返しを追加
+        <SendButton type="submit" variant="primary" block disabled={weekdays.length === 0} pending={create.isPending}>
+          {weekdays.length > 0 ? `毎週 ${weekdaysText(weekdays)}の${time}をここ暇にする` : "曜日を選んでください"}
         </SendButton>
       </form>
       <Button variant="ghost" block onClick={onDone}>
         一覧に戻る
       </Button>
-      {create.isError && (
+      {outcome && outcome.failed.length > 0 && (
         <p role="status" className="text-s text-ink-muted">
-          {isIdempotencyConflict(create.error)
-            ? "作れませんでした。もう一度お試しください。"
-            : create.error instanceof ApiError && create.error.status === 409
-            ? "作れませんでした。同じ曜日のくり返しと重なっているか、作れる数（20個）の上限です。"
-            : "作れませんでした。15分単位で、30分以上、日をまたがない時間を選んでください。"}
+          {outcomeText(outcome)}
         </p>
       )}
     </>

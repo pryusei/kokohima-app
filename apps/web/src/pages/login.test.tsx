@@ -67,6 +67,38 @@ describe("ログインの画面", () => {
       expect(logins[0]).toHaveAccessibleName("LINEでログイン");
     });
 
+    // T-101：YouTube（iOS）のアプリ内ブラウザは、メニューが右上の︙。帯は1文だけ
+    it("YouTube の中では、ログインのボタンの上に YouTube の帯を出し、開き直しのボタンは出さない。ログインのボタンは LINE が先（T-101）", async () => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 com.google.ios.youtube/19.45.4 (iPhone15,2; U; CPU iOS 18_1 like Mac OS X; ja_JP)",
+      );
+      window.history.replaceState(null, "", "/login");
+      mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+      renderApp();
+      const notice = await screen.findByRole("region", { name: "ブラウザで開き直す" });
+      expect(notice).toHaveTextContent(
+        /^YouTubeの中で開いています。Googleでログインできないときは、右上の︙から［ブラウザで開く］を選んでください。$/,
+      );
+      expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
+      for (const el of [notice, ...notice.querySelectorAll("*")]) expect(el.className).not.toMatch(/red|rose|danger|error|warn/);
+      expect(notice.className).toContain("bg-surface-sunken");
+      const logins = screen.getAllByRole("link", { name: /でログイン/ });
+      expect(logins[0]).toHaveAccessibleName("LINEでログイン");
+      // 帯はログインのボタンより上
+      expect(notice.compareDocumentPosition(logins[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("Android の YouTube（Chrome の Custom Tabs。UA はふつうの Chrome）では帯を出さない（T-101）", async () => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+        "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+      );
+      window.history.replaceState(null, "", "/login");
+      mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+      renderApp();
+      expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+      expect(screen.queryByRole("region", { name: "ブラウザで開き直す" })).toBeNull();
+    });
+
     it("LINE の中では、今の LINE の帯のまま", async () => {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/15.2.0",

@@ -1,4 +1,13 @@
-import { DEFAULT_PRESETS, myAvailabilitySchema, type MyAvailability, type PresetName, type Presets } from "@kokohima/shared";
+import {
+  DEFAULT_PRESETS,
+  myAvailabilitySchema,
+  recurrenceRuleSchema,
+  type MyAvailability,
+  type PresetName,
+  type Presets,
+  type RecurrenceRuleDto,
+} from "@kokohima/shared";
+import type { ZodType } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, apiSend } from "../api/client";
@@ -16,6 +25,7 @@ import { MotionRow, useRowExits } from "../ui/RowMotion";
 import { formatDate, localDateOf, PRESET_NAMES, rowLabel, WEEKDAYS } from "./format";
 import { showShareImageEntry } from "./imageExport";
 import { mineQuery, presetsQuery, rulesQuery, today as todayOf } from "./queries";
+import { ruleErrorReason, weekdayOfDate } from "./recurrence";
 import { RecurrenceSheet, ruleSummary } from "./RecurrenceSheet";
 import { createErrorText, TimeRangeSheet } from "./TimeRangeSheet";
 import {
@@ -72,6 +82,13 @@ type Change =
   | { kind: "restore"; cell: Cell; item: MyAvailability }
   | { kind: "unexcept"; cell: Cell; item: MyAvailability };
 
+/** 「毎週この時間にする」と、その「取り消す」。item はマスを押して作った手動の枠 */
+type WeeklyChange =
+  | { kind: "weekly"; cell: Cell; item: MyAvailability }
+  | { kind: "unweekly"; cell: Cell; rule: RecurrenceRuleDto; item: MyAvailability; replaced: boolean };
+/** replaced：手動の枠を消せた。restored：取り消しで作り直した手動の枠 */
+type WeeklyResult = { rule: RecurrenceRuleDto; replaced: boolean; restored: MyAvailability | null };
+
 const FAILED_TEXT = "変更できませんでした。もう一度お試しください。";
 
 /** マスの操作の useMutation の目印。送っている操作が残っている間は、読み直さない */
@@ -92,17 +109,22 @@ function useWeekChanges(date: string, presets: Presets, showToast: (m: BandMessa
       return next;
     });
 
-  const post = async (body: unknown) => {
-    const path = "/api/v1/availabilities";
+  const send = async <T,>(path: string, body: unknown, schema: ZodType<T>) => {
     const signature = signatureOf(path, body);
     try {
-      const created = await apiSend("POST", path, body, myAvailabilitySchema, { idempotencyKey: idempotency.keyFor(signature) });
+      const created = await apiSend("POST", path, body, schema, { idempotencyKey: idempotency.keyFor(signature) });
       idempotency.settle(signature, null);
       return created;
     } catch (error) {
       idempotency.settle(signature, error);
       throw error;
     }
+  };
+  const post = (body: unknown) => send("/api/v1/availabilities", body, myAvailabilitySchema);
+  /** 送っている操作がこれだけのときに読み直す（ほかのマスの変更より前の一覧で、楽観的更新を上書きしないように） */
+  const settled = (cell: Cell) => {
+    mark(cell, false);
+    if (queryClient.isMutating({ mutationKey: WEEK_CHANGE_KEY }) <= 1) void queryClient.invalidateQueries({ queryKey: keys.availability.all() });
   };
 
   const change = useMutation({
@@ -168,7 +190,13 @@ function useWeekChanges(date: string, presets: Presets, showToast: (m: BandMessa
       const label = cellLabel(c.cell, presets);
       switch (c.kind) {
         case "create":
-          if (result) showToast({ text: `${label}をここ暇にしました`, undo: () => change.mutate({ kind: "cancel", cell: c.cell, item: result, undo: true }) });
+          if (result)
+            showToast({
+              text: `${label}をここ暇にしました`,
+              undo: () => change.mutate({ kind: "cancel", cell: c.cell, item: result, undo: true }),
+              // 押したマスと同じ曜日・時間帯で、毎週のくり返しにする（docs/specs/T-109-recurrence-multi-weekday.md「2.」）
+              action: { label: "毎週この時間にする", run: () => weekly.mutate({ kind: "weekly", cell: c.cell, item: result }) },
+            });
           return;
         case "cancel":
           if (c.undo) showToast({ text: "元に戻しました" });
@@ -185,11 +213,54 @@ function useWeekChanges(date: string, presets: Presets, showToast: (m: BandMessa
           return;
       }
     },
-    onSettled: (_data, _error, c) => {
-      mark(c.cell, false);
-      // 読み直しは、送っている操作がこれだけのとき（ほかのマスの変更より前の一覧で、楽観的更新を上書きしないように）
-      if (queryClient.isMutating({ mutationKey: WEEK_CHANGE_KEY }) <= 1) void queryClient.invalidateQueries({ queryKey: keys.availability.all() });
+    onSettled: (_data, _error, c) => settled(c.cell),
+  });
+
+  // 「毎週この時間にする」と、その「取り消す」（docs/specs/T-109-recurrence-multi-weekday.md「2.」）。
+  // くり返しを作れたら、その日の手動の枠を消して、同じマスに2つ並べない。取り消すと、くり返しを消して手動の枠を作り直す
+  const weekly = useMutation({
+    mutationKey: WEEK_CHANGE_KEY,
+    mutationFn: async (c: WeeklyChange): Promise<WeeklyResult> => {
+      if (c.kind === "weekly") {
+        const rule = await send("/api/v1/recurrence-rules", { weekday: weekdayOfDate(c.cell.date), preset: c.cell.preset }, recurrenceRuleSchema);
+        if (!rule) throw new Error("no rule");
+        // 手動の枠を消せなくても、くり返しは作れている（マスは読み直しで「2つ」になる。取り消すときは作り直さない）
+        const replaced = await apiSend("DELETE", `/api/v1/availabilities/${c.item.id}`, undefined).then(
+          () => true,
+          () => false,
+        );
+        return { rule, replaced, restored: null };
+      }
+      await apiSend("DELETE", `/api/v1/recurrence-rules/${c.rule.id}`, undefined);
+      // 終わりが過ぎた枠は作り直せない（T-03 で400）
+      const restored = c.replaced && !hasEnded(c.item) ? (await post(restoreBody(c.item, presets))) ?? null : null;
+      return { rule: c.rule, replaced: c.replaced, restored };
     },
+    onMutate: (c) => mark(c.cell, true),
+    onError: (error, c) => showToast({ text: c.kind === "weekly" ? `毎週にできませんでした。${ruleErrorReason(error)}` : FAILED_TEXT }),
+    onSuccess: ({ rule, replaced, restored }, c) => {
+      // 読み直しが終わる前にマスを押しても、正しい id で送れるように、一覧をすぐ直す
+      queryClient.setQueryData<MyList>(mineKey, (list) => {
+        if (!list) return list;
+        if (c.kind === "weekly") {
+          if (!replaced) return list;
+          const key = itemKey(c.item);
+          const repeated: MyAvailability = { ...c.item, source: "recurrence", id: rule.id, date: c.cell.date, label: rule.label, presetLabel: rule.presetLabel };
+          return { ...list, items: list.items.map((i) => (itemKey(i) === key ? repeated : i)) };
+        }
+        const items = list.items.filter((i) => !(i.source === "recurrence" && i.id === rule.id));
+        return { ...list, items: restored ? [...items, restored] : items };
+      });
+      if (c.kind === "unweekly") {
+        showToast({ text: "元に戻しました" });
+        return;
+      }
+      showToast({
+        text: `毎週${WEEKDAYS[rule.weekday]}曜 ${rowLabel(presets, c.cell.preset)}をここ暇にしました`,
+        undo: () => weekly.mutate({ kind: "unweekly", cell: c.cell, rule, item: c.item, replaced }),
+      });
+    },
+    onSettled: (_data, _error, c) => settled(c.cell),
   });
 
   return { change, pending, lastCreated };

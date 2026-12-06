@@ -7,7 +7,12 @@ import {
   getUserTimezone,
   hasEarlierSession,
 } from "../../identity/application/auth";
-import { broadcastOwnerOf, inviteActorOf, slotStartOf } from "../../invitation/application/calendarFacing";
+import {
+  broadcastOwnerOf,
+  inviteActorOf,
+  meetupReminderTargetOf,
+  slotStartOf,
+} from "../../invitation/application/calendarFacing";
 import { decryptSecret, fromBase64Url } from "../../shared/crypto";
 import { localDay } from "../domain/day";
 import { draftsFor, type Lookups } from "../domain/events";
@@ -68,6 +73,10 @@ export async function createFromEvent(
   } else if (event.type === "MeetupConfirmed") {
     const id = str(event.payload.inviteId);
     lookups.inviteActor = id ? await inviteActorOf(ctx, id) : null;
+  } else if (event.type === "MeetupReminderDue") {
+    // 予定が取り消された・受け取り手が抜けた・始まったときは作らない（docs/specs/T-110-meetup-reminder.md「振る舞い 2.」）
+    const meetupId = str(event.payload.meetupId);
+    lookups.reminder = userId && meetupId ? await meetupReminderTargetOf(ctx, meetupId, userId) : null;
   } else if (event.type === "SessionStarted") {
     const sessionId = str(event.payload.sessionId);
     lookups.hasEarlierSession = userId && sessionId ? await hasEarlierSession(ctx.env, userId, sessionId) : false;
@@ -101,8 +110,8 @@ async function pushPlaintext(ctx: Ctx, n: repo.NotificationRow, mode: LockScreen
     if (slot && n.subject_id) startsAt = await slotStartOf(ctx, { type: slot, id: n.subject_id });
   }
   const encode = (m: LockScreen) => {
-    const body = pushBodyFor({ kind: n.kind, count: n.count, actor, startsAt }, m, timezone);
-    return body === null ? null : utf8.encode(pushPayloadOf(n.id, body));
+    const body = pushBodyFor({ kind: n.kind, count: n.count, actor, startsAt, now: ctx.deps.now() }, m, timezone);
+    return body === null ? null : utf8.encode(pushPayloadOf({ id: n.id, kind: n.kind, subjectId: n.subject_id }, body));
   };
   const full = encode(mode);
   // 区切りの1バイトを足しても詰め物の長さに入るか
@@ -110,8 +119,11 @@ async function pushPlaintext(ctx: Ctx, n: repo.NotificationRow, mode: LockScreen
   return encode("hidden");
 }
 
+/** ログに出す種類：お知らせの種類か、朝のまとめ（docs/specs/T-105-morning-digest.md） */
+export type PushLogKind = NotificationKind | "morning_digest";
+
 /** 購読の鍵を読み、中身を暗号化する。鍵がない・読めないときは null（本文なしで送る） */
-async function encryptFor(ctx: Ctx, sub: repo.SubscriptionRow, plaintext: Uint8Array | null, kind: NotificationKind) {
+async function encryptFor(ctx: Ctx, sub: repo.SubscriptionRow, plaintext: Uint8Array | null, kind: PushLogKind) {
   if (!plaintext || !sub.keys_enc) return null;
   try {
     const raw = JSON.parse(await decryptSecret(sub.keys_enc, ctx.env.NOTIFICATION_KEYS, pushKeysAad(sub.user_id))) as {
@@ -125,8 +137,13 @@ async function encryptFor(ctx: Ctx, sub: repo.SubscriptionRow, plaintext: Uint8A
   }
 }
 
-/** 使える購読すべてに送る。1つでも送れたら sent。1つも使えなければ none_usable。一時的な失敗は投げる */
-async function pushToAll(ctx: Ctx, userId: string, kind: NotificationKind, plaintext: Uint8Array | null): Promise<SendOutcome> {
+/** 使える購読すべてに送る。1つでも送れたら sent。1つも使えなければ none_usable。一時的な失敗は投げる（朝のまとめ（T-105）も使う） */
+export async function pushToAll(
+  ctx: Ctx,
+  userId: string,
+  kind: PushLogKind,
+  plaintext: Uint8Array | null,
+): Promise<SendOutcome> {
   const now = ctx.deps.now();
   const subscriptions = await repo.subscriptionsOf(ctx.env.DB, userId);
   const active = await activeSessionIds(
@@ -221,6 +238,10 @@ export async function deliver(ctx: Ctx, notificationId: string) {
 
   // 断り・見送り・取り消し・抜けたは、どちらの見え方を選んでもプッシュもメールも送らない（一覧には残る。T-35）
   if (SILENT_KINDS.has(n.kind)) return done("none", "silent");
+  // 会う前日・当日の知らせは、届ける時点でも予定が生きていて受け取り手が抜けていないときだけ送る（作ってから取り消された・抜けた。T-110）
+  if (n.kind === "meetup_reminder" && !(n.subject_id && (await meetupReminderTargetOf(ctx, n.subject_id, n.user_id)))) {
+    return done("none", "silent");
+  }
 
   // 止めた種別は送らない（一覧には残る）。新しい端末でのログインは止められない
   const category = CATEGORY_OF[n.kind];

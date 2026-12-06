@@ -8,6 +8,13 @@ function tomorrow() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(new Date(Date.now() + 24 * 60 * 60 * 1000));
 }
 
+/** 明日の「12/6（日）」（締め切りの日付の書き方。docs/specs/T-108-broadcast-deadline.md） */
+function tomorrowLabel() {
+  const [, m, d] = tomorrow().split("-").map(Number);
+  const weekday = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", weekday: "short" }).format(new Date(Date.now() + 24 * 60 * 60 * 1000));
+  return `${m}/${d}（${weekday}）`;
+}
+
 /** A が友達全員（初期値）に募集する。作った募集の詳細を開いたまま、その ID を返す */
 async function createBroadcast(owner: E2EUser, opts: { expiresIn?: string; area?: string } = {}) {
   await owner.page.goto("/broadcasts/new");
@@ -55,9 +62,12 @@ test("AがB・C・Dに募集 → BとCが応じる → Aには人数だけ → �
   const [b, c, d] = [await newUser(browser, "B"), await newUser(browser, "C"), await newUser(browser, "D")];
   for (const f of [b, c, d]) await befriend(a, f);
   const id = await createBroadcast(a);
+  // 締め切り（T-108）：返事の期限の初期値は開始まで。募集した人にも宛先の人にも出す
+  await expect(sheet(a.page).getByText(`決めるなら ${tomorrowLabel()} 10:00 まで`)).toBeVisible();
 
   for (const f of [b, c]) {
     await openReceived(f.page, a);
+    await expect(sheet(f.page).getByText(`募集は ${tomorrowLabel()} 10:00 まで`)).toBeVisible();
     await f.page.getByRole("button", { name: "応じる" }).click();
     await expect(sheet(f.page).getByText("応じました")).toBeVisible();
   }
@@ -110,6 +120,8 @@ test("誰も応じないまま期限が過ぎる → Aには「期限が過ぎ�
 
   await a.page.goto(`/broadcasts/${id}`);
   await expect(sheet(a.page).getByText("期限が過ぎました")).toBeVisible();
+  // 締め切った後は締め切りの日時を出さない（T-108）
+  await expect(sheet(a.page).getByText(/決めるなら/)).toHaveCount(0);
   await a.page.getByRole("link", { name: "もう一度募集する" }).click();
   await expect(a.page.getByRole("checkbox", { name: b.displayName, exact: true })).toBeChecked();
   await expect(a.page.getByRole("checkbox", { name: c.displayName, exact: true })).toBeChecked();
@@ -137,8 +149,11 @@ test("3人の予定でBが「やっぱり難しい」→ Bの「成立」から�
 
   await openReceived(b.page, a);
   await b.page.getByRole("link", { name: "決まった予定を見る" }).click();
+  // 送るのは帯の5秒のあと（docs/specs/T-106-undo-decline.md）
+  const left = b.page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/cancel"));
   await b.page.getByRole("button", { name: "やっぱり難しい" }).click();
   await expect(sheet(b.page).getByText("やっぱり難しくなりました")).toBeVisible();
+  expect((await left).ok()).toBe(true);
 
   await meetupsOf(b.page);
   await expect(b.page.getByText("これからの決まった予定はありません")).toBeVisible();

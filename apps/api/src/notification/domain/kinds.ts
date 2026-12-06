@@ -10,6 +10,7 @@ export type NotificationKind =
   | "meetup_confirmed"
   | "meetup_cancelled"
   | "meetup_left"
+  | "meetup_reminder"
   | "friend_added"
   | "availability_cancelled"
   | "calendar_reauth"
@@ -28,6 +29,8 @@ export const CATEGORY_OF: Record<NotificationKind, Category | null> = {
   meetup_confirmed: "meetups",
   meetup_cancelled: "meetups",
   meetup_left: "meetups",
+  // 会う前日・当日の知らせ（T-110）。通知の設定の「予定」で止められる
+  meetup_reminder: "meetups",
   friend_added: "friends",
   availability_cancelled: "calendar",
   calendar_reauth: "calendar",
@@ -142,7 +145,7 @@ export const SILENT_KINDS: ReadonlySet<NotificationKind> = new Set<NotificationK
 
 /** 夜のプッシュを鳴らさない時間（日本時間の22時〜翌7時。T-35）。日本時間に夏時間はないので、UTC に9時間を足して決める */
 export const QUIET_HOURS = { from: 22, until: 7 } as const;
-const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+export const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 export function isQuietHours(now: number): boolean {
   const hour = new Date(now + JST_OFFSET_MS).getUTCHours();

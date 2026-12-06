@@ -3,11 +3,12 @@ import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-q
 import { useEffect, useId, useState } from "react";
 import { keys } from "../api/keys";
 import { formatDate, formatSlot, isNow, localDateOf, relativeDay } from "../availability/format";
+import { AvailabilityNudge } from "../availability/AvailabilityNudge";
 import { FreeNowCard } from "../availability/FreeNowCard";
 import { everyoneQuery, isNotFound, isRateLimited, today } from "../availability/queries";
 import { useNow } from "../availability/useNow";
-import { initialRange } from "../invitations/format";
 import { HomeTodo } from "../invitations/HomeTodo";
+import { SlotInviteLink } from "../invitations/SlotInviteLink";
 import { AvailabilityChip } from "../ui/AvailabilityChip";
 import { Avatar } from "../ui/Avatar";
 import { Button, ButtonLink, buttonClass } from "../ui/Button";
@@ -18,6 +19,7 @@ import { everyFriendQuery } from "../account/friends";
 import { InviteLinkSheet } from "../account/InviteLinkSheet";
 import { displayNameOf } from "../account/me";
 import { FriendWishes } from "../wish/FriendWishes";
+import { ReachNotice } from "../notifications/ReachNotice";
 import { ringFriendIds, ringListQuery, ringMembersQuery } from "../rings/queries";
 import { navigate } from "../router";
 import { liveInviteForSlot } from "../invitations/nextStep";
@@ -28,14 +30,6 @@ import { Chip } from "../ui/form";
 // 「誰を誘う？」と、友達の有無で分けた空の状態は docs/specs/T-34-kokodou-entry.md
 // 一番上の今ひまのボタンと、友達の行の「今」の印は docs/specs/T-40-ima-hima.md
 // 見出しの下のグループのチップで、グループの友達のここ暇に絞る（?ring=<id>。docs/specs/T-68-ring-group.md「4.」）
-
-/** 枠の時間を入れた誘いの作成へ（開始は次の15分の区切り以降、長さは24時間まで）。終わりかけの枠は null */
-function inviteLink(item: FriendAvailability) {
-  const range = initialRange(item, Date.now());
-  if (!range) return null;
-  const params = new URLSearchParams({ friend: item.friend.id, startsAt: range.startsAt, endsAt: range.endsAt });
-  return `/invites/new?${params.toString()}`;
-}
 
 function InviteFromSlot({ item }: { item: FriendAvailability }) {
   // 送った誘いの一覧（誘いタブと同じキー。最初の50件）。読めるまでと読めないときは今のまま「この時間に誘う」
@@ -49,14 +43,7 @@ function InviteFromSlot({ item }: { item: FriendAvailability }) {
       </Link>
     );
   }
-  const to = inviteLink(item);
-  if (!to) return null;
-  return (
-    // 枠のある小さなボタン（docs/specs/T-62-ui-polish.md「U-08」）。size="s" は見た目ごと高さ44px（docs/specs/T-47-a11y.md「1.」決めたこと1）なので、当たり領域を疑似要素で広げない
-    <Link to={to} className={`${buttonClass("secondary", { size: "s" })} self-start no-underline`}>
-      この時間に誘う
-    </Link>
-  );
+  return <SlotInviteLink friendId={item.friend.id} slot={item} className="self-start" />;
 }
 
 /**
@@ -213,6 +200,11 @@ export function EveryonePage({ search = "" }: { search?: string }) {
       {/* 届いている誘い・決めること・次の予定は一番上（docs/specs/T-99-home-todo.md）。自分あてのものなので、
           グループの絞り込みの外に置き、友達が0人のとき（最後の友達を解除したあとも、誘いと予定は残る）も出す */}
       <HomeTodo />
+      {/* 知らせが届かない端末の1行（docs/specs/T-103-notify-reach-notice.md「2.」）。端末と本人のことなので、友達の人数やグループの絞り込みに関係なく出す */}
+      <ReachNotice />
+      {/* 自分のここ暇が0件のときの1行（docs/specs/T-111-zero-availability-nudge.md「2.」）。本人のことなので、
+          友達の人数やグループの絞り込みに関係なく出す。届いていることの行（T-99）・知らせが届かない端末の1行（T-103）の下 */}
+      <AvailabilityNudge />
       {friends.data?.length === 0 ? (
         // 友達が0人：主のボタン「友達にリンクを送る（LINEなど）」と、その下の文字のリンク「ここどう？とリンクで誘う」だけを出す
         // （顔の列・募るボタン・ここ暇の一覧は出さない。docs/specs/T-93-first-step.md 決めたこと6・#348 R2）

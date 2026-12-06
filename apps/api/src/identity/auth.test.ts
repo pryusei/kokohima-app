@@ -526,7 +526,7 @@ describe("認証ミドルウェアと /me", () => {
     });
     const body = meResponseSchema.parse(await res.json());
     expect(body.id).not.toBe(bId);
-    expect(Object.keys(body).sort()).toEqual(["avatarUrl", "displayName", "id"]);
+    expect(Object.keys(body).sort()).toEqual(["avatarUrl", "displayName", "id", "receivesEmail"]);
   });
 
   async function rejectsWithSameResponse(authorization: string | undefined) {
@@ -568,6 +568,52 @@ describe("認証ミドルウェアと /me", () => {
     const oldKey = Uint8Array.from(atob("b2xkLWtleS1vbGQta2V5LW9sZC1rZXktb2xkLWtleS1vbGQ="), (c) => c.charCodeAt(0));
     const token = await new SignJWT(claims).setProtectedHeader({ alg: "HS256", kid: "test-old" }).sign(oldKey);
     expect((await me(token)).status).toBe(200);
+  });
+});
+
+// メールが届くか（docs/specs/T-103-notify-reach-notice.md「1.」）。アドレスそのものは返さない
+describe("GET /me の receivesEmail", () => {
+  const raw = async (accessToken: string, path = "/api/v1/me") =>
+    (await (await h.request(path, { headers: { Authorization: `Bearer ${accessToken}` } })).json()) as Record<string, unknown>;
+
+  it("確認済みのメールアドレスがあれば true。項目はいつも入り、アドレスは返さない", async () => {
+    const r = await h.login("google", uniq(), { email: "reach@example.com", email_verified: true });
+    const body = await raw(r.accessToken);
+    expect(body.receivesEmail).toBe(true);
+    expect(JSON.stringify(body)).not.toContain("reach@example.com");
+    expect(JSON.stringify(body)).not.toContain("@");
+  });
+
+  it("メールアドレスがない（未確認のアドレスだけ・LINE）ときは false（項目を省かない）", async () => {
+    const unverified = await h.login("google", uniq(), { email: "unverified@example.com", email_verified: false });
+    expect(await raw(unverified.accessToken)).toMatchObject({ receivesEmail: false });
+    const none = await h.login("google", uniq());
+    expect(await raw(none.accessToken)).toMatchObject({ receivesEmail: false });
+    const line = await h.login("line", uniq());
+    expect(await raw(line.accessToken)).toMatchObject({ receivesEmail: false });
+  });
+
+  it("他人のIDでは取得できない：他人の ID を query に付けても、Bearer の本人の値だけを返す", async () => {
+    const withEmail = await h.login("google", uniq(), { email: "other@example.com", email_verified: true });
+    const withoutEmail = await h.login("line", uniq());
+    const otherId = (await raw(withEmail.accessToken)).id as string;
+    const body = await raw(withoutEmail.accessToken, `/api/v1/me?id=${otherId}&userId=${otherId}`);
+    expect(body.id).not.toBe(otherId);
+    expect(body.receivesEmail).toBe(false);
+    expect(JSON.stringify(body)).not.toContain("other@example.com");
+  });
+
+  it("表示名を変えた応答（PATCH /me）にも入る", async () => {
+    const r = await h.login("google", uniq(), { email: "patch@example.com", email_verified: true });
+    const res = await h.request("/api/v1/me", {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${r.accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ displayName: "とどく" }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ displayName: "とどく", receivesEmail: true });
+    expect(JSON.stringify(body)).not.toContain("patch@example.com");
   });
 });
 

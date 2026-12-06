@@ -6,8 +6,8 @@
 
 ## 概要
 各コンテキストが outbox に書いたイベントから、受け取り手ごとの「お知らせ」を作る。通知の中身はアプリのお知らせ一覧でだけ読む。
-- Webプッシュは、RFC 8291 で暗号化した中身（種類に応じた文。本人が選んだときだけ相手の名前と日時も）で知らせる。押すとお知らせ一覧が開く。プッシュのサービス（Apple・Google・Mozilla・Microsoft）は中身を読めない（T-35 で決定事項2を改めた。docs/specs/T-35-notification-visibility.md）。
-- 断り・見送り・予定の取り消し・予定から抜けたは、プッシュもメールも送らない。夜（日本時間の22時〜7時）はプッシュを鳴らさない（T-35）。
+- Webプッシュは、RFC 8291 で暗号化した中身（種類に応じた文。本人が選んだときだけ相手の名前と日時も）で知らせる。押すと、お知らせ一覧の行と同じ対象の画面（誘いの詳細など）が、開いている窓の中で開く（T-104。docs/specs/T-104-push-open-target.md）。プッシュのサービス（Apple・Google・Mozilla・Microsoft）は中身を読めない（T-35 で決定事項2を改めた。docs/specs/T-35-notification-visibility.md）。
+- 断り・見送り・予定の取り消し・予定から抜けたは、プッシュもメールも送らない。夜（日本時間の22時〜7時）はプッシュを鳴らさない（T-35）。朝まで未読の夜の分は、朝7時台に件数だけの1通にまとめて知らせる（T-105）。
 - メールは、プッシュで届けられない人に送る。本文は、お知らせの種類の短い説明だけ（決定事項3・6）。新端末のログインだけは、全員にメールで送る。
 - 種別ごとに止められる。1日の上限を超えた分は送らない（決定事項4・8）。どちらもお知らせ一覧には残る。
 
@@ -114,6 +114,7 @@
 | `MeetupConfirmed`（`inviteId` が null でないときだけ） | `participantIds` から成立させた人を除いた人 | `meetups` | `meetup_confirmed` | 成立させた人 |
 | `MeetupCancelled` | `participantIds` から `actorId` を除いた人 | `meetups` | `meetup_cancelled` | なし |
 | `MeetupLeft` | `participantIds`（残った人） | `meetups` | `meetup_left` | なし |
+| `MeetupReminderDue`（会う前日・当日の知らせ。定期処理が参加者ごとに積む。T-110） | `userId`（予定が confirmed で始まる前、本人が抜けていないときだけ） | `meetups` | `meetup_reminder` | ほかの参加者が1人ならその人、2人以上なら なし |
 | `FriendshipEstablished` | `userId`（友達になった2人のそれぞれに1件ずつ。payload に `quiet: true` があれば、その1件は鳴らさない。輪に入った人の側。T-38） | `friends` | `friend_added` | `friendId` |
 | `AvailabilityCancelledByCalendar` | `userId` | `calendar` | `availability_cancelled`（`count` は `ranges` の数） | なし |
 | `CalendarReauthRequired` | `userId` | `calendar` | `calendar_reauth` | なし |
@@ -279,7 +280,7 @@
 3. 送り先（`channel`）を決める（決定事項3）。
    - `new_login`：メールだけ。
    - ほかの種類：プッシュの購読が1つ以上あればプッシュ、なければメール。
-   - プッシュの購読がある人で、夜（日本時間の22時〜7時）なら、送らずに `channel = 'none'`・`outcome = 'night'` を書く。メールにも切り替えない（T-35）。
+   - プッシュの購読がある人で、夜（日本時間の22時〜7時）なら、送らずに `channel = 'none'`・`outcome = 'night'` を書く。メールにも切り替えない（T-35）。朝まで未読なら、7時台に件数だけの1通にまとめて知らせる（outbox の `MorningDigestDue`。1日の数に数えない。docs/specs/T-105-morning-digest.md）。
    - メールアドレスがない人には、メールを送らない（`outcome = 'no_address'`）。お知らせ一覧には残る。LINE でログインした人（T-32）はメールアドレスを持たないので、`new_login` はいつもこれになる（プッシュには切り替えない）。ほかの種類は、購読があればプッシュで届く。
 4. 1日の上限を確かめる（決定事項4・8）。
    - 利用者ごとの上限は、上限の組ごとに数える。
@@ -337,13 +338,14 @@
   - Service Worker は API を呼ばないので、`pushsubscriptionchange` では何もしない。
 - ログアウトするとき、フロントは `getSubscription()` の endpoint で `DELETE /push/subscriptions` を呼んでからログアウトする。呼べなくても、サーバーがセッションの購読を消す。
 - Service Worker（`apps/web/public/sw.js`）
-  - `push` で中身（`{ v: 1, id, body }`）の `body` を `event.waitUntil(self.registration.showNotification("ここ暇", { body, tag: "kokohima-<id>" }))` で出す。中身がない・読めないときは `{ body: "新しいお知らせがあります", tag: "kokohima" }`（T-35「Service Worker」）。
-  - `notificationclick` で、お知らせ一覧（`/notifications`）を開く。
+  - `push` で中身（`{ v: 1, id, body, path }`）の `body` を `event.waitUntil(self.registration.showNotification("ここ暇", { body, tag: "kokohima-<id>", data: { path } }))` で出す。中身がない・読めないときは `{ body: "新しいお知らせがあります", tag: "kokohima" }`（T-35「Service Worker」）。
+  - `notificationclick` で、中身の `path`（お知らせ一覧の行と同じ行き先）を開く。開いている窓があれば前に出してその窓の中で移り、なければ新しい窓で開く。行き先がない・決めた形でないときはお知らせ一覧（`/notifications`）（T-104「2.」）。
   - API を呼ばない（アクセストークンはメモリだけにあり、Service Worker には渡さない）。
-  - キャッシュをしない（このタスクではオフライン対応をしない）。
+  - キャッシュをしない（このタスクではオフライン対応をしない）。例外：オフラインで開いたときの静的な1枚だけを、`install` でキャッシュし、画面を開く要求が通信できないときに返す（docs/specs/T-113-settings-gaps.md「2.」）。
 - iOS
   - ホーム画面に追加した PWA でだけ、Webプッシュを受け取れる。そのため `manifest.webmanifest`（名前・アイコン・`display: standalone`）を足す。
   - 追加していない人には、設定画面で「ホーム画面に追加すると通知を受け取れます。追加しない場合はメールで届きます」と出し、追加の案内（`/settings/install`）へのリンク「追加の方法」を添える。`manifest.webmanifest` のアイコン・`id`・`scope` と案内の画面は docs/specs/T-25-installable-pwa.md。
+- この端末に購読がなく、メールも届かない人（メールアドレスのない LINE の人など）には、「みんな」の上に「この端末には、誘いの知らせが届きません 受け取る ›」の1行を出す。押すと、ここの「フロント」と同じ処理で許可を求める（通知の仕組みがないブラウザでは `/settings/install` へ）。閉じたら30日出さない。メールが届くかは `GET /me` の `receivesEmail`（docs/specs/T-103-notify-reach-notice.md）。
 
 ### メールの中身
 - 差出人は vars の `MAIL_FROM`（prod は `ここ暇 <notify@kokohima.app>`。T-12）。宛先は `getNotificationAddress`。
@@ -365,7 +367,7 @@
 - 画面は `/notifications`。最終的なデザインでは、一覧をシートにすることがある。
 - ナビに「お知らせ」を足し、未読があれば数を出す（赤を使わない）。T-11 で、タブから外してヘッダーの鐘にした（未読99は「99+」）。
 - 一覧を開いたら、見えているいちばん新しい `id` で `POST /notifications/read` を呼ぶ。
-- 1件ずつ種類に合った文言を出し、押すと対象の画面へ移る。
+- 1件ずつ種類に合った文言を出し、押すと対象の画面へ移る。行き先は `packages/shared` の `notificationPathOf` で決め、プッシュを押したときの行き先（T-104）と同じにする。
   - 誘い：`/invites/{id}`
   - 募集：`/broadcasts/{id}`
   - 予定：`/meetups/{id}`
@@ -531,7 +533,7 @@
 - [ ] 友達追加のお知らせの「この人に見せない」。
 - [ ] 設定のスイッチ。
 - [ ] アプリを開いたときの購読の送り直しと、ログアウトの前の解除。
-- [ ] Service Worker：`push` で決まった文言を `waitUntil` で出し、`notificationclick` で `/notifications` を開く。
+- [ ] Service Worker：`push` で決まった文言を `waitUntil` で出し、`notificationclick` で `/notifications` を開く（T-104 で、中身の行き先を開く形に改めた）。
 
 ### E2Eテスト（対象にする利用者の流れ）
 - [ ] 誘いのお知らせ（メール）
@@ -610,3 +612,8 @@
 | 2026-11-29 | お知らせ一覧とメールの `meetup_confirmed` を「予定が決まりました」に、メールの促す1文を返事を急かさない文にした | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「1.」「7.」） |
 | 2026-11-29 | `FriendshipEstablished` の `quiet`（輪に入った人の側は鳴らさない。下書きの `quiet` と、行を作るときに届け終えた印を入れること）を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-12-02 | 全体のメールの数の印を、数えられたときだけ入れる形にした（上限で止まったときに印を消す形をやめた） | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md「2.」） |
+| 2026-12-05 | プッシュの中身に行き先（`path`）を足し、押すとお知らせ一覧ではなく対象の画面を、開いている窓の中で開くようにした。一覧の行き先を `packages/shared` の `notificationPathOf` に移した | T-104 実装PR（docs/specs/T-104-push-open-target.md） |
+| 2026-12-05 | 「プッシュの購読と Service Worker」に、購読がなくメールも届かない人へ「みんな」に出す1行（T-103）を足した | T-103 実装PR（docs/specs/T-103-notify-reach-notice.md） |
+| 2026-12-05 | 夜に鳴らさなかったお知らせのうち朝まで未読の分を、朝7時台に件数だけ1通にまとめて知らせる（`MorningDigestDue`）と書いた | T-105 実装PR（docs/specs/T-105-morning-digest.md） |
+| 2026-12-05 | Service Worker の「キャッシュをしない」に、オフラインで開いたときの1枚の例外（T-113）を書いた | T-113 実装PR（docs/specs/T-113-settings-gaps.md「2.」） |
+| 2026-12-05 | 種別と受け取り手の表に、会う前日・当日の知らせ（`MeetupReminderDue` → `meetup_reminder`）を足した | T-110 実装PR（docs/specs/T-110-meetup-reminder.md） |

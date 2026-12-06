@@ -278,8 +278,9 @@ describe("3. 「みんな」の誘った枠", () => {
     expect(within(rowOf("あき")).queryByRole("link", { name: "この時間に誘う" })).toBeNull();
     expect(within(rowOf("はる")).getByRole("link", { name: "この時間に誘う" })).toBeVisible();
     expect(within(rowOf("はる")).queryByRole("link", { name: "誘っています" })).toBeNull();
-    // 読むのは自分の送った誘いの一覧（誘いタブと同じ）だけ。新しい API は呼ばない
-    expect(calls.filter((c) => c.url.startsWith("/api/v1/direct-invites")).map((c) => c.url)).toEqual([
+    // 読むのは自分の送った誘いの一覧（誘いタブと同じ）だけ。新しい API は呼ばない（届いた誘いは上の T-99 の行が読む）
+    expect([...new Set(calls.filter((c) => c.url.startsWith("/api/v1/direct-invites")).map((c) => c.url))].sort()).toEqual([
+      "/api/v1/direct-invites?box=received&limit=50",
       "/api/v1/direct-invites?box=sent&limit=50",
     ]);
     await userEvent.click(invited);
