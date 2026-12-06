@@ -96,7 +96,7 @@
 - LINEの公式アカウントからお知らせを受け取ること（T-28b）
 - LINEでのログイン、LINEのAPI、LIFF、リッチメニュー
 - 誘い・募集・予定のURLをLINEで送るボタン（宛先はアプリの友達で、お知らせで届くため）
-- LINE以外のアプリ内ブラウザ（Instagram・X など）の見分けと帯（T-82 で、X・Instagram・TikTok・Facebook に広げた。docs/specs/T-82-landing-3sec.md「振る舞い 4.」）
+- LINE以外のアプリ内ブラウザ（Instagram・X など）の見分けと帯（T-82 で、X・Instagram・TikTok・Facebook に広げた。docs/specs/T-82-landing-3sec.md「振る舞い 4.」。YouTube は T-101。docs/specs/T-101-youtube-inapp.md）
 
 ## 確認事項（合意前に解消する）
 1. **（解消。iPhone で残ることを確かめた）開き直したときにトークンが消える場合**：実機の確認でフラグメントが消えるとわかったら、どうするか。案は、`openExternalBrowser=1` を付けるのをやめ、案内の帯（右上のメニューから開き直す）だけにする。LINE用のURLだけトークンをクエリに入れる案は、T-02 の「サーバーのログやRefererに残さない」に反するので取らない。
@@ -116,3 +116,4 @@
 | 2026-12-01 | 見分けを `packages/shared` の `inAppBrowserOf` に移し（`isLineInAppBrowser` はそれを使う）、帯を出す場所で X・Instagram・TikTok・Facebook の帯も出すようにした | T-82 実装PR（docs/specs/T-82-landing-3sec.md 決めたこと4） |
 | 2026-12-05 | 招待リンク・グループのリンクの本文の文と、「共有する」に同じ文を渡すこと、注意書きを T-94 に合わせた | T-94（docs/specs/T-94-invite-share-preview.md。Issue #359） |
 | 2026-12-05 | 招待リンクのシートで「共有する」「LINEで送る」を押したあとに、友達が来たらお知らせを受け取るかを聞くようにした | T-97（docs/specs/T-97-notify-inviter.md） |
+| 2026-12-05 | スコープ外の行に、YouTube の帯（T-101）を書き足した | T-101 実装PR（docs/specs/T-101-youtube-inapp.md） |
