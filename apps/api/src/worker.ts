@@ -11,6 +11,7 @@ import { fetchGachaResult, GACHA_TOP_PATH, isGachaResultPath } from "./http/gach
 import { isApiPath, withApiHeaders, withPageHeaders } from "./http/securityHeaders";
 import { withSharePreview } from "./http/sharePreview";
 import { REFRESH_COOKIE_NAME } from "./identity/cookies";
+import { queueMeetupReminders } from "./invitation/application/meetupReminders";
 import { handleBatch } from "./jobs/consumer";
 import { cleanupExpired, dispatchOutbox, recordCronRun, runCappedStep, runStep } from "./jobs/dispatch";
 import { queueMorningDigests } from "./notification/application/morningDigest";
@@ -42,6 +43,8 @@ export async function runScheduled(cron: string, env: Bindings, deps: AppDeps) {
   // 日本時間の7時台だけ、夜のあいだのお知らせのまとめを outbox に積む。同じ実行で流すよう、outbox を流す前に（docs/specs/T-105-morning-digest.md）
   await runStep("queue_morning_digests", () => queueMorningDigests(ctx));
   await runStep("dispatch_outbox", () => dispatchOutbox(ctx));
+  // 会う前日・当日の知らせを outbox に積む。積んだ行は次の実行（1分後）で流す（docs/specs/T-110-meetup-reminder.md）
+  await runStep("queue_meetup_reminders", () => queueMeetupReminders(ctx));
   await cleanupExpired(ctx);
   await runStep("heartbeat", () => recordCronRun(env.DB, "minutely", deps.now()));
 }

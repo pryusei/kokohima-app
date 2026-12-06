@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { apiSend } from "../api/client";
 import { keys } from "../api/keys";
+import { today } from "../availability/queries";
 import {
   broadcastDeadlineText,
   broadcastStatusText,
@@ -10,6 +11,7 @@ import {
   formatRange,
   inviteTimes,
   KIND_LABELS,
+  meetupWhen,
   statusText,
   statusTone,
 } from "../invitations/format";
@@ -254,6 +256,8 @@ function MeetupList() {
   if (meetups.isPending) return <Loading />;
   if (meetups.isError) return <LoadError retry={() => void meetups.refetch()} />;
   if (meetups.data.items.length === 0) return <EmptyState title="これからの決まった予定はありません" icon={<TabIcon tab="/invites" size={56} />} />;
+  // 「今日」「明日」は一覧を出した時刻の日付で決める（T-110）
+  const day = today();
   return (
     <FadeIn>
       <ul aria-label="決まった予定" className="flex flex-col gap-4">
@@ -265,7 +269,7 @@ function MeetupList() {
               avatarUrl={m.participants[0]?.avatarUrl ?? null}
               title={m.participants.map(nameOfProfile).join("・")}
               subtitle="予定"
-              when={formatRange(m)}
+              when={meetupWhen(m, day)}
               note={m.message}
               status="決まった"
               tone="meet"

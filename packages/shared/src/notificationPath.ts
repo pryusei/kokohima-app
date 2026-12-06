@@ -21,6 +21,7 @@ export function notificationPathOf(n: { kind: NotificationKind; subjectId: strin
     case "meetup_confirmed":
     case "meetup_cancelled":
     case "meetup_left":
+    case "meetup_reminder":
       return id ? `/meetups/${id}` : "/invites";
     case "friend_added":
       return id ? `/friends/${id}` : "/friends";

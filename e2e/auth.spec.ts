@@ -38,6 +38,26 @@ test("ヘッダーの自分のアイコン → 設定 → アカウントから�
   await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
 });
 
+test("アカウントの「すべての端末からログアウト」は確認のシートを挟み、「やめる」では何もしない。確かめるとログイン画面になり、再読み込みしてもログアウトのまま（docs/specs/T-113-settings-gaps.md「4.」）", async ({
+  loggedInPage: page,
+}) => {
+  await page.goto("/settings/account");
+  await expect(page.getByRole("heading", { name: "アカウント", level: 1 })).toBeVisible();
+  const confirm = page.getByRole("dialog", { name: "すべての端末からログアウトの確認" });
+  await page.getByRole("button", { name: "すべての端末からログアウト" }).click();
+  await expect(confirm.getByText("作った招待リンク・グループのリンクと、返事待ちの誘いのリンクも使えなくなります。友達はそのままです。")).toBeVisible();
+  await confirm.getByRole("button", { name: "やめる" }).click();
+  await expect(confirm).toBeHidden();
+  // やめたので、ログインは続いている
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "アカウント", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "すべての端末からログアウト" }).click();
+  await confirm.getByRole("button", { name: "すべての端末からログアウト" }).click();
+  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+});
+
 test("未ログインで / を開くとログイン画面になる", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();

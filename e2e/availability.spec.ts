@@ -192,3 +192,41 @@ test("ここ暇を入れて「画像でシェア」→「横長（X）」→「�
   expect(png.subarray(1, 4).toString("ascii")).toBe("PNG");
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
 });
+
+// T-111 自分のここ暇が0件のときの「みんな」の1行（docs/specs/T-111-zero-availability-nudge.md「E2Eテスト」）
+const zeroNudge = (page: Page) => page.getByRole("region", { name: "今週のここ暇" });
+/** 自分のここ暇の一覧を読み終わるのを待つ（1行が出ないことを確かめる前に） */
+const mineLoaded = (page: Page) => page.waitForResponse((r) => r.url().includes("/api/v1/availabilities?") && r.ok());
+
+test("新しい人の「みんな」に、今週のここ暇が0件の1行が出て、閉じると消え、開き直しても出ない（T-111）", async ({ loggedInPage: page }) => {
+  await page.goto("/");
+  await expect(zeroNudge(page).getByText("今週のあなたのここ暇は0件")).toBeVisible();
+  await zeroNudge(page).getByRole("button", { name: "ここ暇の案内を閉じる" }).click();
+  await expect(zeroNudge(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "みんな", level: 1 })).toBeFocused();
+
+  // 開き直しても出ない（閉じた時刻はこの端末に残る）
+  const loaded = mineLoaded(page);
+  await page.reload();
+  await loaded;
+  await expect(page.getByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
+  await expect(zeroNudge(page)).toHaveCount(0);
+});
+
+test("「入れる」でここ暇タブが開き、ここ暇を入れて「みんな」に戻ると1行は出ない（T-111）", async ({ loggedInPage: page }) => {
+  const tomorrow = tokyoDate(1);
+  await page.goto("/");
+  await zeroNudge(page).getByRole("link", { name: "ここ暇を入れる" }).click();
+  await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/availability$/);
+  const cell = availabilityCell(page, tomorrow.date, "夜");
+  await expect(cell).toBeEnabled();
+  await cell.click();
+  await expect(page.getByText(`${tomorrow.label} 夜をここ暇にしました`)).toBeVisible();
+
+  const loaded = mineLoaded(page);
+  await page.goto("/");
+  await loaded;
+  await expect(page.getByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
+  await expect(zeroNudge(page)).toHaveCount(0);
+});

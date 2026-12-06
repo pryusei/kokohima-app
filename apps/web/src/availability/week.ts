@@ -69,6 +69,18 @@ export function cellOf(item: Pick<MyAvailability, "startsAt" | "endsAt"> & Label
   return { date, preset: best };
 }
 
+/**
+ * 最初の7日（今日から7日。ここ暇タブの1枚め）の帯に入る自分のここ暇の数。くり返しで出る分も数える。
+ * 日付は cellOf と同じ（開始の日付。今日より前に始まった枠は今日）。「みんな」の0件の案内（docs/specs/T-111-zero-availability-nudge.md「1.」）
+ */
+export function firstWeekCount(items: Pick<MyAvailability, "startsAt">[], today: string) {
+  const end = addDays(today, WEEK_DAYS);
+  return items.filter((item) => {
+    const startDate = localDateOf(item.startsAt);
+    return (startDate < today ? today : startDate) < end;
+  }).length;
+}
+
 /** マスごとのここ暇（API の並び順のまま） */
 export function itemsByCell(items: MyAvailability[], presets: Presets, today: string) {
   const cells = new Map<string, MyAvailability[]>();

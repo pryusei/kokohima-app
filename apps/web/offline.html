@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      オフラインで開いたときの1枚（docs/specs/T-113-settings-gaps.md「2.」）。Service Worker（public/sw.js）が入れるときにキャッシュし、
+      画面を開く要求が通信できずに失敗したときだけ出す。JavaScript・画像・利用者の情報を置かない
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>オフライン | ここ暇</title>
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#fcd34d" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1b1a17" media="(prefers-color-scheme: dark)" />
+    <link rel="stylesheet" href="/src/offline.css" />
+  </head>
+  <body class="off-body">
+    <main class="off-wrap">
+      <p class="off-logo">ここ暇</p>
+      <h1 class="off-title">オフラインです。つながると開けます</h1>
+      <p class="off-text">電波の届くところで、もう一度開いてください。</p>
+      <a class="off-btn" href="">もう一度開く</a>
+    </main>
+  </body>
+</html>

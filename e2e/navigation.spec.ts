@@ -150,6 +150,20 @@ test("みんなタブを下へスクロールして誘いタブへ移り、み�
   await page.setViewportSize({ width: 390, height: 420 });
   await page.goto("/");
   await expect(page.getByRole("region", { name: "誰を誘う？" })).toBeVisible();
+  // A はここ暇が0件なので、上に1行が開く（docs/specs/T-111-zero-availability-nudge.md）。開き終わって高さが落ち着いてから測る
+  await expect(page.getByRole("region", { name: "今週のここ暇" })).toBeVisible();
+  let lastHeight = -1;
+  await expect
+    .poll(
+      async () => {
+        const height = Number(await page.evaluate("document.documentElement.scrollHeight"));
+        const settled = height === lastHeight;
+        lastHeight = height;
+        return settled;
+      },
+      { intervals: [400] },
+    )
+    .toBe(true);
   const tabs = page.getByRole("navigation", { name: "タブ" });
   await expect(tabs).not.toHaveAttribute("inert");
   await page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)");
@@ -277,4 +291,16 @@ test("B が A を誘うと、A の誘いタブの「受信」に灯りの点が�
   await declined;
   await a.page.goto("/invites");
   await expect(segments.getByRole("link", { name: "受信", exact: true })).toBeVisible();
+});
+
+test("設定の「ここ暇を見せる相手」から、友達タブの友達一覧（見せるスイッチ）へ移る（docs/specs/T-113-settings-gaps.md「5.」）", async ({ browser }) => {
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  await befriend(a, b);
+  await a.page.goto("/settings");
+  await expect(a.page.getByRole("heading", { name: "設定", level: 1 })).toBeVisible();
+  await a.page.getByRole("link", { name: /^ここ暇を見せる相手/ }).click();
+  await expect(a.page).toHaveURL(/\/friends$/);
+  await expect(a.page.getByRole("heading", { name: "友達", level: 1 })).toBeVisible();
+  await expect(friendList(a.page).getByRole("switch", { name: `${b.displayName}に自分の暇を見せる` })).toBeVisible();
 });
