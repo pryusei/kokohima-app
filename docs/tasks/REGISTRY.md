@@ -111,6 +111,7 @@
 | T-92 | サインアップの流入元の保存と、初めて友達ができた時刻（C1+C2） | 済み | docs/specs/T-92-signup-src-first-friend.md | Issue #346（親 #345）。番号は T-91 の PR で一緒に取った。pryusei/kokohima-app#352 |
 | T-93 | 登録の直後の「最初の一歩」と、友達0人の「みんな」の文言（R2） | 作業中 | docs/specs/T-93-first-step.md | Issue #358（親 #357）・#348（親 #345）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-94 | 招待を LINE で送ったときの見え方（OGP・送る文・注意書き） | 作業中 | docs/specs/T-94-invite-share-preview.md | Issue #359（親 #357）。オーナーの指示で仕様書と実装を1つのPRに |
+| T-95 | ログインとゲストページに安心の3つを出す | 作業中 | docs/specs/T-95-login-reassurance.md | Issue #362（親 #357）。オーナーの指示で仕様書と実装を1つのPRに。T-93・T-94 は別のPR |
 | T-96 | 友達が0人の友達タブは、主のボタンを1つにする | 作業中 | docs/specs/T-96-friends-zero.md | Issue #363（親 #357）。オーナーの指示で仕様書と実装を1つのPRに。T-93〜T-95 は別のPR |
 | T-97 | 招待リンクを送った直後に、友達が来たらお知らせを受け取るかを聞く | 作業中 | docs/specs/T-97-notify-inviter.md | Issue #361（親 #357）。オーナーの指示で仕様書と実装を1つのPRに。T-94 の PR の上に積む |
 | T-99 | 開いたときに届いている誘い・次の予定を出す（「みんな」と下のタブ） | 作業中 | docs/specs/T-99-home-todo.md | Issue #370（親 #369）。番号は T-98 の PR（#387）で取った。オーナーの運用で仕様書と実装を1つのPRに |
