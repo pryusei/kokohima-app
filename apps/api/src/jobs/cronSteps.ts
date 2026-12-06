@@ -4,6 +4,7 @@
 
 export const CRON_STEPS = [
   // 毎分（worker.ts の runScheduled と jobs/dispatch.ts の cleanupExpired）
+  "queue_morning_digests",
   "dispatch_outbox",
   // 会う前日・当日の知らせを outbox に積む（docs/specs/T-110-meetup-reminder.md）
   "queue_meetup_reminders",

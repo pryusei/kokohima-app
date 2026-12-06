@@ -23,6 +23,8 @@ export const OUTBOX_TYPES = [
   "UserWithdrew",
   "ContactMessageSubmitted",
   "UserReported",
+  // 夜のあいだのお知らせを朝に1通まとめて知らせる（docs/specs/T-105-morning-digest.md）
+  "MorningDigestDue",
 ] as const;
 
 export type OutboxType = (typeof OUTBOX_TYPES)[number];

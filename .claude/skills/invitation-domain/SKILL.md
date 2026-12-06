@@ -21,6 +21,7 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 決める／見送る（この時間なら） | Decide（accept）/ Skip | 「この時間なら」への送信者の決定（docs/specs/T-04-direct-invite.md） |
 | 決める | Decide | 募集の締め |
 | 応じる／応じるのをやめる | Respond / Withdraw | 募集の宛先の人の操作。断る操作はない |
+| 締め切り（「決めるなら 12/6（日） 16:00 まで」「募集は … まで」） | expiresAt（募集の） | 募集の期限。閲覧者から見て open のときだけ、募集の詳細とカードに出す（docs/specs/T-108-broadcast-deadline.md） |
 | 締め切りました | （画面の状態 closed） | 宛先の人に、決まったか期限切れかを区別させずに出す |
 | 決まった（決まった予定） | Meetup | 会うことが決まった予定 |
 | やっぱり難しい | MeetupCancel ／ MeetupLeave | 成立後の定型キャンセル。募集の予定では押した人だけが抜ける（MeetupLeave） |

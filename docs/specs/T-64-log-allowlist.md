@@ -102,7 +102,7 @@
 | `cleanup_capped` | log | `step`（enum）、`count`（count） | 同上 |
 | `meetup_reminders_queued` | log | `queued`（count）、`skipped`（count） | invitation/application/meetupReminders.ts（T-110） |
 | `job_failed`・`job_dead_lettered` | warn | `kind`（enum）、`type?`（enum）、`id?`（uuid）、`attempts`（count）、`error`（errorName） | jobs/consumer.ts |
-| `notification_push_plain` | log | `kind`（enum）、`reason`（enum） | notification/application/delivery.ts |
+| `notification_push_plain` | log | `kind`（enum。お知らせの種類と、朝のまとめの `morning_digest`（T-105））、`reason`（enum） | notification/application/delivery.ts |
 | `notification_push_skipped` | log | `kind`、`reason`（enum） | 同上 |
 | `notification_push_rejected` | log | `kind`（enum）、`status`（httpStatus） | 同上 |
 | `notification_mail_global_limit` | log | `kind`（enum） | 同上 |
@@ -110,6 +110,7 @@
 | `notification_mail_rejected` | log | `kind`（enum）、`code`（label。Resend は状態コードの文字列、Cloudflare は `E_…`・`invalid_argument`・`invalid_from`。T-60「2.」） | 同上 |
 | `notification_mail_provider_limit` | log | `kind`（enum） | 同上 |
 | `notification_delivered` | log | `kind`、`channel`、`outcome`（enum） | 同上 |
+| `notification_morning_digest` | log | `outcome`（enum：`sent`・`no_push`・`nothing`・`late`・`duplicate`） | notification/application/morningDigest.ts（T-105） |
 | `health_degraded` | warn | `reason`（enum。T-13「2.」の表） | http/health.ts |
 | `rate_limit_skipped` | log | `group?`・`limiter?`（enum）、`reason`（`no_client_ip`・`no_binding`・`error`）、`name?`（errorName） | http/rateLimit.ts、app.ts |
 | `rate_limited` | log | `group`（enum） | http/rateLimit.ts、contact/routes.ts |
@@ -222,4 +223,5 @@
 | 2026-11-30 | 「4.」に `landing_count_failed`・`signup_count_failed` を足した | T-83 実装PR（docs/specs/T-83-landing-source-count.md「振る舞い 3.」「4.」） |
 | 2026-12-01 | 「4.」に `funnel_count_failed` を足した | T-85 実装PR（docs/specs/T-85-signup-funnel.md 決めたこと4） |
 | 2026-12-02 | 定数のテストの `CRON_STEPS` の項を、手順書の2つの行から読んだ名前で確かめる形に書き直した | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 4.」） |
+| 2026-12-05 | 表に `notification_morning_digest` を足し、プッシュのログの `kind` に `morning_digest` を足した。`CRON_STEPS` に `queue_morning_digests`、`OUTBOX_TYPES` に `MorningDigestDue` を足した | T-105 実装PR（docs/specs/T-105-morning-digest.md） |
 | 2026-12-05 | 表に `meetup_reminders_queued` を足した。お知らせの種類に `meetup_reminder`、`CRON_STEPS` に `queue_meetup_reminders`、`OUTBOX_TYPES` に `MeetupReminderDue` を足した | T-110 実装PR（docs/specs/T-110-meetup-reminder.md） |

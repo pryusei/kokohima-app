@@ -49,6 +49,10 @@ const enumCounts = <const K extends readonly string[], O extends Options = objec
 
 /** お知らせの種類（CATEGORY_OF が Record<NotificationKind, …> なので、値がすべてそろう） */
 export const NOTIFICATION_KINDS = Object.keys(CATEGORY_OF) as NotificationKind[];
+/** プッシュのログの kind：お知らせの種類と、朝のまとめ（docs/specs/T-105-morning-digest.md） */
+export const PUSH_LOG_KINDS = [...NOTIFICATION_KINDS, "morning_digest"] as const;
+/** 朝のまとめの結果：送った・使える購読がない・数えるお知らせがない・遅れて届いた・送り終えていた（T-105） */
+const MORNING_DIGEST_OUTCOMES = ["sent", "no_push", "nothing", "late", "duplicate"] as const;
 const NOTIFICATION_CHANNELS = ["push", "email", "none"] as const;
 const NOTIFICATION_OUTCOMES = ["sent", "muted", "limited", "no_address", "failed", "silent", "night"] as const;
 export const LOGIN_PROVIDERS = ["google", "apple", "line"] as const;
@@ -165,9 +169,9 @@ export const LOG_EVENTS = {
     },
   },
   // notification
-  notification_push_plain: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS), reason: oneOf(["keys"]) } },
-  notification_push_skipped: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS), reason: oneOf(["decrypt"]) } },
-  notification_push_rejected: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS), status: httpStatus() } },
+  notification_push_plain: { level: "log", fields: { kind: oneOf(PUSH_LOG_KINDS), reason: oneOf(["keys"]) } },
+  notification_push_skipped: { level: "log", fields: { kind: oneOf(PUSH_LOG_KINDS), reason: oneOf(["decrypt"]) } },
+  notification_push_rejected: { level: "log", fields: { kind: oneOf(PUSH_LOG_KINDS), status: httpStatus() } },
   notification_mail_global_limit: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS) } },
   notification_mail_actor_limit: { level: "log", fields: { kind: oneOf(NOTIFICATION_KINDS) } },
   // code は配信サービスの短い記号（Resend は状態コードの文字列、Cloudflare は E_...・invalid_argument・invalid_from。T-60「2.」）
@@ -181,6 +185,8 @@ export const LOG_EVENTS = {
       outcome: oneOf(NOTIFICATION_OUTCOMES),
     },
   },
+  // 朝のまとめを届けた結果。利用者の ID・件数・日付は出さない（docs/specs/T-105-morning-digest.md）
+  notification_morning_digest: { level: "log", fields: { outcome: oneOf(MORNING_DIGEST_OUTCOMES) } },
   // http
   health_degraded: { level: "warn", fields: { reason: oneOf(HEALTH_REASONS) } },
   rate_limit_skipped: {

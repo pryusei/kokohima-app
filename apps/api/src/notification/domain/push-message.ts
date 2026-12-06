@@ -1,3 +1,4 @@
+import { notificationPathOf } from "@kokohima/shared";
 import { localDay } from "./day";
 import type { NotificationKind } from "./kinds";
 
@@ -103,5 +104,9 @@ export const SLOT_OF: Partial<Record<NotificationKind, "direct_invite" | "counte
   meetup_reminder: "meetup",
 };
 
-/** Service Worker に渡す中身（暗号化して送る）。v は形の版、id は同じお知らせの再送を1つにまとめる tag に使う */
-export const pushPayloadOf = (notificationId: string, body: string) => JSON.stringify({ v: 1, id: notificationId, body });
+/**
+ * Service Worker に渡す中身（暗号化して送る）。v は形の版、id は同じお知らせの再送を1つにまとめる tag に使う。
+ * path は押したときに開く画面（お知らせ一覧の行と同じ行き先。対象の ID だけを含む。docs/specs/T-104-push-open-target.md「1.」）
+ */
+export const pushPayloadOf = (n: { id: string; kind: NotificationKind; subjectId: string | null }, body: string) =>
+  JSON.stringify({ v: 1, id: n.id, body, path: notificationPathOf(n) });

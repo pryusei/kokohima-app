@@ -1,4 +1,4 @@
-import type { NotificationDto } from "@kokohima/shared";
+import { notificationPathOf, type NotificationDto } from "@kokohima/shared";
 import { honorificOf } from "../account/me";
 
 // お知らせの文言と行き先（仮。docs/specs/T-07-notification.md「お知らせ一覧」）
@@ -45,31 +45,5 @@ export function textOf(n: NotificationDto): string {
   }
 }
 
-export function linkOf(n: NotificationDto): string {
-  const id = n.subjectId ? encodeURIComponent(n.subjectId) : null;
-  switch (n.kind) {
-    case "invite_received":
-    case "invite_declined":
-    case "invite_countered":
-    case "invite_skipped":
-      return id ? `/invites/${id}` : "/invites";
-    case "broadcast_received":
-    case "broadcast_decided":
-      return id ? `/broadcasts/${id}` : "/invites";
-    case "meetup_confirmed":
-    case "meetup_cancelled":
-    case "meetup_left":
-    case "meetup_reminder":
-      return id ? `/meetups/${id}` : "/invites";
-    case "friend_added":
-      return id ? `/friends/${id}` : "/friends";
-    case "availability_cancelled":
-      return "/availability";
-    case "calendar_reauth":
-      return "/settings/calendar";
-    case "new_login":
-      // 設定のアカウント（ログアウト・全端末ログアウト）。?from=new_login で、移った先に理由と心当たりがないときの操作を出す。
-      // 端末の名前は URL に載せない（docs/specs/T-11-design.md「画面のつながり」）
-      return "/settings/account?from=new_login";
-  }
-}
+/** 行の行き先。プッシュを押したときの行き先と同じ関数で決める（packages/shared の notificationPathOf。docs/specs/T-104-push-open-target.md「1.」） */
+export const linkOf = (n: NotificationDto): string => notificationPathOf(n);

@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, vi } from "vitest";
 import { App } from "../App";
 import { AuthProvider } from "../auth/AuthProvider";
+import { DEFERRED_SEND_MS } from "../ui/ResultBand";
 
 export type Route = (req: { url: string; init: RequestInit }) => Response | Promise<Response>;
 
@@ -70,3 +72,17 @@ export function renderApp(client = new QueryClient({ defaultOptions: { queries: 
 export async function waitForShellGone() {
   await waitFor(() => expect(document.querySelector('nav[aria-label="タブ"][inert]')).toBeNull());
 }
+
+/**
+ * 5秒待ってから送る断り（docs/specs/T-106-undo-decline.md）を試すとき：setTimeout も偽にし（時刻は at）、実時間でも少しずつ進める。
+ * 返す userEvent を使う
+ */
+export function fakeTimersAt(at: string) {
+  vi.useRealTimers();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(at));
+  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+}
+
+/** 結果の帯の「取り消す」を押さずに5秒たたせる（待っていた断りを送らせる）。fakeTimersAt のあとで使う */
+export const passDeferredSend = () => act(() => vi.advanceTimersByTimeAsync(DEFERRED_SEND_MS));

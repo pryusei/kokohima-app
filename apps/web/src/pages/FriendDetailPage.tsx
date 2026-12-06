@@ -5,6 +5,7 @@ import { ApiError, apiGet } from "../api/client";
 import { keys } from "../api/keys";
 import { formatDate, formatSlot, localDateOf } from "../availability/format";
 import { friendSlotsQuery, today } from "../availability/queries";
+import { SlotInviteLink } from "../invitations/SlotInviteLink";
 import { navigate } from "../router";
 import { AvailabilityChip } from "../ui/AvailabilityChip";
 import { Avatar } from "../ui/Avatar";
@@ -86,9 +87,11 @@ export function FriendDetailPage({ friendId }: { friendId: string }) {
             {slots.data?.items.length === 0 && <p className="text-ink-muted">見えているここ暇はありません</p>}
             <ul aria-label="友達のここ暇" className="flex flex-col">
               {slots.data?.items.map((s) => (
-                <li key={s.startsAt} className="flex items-center gap-3 border-b border-line py-2 last:border-b-0">
+                <li key={s.startsAt} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2 last:border-b-0">
                   <span className="w-24 shrink-0 tabular-nums">{formatDate(localDateOf(s.startsAt))}</span>
                   <AvailabilityChip text={formatSlot(s)} />
+                  {/* その枠の時間を入れた誘うフォームを開く（docs/specs/T-107-invite-partner-slots.md「2.」） */}
+                  <SlotInviteLink friendId={friendId} slot={s} className="ml-auto" />
                 </li>
               ))}
             </ul>

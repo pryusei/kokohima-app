@@ -70,6 +70,29 @@ test("本番と同じ形では、ハッシュ付きの /assets/ は1年の immut
   expect((await request.get("/sw.js")).headers()["cache-control"]).toBe("no-cache");
 });
 
+// オフラインで開いたときの1枚（docs/specs/T-113-settings-gaps.md「2.」）。Service Worker はビルドした画面で、最初に開いたときに入る
+test("本番と同じ形で、Service Worker が入ったあとにオフラインで画面を開くと、オフラインの1枚が CSP の違反なく出る。つながってから開き直すと画面に戻る", async ({ page, context }) => {
+  const violations = await watchViolations(page);
+  await page.goto("/login");
+  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  // Service Worker が入り（install でオフラインの1枚をキャッシュし終え）、動き出すまで待つ
+  type PageGlobal = { navigator: { serviceWorker: { ready: Promise<unknown> } } };
+  await page.evaluate(async () => {
+    await (globalThis as unknown as PageGlobal).navigator.serviceWorker.ready;
+  });
+  await context.setOffline(true);
+  await page.goto("/invites");
+  await expect(page.getByRole("heading", { name: "オフラインです。つながると開けます", level: 1 })).toBeVisible();
+  // 見た目のファイル（/offline.css）もキャッシュから読めている（枠のついた44pxのリンク）
+  const again = page.getByRole("link", { name: "もう一度開く" });
+  await expect(again).toHaveCSS("min-height", "44px");
+  expect(await violations()).toEqual([]);
+  await context.setOffline(false);
+  await again.click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+});
+
 test("本番と同じ形では、画面の側の POST は405で、テスト用ログインの経路はない", async ({ request }) => {
   const post = await request.post("/__e2e__/login", { data: {} });
   expect(post.status()).toBe(405);
@@ -279,6 +302,34 @@ test.describe("robots.txt・sitemap.xml・404・OGP", () => {
     const image = await request.get("/landing/og.jpg");
     expect(image.status()).toBe(200);
     expect(image.headers()["content-type"]).toBe("image/jpeg");
+  });
+
+  // リンクの受け口を貼ったときのカード（docs/specs/T-94-invite-share-preview.md「テスト計画」の E2E）
+  test("リンクの受け口（/invite・/group・/ring・/kokodou）の HTML に固定の OGP があり、og:image が取れる。ほかの SPA の経路にはない", async ({ request }) => {
+    for (const path of ["/invite?openExternalBrowser=1", "/group", "/ring", "/kokodou"]) {
+      const res = await request.get(path);
+      expect(res.status(), path).toBe(200);
+      const html = await res.text();
+      const title = path === "/kokodou" ? "友達から、ここ暇の誘いが届いています" : "友達から、ここ暇の招待が届いています";
+      expect(html, path).toContain(`<meta property="og:title" content="${title}" />`);
+      expect(html, path).toContain('<meta property="og:description" content="予定は見せずに、暇な時間だけ友達と共有。無料・アプリ不要" />');
+      expect(html, path).toContain('<meta name="description" content="予定は見せずに、暇な時間だけ友達と共有。無料・アプリ不要" />');
+      expect(html, path).toContain('<meta property="og:image" content="https://kokohima.app/landing/invite-og.jpg" />');
+      expect(html, path).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    }
+    for (const path of ["/login", "/privacy"]) expect(await (await request.get(path)).text(), path).not.toContain("og:title");
+    const image = await request.get("/landing/invite-og.jpg");
+    expect(image.status()).toBe(200);
+    expect(image.headers()["content-type"]).toBe("image/jpeg");
+  });
+
+  test("OGP を足した /invite を開いても、招待の画面が出て CSP の違反がない", async ({ page }) => {
+    const violations = await watchViolations(page);
+    const res = await page.goto("/invite");
+    expect(res?.status()).toBe(200);
+    await expect(page.locator("#root")).not.toBeEmpty();
+    await page.waitForLoadState("networkidle");
+    expect(await violations()).toEqual([]);
   });
 });
 

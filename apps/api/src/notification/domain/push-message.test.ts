@@ -1,3 +1,4 @@
+import { notificationPathOf } from "@kokohima/shared";
 import { describe, expect, it } from "vitest";
 import { isQuietHours, SILENT_KINDS, type NotificationKind } from "./kinds";
 import { formatStart, pushBodyFor, pushPayloadOf } from "./push-message";
@@ -50,8 +51,31 @@ describe("プッシュの本文", () => {
     expect(formatStart(START, "America/Los_Angeles")).toBe("11月28日(土) 02:00〜");
   });
 
-  it("Service Worker に渡す中身は v・id・body だけ", () => {
-    expect(JSON.parse(pushPayloadOf("n-1", "誘いが届きました"))).toEqual({ v: 1, id: "n-1", body: "誘いが届きました" });
+  it("Service Worker に渡す中身は v・id・body・path だけ。path はお知らせ一覧の行と同じ行き先（T-104）", () => {
+    const subjectId = "0190c3a4-5b6c-4d7e-8f90-a1b2c3d4e5f6";
+    expect(JSON.parse(pushPayloadOf({ id: "n-1", kind: "invite_received", subjectId }, "誘いが届きました"))).toEqual({
+      v: 1,
+      id: "n-1",
+      body: "誘いが届きました",
+      path: `/invites/${subjectId}`,
+    });
+    // 種類ごとの行き先は、一覧の行（packages/shared の notificationPathOf）と同じ
+    const kinds: NotificationKind[] = [
+      "invite_received",
+      "invite_countered",
+      "broadcast_received",
+      "broadcast_decided",
+      "meetup_confirmed",
+      "friend_added",
+      "availability_cancelled",
+      "calendar_reauth",
+    ];
+    for (const kind of kinds) {
+      for (const id of [subjectId, null]) {
+        const payload = JSON.parse(pushPayloadOf({ id: "n-2", kind, subjectId: id }, "本文")) as { path: string };
+        expect(payload.path).toBe(notificationPathOf({ kind, subjectId: id }));
+      }
+    }
   });
 });
 
