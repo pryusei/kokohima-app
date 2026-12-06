@@ -139,6 +139,28 @@ describe("結果の帯", () => {
     expect(button).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("もう1つの操作（「毎週この時間にする」）は「取り消す」の前に並べ、一文を1行めに置く。どちらか1つを一度だけ（T-109）", () => {
+    render(
+      <ResultBandProvider>
+        <Screen />
+      </ResultBandProvider>,
+    );
+    const undo = vi.fn();
+    const run = vi.fn();
+    show({ text: "10/14（水） 夜をここ暇にしました", undo, action: { label: "毎週この時間にする", run } });
+    expect(screen.getAllByRole("button").filter((b) => band().contains(b)).map((b) => b.textContent)).toEqual(["毎週この時間にする", "取り消す"]);
+    expect(screen.getByText("10/14（水） 夜をここ暇にしました").className).toMatch(/\bbasis-full\b/);
+    fireEvent.click(screen.getByRole("button", { name: "毎週この時間にする" }));
+    fireEvent.click(screen.getByRole("button", { name: "毎週この時間にする" }));
+    fireEvent.click(screen.getByRole("button", { name: "取り消す" }));
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(undo).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "取り消す" })).toHaveAttribute("aria-disabled", "true");
+    // 「取り消す」つきと同じ長さ（6秒）で消える
+    act(() => vi.advanceTimersByTime(RESULT_BAND_MS + 100));
+    expect(band()).toHaveTextContent("毎週この時間にする");
+  });
+
   it("フォーカスがある間・指を乗せている間は消さず、離れたらまた数えはじめる", () => {
     render(
       <ResultBandProvider>

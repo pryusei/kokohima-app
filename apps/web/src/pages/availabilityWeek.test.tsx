@@ -487,7 +487,9 @@ describe("1行のリンク", () => {
     await waitFor(() => expect(sent(calls, "DELETE", `/api/v1/recurrence-rules/${RULE_ID}/exceptions/2026-10-16`)).toHaveLength(1));
     await userEvent.click(within(sheet).getByRole("button", { name: "＋ くり返しを追加する" }));
     const add = screen.getByRole("dialog", { name: "くり返しを追加" });
-    await userEvent.click(within(add).getByRole("button", { name: "くり返しを追加" }));
+    // 曜日はいくつでも選べるチップ（docs/specs/T-109-recurrence-multi-weekday.md）
+    await userEvent.click(within(add).getByRole("button", { name: "土" }));
+    await userEvent.click(within(add).getByRole("button", { name: "毎週 土の夜をここ暇にする" }));
     await waitFor(() => expect(sent(calls, "POST", "/api/v1/recurrence-rules")).toHaveLength(1));
     expect(JSON.parse(String(sent(calls, "POST", "/api/v1/recurrence-rules")[0]?.init.body))).toEqual({ weekday: 6, preset: "night" });
     expect(await screen.findByRole("dialog", { name: "くり返し" })).toBeVisible();
