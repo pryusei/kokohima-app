@@ -257,10 +257,13 @@ export async function getMe(ctx: Ctx, viewerId: string) {
   return meWithAvatarUrl(ctx, await repo.findMe(repo.db(ctx.env.DB), viewerId));
 }
 
-/** 自分のプロフィール（`meResponseSchema`）。アイコンは署名つき URL にする（T-27） */
-async function meWithAvatarUrl(ctx: Ctx, row: { id: string; displayName: string | null; avatarId: string | null } | null) {
+/** 自分のプロフィール（`meResponseSchema`）。アイコンは署名つき URL にする（T-27）。メールは届くかだけ（T-103） */
+async function meWithAvatarUrl(
+  ctx: Ctx,
+  row: { id: string; displayName: string | null; avatarId: string | null; receivesEmail: boolean } | null,
+) {
   if (!row) return null;
-  return { id: row.id, displayName: row.displayName, avatarUrl: await avatarUrlFor(ctx, row.avatarId) };
+  return { id: row.id, displayName: row.displayName, avatarUrl: await avatarUrlFor(ctx, row.avatarId), receivesEmail: row.receivesEmail };
 }
 
 export async function isSessionActive(ctx: Ctx, viewer: Viewer) {

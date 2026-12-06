@@ -119,6 +119,7 @@
 | T-100 | KPI「友達がいる新規」のコホート集計（R3。運用者の SQL） | 作業中 | docs/specs/T-100-kpi-cohort-sql.md | Issue #347（親 #345）。オーナーの指示で仕様書と実装を1つのPRに。T-97〜T-99 は別のPR |
 | T-101 | YouTube のアプリ内ブラウザの案内（ログインの画面） | 作業中 | docs/specs/T-101-youtube-inapp.md | Issue #360（親 #357）。オーナーの指示で仕様書と実装を1つのPRに。実機の確認はオーナー待ち |
 | T-102 | 友達タブの友達一覧を最後まで出す | 作業中 | docs/specs/T-102-friends-all.md | Issue #372（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
+| T-103 | 知らせが届かない端末に、2回目以降も案内を出す（「みんな」の1行） | 作業中 | docs/specs/T-103-notify-reach-notice.md | Issue #373（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-104 | プッシュを押したら、その誘いの画面を開く | 作業中 | docs/specs/T-104-push-open-target.md | Issue #374（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-106 | 「やっぱり難しい」などに5秒の「取り消す」 | 作業中 | docs/specs/T-106-undo-decline.md | Issue #376（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-107 | 誘うフォームに相手のここ暇を出し、押すとその時間が入る | 作業中 | docs/specs/T-107-invite-partner-slots.md | Issue #377（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |

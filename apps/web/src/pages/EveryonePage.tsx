@@ -18,6 +18,7 @@ import { everyFriendQuery } from "../account/friends";
 import { InviteLinkSheet } from "../account/InviteLinkSheet";
 import { displayNameOf } from "../account/me";
 import { FriendWishes } from "../wish/FriendWishes";
+import { ReachNotice } from "../notifications/ReachNotice";
 import { ringFriendIds, ringListQuery, ringMembersQuery } from "../rings/queries";
 import { navigate } from "../router";
 import { Chip } from "../ui/form";
@@ -181,6 +182,8 @@ export function EveryonePage({ search = "" }: { search?: string }) {
       {/* 届いている誘い・決めること・次の予定は一番上（docs/specs/T-99-home-todo.md）。自分あてのものなので、
           グループの絞り込みの外に置き、友達が0人のとき（最後の友達を解除したあとも、誘いと予定は残る）も出す */}
       <HomeTodo />
+      {/* 知らせが届かない端末の1行（docs/specs/T-103-notify-reach-notice.md「2.」）。端末と本人のことなので、友達の人数やグループの絞り込みに関係なく出す */}
+      <ReachNotice />
       {friends.data?.length === 0 ? (
         // 友達が0人：主のボタン「友達にリンクを送る（LINEなど）」と、その下の文字のリンク「ここどう？とリンクで誘う」だけを出す
         // （顔の列・募るボタン・ここ暇の一覧は出さない。docs/specs/T-93-first-step.md 決めたこと6・#348 R2）
