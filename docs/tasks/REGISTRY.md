@@ -119,6 +119,7 @@
 | T-100 | KPI「友達がいる新規」のコホート集計（R3。運用者の SQL） | 作業中 | docs/specs/T-100-kpi-cohort-sql.md | Issue #347（親 #345）。オーナーの指示で仕様書と実装を1つのPRに。T-97〜T-99 は別のPR |
 | T-101 | YouTube のアプリ内ブラウザの案内（ログインの画面） | 作業中 | docs/specs/T-101-youtube-inapp.md | Issue #360（親 #357）。オーナーの指示で仕様書と実装を1つのPRに。実機の確認はオーナー待ち |
 | T-102 | 友達タブの友達一覧を最後まで出す | 作業中 | docs/specs/T-102-friends-all.md | Issue #372（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
+| T-104 | プッシュを押したら、その誘いの画面を開く | 作業中 | docs/specs/T-104-push-open-target.md | Issue #374（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-109 | くり返しを、曜日を複数選んで1回で入れる | 作業中 | docs/specs/T-109-recurrence-multi-weekday.md | Issue #379（親 #369）。オーナーの指示で仕様書と実装を1つのPRに。T-97〜T-108 は別のPR |
 
 ## 重なり（番号が2回使われたもの）

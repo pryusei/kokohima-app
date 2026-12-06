@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import swSource from "../../public/sw.js?raw";
 import { tokenStore } from "../auth/tokenStore";
+import { handlePushOpenMessage } from "../notifications/pushOpen";
+import { isNotificationPath, notificationKindSchema, notificationPathOf } from "@kokohima/shared";
 import { json, mockFetch, renderApp, tokenBody } from "../test/helpers";
 import { unreadLabel } from "../ui/Navigation";
 
@@ -541,12 +543,33 @@ describe("購読の送り直しとログアウト", () => {
 });
 
 describe("Service Worker", () => {
-  function load() {
+  type FakeWindow = { url: string; focused: boolean; focus: ReturnType<typeof vi.fn>; postMessage: ReturnType<typeof vi.fn> };
+  /** 開いている窓のふり。app が false の窓（紹介のページ・ガチャ・古い画面）は ping に答えない */
+  const win = (url: string, opts: { focused?: boolean; focusFails?: boolean; app?: boolean } = {}): FakeWindow => {
+    const w: FakeWindow = {
+      url,
+      focused: opts.focused ?? false,
+      focus: vi.fn(),
+      postMessage: vi.fn(),
+    };
+    w.postMessage.mockImplementation((data: unknown, ports?: MessagePort[]) => {
+      // アプリの画面の pushOpen.ts と同じく、聞かれたら渡された口に答える
+      if (opts.app !== false && (data as { type?: string } | null)?.type === "kokohima:ping") handlePushOpenMessage(data, ports ?? []);
+    });
+    w.focus.mockImplementation(async () => {
+      if (opts.focusFails) throw new DOMException("not allowed", "InvalidAccessError");
+      return w;
+    });
+    return w;
+  };
+
+  function load(windows: FakeWindow[] = []) {
     const listeners = new Map<string, (event: unknown) => void>();
     const self = {
       addEventListener: (type: string, fn: (event: unknown) => void) => listeners.set(type, fn),
+      location: new URL("https://kokohima.app/sw.js"),
       registration: { showNotification: vi.fn(async () => undefined) },
-      clients: { openWindow: vi.fn(async () => null) },
+      clients: { openWindow: vi.fn(async () => null), matchAll: vi.fn(async () => windows) },
       fetch: vi.fn(),
     };
     new Function("self", swSource)(self);
@@ -561,36 +584,133 @@ describe("Service Worker", () => {
     return self.registration.showNotification;
   };
 
-  it("push：中身の本文（種類に応じた文）を waitUntil で出す。同じお知らせは同じ tag（T-35）", () => {
-    const show = pushWith({ json: () => ({ v: 1, id: ID(1), body: "誘いが届きました" }) });
-    expect(show).toHaveBeenCalledWith("ここ暇", { body: "誘いが届きました", tag: `kokohima-${ID(1)}` });
+  /** 通知を押す。data は showNotification に渡した data（古い通知は undefined） */
+  async function click(data: unknown, windows: FakeWindow[] = []) {
+    const { listeners, self } = load(windows);
+    const close = vi.fn();
+    let done: Promise<unknown> | undefined;
+    listeners.get("notificationclick")?.({ waitUntil: (p: Promise<unknown>) => (done = p), notification: { close, data } });
+    expect(close).toHaveBeenCalled();
+    await done;
+    return self.clients;
+  }
+
+  it("push：中身の本文（種類に応じた文）を waitUntil で出す。同じお知らせは同じ tag（T-35）。行き先を data に持つ（T-104）", () => {
+    const show = pushWith({ json: () => ({ v: 1, id: ID(1), body: "誘いが届きました", path: `/invites/${ID(9)}` }) });
+    expect(show).toHaveBeenCalledWith("ここ暇", { body: "誘いが届きました", tag: `kokohima-${ID(1)}`, data: { path: `/invites/${ID(9)}` } });
+  });
+
+  it("push：行き先がない・決めた形でないときは、お知らせ一覧を行き先にする", () => {
+    for (const path of [undefined, null, 1, "https://evil.example/invites/x", "//evil.example/x", "/rings/x", "/invites/a/b"]) {
+      const show = pushWith({ json: () => ({ v: 1, id: ID(1), body: "誘いが届きました", path }) });
+      expect(show).toHaveBeenCalledWith("ここ暇", { body: "誘いが届きました", tag: `kokohima-${ID(1)}`, data: { path: "/notifications" } });
+    }
   });
 
   it("push：中身がない・読めない・形が違うときは、決まった文言を出す", () => {
     for (const data of [
       null,
       { json: () => { throw new SyntaxError("bad"); } },
-      { json: () => ({ v: 2, body: "未来の形" }) },
+      { json: () => ({ v: 2, body: "未来の形", path: "/invites" }) },
       { json: () => ({ v: 1, body: "" }) },
       { json: () => ({ v: 1, body: 1 }) },
     ]) {
-      expect(pushWith(data)).toHaveBeenCalledWith("ここ暇", { body: "新しいお知らせがあります", tag: "kokohima" });
+      expect(pushWith(data)).toHaveBeenCalledWith("ここ暇", {
+        body: "新しいお知らせがあります",
+        tag: "kokohima",
+        data: { path: "/notifications" },
+      });
     }
   });
 
   it("push：長すぎる本文は200字で切る", () => {
     const show = pushWith({ json: () => ({ v: 1, id: ID(2), body: "あ".repeat(500) }) });
-    expect(show).toHaveBeenCalledWith("ここ暇", { body: "あ".repeat(200), tag: `kokohima-${ID(2)}` });
+    expect(show).toHaveBeenCalledWith("ここ暇", { body: "あ".repeat(200), tag: `kokohima-${ID(2)}`, data: { path: "/notifications" } });
   });
 
-  it("notificationclick：お知らせ一覧を開く。API を呼ばず、キャッシュもしない", () => {
-    const { listeners, self } = load();
-    const waitUntil = vi.fn();
-    const close = vi.fn();
-    listeners.get("notificationclick")?.({ waitUntil, notification: { close } });
-    expect(close).toHaveBeenCalled();
-    expect(self.clients.openWindow).toHaveBeenCalledWith("/notifications");
+  it("notificationclick：開いている窓がなければ、行き先を新しい窓で開く。API を呼ばず、キャッシュもしない", async () => {
+    const clients = await click({ path: `/invites/${ID(3)}` });
+    expect(clients.matchAll).toHaveBeenCalledWith({ type: "window", includeUncontrolled: true });
+    expect(clients.openWindow).toHaveBeenCalledWith(`/invites/${ID(3)}`);
+    const { listeners } = load();
     expect([...listeners.keys()].sort()).toEqual(["notificationclick", "push"]);
     expect(swSource).not.toMatch(/fetch\(|caches|importScripts|pushsubscriptionchange/);
+  });
+
+  it("notificationclick：同じ origin の開いている窓があれば、前に出してその窓で行き先へ移ってもらう（新しく開かない）", async () => {
+    const other = win("https://kokohima.app/friends");
+    const focused = win("https://kokohima.app/availability", { focused: true });
+    const clients = await click({ path: `/meetups/${ID(4)}` }, [other, focused]);
+    expect(focused.focus).toHaveBeenCalled();
+    expect(focused.postMessage).toHaveBeenCalledWith({ type: "kokohima:open", path: `/meetups/${ID(4)}` });
+    expect(other.focus).not.toHaveBeenCalled();
+    expect(other.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "kokohima:open" }));
+    expect(clients.openWindow).not.toHaveBeenCalled();
+
+    // 前に出ている窓がなければ、最初の窓（いちばん最近使った窓）
+    const first = win("https://kokohima.app/");
+    const second = win("https://kokohima.app/invites");
+    await click({ path: "/friends" }, [first, second]);
+    expect(first.postMessage).toHaveBeenCalledWith({ type: "kokohima:open", path: "/friends" });
+    expect(second.focus).not.toHaveBeenCalled();
+  });
+
+  it("notificationclick：ほかの origin の窓には移らず、前に出せないときは新しい窓で開く", async () => {
+    const foreign = win("https://evil.example/", { focused: true });
+    let clients = await click({ path: "/availability" }, [foreign]);
+    expect(foreign.focus).not.toHaveBeenCalled();
+    expect(foreign.postMessage).not.toHaveBeenCalled();
+    expect(clients.openWindow).toHaveBeenCalledWith("/availability");
+
+    const stuck = win("https://kokohima.app/", { focusFails: true });
+    clients = await click({ path: "/availability" }, [stuck]);
+    expect(stuck.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "kokohima:open" }));
+    expect(clients.openWindow).toHaveBeenCalledWith("/availability");
+  });
+
+  it("notificationclick：答えない窓（紹介のページ・ガチャ・古い画面）は前に出さず、答えたアプリの窓で開く。どれも答えなければ新しい窓で開く", async () => {
+    const landing = win("https://kokohima.app/landing", { focused: true, app: false });
+    const app = win("https://kokohima.app/availability");
+    let clients = await click({ path: `/invites/${ID(6)}` }, [landing, app]);
+    expect(landing.focus).not.toHaveBeenCalled();
+    expect(landing.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "kokohima:open" }));
+    expect(app.focus).toHaveBeenCalled();
+    expect(app.postMessage).toHaveBeenCalledWith({ type: "kokohima:open", path: `/invites/${ID(6)}` });
+    expect(clients.openWindow).not.toHaveBeenCalled();
+
+    const gacha = win("https://kokohima.app/gacha", { focused: true, app: false });
+    clients = await click({ path: `/invites/${ID(6)}` }, [gacha]);
+    expect(gacha.focus).not.toHaveBeenCalled();
+    expect(gacha.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "kokohima:open" }));
+    expect(clients.openWindow).toHaveBeenCalledWith(`/invites/${ID(6)}`);
+  });
+
+  it("notificationclick：行き先がない（古い通知）・決めた形でないときは、お知らせ一覧", async () => {
+    for (const data of [undefined, null, "x", {}, { path: "https://evil.example/" }, { path: "//evil.example" }, { path: "/settings" }]) {
+      const clients = await click(data);
+      expect(clients.openWindow).toHaveBeenCalledWith("/notifications");
+    }
+    const open = win("https://kokohima.app/");
+    await click({ path: "javascript:alert(1)" }, [open]);
+    expect(open.postMessage).toHaveBeenCalledWith({ type: "kokohima:open", path: "/notifications" });
+  });
+
+  it("行き先の形は、packages/shared の isNotificationPath と同じ答え（お知らせ一覧の行のどの行き先も開ける）", async () => {
+    const samples = [
+      ...notificationKindSchema.options.flatMap((kind) => [ID(5), null].map((subjectId) => notificationPathOf({ kind, subjectId }))),
+      "/notifications",
+      "/settings",
+      "/settings/account",
+      "/rings/abc",
+      "/invites/a/b",
+      `/invites/${"a".repeat(65)}`,
+      "/invites/a%2F",
+      "https://kokohima.app/invites",
+      "//evil.example/invites/x",
+    ];
+    for (const path of samples) {
+      const clients = await click({ path });
+      expect(clients.openWindow).toHaveBeenCalledWith(isNotificationPath(path) ? path : "/notifications");
+    }
   });
 });
