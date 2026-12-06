@@ -10,13 +10,24 @@ import { SaveButton, useSaveState } from "../ui/SaveButton";
 const normalize = (v: string) => v.normalize("NFC").trim();
 
 /** 表示名の設定（名前の画面と、設定のアカウントで使う。docs/specs/T-31-display-name-first-step.md、T-54） */
-export function DisplayNameForm({ initial = "", submitLabel = "保存する" }: { initial?: string; submitLabel?: string }) {
+/** onSaved：保存できた直後に呼ぶ（名前の画面から最初の一歩の画面へ移る。docs/specs/T-93-first-step.md 決めたこと1） */
+export function DisplayNameForm({
+  initial = "",
+  submitLabel = "保存する",
+  onSaved,
+}: {
+  initial?: string;
+  submitLabel?: string;
+  onSaved?: () => void;
+}) {
   const queryClient = useQueryClient();
   const [value, setValue] = useState(initial);
   const [savedValue, setSavedValue] = useState(initial);
   const save = useMutation({
     mutationFn: (displayName: string) => apiSend("PATCH", "/api/v1/me", { displayName }, meResponseSchema),
     onSuccess: (me, sent) => {
+      // 先に移ってから名前を入れる（名前の画面の後ろの「みんな」を一瞬出さないため）
+      onSaved?.();
       queryClient.setQueryData(keys.me(), me);
       setSavedValue(me?.displayName ?? normalize(sent));
       markSaved();
