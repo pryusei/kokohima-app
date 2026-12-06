@@ -66,6 +66,9 @@ test("ログイン画面の最初のボタンは「LINEでログイン」。押�
   await expect(page.getByRole("heading", { name: "表示名を決めてください" })).toBeVisible();
   await page.getByLabel("表示名").fill(`L${crypto.randomUUID().slice(0, 6)}`);
   await page.getByRole("button", { name: "これで始める" }).click();
+  // 名前を決めた直後は最初の一歩（docs/specs/T-93-first-step.md）。「みんな」へ進み、読み直してもログインしたまま
+  await expect(page.getByRole("heading", { name: /さん、ようこそ$/, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "「みんな」へ" }).click();
   await expect(page.getByRole("heading", { name: "みんな" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "みんな" })).toBeVisible();
