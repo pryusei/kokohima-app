@@ -73,6 +73,7 @@
 | `broadcast_received` | 募集が届きました | 〇〇さんが募集しています／日時 |
 | `broadcast_decided` | 募集が決まりました！ | 〇〇さんの募集が決まりました！／日時 |
 | `meetup_confirmed` | 予定が決まりました！ | 〇〇さんと予定が決まりました！／日時 |
+| `meetup_reminder` | 予定が近づいています | 「明日 19:00〜 〇〇さんと予定があります」の1行（今日・明日でなければ日付。相手が2人以上なら名前なし。T-110） |
 | `friend_added` | 友達が増えました | 〇〇さんと友達になりました |
 | `availability_cancelled` | カレンダーの予定と重なったここ暇を〇件取り消しました | 同じ |
 | `calendar_reauth` | カレンダーの連携が切れました | 同じ |
@@ -166,3 +167,4 @@
 | 2026-11-29 | 輪に入った人の側の `FriendshipEstablished`（`quiet`）は、行を作るときに `silent` の印を入れると書いた | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-12-05 | 中身に `path`（押したときに開く画面）を足し、`notificationclick` で開くものを改めた | T-104 実装PR（docs/specs/T-104-push-open-target.md） |
 | 2026-12-05 | 夜に鳴らさなかったお知らせのうち朝まで未読の分を、朝7時台に件数だけ1通にまとめて知らせることにした（決めたこと6・確認事項1） | T-105 実装PR（docs/specs/T-105-morning-digest.md） |
+| 2026-12-05 | プッシュの本文の表に、会う前日・当日の知らせ（`meetup_reminder`）を足した | T-110 実装PR（docs/specs/T-110-meetup-reminder.md「振る舞い 3.」） |

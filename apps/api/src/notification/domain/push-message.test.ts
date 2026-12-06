@@ -90,3 +90,47 @@ describe("夜の時間（日本時間の22時〜7時）", () => {
     expect(at("2026-11-24T03:00:00Z")).toBe(false);
   });
 });
+
+describe("会う前日・当日の知らせ（T-110）", () => {
+  const now = Date.parse("2026-11-27T11:00:00Z"); // 東京で 11月27日(金) 20:00
+  const reminder = (mode: "hidden" | "detailed", extra: { actor?: typeof named | null; startsAt?: number | null; now?: number } = {}) =>
+    pushBodyFor(
+      { kind: "meetup_reminder", count: null, actor: extra.actor ?? null, startsAt: extra.startsAt ?? null, now: extra.now },
+      mode,
+      "Asia/Tokyo",
+    );
+
+  it("出さない：名前も日時も入れない", () => {
+    expect(reminder("hidden", { actor: named, startsAt: START, now })).toBe("予定が近づいています");
+  });
+
+  it("出す：「明日 19:00〜 ゆいさんと予定があります」。当日なら「今日」", () => {
+    expect(reminder("detailed", { actor: named, startsAt: START, now })).toBe("明日 19:00〜 ゆいさんと予定があります");
+    expect(reminder("detailed", { actor: named, startsAt: START, now: Date.parse("2026-11-28T00:00:00Z") })).toBe(
+      "今日 19:00〜 ゆいさんと予定があります",
+    );
+    expect(reminder("detailed", { actor: { displayName: null, withdrawn: true }, startsAt: START, now })).toBe(
+      "明日 19:00〜 退会したユーザーと予定があります",
+    );
+  });
+
+  it("相手が2人以上（相手なし）なら名前を出さない。今日・明日でなければ日付、開始が読めなければ種類だけ", () => {
+    expect(reminder("detailed", { startsAt: START, now })).toBe("明日 19:00〜 予定があります");
+    expect(reminder("detailed", { actor: named, startsAt: START, now: Date.parse("2026-11-25T11:00:00Z") })).toBe(
+      "11月28日(土) 19:00〜 ゆいさんと予定があります",
+    );
+    expect(reminder("detailed", { actor: named, startsAt: START })).toBe("11月28日(土) 19:00〜 ゆいさんと予定があります");
+    expect(reminder("detailed", { actor: named })).toBe("ゆいさんとの予定が近づいています");
+    expect(reminder("detailed")).toBe("予定が近づいています");
+  });
+
+  it("「今日」「明日」は受け取り手のタイムゾーンで決める", () => {
+    // 東京で 11月28日(土) 19:00 は、ロンドンで 11月28日 10:00。送る時刻はロンドンで 11月27日 11:00
+    expect(pushBodyFor({ kind: "meetup_reminder", count: null, actor: null, startsAt: START, now }, "detailed", "Europe/London")).toBe(
+      "明日 10:00〜 予定があります",
+    );
+    // 月をまたぐ「明日」
+    const endOfMonth = Date.parse("2026-11-30T11:00:00Z"); // 東京で 11月30日 20:00
+    expect(reminder("detailed", { startsAt: Date.parse("2026-12-01T03:00:00Z"), now: endOfMonth })).toBe("明日 12:00〜 予定があります");
+  });
+});

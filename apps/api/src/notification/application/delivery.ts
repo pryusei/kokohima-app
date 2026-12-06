@@ -7,7 +7,12 @@ import {
   getUserTimezone,
   hasEarlierSession,
 } from "../../identity/application/auth";
-import { broadcastOwnerOf, inviteActorOf, slotStartOf } from "../../invitation/application/calendarFacing";
+import {
+  broadcastOwnerOf,
+  inviteActorOf,
+  meetupReminderTargetOf,
+  slotStartOf,
+} from "../../invitation/application/calendarFacing";
 import { decryptSecret, fromBase64Url } from "../../shared/crypto";
 import { localDay } from "../domain/day";
 import { draftsFor, type Lookups } from "../domain/events";
@@ -68,6 +73,10 @@ export async function createFromEvent(
   } else if (event.type === "MeetupConfirmed") {
     const id = str(event.payload.inviteId);
     lookups.inviteActor = id ? await inviteActorOf(ctx, id) : null;
+  } else if (event.type === "MeetupReminderDue") {
+    // 予定が取り消された・受け取り手が抜けた・始まったときは作らない（docs/specs/T-110-meetup-reminder.md「振る舞い 2.」）
+    const meetupId = str(event.payload.meetupId);
+    lookups.reminder = userId && meetupId ? await meetupReminderTargetOf(ctx, meetupId, userId) : null;
   } else if (event.type === "SessionStarted") {
     const sessionId = str(event.payload.sessionId);
     lookups.hasEarlierSession = userId && sessionId ? await hasEarlierSession(ctx.env, userId, sessionId) : false;
@@ -101,7 +110,7 @@ async function pushPlaintext(ctx: Ctx, n: repo.NotificationRow, mode: LockScreen
     if (slot && n.subject_id) startsAt = await slotStartOf(ctx, { type: slot, id: n.subject_id });
   }
   const encode = (m: LockScreen) => {
-    const body = pushBodyFor({ kind: n.kind, count: n.count, actor, startsAt }, m, timezone);
+    const body = pushBodyFor({ kind: n.kind, count: n.count, actor, startsAt, now: ctx.deps.now() }, m, timezone);
     return body === null ? null : utf8.encode(pushPayloadOf({ id: n.id, kind: n.kind, subjectId: n.subject_id }, body));
   };
   const full = encode(mode);
@@ -229,6 +238,10 @@ export async function deliver(ctx: Ctx, notificationId: string) {
 
   // 断り・見送り・取り消し・抜けたは、どちらの見え方を選んでもプッシュもメールも送らない（一覧には残る。T-35）
   if (SILENT_KINDS.has(n.kind)) return done("none", "silent");
+  // 会う前日・当日の知らせは、届ける時点でも予定が生きていて受け取り手が抜けていないときだけ送る（作ってから取り消された・抜けた。T-110）
+  if (n.kind === "meetup_reminder" && !(n.subject_id && (await meetupReminderTargetOf(ctx, n.subject_id, n.user_id)))) {
+    return done("none", "silent");
+  }
 
   // 止めた種別は送らない（一覧には残る）。新しい端末でのログインは止められない
   const category = CATEGORY_OF[n.kind];
