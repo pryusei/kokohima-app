@@ -114,7 +114,7 @@
   | `/settings` | 設定のトップ | 新しい画面。表示名と、各設定への入口 |
   | `/settings/calendar` | カレンダー連携 | 今のまま |
   | `/settings/presets` | 時間帯プリセット | 今のここ暇タブの「プリセットの境界の変更」を移す |
-  | `/settings/notifications` | 通知の設定 | 今のまま |
+  | `/settings/notifications` | お知らせの設定（T-115 で「通知の設定」から変えた） | 今のまま |
   | `/settings/faq` | よくある質問 | 静的な1ページ（docs/specs/T-114-faq.md）。設定のトップの「このアプリについて」の先頭から開く |
   | `/settings/contact` | 問い合わせ | 新しい画面（docs/specs/T-24-contact.md）。設定のトップの「このアプリについて」の「よくある質問」の次から開く。公開の日より前は行を出さない |
   | `/settings/install` | アプリとして使う | ホーム画面に追加する案内（docs/specs/T-25-installable-pwa.md）。設定のトップの「このアプリについて」の「問い合わせ」の次から開く |
@@ -260,3 +260,4 @@
 | 2026-11-29 | 画面の文言を引いているところを「決まった」「決まった予定を見る」に合わせた（画面の「成立」を「決まった」にした） | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「7.」） |
 | 2026-12-05 | 画面のつながりの設定の表に `/settings/faq`（よくある質問）を足し、問い合わせの行の位置を直した | T-114（docs/specs/T-114-faq.md） |
 | 2026-12-05 | 設定のトップに「ここ暇を見せる相手」、アカウントの全端末ログアウトに確認のシート、オフラインで開いたときの静的な1枚（キャッシュの例外）を足した | T-113 実装PR（docs/specs/T-113-settings-gaps.md。Issue #383） |
+| 2026-12-05 | `/settings/notifications` の画面の名前を「お知らせの設定」にした | T-115 実装PR（docs/specs/T-115-wording.md「3.」） |

@@ -13,7 +13,7 @@ import { APP_PUSH_PENDING, isAppShell } from "../native/shell";
 import { disablePush, enablePush, pushEnabled, pushSupported } from "../notifications/push";
 import { preferencesQuery } from "../notifications/queries";
 
-// 通知の設定（docs/specs/T-07-notification.md「お知らせ一覧」の「設定」、キャンバス「22 通知の設定」）
+// お知らせの設定（docs/specs/T-07-notification.md「お知らせ一覧」の「設定」、キャンバス「22 通知の設定」）。画面の名前は T-115「3.」で「お知らせの設定」にした
 // ロック画面の見え方は docs/specs/T-35-notification-visibility.md「画面」
 
 const CATEGORIES: { key: Exclude<keyof NotificationPreferences, "lockScreen">; label: string }[] = [
@@ -108,7 +108,7 @@ export function NotificationSettingsPage() {
   const update = useUpdatePreferences(() => setFailed(true), saved);
 
   return (
-    <SubScreen title="通知の設定" back="/settings">
+    <SubScreen title="お知らせの設定" back="/settings">
       <Section title="受け取るお知らせ">
         <Note>切り替えると、すぐに保存されます。止めた種類は、プッシュ通知もメールも届かず、お知らせ一覧にだけ残ります。</Note>
         {/* 読み込み中・読めないときは、ほかの画面と同じ骨組みと「もう一度」（docs/specs/T-113-settings-gaps.md「3.」） */}

@@ -111,7 +111,8 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
       label="決まった予定"
       parent="/invites"
       title={
-        <div className="flex items-center justify-between gap-2">
+        // 状態のバッジは見出しの下の行に置く（横に並べると「やっぱり難しくなりました」で見出しが2行に折れる。docs/specs/T-115-wording.md「5.」）
+        <div className="flex flex-col items-start gap-1">
           <h2 tabIndex={-1} className="text-xl font-bold">決まった予定</h2>
           {m &&
             (cancelled ? (

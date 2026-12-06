@@ -29,6 +29,11 @@ export const notificationSchema = z.object({
   subjectId: z.string().nullable(),
   count: z.number().int().nullable(),
   device: z.string().nullable(),
+  /**
+   * 誘い・募集・予定の開始（「この時間なら」の種類は代わりの時間）。行に予定の日付を出す（docs/specs/T-115-wording.md「1.」）。
+   * ない種類・読めないときは null。この項目より前の応答（デプロイの間）も読めるよう、ないときは null とみなす
+   */
+  startsAt: z.iso.datetime().nullable().default(null),
   createdAt: z.iso.datetime(),
   readAt: z.iso.datetime().nullable(),
 });

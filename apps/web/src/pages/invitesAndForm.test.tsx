@@ -146,7 +146,7 @@ describe("「1.」受信の2つの節", () => {
     expect(screen.queryByRole("list", { name: "受け取った募集" })).toBeNull();
   });
 
-  it("「2.」点：届いた誘いが pending なら「受信」に、送った誘いが counter_proposed なら「送信」に。受け取った募集だけでは付かない", async () => {
+  it("「2.」点：届いた誘いが pending なら「届いた」に、送った誘いが counter_proposed なら「送った」に。受け取った募集だけでは付かない", async () => {
     invitesTab("", {
       "/api/v1/direct-invites": (req: { url: string }) =>
         (req.url.includes("box=sent") ? page([invite(5, { direction: "sent", status: "counter_proposed" })]) : page([invite(1)]))(),
@@ -156,8 +156,8 @@ describe("「1.」受信の2つの節", () => {
     const nav = await screen.findByRole("navigation", { name: "誘いの一覧" });
     await waitFor(() => expect(within(nav).getByTestId("dot-received")).toBeInTheDocument());
     expect(within(nav).getByTestId("dot-sent")).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: /受信（届いています）/ })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: /送信（別の時間が返っています）/ })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /届いた（届いています）/ })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /送った（別の時間が返っています）/ })).toBeInTheDocument();
     expect(within(nav).queryByTestId("dot-broadcasts")).toBeNull();
   });
 

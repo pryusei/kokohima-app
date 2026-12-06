@@ -80,7 +80,7 @@ test("A が誘いのリンクを作り、未ログインの B が開いて「行
   }
   // 返事が来たら「リンクで送った誘い」から消える
   await a.page.goto("/invites?tab=sent");
-  await expect(a.page.getByRole("list", { name: "送信した誘い" })).toBeVisible();
+  await expect(a.page.getByRole("list", { name: "送った誘い" })).toBeVisible();
   await expect(sentLinks(a.page)).toHaveCount(0);
   await context.close();
 });
@@ -124,7 +124,7 @@ test("名前のある D が「今回は難しい」で返事すると友達に�
   await expect(friendList(d.page).getByRole("link", { name: a.displayName, exact: true })).toBeVisible();
 
   await a.page.goto("/invites?tab=sent");
-  await expect(a.page.getByRole("list", { name: "送信した誘い" }).getByText("今回は難しいみたい")).toBeVisible();
+  await expect(a.page.getByRole("list", { name: "送った誘い" }).getByText("今回は難しいみたい")).toBeVisible();
 });
 
 test("LINEのアプリ内ブラウザで誘いのリンクを開くと、返事を押したあとに「ブラウザで開き直す」が出る", async ({ browser }) => {

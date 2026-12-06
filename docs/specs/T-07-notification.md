@@ -95,7 +95,7 @@
 | 画面 | コード | 備考 |
 | --- | --- | --- |
 | お知らせ | Notification | 受け取り手1人ぶんの1件。一覧で読む |
-| 通知の設定 | NotificationPreferences | 種別ごとのオン／オフ |
+| お知らせの設定 | NotificationPreferences | 種別ごとのオン／オフ（画面の名前は T-115 で「通知の設定」から変えた） |
 | プッシュの購読 | PushSubscription | 端末（ブラウザ）とセッションごとに1つ |
 
 ## お知らせの作り方
@@ -191,12 +191,13 @@
   - E2E 用の偽のホストは、`createWorker` に渡す値で足す。env の値では足せないので、本番のビルドで有効にできない。
 
 ### 出力
-- `notificationSchema`：`{ id, kind, actor, subjectId, count, device, createdAt, readAt }`
+- `notificationSchema`：`{ id, kind, actor, subjectId, count, device, startsAt, createdAt, readAt }`
   - `kind`：上の表の「お知らせの種類」。
   - `actor`：公開プロフィールか `null`。
   - `subjectId`：誘い・募集・予定・友達の ID か `null`。
   - `count`：`availability_cancelled` のときだけ数、ほかは `null`。
   - `device`：`new_login` のときだけ `deviceSummary`、ほかは `null`。
+  - `startsAt`：誘い・募集・予定の種類のときだけ、対象の開始（別の時間の提案と見送りは代わりの時間）。ほかと、対象を読めないときは `null`（T-115「API」）。
 - 項目は種類にかかわらず同じにし、値がない項目は `null`。
 
 ### 例外
@@ -380,6 +381,7 @@
   - 募集・予定：「〇〇さんが募集しています」「〇〇さんの募集が決まりました」「〇〇さんと予定が決まりました」「予定がなくなりました」「予定から1人抜けました」
   - 友達：「〇〇さんと友達になりました」
   - 相手が退会していれば「〇〇さん」の代わりに「退会したユーザー」（「さん」を付けない。例：「退会したユーザーは今回は難しいみたい」。T-16）
+- 各行の文の下に、予定の日付と届いた時刻（「12/6（日） 19:00〜 ・ 3分前」）を出し、21件め以降は「もっと見る」で読む（T-115「1.」。docs/specs/T-115-wording.md）
   - カレンダー：「カレンダーの予定と重なったここ暇を〇件取り消しました」「カレンダーの連携が切れました」
   - 新端末のログイン：「新しい端末でログインがありました（〇〇）」
   - 名前は公開プロフィールの表示名。表示名がなければ「名前未設定の友達」。
@@ -617,3 +619,4 @@
 | 2026-12-05 | 夜に鳴らさなかったお知らせのうち朝まで未読の分を、朝7時台に件数だけ1通にまとめて知らせる（`MorningDigestDue`）と書いた | T-105 実装PR（docs/specs/T-105-morning-digest.md） |
 | 2026-12-05 | Service Worker の「キャッシュをしない」に、オフラインで開いたときの1枚の例外（T-113）を書いた | T-113 実装PR（docs/specs/T-113-settings-gaps.md「2.」） |
 | 2026-12-05 | 種別と受け取り手の表に、会う前日・当日の知らせ（`MeetupReminderDue` → `meetup_reminder`）を足した | T-110 実装PR（docs/specs/T-110-meetup-reminder.md） |
+| 2026-12-05 | 一覧の項目に `startsAt`（予定の日付）を足し、行の日時と「もっと見る」を書いた。設定の画面の名前を「お知らせの設定」にした | T-115 実装PR（docs/specs/T-115-wording.md「1.」「3.」） |
