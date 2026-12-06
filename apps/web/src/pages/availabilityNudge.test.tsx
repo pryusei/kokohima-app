@@ -110,7 +110,7 @@ describe("出る条件", () => {
   it("友達が0人の「みんな」でも出す", async () => {
     everyoneTab({ "/api/v1/friends": empty });
     renderApp();
-    await screen.findByText("まだ友達はいません");
+    await screen.findByText("まずは1人だけ、暇を共有してみよう");
     expect(await screen.findByRole("region", { name: "今週のここ暇" })).toBeVisible();
   });
 
