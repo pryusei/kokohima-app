@@ -5,6 +5,7 @@ import { removeFromCalendars } from "../calendar/application/writes";
 import { declineForCancelledAvailability } from "../invitation/application/calendarFacing";
 import { handleLinkAttached } from "../link-preview/application/fetchPreview";
 import { createFromEvent, deliver } from "../notification/application/delivery";
+import { deliverMorningDigest } from "../notification/application/morningDigest";
 import { completeWithdrawal } from "../identity/application/withdrawal";
 import { deliverContactMessage } from "../contact/application/deliver";
 import { deliverReport } from "../contact/application/report";
@@ -81,6 +82,11 @@ export async function handleJob(ctx: Ctx, job: JobMessage, attempts?: number) {
   }
   // payload を載せずに送った型は、outbox の行の ID で D1 から読み直す。行がない（掃除・退会で消えた。T-16）ときは何もしない
   // （docs/specs/T-48-prelaunch-holes.md「振る舞い 5.」）
+  // 朝のまとめ（T-105）：お知らせは作らず、夜で鳴らさなかったお知らせの数を1通で知らせる
+  if (job.type === "MorningDigestDue") {
+    await deliverMorningDigest(ctx, JSON.parse(job.payload));
+    return;
+  }
   let raw = job.payload;
   if (PAYLOAD_FROM_OUTBOX_TYPES.includes(job.type)) {
     const row = await ctx.env.DB.prepare("SELECT payload FROM outbox WHERE id = ?1 AND type = ?2")

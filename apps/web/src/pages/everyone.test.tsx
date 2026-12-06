@@ -173,8 +173,10 @@ describe("空の状態（友達の有無で分ける）", () => {
     expect(screen.queryByRole("link", { name: "暇な人いる？と募る" })).toBeNull();
     expect(screen.queryByText("まだ友達のここ暇はありません")).toBeNull();
     const main = screen.getByRole("main");
-    expect(within(main).getAllByRole("button")).toHaveLength(1);
-    const links = within(main).getAllByRole("link");
+    // 自分のここ暇が0件のときの1行（docs/specs/T-111-zero-availability-nudge.md）の「入れる」「閉じる」は数えない
+    const outsideNudge = (els: HTMLElement[]) => els.filter((el) => !el.closest('[aria-label="今週のここ暇"]'));
+    expect(outsideNudge(within(main).getAllByRole("button"))).toHaveLength(1);
+    const links = outsideNudge(within(main).getAllByRole("link"));
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAccessibleName("ここどう？とリンクで誘う");
     expect(links[0]).toHaveAttribute("href", "/invites/new?link=1");

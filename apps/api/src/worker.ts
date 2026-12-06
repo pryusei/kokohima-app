@@ -9,9 +9,11 @@ import type { AppDeps, Bindings, JobMessage } from "./env";
 import { APPLE_APP_SITE_ASSOCIATION_PATH, appleAppSiteAssociation } from "./http/appleAppSiteAssociation";
 import { fetchGachaResult, GACHA_TOP_PATH, isGachaResultPath } from "./http/gacha";
 import { isApiPath, withApiHeaders, withPageHeaders } from "./http/securityHeaders";
+import { withSharePreview } from "./http/sharePreview";
 import { REFRESH_COOKIE_NAME } from "./identity/cookies";
 import { handleBatch } from "./jobs/consumer";
 import { cleanupExpired, dispatchOutbox, recordCronRun, runCappedStep, runStep } from "./jobs/dispatch";
+import { queueMorningDigests } from "./notification/application/morningDigest";
 import {
   cleanupDeadSessionSubscriptions,
   PUSH_SUBSCRIPTION_CLEANUP_BATCH,
@@ -37,6 +39,8 @@ export async function runScheduled(cron: string, env: Bindings, deps: AppDeps) {
     await runStep("heartbeat", () => recordCronRun(env.DB, "calendar_sync", deps.now()));
     return;
   }
+  // 日本時間の7時台だけ、夜のあいだのお知らせのまとめを outbox に積む。同じ実行で流すよう、outbox を流す前に（docs/specs/T-105-morning-digest.md）
+  await runStep("queue_morning_digests", () => queueMorningDigests(ctx));
   await runStep("dispatch_outbox", () => dispatchOutbox(ctx));
   await cleanupExpired(ctx);
   await runStep("heartbeat", () => recordCronRun(env.DB, "minutely", deps.now()));
@@ -157,7 +161,8 @@ export async function routeRequest(
   if (pathname === GACHA_TOP_PATH) return countGacha(withPageHeaders(pathname, await env.ASSETS.fetch(request)), request, count, ctx);
   if (pathname === LOGIN_PATH) return countLoginView(withPageHeaders(pathname, await env.ASSETS.fetch(spaRequest(request))), request, count, ctx);
   // SPA の経路は index.html。ほかは静的なファイルか、なければ 404 のページ（ソフト404にしない。docs/specs/T-87-seo-basics.md 決めたこと3）
-  if (isSpaPath(pathname)) return withPageHeaders(pathname, await env.ASSETS.fetch(spaRequest(request)));
+  // リンクの受け口（/invite・/group・/ring・/kokodou）は、貼ったときのカード（OGP）を足す（docs/specs/T-94-invite-share-preview.md 決めたこと1）
+  if (isSpaPath(pathname)) return withPageHeaders(pathname, withSharePreview(pathname, await env.ASSETS.fetch(spaRequest(request))));
   if (pathname === NOT_FOUND_PAGE_PATH) return withPageHeaders(pathname, await notFound(request, env.ASSETS));
   const res = await env.ASSETS.fetch(request);
   if (res.status === 404) return withPageHeaders(pathname, await notFound(request, env.ASSETS));

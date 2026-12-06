@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, newPage, test } from "./fixtures";
 
 test("ログイン済みでアプリを開くとホーム（みんな）になり、再読み込みしても続く", { tag: "@iphone" }, async ({ loggedInPage: page }) => {
   await page.goto("/");
@@ -92,6 +92,30 @@ test("ログイン画面の最初のボタンは「LINEでログイン」。押�
   await expect(page.getByRole("heading", { name: "みんな" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "みんな" })).toBeVisible();
+});
+
+// YouTube（iOS）のアプリ内ブラウザでログインの画面を開く（docs/specs/T-101-youtube-inapp.md「E2Eテスト」）。
+// UA だけを YouTube にしたもので、本物のアプリ内ブラウザではない（ログインが通るかは実機で確かめる。確認事項1）
+test("YouTube のアプリ内ブラウザでログインの画面を開くと、ログインのボタンの上に「右上の︙から［ブラウザで開く］」の案内が出て、最初のボタンは「LINEでログイン」", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 com.google.ios.youtube/19.45.4 (iPhone15,2; U; CPU iOS 18_1 like Mac OS X; ja_JP)",
+  });
+  const page = await newPage(context);
+  await page.goto("/login");
+  const notice = page.getByRole("region", { name: "ブラウザで開き直す" });
+  await expect(notice).toHaveText("YouTubeの中で開いています。Googleでログインできないときは、右上の︙から［ブラウザで開く］を選んでください。");
+  // 開き直しのリンクは LINE だけ（YouTube にはない）
+  await expect(page.getByRole("link", { name: "ブラウザで開き直す" })).toHaveCount(0);
+  const buttons = page.getByRole("link", { name: /でログイン$/ });
+  await expect(buttons.first()).toHaveText("LINEでログイン");
+  // 案内はログインのボタンより上に見える
+  const noticeBox = await notice.boundingBox();
+  const buttonBox = await buttons.first().boundingBox();
+  expect(noticeBox && buttonBox && noticeBox.y + noticeBox.height <= buttonBox.y).toBe(true);
+  await context.close();
 });
 
 for (const name of ["プライバシー ポリシー", "利用規約"]) {

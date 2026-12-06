@@ -66,6 +66,8 @@ export function SettingsPage() {
       </ul>
       <Section title="このアプリについて">
         <ul className="rounded-l bg-surface px-4 shadow-card">
+          {/* よくある質問（T-114）は、問い合わせの前に置く */}
+          <Row to="/settings/faq" label="よくある質問" />
           {/* 問い合わせ（T-24）は公開の日から出す */}
           {isContactOpenNow() && <Row to="/settings/contact" label="問い合わせ" />}
           {/* ホーム画面に追加する案内（T-25）は、iOS のアプリの中では出さない（docs/specs/T-72-ios-app.md「3.」） */}
@@ -95,7 +97,7 @@ export function PresetSettingsPage() {
 }
 
 /** ログインし直したあとに戻ってくる先（確認の画面をもう一度出す） */
-/** 新しい端末のログインのお知らせから開いたことを表す `?from=` の値（notifications/text.ts の linkOf と揃える） */
+/** 新しい端末のログインのお知らせから開いたことを表す `?from=` の値（packages/shared の notificationPathOf と揃える） */
 export const NEW_LOGIN_FROM = "new_login";
 
 export const WITHDRAW_RETURN_TO = "/settings/account?withdraw=1";

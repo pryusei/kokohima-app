@@ -1,8 +1,9 @@
-import { friendPageSchema, inviteLinkPageSchema, type Friend, type InviteLink } from "@kokohima/shared";
+import { inviteLinkPageSchema, type Friend, type InviteLink } from "@kokohima/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type RefObject } from "react";
 import { apiGet, apiSend } from "../api/client";
 import { keys } from "../api/keys";
+import { everyFriendQuery } from "../account/friends";
 import { InviteLinkSheet } from "../account/InviteLinkSheet";
 import { RingLinkSheet } from "../account/RingLinkSheet";
 import { ringListQuery } from "../rings/queries";
@@ -20,34 +21,28 @@ import { Switch } from "../ui/Switch";
 
 // 友達タブ（docs/specs/T-02-friends.md「画面」、キャンバス「7 友達」「17 招待リンクの発行」）。グループのリンクと節「グループ」（docs/specs/T-38-ring-link.md・T-68-ring-group.md）
 
-type FriendPage = { items: Friend[]; nextCursor: string | null };
-
-
 function FriendRow({ friend }: { friend: Friend }) {
   const queryClient = useQueryClient();
   const [failed, setFailed] = useState(false);
 
-  // 「自分の暇を見せる」は楽観的更新（data-fetching スキル）
+  // 「自分の暇を見せる」は楽観的更新（data-fetching スキル）。一覧は友達全員のキャッシュ（`everyFriendQuery`。ほかの画面と共有。docs/specs/T-102-friends-all.md）
   const toggle = useMutation({
     mutationFn: (sharesMyAvailability: boolean) =>
       apiSend("PATCH", `/api/v1/friends/${friend.id}`, { sharesMyAvailability }),
     onMutate: async (sharesMyAvailability) => {
       setFailed(false);
-      await queryClient.cancelQueries({ queryKey: keys.friends.list() });
-      const previous = queryClient.getQueryData<FriendPage>(keys.friends.list());
-      queryClient.setQueryData<FriendPage>(keys.friends.list(), (page) =>
-        page && {
-          ...page,
-          items: page.items.map((f) => (f.id === friend.id ? { ...f, sharesMyAvailability } : f)),
-        },
+      await queryClient.cancelQueries({ queryKey: keys.friends.everyone() });
+      const previous = queryClient.getQueryData<Friend[]>(keys.friends.everyone());
+      queryClient.setQueryData<Friend[]>(keys.friends.everyone(), (friends) =>
+        friends?.map((f) => (f.id === friend.id ? { ...f, sharesMyAvailability } : f)),
       );
       return { previous };
     },
     onError: (_err, _vars, context) => {
-      if (context?.previous) queryClient.setQueryData(keys.friends.list(), context.previous);
+      if (context?.previous) queryClient.setQueryData(keys.friends.everyone(), context.previous);
       setFailed(true);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.friends.list() }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.friends.everyone() }),
   });
 
   const name = displayNameOf(friend.displayName);
@@ -150,12 +145,13 @@ function MyRings() {
 }
 
 export function FriendsPage() {
-  const friends = useQuery({ queryKey: keys.friends.list(), queryFn: () => apiGet("/api/v1/friends", friendPageSchema) });
+  // 続きのページも最後まで読む（全員と本当の人数を出す。docs/specs/T-102-friends-all.md）
+  const friends = useQuery(everyFriendQuery());
   const [issuing, setIssuing] = useState(false);
   const friendsHeading = useRef<HTMLHeadingElement>(null);
   const [ringing, setRinging] = useState(false);
   // 人数が分かって0人のときだけ。読み込み中・読めないときは今のまま（2つのボタン）
-  const zero = friends.data?.items.length === 0;
+  const zero = friends.data?.length === 0;
 
   return (
     <TabScreen title="友達">
@@ -171,15 +167,15 @@ export function FriendsPage() {
       >
         グループのリンクを作る
       </button>
-      <Section title="友達一覧" aside={friends.data ? `${friends.data.items.length}人` : undefined} headingRef={friendsHeading}>
+      <Section title="友達一覧" aside={friends.data ? `${friends.data.length}人` : undefined} headingRef={friendsHeading}>
         {friends.isPending && <Loading variant="list" />}
         {friends.isError && <LoadError retry={() => void friends.refetch()} />}
-        {friends.data?.items.length === 0 && <EmptyState title="まだ友達はいません" description="よく遊ぶ友達にリンクを送っておくと、暇が重なった時だけ静かにわかります。" />}
-        {friends.data && friends.data.items.length > 0 && (
+        {friends.data?.length === 0 && <EmptyState title="まだ友達はいません" description="よく遊ぶ友達にリンクを送っておくと、暇が重なった時だけ静かにわかります。" />}
+        {friends.data && friends.data.length > 0 && (
           <>
             <Note>右のスイッチで、自分の暇を見せるかを選べます。切り替えても、相手には通知されません。</Note>
             <ul aria-label="友達一覧" className="kh-fade rounded-l bg-surface px-4 shadow-card">
-              {friends.data.items.map((f) => (
+              {friends.data.map((f) => (
                 <FriendRow key={f.id} friend={f} />
               ))}
             </ul>
