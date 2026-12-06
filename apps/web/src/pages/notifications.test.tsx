@@ -633,8 +633,8 @@ describe("Service Worker", () => {
     expect(clients.matchAll).toHaveBeenCalledWith({ type: "window", includeUncontrolled: true });
     expect(clients.openWindow).toHaveBeenCalledWith(`/invites/${ID(3)}`);
     const { listeners } = load();
-    expect([...listeners.keys()].sort()).toEqual(["notificationclick", "push"]);
-    expect(swSource).not.toMatch(/fetch\(|caches|importScripts|pushsubscriptionchange/);
+    expect([...listeners.keys()].sort()).toEqual(["activate", "fetch", "install", "notificationclick", "push"]);
+    expect(swSource).not.toMatch(/importScripts|pushsubscriptionchange/);
   });
 
   it("notificationclick：同じ origin の開いている窓があれば、前に出してその窓で行き先へ移ってもらう（新しく開かない）", async () => {

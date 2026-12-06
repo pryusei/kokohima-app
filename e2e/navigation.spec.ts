@@ -292,3 +292,15 @@ test("B が A を誘うと、A の誘いタブの「受信」に灯りの点が�
   await a.page.goto("/invites");
   await expect(segments.getByRole("link", { name: "受信", exact: true })).toBeVisible();
 });
+
+test("設定の「ここ暇を見せる相手」から、友達タブの友達一覧（見せるスイッチ）へ移る（docs/specs/T-113-settings-gaps.md「5.」）", async ({ browser }) => {
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  await befriend(a, b);
+  await a.page.goto("/settings");
+  await expect(a.page.getByRole("heading", { name: "設定", level: 1 })).toBeVisible();
+  await a.page.getByRole("link", { name: /^ここ暇を見せる相手/ }).click();
+  await expect(a.page).toHaveURL(/\/friends$/);
+  await expect(a.page.getByRole("heading", { name: "友達", level: 1 })).toBeVisible();
+  await expect(friendList(a.page).getByRole("switch", { name: `${b.displayName}に自分の暇を見せる` })).toBeVisible();
+});

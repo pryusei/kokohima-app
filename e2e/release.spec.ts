@@ -70,6 +70,29 @@ test("本番と同じ形では、ハッシュ付きの /assets/ は1年の immut
   expect((await request.get("/sw.js")).headers()["cache-control"]).toBe("no-cache");
 });
 
+// オフラインで開いたときの1枚（docs/specs/T-113-settings-gaps.md「2.」）。Service Worker はビルドした画面で、最初に開いたときに入る
+test("本番と同じ形で、Service Worker が入ったあとにオフラインで画面を開くと、オフラインの1枚が CSP の違反なく出る。つながってから開き直すと画面に戻る", async ({ page, context }) => {
+  const violations = await watchViolations(page);
+  await page.goto("/login");
+  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  // Service Worker が入り（install でオフラインの1枚をキャッシュし終え）、動き出すまで待つ
+  type PageGlobal = { navigator: { serviceWorker: { ready: Promise<unknown> } } };
+  await page.evaluate(async () => {
+    await (globalThis as unknown as PageGlobal).navigator.serviceWorker.ready;
+  });
+  await context.setOffline(true);
+  await page.goto("/invites");
+  await expect(page.getByRole("heading", { name: "オフラインです。つながると開けます", level: 1 })).toBeVisible();
+  // 見た目のファイル（/offline.css）もキャッシュから読めている（枠のついた44pxのリンク）
+  const again = page.getByRole("link", { name: "もう一度開く" });
+  await expect(again).toHaveCSS("min-height", "44px");
+  expect(await violations()).toEqual([]);
+  await context.setOffline(false);
+  await again.click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+});
+
 test("本番と同じ形では、画面の側の POST は405で、テスト用ログインの経路はない", async ({ request }) => {
   const post = await request.post("/__e2e__/login", { data: {} });
   expect(post.status()).toBe(405);

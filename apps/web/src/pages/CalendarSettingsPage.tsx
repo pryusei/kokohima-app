@@ -6,7 +6,7 @@ import { keys } from "../api/keys";
 import { connectionsQuery } from "../calendar/queries";
 import { Badge, type Tone } from "../ui/Badge";
 import { SendButton } from "../ui/Button";
-import { Note } from "../ui/feedback";
+import { LoadError, Loading, Note } from "../ui/feedback";
 import { Section, SubScreen } from "../ui/Navigation";
 import { useResultBand } from "../ui/ResultBand";
 
@@ -87,29 +87,32 @@ export function CalendarSettingsPage({ search }: { search: string }) {
         </ul>
       </Section>
       <Section title="Googleカレンダー">
-        <div className="flex flex-col gap-3 rounded-l bg-surface p-4 shadow-card">
-          {status && (
+        {/* 読み込み中・読めないときは、空の枠ではなく、ほかの画面と同じ骨組みと「もう一度」（docs/specs/T-113-settings-gaps.md「3.」） */}
+        {connections.isPending && <Loading />}
+        {connections.isError && !connections.data && <LoadError retry={() => void connections.refetch()} />}
+        {status && (
+          <div className="flex flex-col gap-3 rounded-l bg-surface p-4 shadow-card">
             <span className="self-start">
               <Badge tone={STATUS_TONE[status]}>{STATUS_TEXT[status]}</Badge>
             </span>
-          )}
-          {status && status !== "connected" && (
-            <SendButton variant="primary" block onClick={() => connect.mutate()}>
-              Googleカレンダーと連携
-            </SendButton>
-          )}
-          {status && status !== "none" && (
-            <SendButton block onClick={() => disconnect.mutate()}>
-              連携をやめる
-            </SendButton>
-          )}
-          {failed && (
-            <p role="status" className="text-s text-ink-muted">
-              {failed === "connect" ? "連携を始められませんでした。" : "連携をやめられませんでした。"}
-              もう一度お試しください
-            </p>
-          )}
-        </div>
+            {status !== "connected" && (
+              <SendButton variant="primary" block onClick={() => connect.mutate()}>
+                Googleカレンダーと連携
+              </SendButton>
+            )}
+            {status !== "none" && (
+              <SendButton block onClick={() => disconnect.mutate()}>
+                連携をやめる
+              </SendButton>
+            )}
+            {failed && (
+              <p role="status" className="text-s text-ink-muted">
+                {failed === "connect" ? "連携を始められませんでした。" : "連携をやめられませんでした。"}
+                もう一度お試しください
+              </p>
+            )}
+          </div>
+        )}
       </Section>
       <Section title="Appleカレンダー">
         <Note>Appleカレンダーとの連携は準備中です。決まった予定は、予定の画面の「カレンダーに追加」から入れられます</Note>

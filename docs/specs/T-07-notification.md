@@ -340,7 +340,7 @@
   - `push` で中身（`{ v: 1, id, body, path }`）の `body` を `event.waitUntil(self.registration.showNotification("ここ暇", { body, tag: "kokohima-<id>", data: { path } }))` で出す。中身がない・読めないときは `{ body: "新しいお知らせがあります", tag: "kokohima" }`（T-35「Service Worker」）。
   - `notificationclick` で、中身の `path`（お知らせ一覧の行と同じ行き先）を開く。開いている窓があれば前に出してその窓の中で移り、なければ新しい窓で開く。行き先がない・決めた形でないときはお知らせ一覧（`/notifications`）（T-104「2.」）。
   - API を呼ばない（アクセストークンはメモリだけにあり、Service Worker には渡さない）。
-  - キャッシュをしない（このタスクではオフライン対応をしない）。
+  - キャッシュをしない（このタスクではオフライン対応をしない）。例外：オフラインで開いたときの静的な1枚だけを、`install` でキャッシュし、画面を開く要求が通信できないときに返す（docs/specs/T-113-settings-gaps.md「2.」）。
 - iOS
   - ホーム画面に追加した PWA でだけ、Webプッシュを受け取れる。そのため `manifest.webmanifest`（名前・アイコン・`display: standalone`）を足す。
   - 追加していない人には、設定画面で「ホーム画面に追加すると通知を受け取れます。追加しない場合はメールで届きます」と出し、追加の案内（`/settings/install`）へのリンク「追加の方法」を添える。`manifest.webmanifest` のアイコン・`id`・`scope` と案内の画面は docs/specs/T-25-installable-pwa.md。
@@ -614,3 +614,4 @@
 | 2026-12-05 | プッシュの中身に行き先（`path`）を足し、押すとお知らせ一覧ではなく対象の画面を、開いている窓の中で開くようにした。一覧の行き先を `packages/shared` の `notificationPathOf` に移した | T-104 実装PR（docs/specs/T-104-push-open-target.md） |
 | 2026-12-05 | 「プッシュの購読と Service Worker」に、購読がなくメールも届かない人へ「みんな」に出す1行（T-103）を足した | T-103 実装PR（docs/specs/T-103-notify-reach-notice.md） |
 | 2026-12-05 | 夜に鳴らさなかったお知らせのうち朝まで未読の分を、朝7時台に件数だけ1通にまとめて知らせる（`MorningDigestDue`）と書いた | T-105 実装PR（docs/specs/T-105-morning-digest.md） |
+| 2026-12-05 | Service Worker の「キャッシュをしない」に、オフラインで開いたときの1枚の例外（T-113）を書いた | T-113 実装PR（docs/specs/T-113-settings-gaps.md「2.」） |
