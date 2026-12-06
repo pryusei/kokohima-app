@@ -88,6 +88,11 @@ const gets = (calls: { url: string; init: RequestInit }[]) =>
   calls.filter((c) => c.url.startsWith("/api/v1/availabilities?") && (c.init.method ?? "GET") === "GET").length;
 
 const card = () => screen.findByRole("region", { name: "今ひま" });
+/** 「みんな」の節。自分のここ暇が0件のときの1行（docs/specs/T-111-zero-availability-nudge.md。今ひまより上）は除く */
+const regionsBelowNudge = (main: HTMLElement) =>
+  within(main)
+    .getAllByRole("region")
+    .filter((r) => !r.closest('[aria-label="今週のここ暇"]'));
 const lightButton = async () => within(await card()).findByRole("button", { name: /今から3時間ひま/ });
 const bodyOf = (init: RequestInit) => JSON.parse(String(init.body)) as unknown;
 const headerOf = (init: RequestInit, name: string) => new Headers(init.headers).get(name);
@@ -102,11 +107,10 @@ describe("灯す", () => {
     const button = await lightButton();
     expect(button).toHaveTextContent("15:30〜18:30 ・ 押すとすぐ灯る");
     await waitFor(() => expect(button).toBeEnabled());
-    // 一番上（「誰を誘う？」より前）
+    // 一番上（「誰を誘う？」より前。上に出るのは、自分のここ暇が0件のときの1行だけ。T-111）
     const main = screen.getByRole("main");
-    const regions = within(main).getAllByRole("region");
-    await waitFor(() => expect(within(main).getAllByRole("region").length).toBeGreaterThan(1));
-    expect(regions[0]).toHaveAccessibleName("今ひま");
+    await waitFor(() => expect(regionsBelowNudge(main).length).toBeGreaterThan(1));
+    expect(regionsBelowNudge(main)[0]).toHaveAccessibleName("今ひま");
 
     const before = calls.filter((c) => c.url.startsWith("/api/v1/friend-availabilities")).length;
     await userEvent.click(button);
@@ -457,7 +461,7 @@ describe("夜中（東京の 0:00〜5:59）", () => {
     expect(screen.queryByRole("region", { name: "今ひま" })).toBeNull();
     expect(screen.queryByRole("button", { name: /今から3時間ひま/ })).toBeNull();
     const main = screen.getByRole("main");
-    expect(within(main).getAllByRole("region")[0]).toHaveAccessibleName("誰を誘う？");
+    expect(regionsBelowNudge(main)[0]).toHaveAccessibleName("誰を誘う？");
   });
 
   it("2:00 でも、灯っている今ひまがあれば帯と「やめる」を出す。やめたら「元に戻す」も出す", async () => {

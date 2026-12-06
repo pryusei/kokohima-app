@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-q
 import { useEffect, useId, useState } from "react";
 import { keys } from "../api/keys";
 import { formatDate, formatSlot, isNow, localDateOf, relativeDay } from "../availability/format";
+import { AvailabilityNudge } from "../availability/AvailabilityNudge";
 import { FreeNowCard } from "../availability/FreeNowCard";
 import { everyoneQuery, isNotFound, isRateLimited, today } from "../availability/queries";
 import { useNow } from "../availability/useNow";
@@ -184,6 +185,9 @@ export function EveryonePage({ search = "" }: { search?: string }) {
       <HomeTodo />
       {/* 知らせが届かない端末の1行（docs/specs/T-103-notify-reach-notice.md「2.」）。端末と本人のことなので、友達の人数やグループの絞り込みに関係なく出す */}
       <ReachNotice />
+      {/* 自分のここ暇が0件のときの1行（docs/specs/T-111-zero-availability-nudge.md「2.」）。本人のことなので、
+          友達の人数やグループの絞り込みに関係なく出す。届いていることの行（T-99）・知らせが届かない端末の1行（T-103）の下 */}
+      <AvailabilityNudge />
       {friends.data?.length === 0 ? (
         // 友達が0人：主のボタン「友達にリンクを送る（LINEなど）」と、その下の文字のリンク「ここどう？とリンクで誘う」だけを出す
         // （顔の列・募るボタン・ここ暇の一覧は出さない。docs/specs/T-93-first-step.md 決めたこと6・#348 R2）
