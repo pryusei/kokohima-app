@@ -25,6 +25,7 @@
 変えない（経路・入力・出力は同じ）。`/auth/{provider}/start` が Cookie を読み、コールバックが Cookie を消すだけ。
 
 ## 読み方（運用者の SQL。R3 の土台）
+R3 の SQL は docs/specs/T-100-kpi-cohort-sql.md と手順書 docs/runbooks/kpi-cohort.md が正（下は土台にした最初の形）。
 ```sql
 -- 登録の日本時間の日付 × 来た元ごとの、登録の数・7日以内に友達ができた数・窓がまだ閉じていない数（退会した人を除く）
 SELECT date(created_at / 1000, 'unixepoch', '+9 hours') AS day,
@@ -60,3 +61,4 @@ GROUP BY day, src ORDER BY day, src;
 | --- | --- | --- |
 | 2026-12-05 | 作成（実装と同じPR） | Issue #346（転換改善 v1.0 の C1・C2・C3） |
 | 2026-12-05 | 決めたこと8に、保存期間（T-17 の表・`retention.ts`）と紹介のページの扱いを足した | 実装PRのレビュー |
+| 2026-12-05 | 「読み方」に、R3 の SQL の正（T-100・手順書）を書いた | T-100（Issue #347） |
