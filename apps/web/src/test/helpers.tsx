@@ -32,6 +32,21 @@ export function mockFetch(routes: Record<string, Route | Route[]>) {
 export const json = (body: unknown, status = 200) => () =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+/**
+ * 一覧の読み取り（GET）には空のページを返し、それ以外（作成など）だけを route で順に返す。
+ * 下のタブの点が、作成と同じパスの一覧（direct-invites?box=… など）を読むため（docs/specs/T-99-home-todo.md）
+ */
+export function writesOnly(route: Route | Route[]): Route {
+  const list = Array.isArray(route) ? route : [route];
+  let n = 0;
+  return (req) => {
+    if ((req.init.method ?? "GET") === "GET") return json({ items: [], nextCursor: null })();
+    const r = list[Math.min(n++, list.length - 1)];
+    if (!r) throw new Error("no route");
+    return r(req);
+  };
+}
+
 export const tokenBody = (accessToken = "access-1") => ({
   accessToken,
   expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
