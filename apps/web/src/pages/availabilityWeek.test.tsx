@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../auth/tokenStore";
@@ -443,13 +443,30 @@ describe("1行のリンク", () => {
     expect(await undoOf(/を入れました$/)).toBeVisible();
   });
 
+  it("「時間を細かく決めて入れる」の日付は今日から14日（週の帯と同じ範囲）。その先の日付では入れられない（T-98）", async () => {
+    const { calls } = tab();
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: /^時間を細かく決めて入れる/ }));
+    const sheet = screen.getByRole("dialog", { name: "時間を決めて入れる" });
+    const date = within(sheet).getByLabelText("日付");
+    // 今日は 2026-10-10（土）。14日めは 10/23（金）
+    expect(date).toHaveAttribute("min", "2026-10-10");
+    expect(date).toHaveAttribute("max", "2026-10-23");
+    expect(within(sheet).getByText(/10\/23（金）まで（今日から14日）入れられます。/)).toBeVisible();
+    fireEvent.change(date, { target: { value: "2026-10-24" } });
+    expect(within(sheet).getByRole("button", { name: "入れる" })).toBeDisabled();
+    fireEvent.change(date, { target: { value: "2026-10-23" } });
+    expect(within(sheet).getByRole("button", { name: "入れる" })).toBeEnabled();
+    expect(sent(calls, "POST", "/api/v1/availabilities")).toHaveLength(0);
+  });
+
   it("「時間を細かく決めて入れる」で作れなければ、シートに静かな文言", async () => {
     tab({ "/api/v1/availabilities": ({ init }) => (init.method === "POST" ? json({}, 400)() : empty()) });
     renderApp();
     await userEvent.click(await screen.findByRole("button", { name: /^時間を細かく決めて入れる/ }));
     const sheet = screen.getByRole("dialog", { name: "時間を決めて入れる" });
     await userEvent.click(within(sheet).getByRole("button", { name: "入れる" }));
-    const message = await within(sheet).findByText(/過去・60日より先/);
+    const message = await within(sheet).findByText(/過去・14日より先/);
     expect(message.className).not.toMatch(/red|rose/);
   });
 
