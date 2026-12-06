@@ -226,7 +226,7 @@ Incoming Webhook の JSON：
 キャンバスに問い合わせの画面はない。デザインシステムのトークン（`apps/web/src/index.css`）と `apps/web/src/ui/` の部品だけで作る。
 
 #### 入口
-- 設定のトップ（`SettingsPage`）の節「このアプリについて」の最初の行に「問い合わせ」（`/settings/contact`）を足す（公開の日から。「11.」）。並びは「問い合わせ」「アプリとして使う」（T-25）「プライバシー ポリシー」「利用規約」。今の `Row` を使う。
+- 設定のトップ（`SettingsPage`）の節「このアプリについて」の最初の行に「問い合わせ」（`/settings/contact`）を足す（公開の日から。「11.」）。並びは「問い合わせ」「アプリとして使う」（T-25）「プライバシー ポリシー」「利用規約」。今の `Row` を使う。T-114 で、問い合わせの前に「よくある質問」を置いた（並びは「よくある質問」「問い合わせ」「アプリとして使う」「プライバシー ポリシー」「利用規約」。docs/specs/T-114-faq.md 決めたこと4）。
 
 #### 画面の枠
 - `/settings/contact` は、ほかの設定の画面と同じ `SubScreen`（題「問い合わせ」、`back="/settings"`）。シートにしない：設定の下の画面はどれも `SubScreen` で、シートは誘い・募集などタブの上に重ねる詳細と作成だけ（T-11「画面のつながり」）。
@@ -344,7 +344,7 @@ Incoming Webhook の JSON：
 - [x] 公開の日（デプロイの検査。`apps/api/test/effective-date.test.ts`）：今日が `startDate` より前で、改定日の行の日付が `startDate` と違う・予告の行がないと止まり、同じなら通る。予告がもう本番に出ているのに本番の予告に問い合わせの行がない・本番を読めないと止まる。今日が `startDate` 以後でも、予告の行があって改定日が違えば止まる（今日 12-03・公表日 12-03・改定日 12-10・`startDate` 12-02）。ただし問い合わせがもう本番の本文にあれば通る。予告の行がない・`null` なら条件を見ない。`startDate` が暦にない日付・形の違う文字列なら止まる。`findPublishedStrings`（`apps/api/test/published-notice.test.ts`）は文字列ごとの有無を返し、読めなければ例外。目印が `legal.ts` の行と本文にある（`legal.test.tsx`）
 - [x] 保存期間（`packages/shared/src/retention.test.ts`）：`PLATFORM_RETENTION.contactSlackDays` が90。T-17 の表と同じ
 - [x] プライバシー ポリシー（`apps/web/src/pages/legal.test.tsx`）：「2.」に問い合わせの種類と内容、「3.」に改善の目的9とメールアドレスの使い道、「5.」に Slack Technologies, LLC（米国）と渡すもの、「7.」に Slack、「8.」に問い合わせの保存期間（`retention.ts` の値から作った日数）と退会のときの扱い、「12.」に設定の問い合わせから求められること。改定日の行と予告の行（T-19 の改定の手順）
-- [x] Web：設定のトップの「このアプリについて」の最初の行に「問い合わせ」があり、`/settings/contact` に移る。`/settings/contact` は `SubScreen`（題「問い合わせ」、戻るで `/settings`）。PC の配置では左のナビの「設定」に `aria-current="page"` が付く。ログインしていなければログインへ移り、戻り先が `/settings/contact`
+- [x] Web：設定のトップの「このアプリについて」の最初の行（T-114 から「よくある質問」の次の行）に「問い合わせ」があり、`/settings/contact` に移る。`/settings/contact` は `SubScreen`（題「問い合わせ」、戻るで `/settings`）。PC の配置では左のナビの「設定」に `aria-current="page"` が付く。ログインしていなければログインへ移り、戻り先が `/settings/contact`
 - [x] Web：種類を選ばない・内容が空・1000文字を超えるときは「送る」を押せない。文字数の表示が正規化のあとのコードポイントで数え、超えたら超えた数の文になる。色の指定に赤・エラー色（Tailwind の既定の色を含む）がない
 - [x] Web：「個人情報の開示・削除の請求」を選んだときだけ、本人の確認・退会の前に届かないこと・退会の `Note` が出る
 - [x] Web：送ると `POST /api/v1/contact-messages` に `category`・`body` と `Idempotency-Key` が付き、204で「送りました」の確認（`role="status"`）に置き換わる。入力欄は消える
@@ -456,3 +456,4 @@ Incoming Webhook の JSON：
 | 2026-11-24 | メールアドレスがない人（LINE でログインした人）向けに、返信先を内容に書いてもらう文を足した | T-32 実装PR（docs/specs/T-32-line-login.md 決めたこと7） |
 | 2026-11-29 | 問い合わせの E2E の入口を、ヘッダーの自分のアイコンに直した | T-62 実装PR（docs/specs/T-62-ui-polish.md「U-13」） |
 | 2026-11-30 | 公開の日より前の `/settings/contact` を、みんなのタブではなく設定のトップに置き換えるようにした | T-81（docs/specs/T-81-settings-small-fixes.md「2.」） |
+| 2026-12-05 | 「このアプリについて」の最初の行を「よくある質問」にし、「問い合わせ」をその次にした | T-114（docs/specs/T-114-faq.md 決めたこと4） |

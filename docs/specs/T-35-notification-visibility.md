@@ -63,7 +63,7 @@
 - 日本時間に夏時間はないので、UTC に9時間を足した時で決める。
 
 ### プッシュの本文
-- Service Worker に渡す中身は JSON `{ v: 1, id, body }`。`id` はお知らせの ID（同じお知らせの再送を1つにまとめる `tag` に使う）。
+- Service Worker に渡す中身は JSON `{ v: 1, id, body, path }`。`id` はお知らせの ID（同じお知らせの再送を1つにまとめる `tag` に使う）。`path` は押したときに開く画面（T-104 で足した。docs/specs/T-104-push-open-target.md「1.」）。
 - `body` は種類に応じた文。`detailed` では、相手の名前と開始の日時を足す（2行め）。
 
 | 種類 | 出さない | 名前と日時を出す |
@@ -92,7 +92,7 @@
 ### Service Worker（`apps/web/public/sw.js`）
 - `push` で中身を読み、`v` が1で `body` が空でない文字列なら、`showNotification("ここ暇", { body: 先頭200字, tag: "kokohima-<id>" })`。
 - 中身がない・読めない・形が違うときは、今までどおり `{ body: "新しいお知らせがあります", tag: "kokohima" }`。
-- `notificationclick` はお知らせ一覧（`/notifications`）を開く（T-07 のまま）。API は呼ばず、キャッシュもしない。
+- `notificationclick` は中身の `path` を開く（T-104「2.」。行き先がない・決めた形でないときはお知らせ一覧 `/notifications`）。API は呼ばず、キャッシュもしない。
 
 ### 画面
 - 部品 `LockScreenPicker`（`apps/web/src/notifications/LockScreenPicker.tsx`）：見出し（`legend`）「ロック画面に出す中身」、ラジオの2択を見本のロック画面（時刻と、ここ暇の通知の吹き出し）と並べる。
@@ -164,4 +164,5 @@
 | 2026-11-28 | PATCH はパッチにある項目だけを書き、画面の PATCH はスイッチと見本の2択をまとめて順に送り、失敗してもあとに並んだ変更の表示は戻さないと書いた（T-07 と同じ） | pryusei/kokohima-app#116 |
 | 2026-11-29 | `meetup_confirmed` の本文を「予定が決まりました！」にした（画面の「成立」を「決まった」にしたのに合わせる） | T-65 実装PR（docs/specs/T-65-review-small-fixes.md「7.」） |
 | 2026-11-29 | 輪に入った人の側の `FriendshipEstablished`（`quiet`）は、行を作るときに `silent` の印を入れると書いた | T-38 実装PR（docs/specs/T-38-ring-link.md） |
+| 2026-12-05 | 中身に `path`（押したときに開く画面）を足し、`notificationclick` で開くものを改めた | T-104 実装PR（docs/specs/T-104-push-open-target.md） |
 | 2026-12-05 | 夜に鳴らさなかったお知らせのうち朝まで未読の分を、朝7時台に件数だけ1通にまとめて知らせることにした（決めたこと6・確認事項1） | T-105 実装PR（docs/specs/T-105-morning-digest.md） |
