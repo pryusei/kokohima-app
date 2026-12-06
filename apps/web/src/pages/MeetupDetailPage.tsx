@@ -15,9 +15,11 @@ import { SheetScreen } from "../ui/BottomSheet";
 import { SendButton } from "../ui/Button";
 import { FadeIn, LoadError, Loading, Note } from "../ui/feedback";
 import { LinkCard } from "../ui/LinkCard";
+import { useDeferredSend } from "../ui/deferredSend";
 import { useResultBand } from "../ui/ResultBand";
 
-// 決まった予定（docs/specs/T-04-direct-invite.md「画面」、キャンバス「15 決まった予定」）。「やっぱり難しい」は確認なしで送る
+// 決まった予定（docs/specs/T-04-direct-invite.md「画面」、キャンバス「15 決まった予定」）。
+// 「やっぱり難しい」は確認を出さず、結果の帯に「取り消す」を5秒出してから送る（docs/specs/T-106-undo-decline.md）
 // 後ろに誘いタブを出したシートで開く（docs/specs/T-11-design.md「画面のつながり」）
 
 /** Google カレンダーの連携から戻ってきたときの結果（docs/specs/T-57-meetup-google-calendar.md「5.」。文言は T-59「振る舞い 3.」） */
@@ -49,20 +51,18 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
   }, [calendarResult, showBand, queryClient]);
 
   const idempotency = useIdempotencyKey();
+  const cancelPath = `/api/v1/meetups/${encodeURIComponent(meetupId)}/cancel`;
+  // 押した時点の予定（previous）と、押した時に作ったキー（5秒後の送信と、5xx のあとの送り直しで同じものを使う）を受け取って送る
   const cancel = useMutation({
-    mutationFn: () => {
-      const path = `/api/v1/meetups/${encodeURIComponent(meetupId)}/cancel`;
-      return apiSend("POST", path, undefined, meetupSchema, { idempotencyKey: idempotency.keyFor(signatureOf(path, undefined)) });
-    },
+    mutationFn: ({ idempotencyKey }: { previous: Meetup | undefined; idempotencyKey: string }) =>
+      apiSend("POST", cancelPath, undefined, meetupSchema, { idempotencyKey, keepalive: true }),
     onMutate: async () => {
       setFailed(false);
       await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<Meetup>(key);
       queryClient.setQueryData<Meetup>(key, (m) => m && { ...m, status: "cancelled" });
-      return { previous };
     },
-    onError: (_e, _v, context) => {
-      if (context?.previous) queryClient.setQueryData(key, context.previous);
+    onError: (_e, { previous }) => {
+      if (previous) queryClient.setQueryData(key, previous);
       setFailed(true);
     },
     onSettled: async (_data, error) => {
@@ -71,6 +71,23 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
       await queryClient.invalidateQueries({ queryKey: keys.invites.all() });
     },
   });
+
+  // 押したらすぐ「やっぱり難しくなりました」の見た目にし（楽観的更新）、送るのは帯が終わってから。「取り消す」なら押す前に戻す
+  const deferSend = useDeferredSend();
+  const pressCancel = () => {
+    setFailed(false);
+    const idempotencyKey = idempotency.keyFor(signatureOf(cancelPath, undefined));
+    void queryClient.cancelQueries({ queryKey: key });
+    const previous = queryClient.getQueryData<Meetup>(key);
+    queryClient.setQueryData<Meetup>(key, (m) => m && { ...m, status: "cancelled" });
+    deferSend({
+      text: "やっぱり難しいにしました",
+      send: () => cancel.mutate({ previous, idempotencyKey }),
+      undo: () => {
+        if (previous) queryClient.setQueryData(key, previous);
+      },
+    });
+  };
 
   if (meetup.error instanceof ApiError && meetup.error.status === 404) {
     return (
@@ -134,7 +151,7 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
           <MeetupCalendarActions meetup={m} />
           {cancellable && (
             <>
-              <SendButton variant="ghost" block onClick={() => cancel.mutate()}>
+              <SendButton variant="ghost" block onClick={pressCancel}>
                 やっぱり難しい
               </SendButton>
               <Note>押すと、ほかの参加者にお知らせが届きます</Note>

@@ -96,6 +96,17 @@ export function initialRange(slot: { startsAt: string; endsAt: string }, now: nu
   return { startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString() };
 }
 
+/**
+ * 友達の枠の時間を入れた誘いの作成の URL（「みんな」と友達の詳細の「この時間に誘う」。docs/specs/T-107-invite-partner-slots.md「2.」）。
+ * 時間は initialRange と同じに丸める。終わりかけの枠は null
+ */
+export function slotInvitePath(friendId: string, slot: { startsAt: string; endsAt: string }, now: number) {
+  const range = initialRange(slot, now);
+  if (!range) return null;
+  const params = new URLSearchParams({ friend: friendId, startsAt: range.startsAt, endsAt: range.endsAt });
+  return `/invites/new?${params.toString()}`;
+}
+
 /** 募集の状態の文言（docs/specs/T-05-broadcast.md「画面」）。宛先の人には人数を出さない */
 export function broadcastStatusText(b: Pick<Broadcast, "status" | "direction" | "responseCount" | "respondedByMe">) {
   switch (b.status) {
@@ -111,6 +122,22 @@ export function broadcastStatusText(b: Pick<Broadcast, "status" | "direction" | 
     case "closed":
       return "締め切りました";
   }
+}
+
+/** 「12/6（日） 16:00」（募集の締め切り。日付と時刻の書き方は formatRange と同じ。docs/specs/T-108-broadcast-deadline.md） */
+export function formatDeadline(instant: string) {
+  return `${formatDate(localDateOf(instant))} ${formatTime(instant)}`;
+}
+
+/**
+ * 募集の詳細とカードに出す締め切りの1行（docs/specs/T-108-broadcast-deadline.md「1.」）。
+ * 閲覧者から見て募集中（open）のときだけ。募集した人には「決めるなら … まで」、宛先の人には「募集は … まで」。
+ * 締め切った後（expired・closed）と決まった後（decided）は出さない（バッジの静かな状態で伝える）
+ */
+export function broadcastDeadlineText(b: Pick<Broadcast, "status" | "direction" | "expiresAt">) {
+  if (b.status !== "open") return null;
+  const at = formatDeadline(b.expiresAt);
+  return b.direction === "sent" ? `決めるなら ${at} まで` : `募集は ${at} まで`;
 }
 
 /** 募集のバッジの色。宛先の人の「締め切りました」は、決まったか期限切れかを区別させない quiet */
