@@ -94,6 +94,31 @@ test("AがBの見えている枠から誘う（あそぼ）→ Bが「行く」�
   await expect((await meetupsOf(b.page)).getByText(a.displayName)).toBeVisible();
 });
 
+test("誘われたBは「みんな」の一番上の行と下のタブの点で気づき、そこから返事できる。成立するとAの「みんな」に次の予定が出る", async ({ browser }) => {
+  // docs/specs/T-99-home-todo.md「E2Eテスト」
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  await befriend(a, b);
+  await sendFromFriendDetail(a.page, b);
+
+  await b.page.goto("/");
+  const tabs = b.page.getByRole("navigation", { name: "タブ" });
+  await expect(tabs.getByRole("link", { name: "誘い（届いています）" })).toBeVisible();
+  const todo = b.page.getByRole("list", { name: "届いていること" });
+  await todo.getByRole("link", { name: new RegExp(`${a.displayName}さんから誘いが届いています`) }).click();
+  await expect(b.page).toHaveURL(/\/invites\/[0-9a-f-]+$/);
+  await expect(sheet(b.page).getByText("ここどう？", { exact: true })).toBeVisible();
+  await b.page.getByRole("button", { name: "行く" }).click();
+  await expect(sheet(b.page).getByText("決まった", { exact: true })).toBeVisible();
+
+  await a.page.goto("/");
+  const next = a.page.getByRole("list", { name: "届いていること" }).getByRole("link", { name: /次の予定/ });
+  await expect(next).toContainText(`明日 10:00〜 ${b.displayName}さん`);
+  await expect(a.page.getByRole("navigation", { name: "タブ" }).getByRole("link", { name: "誘い", exact: true })).toBeVisible();
+  await next.click();
+  await expect(a.page).toHaveURL(/\/meetups\/[0-9a-f-]+$/);
+});
+
 test("AがCに、ここ暇がない時間で誘う（ここどう？）→ Cが「別の時間なら」→ Aが「決める」→ 双方に成立", async ({ browser }) => {
   const a = await newUser(browser, "A");
   const c = await newUser(browser, "C");

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../auth/tokenStore";
 import { broadcastStatusText, decideLabel, isPresetSelected, initialRange, inviteTimes, linkLabel, nextQuarter, statusText } from "../invitations/format";
-import { json, mockFetch, renderApp, tokenBody, waitForShellGone } from "../test/helpers";
+import { json, mockFetch, renderApp, tokenBody, waitForShellGone, writesOnly } from "../test/helpers";
 
 // 時計は 2026-10-10T00:00:00Z（東京は土曜 09:00）
 const FRIEND_ID = "22222222-2222-4222-8222-222222222222";
@@ -279,7 +279,7 @@ describe("誘いの作成", () => {
     stubReducedMotion(false);
     let respond: (r: Response) => void = () => {};
     newPage(`?friend=${FRIEND_ID}&startsAt=2026-10-10T10:00:00.000Z&endsAt=2026-10-10T14:00:00.000Z`, {
-      "/api/v1/direct-invites": () => new Promise<Response>((resolve) => (respond = resolve)),
+      "/api/v1/direct-invites": writesOnly(() => new Promise<Response>((resolve) => (respond = resolve))),
       [`/api/v1/direct-invites/${INVITE_ID}`]: json(invite({ direction: "sent" })),
     });
     renderApp();
