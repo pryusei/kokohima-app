@@ -189,7 +189,7 @@ test("新しい人の「みんな」に、今週のここ暇が0件の1行が出
   const loaded = mineLoaded(page);
   await page.reload();
   await loaded;
-  await expect(page.getByText("まだ友達はいません")).toBeVisible();
+  await expect(page.getByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
   await expect(zeroNudge(page)).toHaveCount(0);
 });
 
@@ -207,6 +207,6 @@ test("「入れる」でここ暇タブが開き、ここ暇を入れて「み�
   const loaded = mineLoaded(page);
   await page.goto("/");
   await loaded;
-  await expect(page.getByText("まだ友達はいません")).toBeVisible();
+  await expect(page.getByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
   await expect(zeroNudge(page)).toHaveCount(0);
 });
