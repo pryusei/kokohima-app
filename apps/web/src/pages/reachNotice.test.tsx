@@ -107,7 +107,7 @@ describe("出る条件", () => {
     stubPush();
     everyoneTab(false, { "/api/v1/friends": empty });
     renderApp();
-    await screen.findByText("まだ友達はいません");
+    await screen.findByText("まずは1人だけ、暇を共有してみよう");
     expect(await screen.findByRole("region", { name: "知らせの届き方" })).toBeVisible();
   });
 
