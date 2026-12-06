@@ -13,6 +13,7 @@ import { withSharePreview } from "./http/sharePreview";
 import { REFRESH_COOKIE_NAME } from "./identity/cookies";
 import { handleBatch } from "./jobs/consumer";
 import { cleanupExpired, dispatchOutbox, recordCronRun, runCappedStep, runStep } from "./jobs/dispatch";
+import { queueMorningDigests } from "./notification/application/morningDigest";
 import {
   cleanupDeadSessionSubscriptions,
   PUSH_SUBSCRIPTION_CLEANUP_BATCH,
@@ -38,6 +39,8 @@ export async function runScheduled(cron: string, env: Bindings, deps: AppDeps) {
     await runStep("heartbeat", () => recordCronRun(env.DB, "calendar_sync", deps.now()));
     return;
   }
+  // 日本時間の7時台だけ、夜のあいだのお知らせのまとめを outbox に積む。同じ実行で流すよう、outbox を流す前に（docs/specs/T-105-morning-digest.md）
+  await runStep("queue_morning_digests", () => queueMorningDigests(ctx));
   await runStep("dispatch_outbox", () => dispatchOutbox(ctx));
   await cleanupExpired(ctx);
   await runStep("heartbeat", () => recordCronRun(env.DB, "minutely", deps.now()));

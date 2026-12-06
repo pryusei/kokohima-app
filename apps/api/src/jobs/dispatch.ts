@@ -76,11 +76,14 @@ export function toJobMessage(row: { id: string; type: string; payload: string; c
   };
 }
 
-/** 取り出す型（T-06 の型と、T-07 の通知だけの型） */
-export const DISPATCHED_TYPES = [...CALENDAR_TYPES, ...NOTIFICATION_ONLY_TYPES] as const;
+/** 朝のまとめ（docs/specs/T-105-morning-digest.md）。お知らせは作らず、夜で鳴らさなかったお知らせの数を1通で知らせる */
+export const MORNING_DIGEST_TYPES = ["MorningDigestDue"] as const satisfies readonly OutboxType[];
+
+/** 取り出す型（T-06 の型と、T-07 の通知だけの型と、朝のまとめ） */
+export const DISPATCHED_TYPES = [...CALENDAR_TYPES, ...NOTIFICATION_ONLY_TYPES, ...MORNING_DIGEST_TYPES] as const;
 
 /**
- * いま取り出す型。`NOTIFICATION_START_AT` が未設定なら、通知だけの型は流さず、処理済みにもしない
+ * いま取り出す型。`NOTIFICATION_START_AT` が未設定なら、通知だけの型と朝のまとめは流さず、処理済みにもしない
  * （設定したあとで、その時刻より後の行から流れる）
  */
 export const dispatchedTypes = (env: Bindings): readonly string[] =>
