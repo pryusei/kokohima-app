@@ -3,11 +3,10 @@ export const keys = {
   me: () => ["me"] as const,
   friends: {
     all: () => ["friends"] as const,
-    list: () => ["friends", "list"] as const,
     detail: (id: string) => ["friends", "detail", id] as const,
     /** 今も友達か（友達でなければ null。相手への操作のシート。T-33） */
     status: (id: string) => ["friends", "status", id] as const,
-    /** 友達全員（募集の宛先を選ぶため、続きのページも読む） */
+    /** 友達全員（続きのページも読む）。友達タブの友達一覧、「みんな」の顔の列、募集の宛先などで共有する（T-102） */
     everyone: () => ["friends", "everyone"] as const,
   },
   // ここ暇。自分の枠が変わると「みんな」の重なりの印も変わるので、まとめて無効にできるよう all の下に置く
