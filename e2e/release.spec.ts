@@ -280,6 +280,34 @@ test.describe("robots.txt・sitemap.xml・404・OGP", () => {
     expect(image.status()).toBe(200);
     expect(image.headers()["content-type"]).toBe("image/jpeg");
   });
+
+  // リンクの受け口を貼ったときのカード（docs/specs/T-94-invite-share-preview.md「テスト計画」の E2E）
+  test("リンクの受け口（/invite・/group・/ring・/kokodou）の HTML に固定の OGP があり、og:image が取れる。ほかの SPA の経路にはない", async ({ request }) => {
+    for (const path of ["/invite?openExternalBrowser=1", "/group", "/ring", "/kokodou"]) {
+      const res = await request.get(path);
+      expect(res.status(), path).toBe(200);
+      const html = await res.text();
+      const title = path === "/kokodou" ? "友達から、ここ暇の誘いが届いています" : "友達から、ここ暇の招待が届いています";
+      expect(html, path).toContain(`<meta property="og:title" content="${title}" />`);
+      expect(html, path).toContain('<meta property="og:description" content="予定は見せずに、暇な時間だけ友達と共有。無料・アプリ不要" />');
+      expect(html, path).toContain('<meta name="description" content="予定は見せずに、暇な時間だけ友達と共有。無料・アプリ不要" />');
+      expect(html, path).toContain('<meta property="og:image" content="https://kokohima.app/landing/invite-og.jpg" />');
+      expect(html, path).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    }
+    for (const path of ["/login", "/privacy"]) expect(await (await request.get(path)).text(), path).not.toContain("og:title");
+    const image = await request.get("/landing/invite-og.jpg");
+    expect(image.status()).toBe(200);
+    expect(image.headers()["content-type"]).toBe("image/jpeg");
+  });
+
+  test("OGP を足した /invite を開いても、招待の画面が出て CSP の違反がない", async ({ page }) => {
+    const violations = await watchViolations(page);
+    const res = await page.goto("/invite");
+    expect(res?.status()).toBe(200);
+    await expect(page.locator("#root")).not.toBeEmpty();
+    await page.waitForLoadState("networkidle");
+    expect(await violations()).toEqual([]);
+  });
 });
 
 // 暇つぶしガチャ（docs/specs/T-84-gacha.md・docs/specs/T-86-gacha-spin.md「テスト計画」の E2E）。ログインなし・本番と同じ形

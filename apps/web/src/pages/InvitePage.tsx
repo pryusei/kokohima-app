@@ -12,6 +12,7 @@ import { ApiError, apiFetch, apiSend } from "../api/client";
 import { keys } from "../api/keys";
 import { useAuth } from "../auth/AuthProvider";
 import { tokenStore } from "../auth/tokenStore";
+import { Reassurance } from "../auth/Reassurance";
 import { GuestLoginPrompt } from "../guest/GuestLoginPrompt";
 import { GuestSample } from "../guest/GuestSample";
 import { withOpenExternalBrowser } from "../line/line";
@@ -237,6 +238,8 @@ export function InvitePage() {
               <Button variant="primary" block onClick={() => setReacted(true)}>
                 友達になる
               </Button>
+              {/* 押す前の不安を消す（docs/specs/T-95-login-reassurance.md 決めたこと2）。押したあとはログインのボタンの上に同じものが出るので、ここは消す */}
+              {!reacted && <Reassurance />}
               {reacted && (
                 <GuestLoginPrompt
                   lead="友達になるには、ログインしてください。"
