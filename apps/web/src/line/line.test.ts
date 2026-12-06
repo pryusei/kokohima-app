@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLineInAppBrowser, lineShareHref, withOpenExternalBrowser } from "./line";
+import { INVITE_SHARE_LEAD, isLineInAppBrowser, lineShareHref, withOpenExternalBrowser } from "./line";
 
 // docs/specs/T-28-line-share.md「テスト計画」
 
@@ -39,11 +39,15 @@ describe("lineShareHref", () => {
     expect(text.split("\n")).toEqual(["ここどう？", "https://example.test/kokodou?openExternalBrowser=1#t=abc"]);
   });
 
-  it("line.me の共有のURLで、本文は固定の文と openExternalBrowser 付きの招待リンクの2行", () => {
+  it("line.me の共有のURLで、本文は固定の文と openExternalBrowser 付きの招待リンクの2行（docs/specs/T-94-invite-share-preview.md 決めたこと4）", () => {
     const href = lineShareHref("https://example.test/invite#t=abc");
     expect(href.startsWith("https://line.me/R/share?text=")).toBe(true);
     const text = decodeURIComponent(href.slice("https://line.me/R/share?text=".length));
-    expect(text.split("\n")).toEqual(["ここ暇で友達になろう", "https://example.test/invite?openExternalBrowser=1#t=abc"]);
+    expect(text.split("\n")).toEqual([
+      "暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓",
+      "https://example.test/invite?openExternalBrowser=1#t=abc",
+    ]);
+    expect(INVITE_SHARE_LEAD).toBe(text.split("\n")[0]);
   });
 });
 
