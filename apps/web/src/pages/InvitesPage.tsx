@@ -13,6 +13,7 @@ import {
   statusTone,
 } from "../invitations/format";
 import { broadcastsQuery, invitesQuery, linkInvitesQuery, meetupsQuery } from "../invitations/queries";
+import { useInviteDots } from "../invitations/todo";
 import { Badge } from "../ui/Badge";
 import { ButtonLink, SendButton } from "../ui/Button";
 import { EmptyState, FadeIn, LoadError, Loading } from "../ui/feedback";
@@ -281,25 +282,16 @@ function MeetupList() {
 }
 
 /**
- * 切り替えの灯りの点（docs/specs/T-66-invites-and-form.md「2.」）。数は出さない（急かさない）。
- * 受信：届いた誘いが pending のとき。送信：送った誘いに別の時間が返っている（counter_proposed）とき。受け取った募集には付けない。
- * 読むのは誘いの一覧の最初のページ（今と同じキー）。値は点に添える読み上げの文
+ * 切り替えの灯りの点（docs/specs/T-66-invites-and-form.md「2.」、T-99-home-todo.md）。数は出さない（急かさない）。
+ * 受信：届いた誘いが pending。送信：送った誘いに別の時間が返っている（counter_proposed）。募集：自分の募集に応じた人がいる。
+ * 受け取った募集には付けない。値は点に添える読み上げの文（invitations/todo.ts の useInviteDots）
  */
-function useTabDots(): Partial<Record<Tab, string>> {
-  const received = useQuery(invitesQuery("received"));
-  const sent = useQuery(invitesQuery("sent"));
-  return {
-    received: received.data?.items.some((i) => i.status === "pending") ? "（届いています）" : undefined,
-    sent: sent.data?.items.some((i) => i.status === "counter_proposed") ? "（別の時間が返っています）" : undefined,
-  };
-}
-
 /** search は ?tab= を含む URL の検索部分。シートの後ろに出すときは、開いたときの値を App が渡す */
 export function InvitesPage({ search }: { search: string }) {
   const requested = new URLSearchParams(search).get("tab");
   const tab: Tab = TABS.some((t) => t.id === requested) ? (requested as Tab) : "received";
   const index = TABS.findIndex((t) => t.id === tab);
-  const dots = useTabDots();
+  const dots: Partial<Record<Tab, string>> = useInviteDots();
 
   return (
     <TabScreen title="誘い">
