@@ -41,6 +41,13 @@ type Tab = (typeof TABS)[number]["id"];
 const NO_LINK_INVITES: LinkInvite[] = [];
 const linkInviteKey = (l: LinkInvite) => l.id;
 
+/** 空の一覧の次の一歩（docs/specs/T-112-no-dead-ends.md「2.」）。今の「みんな」へ移るだけ */
+const toEveryone = (
+  <Link to="/" className="flex min-h-11 items-center text-s text-link underline">
+    みんなのここ暇を見る<span aria-hidden="true"> ›</span>
+  </Link>
+);
+
 /**
  * 送信の一番上の「リンクで送った誘い」（docs/specs/T-37-invite-from-invitation.md「5.」）。返事待ちのリンクがあるときだけ。
  * 開いたかどうかは出さない。「リンクを無効にする」は確認なしで、押したら静かに消える（失敗したら元の場所に戻る。M-10）
@@ -137,7 +144,7 @@ function SentInviteList() {
   const invites = useQuery(invitesQuery("sent"));
   if (invites.isPending) return <Loading />;
   if (invites.isError) return <LoadError retry={() => void invites.refetch()} />;
-  if (invites.data.items.length === 0) return <EmptyState title="まだ誘っていません" />;
+  if (invites.data.items.length === 0) return <EmptyState title="まだ誘っていません" action={toEveryone} />;
   return (
     <FadeIn>
       <ul aria-label="送った誘い" className="flex flex-col gap-4">
@@ -194,7 +201,7 @@ function ReceivedList() {
   if (invites.isError && broadcasts.isError) return <LoadError retry={() => void Promise.all([invites.refetch(), broadcasts.refetch()])} />;
   const { waiting, rest } = splitReceived(invites.data?.items ?? [], broadcasts.data?.items ?? []);
   const loaded = invites.isSuccess && broadcasts.isSuccess;
-  if (loaded && waiting.length === 0 && rest.length === 0) return <EmptyState title="まだ誘いは届いていません" />;
+  if (loaded && waiting.length === 0 && rest.length === 0) return <EmptyState title="まだ誘いは届いていません" action={toEveryone} />;
   return (
     <FadeIn className="flex flex-col gap-6">
       {invites.isError && <LoadError retry={() => void invites.refetch()} />}
@@ -256,7 +263,7 @@ function MeetupList() {
   const meetups = useQuery(meetupsQuery());
   if (meetups.isPending) return <Loading />;
   if (meetups.isError) return <LoadError retry={() => void meetups.refetch()} />;
-  if (meetups.data.items.length === 0) return <EmptyState title="これからの決まった予定はありません" />;
+  if (meetups.data.items.length === 0) return <EmptyState title="これからの決まった予定はありません" action={toEveryone} />;
   // 「今日」「明日」は一覧を出した時刻の日付で決める（T-110）
   const day = today();
   return (

@@ -11,7 +11,7 @@ import { HomeTodo } from "../invitations/HomeTodo";
 import { SlotInviteLink } from "../invitations/SlotInviteLink";
 import { AvailabilityChip } from "../ui/AvailabilityChip";
 import { Avatar } from "../ui/Avatar";
-import { Button, ButtonLink } from "../ui/Button";
+import { Button, ButtonLink, buttonClass } from "../ui/Button";
 import { EmptyState, LoadError, Loading } from "../ui/feedback";
 import { Link } from "../ui/Link";
 import { TabScreen } from "../ui/Navigation";
@@ -22,12 +22,29 @@ import { FriendWishes } from "../wish/FriendWishes";
 import { ReachNotice } from "../notifications/ReachNotice";
 import { ringFriendIds, ringListQuery, ringMembersQuery } from "../rings/queries";
 import { navigate } from "../router";
+import { liveInviteForSlot } from "../invitations/nextStep";
+import { invitesQuery } from "../invitations/queries";
 import { Chip } from "../ui/form";
 
 // ホーム＝「みんな」（docs/specs/T-03-availability.md「画面」、キャンバス「4 みんな」）
 // 「誰を誘う？」と、友達の有無で分けた空の状態は docs/specs/T-34-kokodou-entry.md
 // 一番上の今ひまのボタンと、友達の行の「今」の印は docs/specs/T-40-ima-hima.md
 // 見出しの下のグループのチップで、グループの友達のここ暇に絞る（?ring=<id>。docs/specs/T-68-ring-group.md「4.」）
+
+function InviteFromSlot({ item }: { item: FriendAvailability }) {
+  // 送った誘いの一覧（誘いタブと同じキー。最初の50件）。読めるまでと読めないときは今のまま「この時間に誘う」
+  const sent = useQuery(invitesQuery("sent"));
+  const invited = sent.data ? liveInviteForSlot(item, sent.data.items) : null;
+  if (invited) {
+    // この友達にこの枠の時間でもう誘っている：押しても同じ時間は送れないので、その誘いの詳細へ（docs/specs/T-112-no-dead-ends.md「3.」）
+    return (
+      <Link to={`/invites/${invited.id}`} className={`${buttonClass("ghost", { size: "s" })} self-start no-underline`}>
+        誘っています<span aria-hidden="true"> ›</span>
+      </Link>
+    );
+  }
+  return <SlotInviteLink friendId={item.friend.id} slot={item} className="self-start" />;
+}
 
 /**
  * 日付ごとに分ける。日付の帯の中は、自分と重なる枠を先に、そのあと重ならない枠（それぞれ開始時刻の順）
@@ -277,7 +294,7 @@ function EveryoneContent({
                         <NowMark slot={item} />
                       </span>
                       <AvailabilityChip text={formatSlot(item)} overlaps={item.overlapsMine} lampKey={`${item.friend.id}|${item.startsAt}|${item.endsAt}`} />
-                      <SlotInviteLink friendId={item.friend.id} slot={item} className="self-start" />
+                      <InviteFromSlot item={item} />
                     </div>
                   </li>
                 ))}

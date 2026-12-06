@@ -9,6 +9,7 @@ import { decideLabel, inviteTimes, KIND_LABELS, statusText, statusTone } from ".
 import { counterRange, CounterTimeFields, useCounterTime } from "../invitations/CounterTimeFields";
 import { MeetMoment, useMeetMoment } from "../invitations/MeetMoment";
 import { inviteQuery } from "../invitations/queries";
+import { EndedInviteNext } from "../invitations/EndedInviteNext";
 import { MeetupCalendarActions } from "../calendar/MeetupCalendarActions";
 import { honorificOf, nameOfProfile } from "../account/me";
 import { Avatar } from "../ui/Avatar";
@@ -296,6 +297,8 @@ export function InviteDetailPage({ inviteId }: { inviteId: string }) {
               </Collapse>
             </div>
           )}
+          {/* 送った誘いが終わったあとの一文と「別の日で◯◯を誘う」（docs/specs/T-112-no-dead-ends.md「1.」） */}
+          <EndedInviteNext invite={d} />
           {failed && (
             <p role="status" className="text-s text-ink-muted">
               {failed}
