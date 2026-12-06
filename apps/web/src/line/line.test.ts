@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INVITE_SHARE_LEAD, isLineInAppBrowser, lineShareHref, withOpenExternalBrowser } from "./line";
+import { INVITE_SHARE_LEAD, isLineInAppBrowser, lineShareHref, lineTextShareHref, withOpenExternalBrowser } from "./line";
 
 // docs/specs/T-28-line-share.md「テスト計画」
 
@@ -48,6 +48,15 @@ describe("lineShareHref", () => {
       "https://example.test/invite?openExternalBrowser=1#t=abc",
     ]);
     expect(INVITE_SHARE_LEAD).toBe(text.split("\n")[0]);
+  });
+});
+
+describe("lineTextShareHref", () => {
+  it("決まった予定（T-116）：本文をそのまま渡し、URL を足さない", () => {
+    const href = lineTextShareHref("10/11（日） 19:00〜23:00 渋谷で決まった！どこ集合にする？");
+    expect(href.startsWith("https://line.me/R/share?text=")).toBe(true);
+    const text = decodeURIComponent(href.slice("https://line.me/R/share?text=".length));
+    expect(text).toBe("10/11（日） 19:00〜23:00 渋谷で決まった！どこ集合にする？");
   });
 });
 
