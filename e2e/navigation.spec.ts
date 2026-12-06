@@ -150,6 +150,20 @@ test("みんなタブを下へスクロールして誘いタブへ移り、み�
   await page.setViewportSize({ width: 390, height: 420 });
   await page.goto("/");
   await expect(page.getByRole("region", { name: "誰を誘う？" })).toBeVisible();
+  // A はここ暇が0件なので、上に1行が開く（docs/specs/T-111-zero-availability-nudge.md）。開き終わって高さが落ち着いてから測る
+  await expect(page.getByRole("region", { name: "今週のここ暇" })).toBeVisible();
+  let lastHeight = -1;
+  await expect
+    .poll(
+      async () => {
+        const height = Number(await page.evaluate("document.documentElement.scrollHeight"));
+        const settled = height === lastHeight;
+        lastHeight = height;
+        return settled;
+      },
+      { intervals: [400] },
+    )
+    .toBe(true);
   const tabs = page.getByRole("navigation", { name: "タブ" });
   await expect(tabs).not.toHaveAttribute("inert");
   await page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)");
@@ -240,6 +254,20 @@ test("スマホの幅で、みんなのヘッダーの自分のアイコンか�
   await expect(page.getByRole("heading", { name: "アカウント" })).toHaveCount(0);
 });
 
+test("設定の「よくある質問」を開いて問いと答えを読み、戻ると設定に戻る（docs/specs/T-114-faq.md）", async ({ loggedInPage: page }) => {
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "設定", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: /^よくある質問/ }).click();
+  await expect(page).toHaveURL(/\/settings\/faq$/);
+  await expect(page.getByRole("heading", { name: "よくある質問", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "「見せない」にすると、相手に分かる？", level: 2 })).toBeVisible();
+  await expect(page.getByText("切り替えても、相手には通知されません。")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(7);
+  await page.getByRole("button", { name: "戻る" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { name: "設定", level: 1 })).toBeVisible();
+});
+
 test("B が A を誘うと、A の誘いタブの「届いた」に灯りの点が付き、A が返事をすると消える（docs/specs/T-66-invites-and-form.md「2.」）", async ({ browser }) => {
   const a = await newUser(browser, "A");
   const b = await newUser(browser, "B");
@@ -257,7 +285,22 @@ test("B が A を誘うと、A の誘いタブの「届いた」に灯りの点�
   const segments = a.page.getByRole("navigation", { name: "誘いの一覧" });
   await expect(segments.getByRole("link", { name: /届いた.*届いています/ })).toBeVisible();
   await receivedCard(a.page, b.displayName).click();
+  // 「今回は難しい」は帯の5秒のあとに送る（docs/specs/T-106-undo-decline.md）。送り終えてから開き直す
+  const declined = a.page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/responses"));
   await sheet(a.page).getByRole("button", { name: "今回は難しい" }).click();
+  await declined;
   await a.page.goto("/invites");
   await expect(segments.getByRole("link", { name: "届いた", exact: true })).toBeVisible();
+});
+
+test("設定の「ここ暇を見せる相手」から、友達タブの友達一覧（見せるスイッチ）へ移る（docs/specs/T-113-settings-gaps.md「5.」）", async ({ browser }) => {
+  const a = await newUser(browser, "A");
+  const b = await newUser(browser, "B");
+  await befriend(a, b);
+  await a.page.goto("/settings");
+  await expect(a.page.getByRole("heading", { name: "設定", level: 1 })).toBeVisible();
+  await a.page.getByRole("link", { name: /^ここ暇を見せる相手/ }).click();
+  await expect(a.page).toHaveURL(/\/friends$/);
+  await expect(a.page.getByRole("heading", { name: "友達", level: 1 })).toBeVisible();
+  await expect(friendList(a.page).getByRole("switch", { name: `${b.displayName}に自分の暇を見せる` })).toBeVisible();
 });

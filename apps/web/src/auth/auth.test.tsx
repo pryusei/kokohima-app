@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFetch, ApiError, setUnauthenticatedHandler } from "../api/client";
@@ -134,7 +134,9 @@ describe("ログアウトの失敗", () => {
     renderApp();
     await screen.findByRole("heading", { name: "アカウント" });
     tokenStore.set("expired", new Date(Date.now() - 1000).toISOString());
+    // 確認のシートを挟む（docs/specs/T-113-settings-gaps.md「4.」）
     await userEvent.click(screen.getByRole("button", { name: "すべての端末からログアウト" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "すべての端末からログアウト" }));
     expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
     const call = calls.find((c) => c.url === "/api/v1/auth/logout-all");
     expect(new Headers(call?.init.headers).get("Authorization")).toBe("Bearer fresh");
@@ -153,6 +155,9 @@ describe("ログアウトの失敗", () => {
     renderApp();
     await screen.findByRole("heading", { name: "アカウント" });
     await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}$`) }));
+    // 全端末ログアウトは確認のシートの中で送る（docs/specs/T-113-settings-gaps.md「4.」）
+    const dialog = screen.queryByRole("dialog");
+    if (dialog) await userEvent.click(within(dialog).getByRole("button", { name: new RegExp(`^${name}$`) }));
     expect(await screen.findByText(/ログアウトできませんでした/)).toBeVisible();
     expect(screen.getByRole("heading", { name: "アカウント" })).toBeVisible();
   });

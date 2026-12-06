@@ -218,7 +218,7 @@ describe("一覧の予定の日付の対象（docs/specs/T-115-wording.md「1.�
     expect(listSlotOf("invite_skipped", "i")).toEqual({ type: "counter", id: "i" });
     expect(listSlotOf("broadcast_received", "b")).toEqual({ type: "broadcast", id: "b" });
     expect(listSlotOf("broadcast_decided", "b")).toEqual({ type: "broadcast", id: "b" });
-    for (const kind of ["meetup_confirmed", "meetup_cancelled", "meetup_left"] as const) {
+    for (const kind of ["meetup_confirmed", "meetup_cancelled", "meetup_left", "meetup_reminder"] as const) {
       expect(listSlotOf(kind, "m")).toEqual({ type: "meetup", id: "m" });
     }
     for (const kind of ["friend_added", "availability_cancelled", "calendar_reauth", "new_login"] as const) {

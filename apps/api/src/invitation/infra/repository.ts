@@ -628,6 +628,103 @@ export async function findSlotStart(
   return row?.s ?? null;
 }
 
+// ---- 会う前日・当日の知らせ（docs/specs/T-110-meetup-reminder.md） ----
+
+/**
+ * 知らせをまだ決めていない、これからの予定（開始が now より後で before より前）。開始の早い順、上限つき。
+ * 閲覧者のいない定期処理だけが使う。インデックス meetups_starts_at の範囲で読む
+ */
+export async function meetupsToRemind(d1: D1Database, now: number, before: number, limit: number) {
+  const { results } = await d1
+    .prepare(
+      `SELECT id, starts_at, created_at FROM meetups
+       WHERE starts_at > ?1 AND starts_at < ?2 AND status = 'confirmed' AND reminder_handled_at IS NULL
+       ORDER BY starts_at, id LIMIT ?3`,
+    )
+    .bind(now, before, limit)
+    .all<{ id: string; starts_at: number; created_at: number }>();
+  return results;
+}
+
+/**
+ * 予定ごとの、抜けていない参加者（定期処理が知らせの行を作るときだけ使う）。
+ * 退会した人は、後始末（予定から抜ける）の前でも除く（知らせの行を積まず、相手にも数えない。T-16）
+ */
+export async function activeParticipantsOf(d1: D1Database, meetupIds: string[]) {
+  if (meetupIds.length === 0) return [];
+  const { results } = await d1
+    .prepare(
+      `SELECT meetup_id, user_id FROM meetup_participants
+       WHERE meetup_id IN (SELECT value FROM json_each(?1)) AND left_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = meetup_participants.user_id AND u.withdrawn_at IS NOT NULL)
+       ORDER BY meetup_id, user_id`,
+    )
+    .bind(JSON.stringify(meetupIds))
+    .all<{ meetup_id: string; user_id: string }>();
+  return results;
+}
+
+/**
+ * 知らせの outbox の行（参加者ごとの MeetupReminderDue）と、予定の印（reminder_handled_at）を、1つの batch（1つのトランザクション）で書く。
+ * outbox の行は、印がまだなく、confirmed で、まだ始まっていない予定の、抜けていない参加者にだけ書く。そのあとで、知らせる予定と
+ * 知らせないと決めた予定（skip）の両方に、印がまだないときだけ印を入れる（同時に動いた定期処理が同じ予定を積んでも、行は1人1つ）。
+ * 行の一覧は [{ id, meetupId, userId }] の JSON 1つで渡す（バインド変数の数が人数で増えない）。書いた outbox の行の数
+ */
+export async function queueMeetupReminders(
+  d1: D1Database,
+  q: { rows: { id: string; meetupId: string; userId: string }[]; handled: string[]; now: number },
+) {
+  if (q.handled.length === 0) return 0;
+  const [queued] = await d1.batch([
+    d1
+      .prepare(
+        `INSERT INTO outbox (id, type, payload, created_at)
+         SELECT json_extract(r.value, '$.id'), 'MeetupReminderDue',
+           json_object('userId', p.user_id, 'meetupId', m.id, 'occurredAt', ?2), ?3
+         FROM json_each(?1) r
+         JOIN meetups m ON m.id = json_extract(r.value, '$.meetupId')
+         JOIN meetup_participants p
+           ON p.meetup_id = m.id AND p.user_id = json_extract(r.value, '$.userId') AND p.left_at IS NULL
+         WHERE m.status = 'confirmed' AND m.reminder_handled_at IS NULL AND m.starts_at > ?3
+           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.withdrawn_at IS NOT NULL)`,
+      )
+      .bind(JSON.stringify(q.rows), new Date(q.now).toISOString(), q.now),
+    d1
+      .prepare(
+        `UPDATE meetups SET reminder_handled_at = ?2
+         WHERE id IN (SELECT value FROM json_each(?1)) AND status = 'confirmed' AND reminder_handled_at IS NULL`,
+      )
+      .bind(JSON.stringify(q.handled), q.now),
+  ]);
+  return queued?.meta.changes ?? 0;
+}
+
+/**
+ * 知らせを届ける相手の、その予定（閲覧者＝受け取り手が抜けていない参加者のときだけ）。状態・開始と、ほかの抜けていない参加者。
+ * 受け取り手が参加者でない・抜けた・予定がないときは null
+ */
+export async function findReminderTarget(d1: D1Database, viewerId: string, meetupId: string) {
+  const row = await d1
+    .prepare(
+      `SELECT m.status, m.starts_at FROM meetups m
+       JOIN meetup_participants p ON p.meetup_id = m.id AND p.user_id = ?2 AND p.left_at IS NULL
+       WHERE m.id = ?1 AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.withdrawn_at IS NOT NULL)`,
+    )
+    .bind(meetupId, viewerId)
+    .first<{ status: MeetupStatus; starts_at: number }>();
+  if (!row) return null;
+  const { results } = await d1
+    .prepare(
+      `SELECT user_id FROM meetup_participants
+       WHERE meetup_id = ?1 AND user_id <> ?2 AND left_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = meetup_participants.user_id AND u.withdrawn_at IS NOT NULL)
+       ORDER BY user_id`,
+    )
+    .bind(meetupId, viewerId)
+    .all<{ user_id: string }>();
+  return { status: row.status, startsAt: row.starts_at, others: results.map((r) => r.user_id) };
+}
+
 // ---- 退会の後始末（T-16） ----
 
 async function idsOf(d1: D1Database, sql: string, ...binds: unknown[]) {

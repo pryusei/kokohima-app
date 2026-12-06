@@ -3,12 +3,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { apiSend } from "../api/client";
 import { keys } from "../api/keys";
+import { today } from "../availability/queries";
 import {
+  broadcastDeadlineText,
   broadcastStatusText,
   broadcastStatusTone,
   formatRange,
   inviteTimes,
   KIND_LABELS,
+  meetupWhen,
   statusText,
   statusTone,
 } from "../invitations/format";
@@ -121,6 +124,7 @@ function ReceivedBroadcastItem({ b }: { b: Broadcast }) {
       title={`${honorificOf(b.owner)}の募集`}
       subtitle="暇な人いる？"
       when={formatRange(b)}
+      whenNote={broadcastDeadlineText(b)}
       note={b.message}
       status={broadcastStatusText(b)}
       tone={broadcastStatusTone(b)}
@@ -224,6 +228,7 @@ function OwnBroadcastList() {
                 title="暇な人いる？"
                 subtitle="自分の募集"
                 when={formatRange(b)}
+                whenNote={broadcastDeadlineText(b)}
                 note={b.message}
                 status={broadcastStatusText(b)}
                 tone={broadcastStatusTone(b)}
@@ -252,6 +257,8 @@ function MeetupList() {
   if (meetups.isPending) return <Loading />;
   if (meetups.isError) return <LoadError retry={() => void meetups.refetch()} />;
   if (meetups.data.items.length === 0) return <EmptyState title="これからの決まった予定はありません" />;
+  // 「今日」「明日」は一覧を出した時刻の日付で決める（T-110）
+  const day = today();
   return (
     <FadeIn>
       <ul aria-label="決まった予定" className="flex flex-col gap-4">
@@ -263,7 +270,7 @@ function MeetupList() {
               avatarUrl={m.participants[0]?.avatarUrl ?? null}
               title={m.participants.map(nameOfProfile).join("・")}
               subtitle="予定"
-              when={formatRange(m)}
+              when={meetupWhen(m, day)}
               note={m.message}
               status="決まった"
               tone="meet"

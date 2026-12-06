@@ -14,6 +14,8 @@ export const OUTBOX_TYPES = [
   "MeetupConfirmed",
   "MeetupCancelled",
   "MeetupLeft",
+  // 会う前日・当日の知らせ（参加者ごと。docs/specs/T-110-meetup-reminder.md）
+  "MeetupReminderDue",
   "CalendarConnected",
   "CalendarReauthRequired",
   "AvailabilityCancelledByCalendar",
@@ -21,6 +23,8 @@ export const OUTBOX_TYPES = [
   "UserWithdrew",
   "ContactMessageSubmitted",
   "UserReported",
+  // 夜のあいだのお知らせを朝に1通まとめて知らせる（docs/specs/T-105-morning-digest.md）
+  "MorningDigestDue",
 ] as const;
 
 export type OutboxType = (typeof OUTBOX_TYPES)[number];

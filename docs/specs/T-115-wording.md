@@ -21,7 +21,7 @@
 | `invite_received`・`invite_declined` | その誘いの開始 |
 | `invite_countered`・`invite_skipped` | その誘いの「この時間なら」の代わりの時間の開始 |
 | `broadcast_received`・`broadcast_decided` | その募集の開始 |
-| `meetup_confirmed`・`meetup_cancelled`・`meetup_left` | その予定の開始 |
+| `meetup_confirmed`・`meetup_cancelled`・`meetup_left`・`meetup_reminder`（T-110） | その予定の開始 |
 | ほか（`friend_added`・`availability_cancelled`・`calendar_reauth`・`new_login`） | `null` |
 
 - 対象の行が消えていて読めないときも `null`。
@@ -111,3 +111,4 @@
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
 | 2026-12-05 | 作成（実装と同じPR） | Issue #385（登録後の使いやすさ監査 P2） |
+| 2026-12-06 | 一覧の予定の日付の対象に、会う前日・当日の知らせ（`meetup_reminder`。T-110）を足した。T-114 のよくある質問・T-113 の設定のトップ・T-99 の仕様書の名前を、この変更に合わせた | T-110・T-113・T-114・T-99 と同じ所を触るため |

@@ -95,21 +95,27 @@ test("マスを押すとすぐここ暇になり、下の「取り消す」で�
   await expect(cell).toHaveAccessibleName(/押すとここ暇にする$/);
 });
 
-test("毎週のくり返しを作ると週の帯に点線で出て、押すとその日だけ外れる", async ({ loggedInPage: page }) => {
+test("曜日を2つ選んで1回でくり返しを作ると、両方の曜日が週の帯に点線で出て、押すとその日だけ外れる", async ({ loggedInPage: page }) => {
   const tomorrow = tokyoDate(1);
+  const dayAfter = tokyoDate(2);
   const nextWeek = tokyoDate(8);
   await page.goto("/availability");
-  // くり返しは1行のリンクからシートで開く（docs/specs/T-55-availability-week-grid.md）
+  // くり返しは1行のリンクからシートで開く（docs/specs/T-55-availability-week-grid.md）。曜日はいくつでも選べる（docs/specs/T-109-recurrence-multi-weekday.md）
   await page.getByRole("button", { name: /^くり返し/ }).click();
   await sheet(page, "くり返し").getByRole("button", { name: "＋ くり返しを追加する" }).click();
   const dialog = sheet(page, "くり返しを追加");
-  await dialog.getByLabel("曜日").selectOption(String(tomorrow.weekday));
+  const weekdays = dialog.getByRole("group", { name: "曜日（いくつでも）" });
+  await weekdays.getByRole("button", { name: WEEKDAYS[tomorrow.weekday], exact: true }).click();
+  await weekdays.getByRole("button", { name: WEEKDAYS[dayAfter.weekday], exact: true }).click();
   await dialog.getByLabel("時間帯", { exact: true }).selectOption("night");
-  await dialog.getByRole("button", { name: "くり返しを追加" }).click();
-  await expect(sheet(page, "くり返し").getByRole("list", { name: "くり返し" })).toContainText(`毎週${WEEKDAYS[tomorrow.weekday]}曜 夜 19:00〜23:00`);
+  await dialog.getByRole("button", { name: /^毎週 .+の夜をここ暇にする$/ }).click();
+  const list = sheet(page, "くり返し").getByRole("list", { name: "くり返し" });
+  await expect(list).toContainText(`毎週${WEEKDAYS[tomorrow.weekday]}曜 夜 19:00〜23:00`);
+  await expect(list).toContainText(`毎週${WEEKDAYS[dayAfter.weekday]}曜 夜 19:00〜23:00`);
   await page.keyboard.press("Escape");
   await expect(sheet(page)).toHaveCount(0);
 
+  await expect(availabilityCell(page, dayAfter.date, "夜")).toHaveAccessibleName(/ くり返しのここ暇 19:00〜23:00。押すとこの日だけ外す$/);
   const first = availabilityCell(page, tomorrow.date, "夜");
   await expect(first).toHaveAccessibleName(/ くり返しのここ暇 19:00〜23:00。押すとこの日だけ外す$/);
   await first.click();
@@ -121,6 +127,20 @@ test("毎週のくり返しを作ると週の帯に点線で出て、押すと�
   await expect(availabilityCell(page, nextWeek.date, "夜")).toHaveAccessibleName(/ くり返しのここ暇 19:00〜23:00/);
   await page.getByRole("button", { name: /^くり返し/ }).click();
   await expect(sheet(page, "くり返し").getByText(`${tomorrow.label}は外しています`)).toBeVisible();
+});
+
+test("マスを押したあとの「毎週この時間にする」で、その曜日・時間帯がくり返しになり、次の7日にも出る", async ({ loggedInPage: page }) => {
+  const tomorrow = tokyoDate(1);
+  const nextWeek = tokyoDate(8);
+  await addAvailability(page, tomorrow.date, "夕方");
+  const band = page.getByTestId("result-band");
+  await expect(band).toContainText(`${tomorrow.label} 夕方をここ暇にしました`);
+  await band.getByRole("button", { name: "毎週この時間にする" }).click();
+  await expect(band).toContainText(`毎週${WEEKDAYS[tomorrow.weekday]}曜 夕方をここ暇にしました`);
+  // その日の手動の枠はくり返しに置き換わる（同じマスに2つ並べない）
+  await expect(availabilityCell(page, tomorrow.date, "夕方")).toHaveAccessibleName(/ くり返しのここ暇 16:00〜19:00。押すとこの日だけ外す$/);
+  await page.getByRole("button", { name: "次の7日 ›" }).click();
+  await expect(availabilityCell(page, nextWeek.date, "夕方")).toHaveAccessibleName(/ くり返しのここ暇 16:00〜19:00/);
 });
 
 // T-41 学生向けの時間帯プリセット（docs/specs/T-41-student-presets.md「E2Eテスト」）
@@ -171,4 +191,42 @@ test("ここ暇を入れて「画像でシェア」→「横長（X）」→「�
   const png = Buffer.concat(chunks);
   expect(png.subarray(1, 4).toString("ascii")).toBe("PNG");
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+});
+
+// T-111 自分のここ暇が0件のときの「みんな」の1行（docs/specs/T-111-zero-availability-nudge.md「E2Eテスト」）
+const zeroNudge = (page: Page) => page.getByRole("region", { name: "今週のここ暇" });
+/** 自分のここ暇の一覧を読み終わるのを待つ（1行が出ないことを確かめる前に） */
+const mineLoaded = (page: Page) => page.waitForResponse((r) => r.url().includes("/api/v1/availabilities?") && r.ok());
+
+test("新しい人の「みんな」に、今週のここ暇が0件の1行が出て、閉じると消え、開き直しても出ない（T-111）", async ({ loggedInPage: page }) => {
+  await page.goto("/");
+  await expect(zeroNudge(page).getByText("今週のあなたのここ暇は0件")).toBeVisible();
+  await zeroNudge(page).getByRole("button", { name: "ここ暇の案内を閉じる" }).click();
+  await expect(zeroNudge(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "みんな", level: 1 })).toBeFocused();
+
+  // 開き直しても出ない（閉じた時刻はこの端末に残る）
+  const loaded = mineLoaded(page);
+  await page.reload();
+  await loaded;
+  await expect(page.getByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
+  await expect(zeroNudge(page)).toHaveCount(0);
+});
+
+test("「入れる」でここ暇タブが開き、ここ暇を入れて「みんな」に戻ると1行は出ない（T-111）", async ({ loggedInPage: page }) => {
+  const tomorrow = tokyoDate(1);
+  await page.goto("/");
+  await zeroNudge(page).getByRole("link", { name: "ここ暇を入れる" }).click();
+  await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/availability$/);
+  const cell = availabilityCell(page, tomorrow.date, "夜");
+  await expect(cell).toBeEnabled();
+  await cell.click();
+  await expect(page.getByText(`${tomorrow.label} 夜をここ暇にしました`)).toBeVisible();
+
+  const loaded = mineLoaded(page);
+  await page.goto("/");
+  await loaded;
+  await expect(page.getByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
+  await expect(zeroNudge(page)).toHaveCount(0);
 });

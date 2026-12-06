@@ -1,6 +1,6 @@
 import type { SignupSrc } from "../../analytics/domain/signupSrc";
 import { RETENTION, RETENTION_UNIT_MS } from "@kokohima/shared";
-import { and, eq, exists, gt, inArray, isNull, lte, ne, or } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
 import { countSignup } from "../../analytics/application/counts";
 import type { SignupRoute } from "../../analytics/domain/landingSource";
@@ -328,12 +328,13 @@ export async function isSessionActive(db: Db, viewer: { userId: string; sessionI
 
 export async function findMe(db: Db, viewerId: string) {
   const row = await db
-    .select({ id: users.id, displayName: users.displayName, avatarId: users.avatarId })
+    // メールアドレスそのものは読まず、あるかどうかだけを読む（docs/specs/T-103-notify-reach-notice.md「1.」）
+    .select({ id: users.id, displayName: users.displayName, avatarId: users.avatarId, hasEmail: sql<number>`${users.email} IS NOT NULL` })
     .from(users)
     // 退会した人（T-16）は404
     .where(and(eq(users.id, viewerId), isNull(users.withdrawnAt)))
     .get();
-  return row ?? null;
+  return row ? { id: row.id, displayName: row.displayName, avatarId: row.avatarId, receivesEmail: row.hasEmail === 1 } : null;
 }
 
 
@@ -519,10 +520,14 @@ export const PERSONAL_OUTBOX_TYPES = [
   "CalendarConnected",
   "CalendarReauthRequired",
   "AvailabilityCancelledByCalendar",
+  // 会う前日・当日の知らせ（受け取り手の ID で消す。まだ届けていなければ届かない。T-110）
+  "MeetupReminderDue",
   // 問い合わせ（内容が入る。処理済み・未処理とも消し、まだ届けていなければ届かない。T-24「振る舞い 5.」）
   "ContactMessageSubmitted",
   // 通報（通報した人の ID で消す。まだ届けていなければ届かない。T-33「振る舞い 6.」）
   "UserReported",
+  // 朝のまとめ（本人の ID と日付。まだ送っていなければ届かない。T-105）
+  "MorningDigestDue",
 ] as const satisfies readonly OutboxType[];
 
 /**

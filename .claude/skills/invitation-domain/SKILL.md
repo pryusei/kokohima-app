@@ -21,6 +21,7 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 決める／見送る（この時間なら） | Decide（accept）/ Skip | 「この時間なら」への送信者の決定（docs/specs/T-04-direct-invite.md） |
 | 決める | Decide | 募集の締め |
 | 応じる／応じるのをやめる | Respond / Withdraw | 募集の宛先の人の操作。断る操作はない |
+| 締め切り（「決めるなら 12/6（日） 16:00 まで」「募集は … まで」） | expiresAt（募集の） | 募集の期限。閲覧者から見て open のときだけ、募集の詳細とカードに出す（docs/specs/T-108-broadcast-deadline.md） |
 | 締め切りました | （画面の状態 closed） | 宛先の人に、決まったか期限切れかを区別させずに出す |
 | 決まった（決まった予定） | Meetup | 会うことが決まった予定 |
 | やっぱり難しい | MeetupCancel ／ MeetupLeave | 成立後の定型キャンセル。募集の予定では押した人だけが抜ける（MeetupLeave） |
@@ -114,6 +115,7 @@ decided →（募集者が退会：期限前なら、同じく期限を今にす
 | （期限切れ） | 保存せず読むときに決める。通知しないのでイベントは作らない |
 | MeetupLeft | 募集の予定から1人が抜けた。前に「ここ暇」カレンダーに書いた予定を、抜けた人のカレンダーから消す（T-59。残りの人のタイトルは直さない）。残った参加者に通知（T-07。鳴らさない。T-35） |
 | MeetupCancelled | 前に「ここ暇」カレンダーに書いた予定を削除（T-59）、押した人を除く参加者に定型文で通知（T-07。鳴らさない。T-35） |
+| MeetupReminderDue | 会う前日・当日の知らせ（T-110）。毎分の定期処理が、知らせる時刻（夜の予定は当日9時、朝・昼は前の日20時）を過ぎた confirmed の予定の、抜けていない参加者ごとに書く。予定の印（`reminder_handled_at`）で1つの予定に1回だけ。取り消した・抜けた予定には作らない（T-07） |
 | UserWithdrew | 退会の後始末（T-16）。これからの予定は本人の「やっぱり難しい」、受けた pending は「今回は難しい」、送った pending と期限前の募集（open・decided）は退会による打ち切り、送った counter_proposed は skipped、書いた内容を消す。相手への知らせは MeetupCancelled・MeetupLeft・DirectInviteDeclined で行う |
 | ContactMessageSubmitted | 問い合わせを受け付けた。Slack の問い合わせのチャンネルに届ける（T-24。Queue のメッセージは受付番号だけ） |
 | UserReported | 通報を受け付けた。同じ Slack のチャンネルに届ける（T-33。Queue のメッセージは受付番号だけ。通報された人には何も送らない） |

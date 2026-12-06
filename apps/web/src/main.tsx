@@ -8,10 +8,12 @@ import { AuthProvider } from "./auth/AuthProvider";
 import { startInstallListener } from "./install/install";
 import { startAppShell } from "./native/startAppShell";
 import { registerServiceWorker } from "./notifications/push";
+import { startPushOpenListener } from "./notifications/pushOpen";
 import { createQueryClient } from "./queryClient";
 import "./index.css";
 
 registerServiceWorker();
+startPushOpenListener();
 startInstallListener();
 startAppShell();
 

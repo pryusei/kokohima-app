@@ -121,7 +121,7 @@ describe("「みんな」の上の行（T-99）", () => {
     expect(within(tab).getByTestId("tab-dot-誘い")).toBeInTheDocument();
   });
 
-  it("届いた誘いが2件以上：件数の1行にして、誘いタブの「受信」へ", async () => {
+  it("届いた誘いが2件以上：件数の1行にして、誘いタブの「届いた」へ", async () => {
     open("/", { received: [invite(1), invite(2, { counterpart: person(2, "はる") })] });
     renderApp();
     const link = within(await todo()).getByRole("link", { name: /誘いが2件届いています/ });
