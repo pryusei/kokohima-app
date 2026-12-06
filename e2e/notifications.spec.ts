@@ -179,6 +179,9 @@ test("メールのない人（LINE）の「みんな」に、この端末に知�
   await page.getByRole("link", { name: "LINEでログイン" }).click();
   await page.getByLabel("表示名").fill(uniqueName("L"));
   await page.getByRole("button", { name: "これで始める" }).click();
+  // 名前を決めた直後は最初の一歩（docs/specs/T-93-first-step.md）。「みんな」へ進む
+  await expect(page.getByRole("heading", { name: /さん、ようこそ$/, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "「みんな」へ" }).click();
   await expect(page.getByRole("heading", { name: "みんな" })).toBeVisible();
   const notice = page.getByRole("region", { name: "知らせの届き方" });
   await expect(notice.getByText("この端末には、誘いの知らせが届きません")).toBeVisible();
@@ -189,13 +192,13 @@ test("メールのない人（LINE）の「みんな」に、この端末に知�
 
   // 開き直しても出ない（閉じた時刻はこの端末に残る）
   await page.reload();
-  await expect(page.getByText("まだ友達はいません")).toBeVisible();
+  await expect(page.getByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
   await expect(notice).toHaveCount(0);
 
   // メールのある人（テスト用ログイン）には出ない
   const a = await newUser(browser, "A");
   await a.page.goto("/");
-  await expect(a.page.getByText("まだ友達はいません")).toBeVisible();
+  await expect(a.page.getByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
   await expect(a.page.getByRole("region", { name: "知らせの届き方" })).toHaveCount(0);
   await a.context.close();
 });
