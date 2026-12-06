@@ -110,8 +110,11 @@ async function pushPlaintext(ctx: Ctx, n: repo.NotificationRow, mode: LockScreen
   return encode("hidden");
 }
 
+/** ログに出す種類：お知らせの種類か、朝のまとめ（docs/specs/T-105-morning-digest.md） */
+export type PushLogKind = NotificationKind | "morning_digest";
+
 /** 購読の鍵を読み、中身を暗号化する。鍵がない・読めないときは null（本文なしで送る） */
-async function encryptFor(ctx: Ctx, sub: repo.SubscriptionRow, plaintext: Uint8Array | null, kind: NotificationKind) {
+async function encryptFor(ctx: Ctx, sub: repo.SubscriptionRow, plaintext: Uint8Array | null, kind: PushLogKind) {
   if (!plaintext || !sub.keys_enc) return null;
   try {
     const raw = JSON.parse(await decryptSecret(sub.keys_enc, ctx.env.NOTIFICATION_KEYS, pushKeysAad(sub.user_id))) as {
@@ -125,8 +128,13 @@ async function encryptFor(ctx: Ctx, sub: repo.SubscriptionRow, plaintext: Uint8A
   }
 }
 
-/** 使える購読すべてに送る。1つでも送れたら sent。1つも使えなければ none_usable。一時的な失敗は投げる */
-async function pushToAll(ctx: Ctx, userId: string, kind: NotificationKind, plaintext: Uint8Array | null): Promise<SendOutcome> {
+/** 使える購読すべてに送る。1つでも送れたら sent。1つも使えなければ none_usable。一時的な失敗は投げる（朝のまとめ（T-105）も使う） */
+export async function pushToAll(
+  ctx: Ctx,
+  userId: string,
+  kind: PushLogKind,
+  plaintext: Uint8Array | null,
+): Promise<SendOutcome> {
   const now = ctx.deps.now();
   const subscriptions = await repo.subscriptionsOf(ctx.env.DB, userId);
   const active = await activeSessionIds(
