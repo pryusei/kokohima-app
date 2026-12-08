@@ -158,7 +158,7 @@ describe("4. すべての端末からログアウトの確認", () => {
     await userEvent.click(await screen.findByRole("button", { name: "すべての端末からログアウト" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "すべての端末からログアウト" }));
-    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
     expect(sent(calls)).toBe(1);
     expect(tokenStore.get()).toBeNull();
   });

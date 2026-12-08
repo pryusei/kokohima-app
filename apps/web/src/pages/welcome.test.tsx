@@ -117,7 +117,7 @@ describe("名前の画面（招待を経由しないとき）", () => {
     });
     renderApp();
     await userEvent.click(await screen.findByRole("button", { name: "ログアウト" }));
-    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
   });
 
   it("GET /me が読めなければ、名前の画面で止めずにいつもの画面を出す", async () => {

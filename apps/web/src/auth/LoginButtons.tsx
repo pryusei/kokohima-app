@@ -1,10 +1,12 @@
+import type { ReactNode } from "react";
 import { isAppShell } from "../native/shell";
 import { buttonClass } from "../ui/Button";
 import { AppleLogo, GoogleLogo } from "./ProviderLogos";
 import { Reassurance } from "./Reassurance";
 
-// ログインのボタン（docs/specs/T-32-line-login.md「6. 画面」）。ログインの画面と招待の受け口で同じ並びにする。
+// ログインのボタン（docs/specs/T-32-line-login.md「6. 画面」、docs/specs/T-117-login-wording.md）。ログインの画面と招待の受け口で同じ並びにする。
 // LINE を最初に置く（招待は LINE で届き、LINE の中のブラウザでも外に出ずにログインできるため）。Google は残す
+// 初めての人も登録済みの人も同じボタンなので、文言は「〜ではじめる」にする
 
 export type LoginProvider = "line" | "google" | "apple";
 
@@ -13,6 +15,20 @@ export const loginStartUrl = (provider: LoginProvider, returnTo: string) =>
 
 /** iOS のアプリでログインできるようになるまで（T-73）の、ボタンの代わりの一文（docs/specs/T-72-ios-app.md 決めたこと9） */
 export const APP_LOGIN_PENDING = "アプリでのログインは、次の更新で使えるようになります";
+
+/**
+ * 各ボタンの下の、受け取るものの一文（docs/specs/T-117-login-wording.md 決めたこと3）。
+ * 実際に求めている scope と一致させる（apps/api/src/identity/infra/oidc.ts）：
+ * LINE は openid だけ（bot_prompt なし）、Google は openid と email、Apple は email
+ */
+export const PROVIDER_NOTES = {
+  line: "LINEから受け取るのは、ログイン用のIDだけ。友だちリスト・名前・アイコンは受け取らず、公式アカウントの友だち追加もありません。",
+  google: "Googleから受け取るのは、ログイン用のIDとメールアドレスだけ。カレンダーの権限はここでは求めません。",
+  apple: "Appleから受け取るのは、ログイン用のIDとメールアドレスだけ。",
+} as const satisfies Record<LoginProvider, string>;
+
+/** 誰に見えるかの一文（F-07。ここ暇は友達にだけ見え、友達ごとに見せない相手も選べる） */
+export const VISIBILITY_NOTE = "あなたのここ暇（暇な時間）は、ここ暇でつながった友達にだけ見えます。";
 
 export function LoginButtons({ returnTo }: { returnTo: string }) {
   if (isAppShell()) {
@@ -23,34 +39,42 @@ export function LoginButtons({ returnTo }: { returnTo: string }) {
     );
   }
   return (
-    <div className="flex flex-col gap-2">
-      {/* ボタンの上に安心の3つ（docs/specs/T-95-login-reassurance.md 決めたこと1）。ログインの画面と、招待・グループ・誘いのリンクの受け口で同じ */}
-      <div className="pb-1">
-        <Reassurance />
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
+        {/* LINE の決まりの色（緑の地に白の太字）。トークンは index.css の brand-line。色は variant だけで決め、クラスを重ねない */}
+        <ProviderButton note={PROVIDER_NOTES.line}>
+          <a data-provider="line-login" className={buttonClass("line", { block: true })} href={loginStartUrl("line", returnTo)}>
+            LINEではじめる
+          </a>
+        </ProviderButton>
+        <ProviderButton note={PROVIDER_NOTES.google}>
+          <a className={buttonClass("google", { block: true })} href={loginStartUrl("google", returnTo)}>
+            <GoogleLogo />
+            Googleではじめる
+          </a>
+        </ProviderButton>
+        {/* Sign in with Apple は VITE_APPLE_LOGIN_ENABLED が "1" のときだけ（T-12）。本番のビルドでは文字列ごと落ちる */}
+        {import.meta.env.VITE_APPLE_LOGIN_ENABLED === "1" && (
+          <ProviderButton note={PROVIDER_NOTES.apple}>
+            <a data-provider="apple-login" className={buttonClass("apple", { block: true })} href={loginStartUrl("apple", returnTo)}>
+              <AppleLogo />
+              Appleではじめる
+            </a>
+          </ProviderButton>
+        )}
       </div>
-      {/* LINE の決まりの色（緑の地に白の太字）。トークンは index.css の brand-line。色は variant だけで決め、クラスを重ねない */}
-      <a
-        data-provider="line-login"
-        className={buttonClass("line", { block: true })}
-        href={loginStartUrl("line", returnTo)}
-      >
-        LINEでログイン
-      </a>
-      <a className={buttonClass("google", { block: true })} href={loginStartUrl("google", returnTo)}>
-        <GoogleLogo />
-        Googleでログイン
-      </a>
-      {/* Sign in with Apple は VITE_APPLE_LOGIN_ENABLED が "1" のときだけ（T-12）。本番のビルドでは文字列ごと落ちる */}
-      {import.meta.env.VITE_APPLE_LOGIN_ENABLED === "1" && (
-        <a
-          data-provider="apple-login"
-          className={buttonClass("apple", { block: true })}
-          href={loginStartUrl("apple", returnTo)}
-        >
-          <AppleLogo />
-          Appleでログイン
-        </a>
-      )}
+      <p className="text-s text-ink-muted">{VISIBILITY_NOTE}</p>
+      {/* ボタンの下にチェック付きの文で安心の3つ（T-95、T-117 決めたこと4）。ログインの画面と、招待・グループ・誘いのリンクの受け口で同じ */}
+      <Reassurance />
+    </div>
+  );
+}
+
+function ProviderButton({ note, children }: { note: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      {children}
+      <p className="text-xs text-ink-muted">{note}</p>
     </div>
   );
 }

@@ -1,15 +1,25 @@
-// ログインの前に出す安心の3つ（docs/specs/T-95-login-reassurance.md）。
-// 紹介のページの安心の札（T-91）と同じ考え。招待から来た人は紹介のページを通らないので、ログインのボタンの上とゲストページにも出す
+// ログインの前に出す安心の3つ（docs/specs/T-95-login-reassurance.md、docs/specs/T-117-login-wording.md 決めたこと4）。
+// 押せる札に見えないよう、ピルではなくチェック付きの文の行にする。ログインのボタンの下と、招待のゲストページの「友達になる」の下に出す
 
-/** 文言は事実に合わせる：料金はかからない／ログインで SNS に投稿しない／予定の中身（タイトル・場所・参加者）は取得も保存もしない */
-export const REASSURANCE = ["無料", "勝手に投稿されません", "予定の中身は見ません"] as const;
+/**
+ * 文言は事実に合わせる：料金はかからない／ログインで SNS に投稿しない／
+ * カレンダーの権限はログインでは求めない（連携は任意で、ログインのあと設定から。T-06）
+ */
+export const REASSURANCE = [
+  "料金はかかりません",
+  "勝手に投稿されません",
+  "カレンダーの連携は任意です（ログインでは求めません）",
+] as const;
 
 export function Reassurance() {
   return (
-    <ul aria-label="ここ暇について" className="flex flex-wrap gap-2">
+    <ul aria-label="ここ暇について" className="flex flex-col gap-1 text-s text-ink-muted">
       {REASSURANCE.map((text) => (
-        <li key={text} className="rounded-full border border-lamp-line bg-lamp-soft px-3 py-1 text-s font-bold text-ink">
-          {text}
+        <li key={text} className="flex items-start gap-2">
+          <span aria-hidden="true" className="font-bold text-meet-ink">
+            ✓
+          </span>
+          <span>{text}</span>
         </li>
       ))}
     </ul>

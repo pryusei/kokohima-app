@@ -90,9 +90,9 @@ describe("ログインの前", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "今回は難しい" }));
     expect(screen.getByText("返事をするにはログインしてください")).toBeVisible();
-    const logins = screen.getAllByRole("link", { name: /でログイン/ });
-    expect(logins[0]).toHaveAccessibleName("LINEでログイン");
-    expect(screen.getByRole("link", { name: "Googleでログイン" })).toHaveAttribute(
+    const logins = screen.getAllByRole("link", { name: /ではじめる/ });
+    expect(logins[0]).toHaveAccessibleName("LINEではじめる");
+    expect(screen.getByRole("link", { name: "Googleではじめる" })).toHaveAttribute(
       "href",
       `/api/v1/auth/google/start?returnTo=${encodeURIComponent("/kokodou?reply=decline")}`,
     );
