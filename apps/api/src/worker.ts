@@ -79,11 +79,13 @@ async function fetchHome(
   ctx: ExecutionContext,
 ): Promise<Response> {
   const landing = !hasRefreshCookie(request);
+  // 引き継ぐ来た元があるときは、アセットを条件なしで取る（304 だと、リンクの書き換えも Cookie を置くこともできない。決めたこと2の4）
+  const carried = landing ? signupSrcToCarry(request) : null;
   let target = request;
   if (landing) {
     const url = new URL(request.url);
     url.pathname = LANDING_PATH;
-    target = new Request(url, request);
+    target = new Request(url, carried ? unconditional(request) : request);
   }
   const res = withPageHeaders("/", await assets.fetch(target));
   res.headers.append("Vary", "Cookie");
@@ -91,28 +93,43 @@ async function fetchHome(
     countPageView("landing", request, count, ctx);
     // 登録の来た元を、ログインをはさんでも失わないよう、短い Cookie に載せる（決めた種類の `?src=` だけ。
     // すでに来た元の Cookie があれば上書きしない＝ファーストタッチ。docs/specs/T-92-signup-src-first-friend.md 決めたこと2）
-    const carried = setSignupSrcCookie(request, res);
+    setSignupSrcCookie(request, res);
     // アプリ内ブラウザから外のブラウザで開き直しても来た元が残るよう、ログインのリンクにも載せる（決めたこと2の4。Issue #409）
     if (carried) return withSignupSrcOnLoginLinks(res, carried);
   }
   return res;
 }
 
-/**
- * 来た元の Cookie を置き（決めた種類の `?src=` があり、決めた種類の Cookie がまだないときだけ）、引き継ぐ来た元を返す。
- * 引き継ぐのは、すでにある Cookie の値（ファーストタッチ）か、なければ `?src=` の値。どちらもなければ null
- */
-function setSignupSrcCookie(request: Request, res: Response): SignupSrc | null {
-  const existing = signupSrcFromCookieHeader(request.headers.get("Cookie"));
-  if (existing) return existing;
-  const src = signupSrcFromUrl(new URL(request.url));
+/** 引き継ぐ来た元：決めた種類の来た元の Cookie があればその値（ファーストタッチ）、なければ決めた種類の `?src=`。どちらもなければ null */
+function signupSrcToCarry(request: Request): SignupSrc | null {
+  return signupSrcFromCookieHeader(request.headers.get("Cookie")) ?? signupSrcFromUrl(new URL(request.url));
+}
+
+/** 来た元の Cookie を新しく置くか（決めた種類の `?src=` があり、決めた種類の来た元の Cookie がまだない） */
+function needsSignupSrcCookie(request: Request): boolean {
+  return signupSrcFromCookieHeader(request.headers.get("Cookie")) === null && signupSrcFromUrl(new URL(request.url)) !== null;
+}
+
+/** 条件付きの見出し（If-None-Match・If-Modified-Since）を外した要求。アセットが 304 を返さず、いつも本文を返すように */
+function unconditional(request: Request): Request {
+  const headers = new Headers(request.headers);
+  headers.delete("If-None-Match");
+  headers.delete("If-Modified-Since");
+  return new Request(request, { headers });
+}
+
+/** 来た元の Cookie を置く（決めた種類の `?src=` があり、決めた種類の Cookie がまだないときだけ。上書きしない） */
+function setSignupSrcCookie(request: Request, res: Response): void {
+  const src = needsSignupSrcCookie(request) ? signupSrcFromUrl(new URL(request.url)) : null;
   if (src) res.headers.append("Set-Cookie", signupSrcSetCookie(src));
-  return src;
 }
 
 /** 紹介のページの `/login` へのリンクに `src=<来た元>` を足す（紹介のページは JavaScript なしのまま。T-44） */
 function withSignupSrcOnLoginLinks(res: Response, src: SignupSrc): Response {
   if (!(res.headers.get("Content-Type") ?? "").includes("text/html")) return res;
+  // 書き換えた本文は元のアセットと違うので、元の ETag・Last-Modified を使わない（次の再検証で書き換える前の本文を使わせない）
+  res.headers.delete("ETag");
+  res.headers.delete("Last-Modified");
   return new HTMLRewriter()
     .on('a[href^="/login"]', {
       element(el) {
@@ -128,9 +145,13 @@ function withSignupSrcOnLoginLinks(res: Response, src: SignupSrc): Response {
  * アプリ内ブラウザから外のブラウザで開き直したときは、紹介のページで置いた Cookie がないので、URL の来た元から置き直す（決めたこと2の4。Issue #409）
  */
 function withLoginSignupSrc(res: Response, request: Request): Response {
-  if (request.method === "GET" && res.status === 200 && !hasRefreshCookie(request)) setSignupSrcCookie(request, res);
+  if (res.status === 200 && loginNeedsSignupSrcCookie(request)) setSignupSrcCookie(request, res);
   return res;
 }
+
+/** ログインの画面で来た元の Cookie を置く要求か（ログインしていない人の GET で、置く来た元があり、まだ置いていない） */
+const loginNeedsSignupSrcCookie = (request: Request) =>
+  request.method === "GET" && !hasRefreshCookie(request) && needsSignupSrcCookie(request);
 
 /** ガチャのページを 200 で返したときだけ、page='gacha' で数える（ない番号のリダイレクトは数えない。T-83 決めたこと9・T-86 決めたこと8） */
 function countGacha(res: Response, request: Request, count: CountDeps, ctx: ExecutionContext): Response {
@@ -204,7 +225,9 @@ export async function routeRequest(
   if (isGachaResultPath(pathname)) return countGacha(withPageHeaders(pathname, await fetchGachaResult(request, env.ASSETS)), request, count, ctx);
   if (pathname === GACHA_TOP_PATH) return countGacha(withPageHeaders(pathname, await env.ASSETS.fetch(request)), request, count, ctx);
   if (pathname === LOGIN_PATH) {
-    const page = withLoginSignupSrc(withPageHeaders(pathname, await env.ASSETS.fetch(spaRequest(request))), request);
+    // 来た元の Cookie を置くときは、アセットを条件なしで取る（304 だと Cookie を置けない。決めたこと2の4）
+    const target = spaRequest(loginNeedsSignupSrcCookie(request) ? unconditional(request) : request);
+    const page = withLoginSignupSrc(withPageHeaders(pathname, await env.ASSETS.fetch(target)), request);
     return countLoginView(page, request, count, ctx);
   }
   // SPA の経路は index.html。ほかは静的なファイルか、なければ 404 のページ（ソフト404にしない。docs/specs/T-87-seo-basics.md 決めたこと3）

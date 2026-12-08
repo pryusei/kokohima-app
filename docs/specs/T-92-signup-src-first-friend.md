@@ -17,6 +17,7 @@
       - Worker は、紹介のページを返すとき、引き継ぐ来た元（決めた種類の `__Host-kh_src` があればその値＝ファーストタッチ、なければ決めた種類の `?src=`）があれば、本文の `/login` へのリンク（`a[href^="/login"]`）に `src=<種類>` を足す（`HTMLRewriter`。紹介のページは JavaScript なしのまま。ほかのリンクは変えない）。どちらもなければ、リンクを変えない（推測で埋めない）。
       - Worker は、ログインの画面（`/login`）を GET の 200 で返すとき、ログインしていない人で、`?src=` が決めた種類で、決めた種類の `__Host-kh_src` がまだなければ、1. と同じ Cookie を置く（上書きしない）。ログインのボタン（`/auth/{provider}/start`）は今のとおり Cookie から読む。
       - 置く値・Cookie の形・時間は 1. と同じ（決めた種類の名前だけ）。ログインの画面を開いた数（T-85 の `login_view`）の数え方は変えない。
+      - **ブラウザの再検証でも省かない。** 静的アセットは `If-None-Match` が合うと 304 を返し、304 では本文の書き換えも Cookie を置くこともできない。そのため、紹介のページは引き継ぐ来た元があるとき、ログインの画面は来た元の Cookie を置くとき、アセットを条件なし（`If-None-Match`・`If-Modified-Since` を外す）で取り、200 を返す。書き換えた紹介のページには、元のアセットの `ETag`・`Last-Modified` を付けない（次の再検証で書き換える前の本文を使わせない）。引き継ぐ来た元がない要求・Cookie を置かない要求は、今のとおり再検証を通す（304 のまま）。
 3. **ファーストタッチ。** 既存の利用者・既存のログインには上書きしない。同時の初回ログインでは、先に作られた行の値が残る。
 4. **データ：** マイグレーション `0029_signup_src_first_friend.sql`。`users.signup_src TEXT`・`oauth_transactions.signup_src TEXT`・`users.first_friend_at INTEGER`（どれも NULL を許す）。既存の行の `signup_src` は NULL のまま。
 5. **初めて友達ができた時刻（C2）。** 招待・グループ・誘いのリンクが共通で使う「友達になる文」（`social/infra/repository.ts` の `friendshipEstablishStatements`）の最後に、`users.first_friend_at` を「まだ入っていない人にだけ」入れる文を足す（両方向の友達の行があるときだけ。同じ batch なので、2人に同じ時刻が入る）。解除・ブロックのあとも、もう一度友達になっても変えない。マイグレーションで、今ある友達の行の一番古い時刻から埋める（解除・ブロックで消えた友達は分からないので、計測はリリースの日から数える）。
@@ -51,7 +52,7 @@ GROUP BY day, src ORDER BY day, src;
 - [x] 来た元の読み方（決めた種類だけ・大文字や空は NULL）、Cookie の形と読み方（`analytics/domain/signupSrcKpi.test.ts`）
 - [x] KPI の判定：日本時間の日付をまたぐ、168時間の直前・ちょうど、窓が閉じる前後（pending）、人ごとに1回、未分類、退会を除く（同上）
 - [x] 紹介のページで Cookie を置く・置かない（知らない値・Referer だけ・すでにある・ログインしている・ほかの経路）（`test/signupSrcCookie.test.ts`）
-- [x] 決めたこと2の4：ログインのリンクにだけ `src` を足す（`from` は残す・ほかのリンクと外のサイトは変えない）（`analytics/domain/signupSrcKpi.test.ts`）。紹介のページのログインのリンクに載る値（`?src=`・Cookie の値が先・どちらもなければ変えない・知らない値は変えない）、ログインの画面の `?src=` で Cookie を置く・置かない（未指定・知らない値・すでにある・ログインしている・HEAD）（`test/signupSrcCookie.test.ts`）。外のブラウザで開き直した流れで `/login?src=youtube` から登録すると `signup_src` に入る（`identity/signupSrc.test.ts`）
+- [x] 決めたこと2の4：ログインのリンクにだけ `src` を足す（`from` は残す・ほかのリンクと外のサイトは変えない）（`analytics/domain/signupSrcKpi.test.ts`）。紹介のページのログインのリンクに載る値（`?src=`・Cookie の値が先・どちらもなければ変えない・知らない値は変えない）、ログインの画面の `?src=` で Cookie を置く・置かない（未指定・知らない値・すでにある・ログインしている・HEAD）（`test/signupSrcCookie.test.ts`）。外のブラウザで開き直した流れで `/login?src=youtube` から登録すると `signup_src` に入る（`identity/signupSrc.test.ts`）。再検証（`If-None-Match` 付き）：紹介のページは `?src=` でも Cookie の来た元だけでも、条件なしで取って書き換えた 200 を返し、`ETag`・`Last-Modified` を付けない。ログインの画面は Cookie が切れたあとの `?src=` で、条件なしで取って Cookie を置き直す。引き継ぐ来た元がない・Cookie を置かない要求は 304 のまま（`test/signupSrcCookie.test.ts`）
 - [x] ログインの引き継ぎ：Google・LINE（GET）と Apple（POST）で1回だけ入る、未指定・不正は NULL、既存の利用者に上書きしない、期限切れ、同時の初回ログイン（`identity/signupSrc.test.ts`）
 - [x] 初めて友達ができた時刻：招待で2人に入る、2人めの友達・解除・もう一度友達でも変わらない、共通の文の条件（グループ・誘いのリンクの形）、退会で消す（`social/firstFriend.test.ts`）
 - [x] プライバシー ポリシーの文（`apps/web/src/pages/legal.test.tsx`）
@@ -69,3 +70,4 @@ GROUP BY day, src ORDER BY day, src;
 | 2026-12-05 | 決めたこと8に、保存期間（T-17 の表・`retention.ts`）と紹介のページの扱いを足した | 実装PRのレビュー |
 | 2026-12-05 | 「読み方」に、R3 の SQL の正（T-100・手順書）を書いた | T-100（Issue #347） |
 | 2026-12-08 | 決めたこと2の4（アプリ内ブラウザから外のブラウザで開き直しても来た元を失わない：紹介のページのログインのリンクと、ログインの画面の URL に載せる）を足した。テスト計画を足した | Issue #409（本番で `signup_src` が1件も入っていない） |
+| 2026-12-08 | 決めたこと2の4に、ブラウザの再検証（304）でもリンクの書き換えと Cookie を省かないこと（条件なしでアセットを取る・書き換えた本文に元の ETag を付けない）を足した。テスト計画を足した | PR #412 の Codex のレビュー（指摘1） |

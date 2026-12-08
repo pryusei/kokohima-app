@@ -14,24 +14,36 @@ const LANDING_HTML =
 
 const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined, props: {} } as unknown as ExecutionContext;
 
+/** 静的アセットの ETag（本物のアセットと同じく、If-None-Match が合えば 304 を返す） */
+const ASSET_ETAG = '"asset-v1"';
+
 function setup() {
   const api = new Hono<AppEnv>();
   api.all("*", (c) => c.json({ code: "not_found" }, 404));
   const app = { fetch: (req: Request, e: Bindings, x: ExecutionContext) => api.fetch(req, e, x) };
+  /** アセットに届いた要求の If-None-Match（届いた順） */
+  const conditional: (string | null)[] = [];
+  const page = (body: string) =>
+    new Response(body, { headers: { "Content-Type": "text/html; charset=utf-8", ETag: ASSET_ETAG, "Last-Modified": "Fri, 05 Dec 2026 00:00:00 GMT" } });
   const assets = {
     fetch: async (input: RequestInfo) => {
-      const path = new URL(new Request(input).url).pathname;
-      if (path === "/landing") return new Response(LANDING_HTML, { headers: { "Content-Type": "text/html; charset=utf-8" } });
-      if (path === "/" || path === "/gacha") return new Response("<!doctype html><div id=root></div>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
+      const req = new Request(input);
+      const path = new URL(req.url).pathname;
+      conditional.push(req.headers.get("If-None-Match"));
+      const known = path === "/landing" || path === "/" || path === "/gacha";
+      if (known && req.headers.get("If-None-Match") === ASSET_ETAG) return new Response(null, { status: 304, headers: { ETag: ASSET_ETAG } });
+      if (path === "/landing") return page(LANDING_HTML);
+      if (known) return page("<!doctype html><div id=root></div>");
       return new Response(null, { status: 404 });
     },
   } as unknown as Fetcher;
   const bindings = { ...env, ASSETS: assets } as Bindings;
-  return (path: string, headers: Record<string, string> = {}, method = "GET") =>
+  const call = (path: string, headers: Record<string, string> = {}, method = "GET") =>
     routeRequest(app, new Request(`https://kokohima.app${path}`, { method, headers: { "User-Agent": "Mozilla/5.0 Safari", ...headers } }), bindings, ctx, {
       now: () => Date.parse("2026-12-05T03:00:00Z"),
       rateLimit: async () => true,
     });
+  return Object.assign(call, { conditional });
 }
 
 /** 本文の a の href を順に */
@@ -106,5 +118,63 @@ describe("アプリ内ブラウザから外のブラウザで開き直しても�
     expect(srcCookie(await call("/login?src=x", { Cookie: "__Host-kh_src=tiktok" }))).toBeNull();
     expect(srcCookie(await call("/login?src=x", { Cookie: "__Host-kh_rt=token" }))).toBeNull();
     expect(srcCookie(await call("/login?src=x", {}, "HEAD"))).toBeNull();
+  });
+});
+
+describe("ブラウザの再検証（If-None-Match）でも来た元を引き継ぐ（Issue #409 のレビュー）", () => {
+  const revalidate = { "If-None-Match": ASSET_ETAG, "If-Modified-Since": "Fri, 05 Dec 2026 00:00:00 GMT" };
+
+  it("紹介のページ：?src= があれば、条件なしでアセットを取り、Cookie を置いてリンクを書き換えた 200 を返す。書き換えた本文に元の ETag・Last-Modified を付けない", async () => {
+    const call = setup();
+    const res = await call("/?src=youtube", revalidate);
+    expect(res.status).toBe(200);
+    expect(call.conditional).toEqual([null]);
+    expect(srcCookie(res)).toMatch(/^__Host-kh_src=youtube;/);
+    expect((await hrefs(res))[0]).toBe("/login?from=lp_header&src=youtube");
+    expect(res.headers.get("ETag")).toBeNull();
+    expect(res.headers.get("Last-Modified")).toBeNull();
+  });
+
+  it("紹介のページ：Cookie の来た元だけ（URL に src なし・Cookie の時間内）でも、再検証で書き換え前の本文を使わせない", async () => {
+    const call = setup();
+    const res = await call("/", { ...revalidate, Cookie: "__Host-kh_src=tiktok" });
+    expect(res.status).toBe(200);
+    expect(call.conditional).toEqual([null]);
+    expect(srcCookie(res)).toBeNull();
+    expect((await hrefs(res))[1]).toBe("/login?from=lp_hero&src=tiktok");
+    expect(res.headers.get("ETag")).toBeNull();
+  });
+
+  it("紹介のページ：引き継ぐ来た元がなければ、今のとおり再検証を通す（304）", async () => {
+    const call = setup();
+    for (const path of ["/", "/?src=evil"]) {
+      const res = await call(path, revalidate);
+      expect(res.status, path).toBe(304);
+      expect(srcCookie(res), path).toBeNull();
+    }
+    expect(call.conditional).toEqual([ASSET_ETAG, ASSET_ETAG]);
+  });
+
+  it("ログインの画面：Cookie が切れたあとに /login?src= を再検証しても、条件なしで取り、Cookie を置き直す", async () => {
+    const call = setup();
+    const res = await call("/login?from=lp_hero&src=youtube", revalidate);
+    expect(res.status).toBe(200);
+    expect(call.conditional).toEqual([null]);
+    expect(srcCookie(res)).toBe("__Host-kh_src=youtube; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax");
+  });
+
+  it("ログインの画面：Cookie を置かない要求（Cookie がまだある・src なし・ログインしている）は、今のとおり再検証を通す（304）", async () => {
+    const call = setup();
+    const cases: [string, Record<string, string>][] = [
+      ["/login?src=youtube", { Cookie: "__Host-kh_src=youtube" }],
+      ["/login?from=lp_hero", {}],
+      ["/login?src=youtube", { Cookie: "__Host-kh_rt=token" }],
+    ];
+    for (const [path, headers] of cases) {
+      const res = await call(path, { ...revalidate, ...headers });
+      expect(res.status, path).toBe(304);
+      expect(srcCookie(res), path).toBeNull();
+    }
+    expect(call.conditional).toEqual([ASSET_ETAG, ASSET_ETAG, ASSET_ETAG]);
   });
 });
