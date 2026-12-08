@@ -44,16 +44,17 @@ describe("Apple のログインのボタン", () => {
         vi.stubEnv("VITE_APPLE_LOGIN_ENABLED", value);
         await open();
         expect(screen.queryByRole("link", { name: "Appleではじめる" })).toBeNull();
+        expect(screen.queryByText(/Appleから受け取る/)).toBeNull();
       });
     }
 
     it(`${name}の画面："1" なら出す`, async () => {
       vi.stubEnv("VITE_APPLE_LOGIN_ENABLED", "1");
       await open();
-      expect(screen.getByRole("link", { name: "Appleではじめる" })).toHaveAttribute(
-        "href",
-        expect.stringContaining("/api/v1/auth/apple/start"),
-      );
+      const apple = screen.getByRole("link", { name: "Appleではじめる" });
+      expect(apple).toHaveAttribute("href", expect.stringContaining("/api/v1/auth/apple/start"));
+      // ボタンのすぐ下に受け取るもの（docs/specs/T-117-login-wording.md 決めたこと3）
+      expect(apple.nextElementSibling).toHaveTextContent("Appleから受け取るのは、ログイン用のIDとメールアドレスだけ。");
     });
   }
 });

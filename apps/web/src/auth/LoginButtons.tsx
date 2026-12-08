@@ -19,13 +19,13 @@ export const APP_LOGIN_PENDING = "アプリでのログインは、次の更新�
 /**
  * 各ボタンの下の、受け取るものの一文（docs/specs/T-117-login-wording.md 決めたこと3）。
  * 実際に求めている scope と一致させる（apps/api/src/identity/infra/oidc.ts）：
- * LINE は openid だけ（bot_prompt なし）、Google は openid と email、Apple は email
+ * LINE は openid だけ（bot_prompt なし）、Google は openid と email。
+ * Apple の一文は、Apple を止めたビルドの JS に残らないよう、下のフラグの分岐の中に書く
  */
 export const PROVIDER_NOTES = {
   line: "LINEから受け取るのは、ログイン用のIDだけ。友だちリスト・名前・アイコンは受け取らず、公式アカウントの友だち追加もありません。",
   google: "Googleから受け取るのは、ログイン用のIDとメールアドレスだけ。カレンダーの権限はここでは求めません。",
-  apple: "Appleから受け取るのは、ログイン用のIDとメールアドレスだけ。",
-} as const satisfies Record<LoginProvider, string>;
+} as const;
 
 /** 誰に見えるかの一文（F-07。ここ暇は友達にだけ見え、友達ごとに見せない相手も選べる） */
 export const VISIBILITY_NOTE = "あなたのここ暇（暇な時間）は、ここ暇でつながった友達にだけ見えます。";
@@ -55,7 +55,7 @@ export function LoginButtons({ returnTo }: { returnTo: string }) {
         </ProviderButton>
         {/* Sign in with Apple は VITE_APPLE_LOGIN_ENABLED が "1" のときだけ（T-12）。本番のビルドでは文字列ごと落ちる */}
         {import.meta.env.VITE_APPLE_LOGIN_ENABLED === "1" && (
-          <ProviderButton note={PROVIDER_NOTES.apple}>
+          <ProviderButton note="Appleから受け取るのは、ログイン用のIDとメールアドレスだけ。">
             <a data-provider="apple-login" className={buttonClass("apple", { block: true })} href={loginStartUrl("apple", returnTo)}>
               <AppleLogo />
               Appleではじめる
