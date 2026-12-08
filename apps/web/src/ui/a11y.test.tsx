@@ -281,7 +281,7 @@ describe("画面の題（「4.」）", () => {
     window.history.replaceState(null, "", "/login");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
-    await screen.findByRole("link", { name: "Googleでログイン" });
+    await screen.findByRole("link", { name: "Googleではじめる" });
     expect(document.title).toBe("ログイン｜ここ暇");
   });
 

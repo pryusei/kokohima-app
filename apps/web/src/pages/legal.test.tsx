@@ -165,7 +165,7 @@ describe.each(pages)("$path", ({ path, title, section, sections, currentChanges 
     expect(document.title).toBe(`${title}｜ここ暇`);
     // 「戻る」でログインの画面へ（アプリの中から開いたので1つ前に戻る）
     await userEvent.click(screen.getByRole("button", { name: "戻る" }));
-    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
     expect(window.location.pathname).toBe("/login");
     expect(document.title).toBe("ログイン｜ここ暇");
   });
@@ -680,7 +680,7 @@ describe("リンクの置き場所", () => {
     mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
     renderApp();
     await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
-    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
     expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === CONSENT)).toBeVisible();
   });
 

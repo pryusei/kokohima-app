@@ -56,7 +56,7 @@ describe("招待リンクの受け口", () => {
     // ログインは「友達になる」を押してから、returnTo=/invite で始める（T-80）
     await userEvent.click(screen.getByRole("button", { name: "友達になる" }));
     expect(setItem).not.toHaveBeenCalled();
-    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Googleではじめる" })).toHaveAttribute(
       "href",
       "/api/v1/auth/google/start?returnTo=%2Finvite",
     );
@@ -159,7 +159,7 @@ describe("招待リンクの受け口", () => {
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       const { unmount } = renderApp();
       await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
-      expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+      expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
       unmount();
 
@@ -175,7 +175,7 @@ describe("招待リンクの受け口", () => {
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       renderApp();
       await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
-      expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+      expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
     });
   });
@@ -289,7 +289,7 @@ describe("招待リンクの受け口", () => {
     mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": json({}, 404) });
     renderApp();
     expect(await screen.findByText(/このリンクは使えません/)).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Googleでログイン" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Googleではじめる" })).toBeNull();
   });
 });
 

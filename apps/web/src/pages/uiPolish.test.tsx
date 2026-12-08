@@ -293,7 +293,7 @@ describe("U-12 行きたいの節", () => {
 describe("U-14 ログインのボタンのロゴ", () => {
   it("Google のボタンに「G」のロゴがあり、ボタンの名前は今のまま。地・枠・文字は決まりの色（google の variant）", () => {
     render(<LoginButtons returnTo="/" />);
-    const google = screen.getByRole("link", { name: "Googleでログイン" });
+    const google = screen.getByRole("link", { name: "Googleではじめる" });
     expect(google.className).toMatch(/\bbg-brand-google\b/);
     expect(google.className).toMatch(/\bborder-brand-google-line\b/);
     expect(google.className).toMatch(/\btext-on-brand-google\b/);
@@ -313,7 +313,7 @@ describe("U-14 ログインのボタンのロゴ", () => {
   it("Apple のボタン（有効なとき）にロゴがあり、文字と同じ色で描く", async () => {
     vi.stubEnv("VITE_APPLE_LOGIN_ENABLED", "1");
     render(<LoginButtons returnTo="/" />);
-    const apple = screen.getByRole("link", { name: "Appleでログイン" });
+    const apple = screen.getByRole("link", { name: "Appleではじめる" });
     expect(apple.querySelector('svg[data-logo="apple"]')).toHaveAttribute("fill", "currentColor");
     vi.unstubAllEnvs();
   });

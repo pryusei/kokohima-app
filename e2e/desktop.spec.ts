@@ -68,7 +68,7 @@ test("ログイン・プライバシー ポリシー・利用規約の画面は�
   ] as const) {
     await page.goto(path);
     if (title) await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
-    else await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    else await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "タブ" })).toHaveCount(0);
     await expectNoHorizontalScroll(page);
   }

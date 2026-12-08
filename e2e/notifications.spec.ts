@@ -179,7 +179,7 @@ test("メールのない人（LINE）の「みんな」に、この端末に知�
   browser,
 }) => {
   await page.goto("/login");
-  await page.getByRole("link", { name: "LINEでログイン" }).click();
+  await page.getByRole("link", { name: "LINEではじめる" }).click();
   await page.getByLabel("表示名").fill(uniqueName("L"));
   await page.getByRole("button", { name: "これで始める" }).click();
   // 名前を決めた直後は最初の一歩（docs/specs/T-93-first-step.md）。「みんな」へ進む

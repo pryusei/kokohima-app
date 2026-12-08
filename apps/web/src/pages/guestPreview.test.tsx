@@ -40,7 +40,7 @@ describe("招待リンク（/invite）・未ログイン", () => {
     expect(screen.getByText("友達になると、おたがいの「ここ暇」が見えて、気軽に誘えるようになります。")).toBeVisible();
     expect(screen.getByRole("button", { name: "友達になる" })).toBeVisible();
     expect(sample()).toBeVisible();
-    expect(screen.queryByRole("link", { name: /でログイン$/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /ではじめる$/ })).toBeNull();
     expect(screen.queryByText("友達になるには、ログインしてください。")).toBeNull();
     expect(screen.queryByText(CONSENT)).toBeNull();
     // 規約とポリシーへのリンクは、押す前から出る
@@ -53,8 +53,8 @@ describe("招待リンク（/invite）・未ログイン", () => {
     await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
     const lead = await screen.findByText("友達になるには、ログインしてください。");
     await waitFor(() => expect(lead).toHaveFocus());
-    const logins = screen.getAllByRole("link").filter((a) => /でログイン$/.test(a.textContent ?? ""));
-    expect(logins.map((a) => a.textContent)).toEqual(["LINEでログイン", "Googleでログイン"]);
+    const logins = screen.getAllByRole("link").filter((a) => /ではじめる$/.test(a.textContent ?? ""));
+    expect(logins.map((a) => a.textContent)).toEqual(["LINEではじめる", "Googleではじめる"]);
     expect(logins[0]).toHaveAttribute("href", "/api/v1/auth/line/start?returnTo=%2Finvite");
     expect(logins[1]).toHaveAttribute("href", "/api/v1/auth/google/start?returnTo=%2Finvite");
     expect(screen.getByText(CONSENT)).toBeVisible();
@@ -77,7 +77,7 @@ describe("招待リンク（/invite）・未ログイン", () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     openAsGuest();
     await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
-    expect(await screen.findByRole("link", { name: "LINEでログイン" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "LINEではじめる" })).toBeVisible();
     expect(setItem).not.toHaveBeenCalled();
     expect(window.localStorage.length).toBe(0);
     expect(window.sessionStorage.length).toBe(0);
@@ -86,7 +86,7 @@ describe("招待リンク（/invite）・未ログイン", () => {
   it("見本を出しても、押しても、lookup と /auth/refresh のほかに fetch を呼ばない", async () => {
     const { calls } = openAsGuest();
     await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
-    await screen.findByRole("link", { name: "LINEでログイン" });
+    await screen.findByRole("link", { name: "LINEではじめる" });
     expect(new Set(calls.map((c) => c.url.split("?")[0]))).toEqual(new Set(["/api/v1/auth/refresh", "/api/v1/invite-links/lookup"]));
   });
 });
@@ -125,7 +125,7 @@ describe("見本「ここ暇って？」", () => {
     expect(await screen.findByText(text)).toBeVisible();
     expect(sample()).toBeNull();
     expect(screen.queryByRole("button", { name: "友達になる" })).toBeNull();
-    expect(screen.queryByRole("link", { name: /でログイン$/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /ではじめる$/ })).toBeNull();
   });
 
   it("ログインをはさんで招待 Cookie が切れた（フラグメントなしで lookup が404）ときも「このリンクは使えません」だけで、見本も反応のボタンも出ない", async () => {

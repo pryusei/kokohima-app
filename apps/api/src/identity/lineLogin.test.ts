@@ -38,6 +38,8 @@ describe("LINE：ログインの開始", () => {
     expect(q.get("response_type")).toBe("code");
     expect(q.get("client_id")).toBe(env.LINE_CHANNEL_ID);
     expect(q.get("scope")).toBe("openid");
+    // 公式アカウントの友だち追加は求めない（ログインの画面の説明と一致させる。docs/specs/T-117-login-wording.md 決めたこと3）
+    expect(q.has("bot_prompt")).toBe(false);
     expect(q.get("redirect_uri")).toBe(`${ORIGIN}/api/v1/auth/line/callback`);
     expect(q.get("code_challenge_method")).toBe("S256");
     expect(q.get("code_challenge")).toBeTruthy();

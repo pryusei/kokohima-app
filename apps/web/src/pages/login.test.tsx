@@ -18,7 +18,7 @@ describe("ログインの画面", () => {
     window.history.replaceState(null, "", "/login");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
-    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
     expect(screen.queryByText(/連携するまで読みません/)).toBeNull();
     // LINE以外では、開き直す帯を出さない（T-28）
     expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
@@ -35,7 +35,7 @@ describe("ログインの画面", () => {
       "href",
       "/login?returnTo=%2Ffriends&openExternalBrowser=1",
     );
-    expect(screen.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
   });
 
   // T-82「4.」：X・Instagram・TikTok・Facebook のアプリ内ブラウザにも帯を出す。開き直しのリンクはない
@@ -63,8 +63,8 @@ describe("ログインの画面", () => {
       // 帯と中の文に、赤やエラー色を使わない
       for (const el of [notice, ...notice.querySelectorAll("*")]) expect(el.className).not.toMatch(/red|rose|danger|error|warn/);
       expect(notice.className).toContain("bg-surface-sunken");
-      const logins = screen.getAllByRole("link", { name: /でログイン/ });
-      expect(logins[0]).toHaveAccessibleName("LINEでログイン");
+      const logins = screen.getAllByRole("link", { name: /ではじめる/ });
+      expect(logins[0]).toHaveAccessibleName("LINEではじめる");
     });
 
     // T-101：YouTube（iOS）のアプリ内ブラウザは、メニューが右上の︙。帯は1文だけ
@@ -82,8 +82,8 @@ describe("ログインの画面", () => {
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
       for (const el of [notice, ...notice.querySelectorAll("*")]) expect(el.className).not.toMatch(/red|rose|danger|error|warn/);
       expect(notice.className).toContain("bg-surface-sunken");
-      const logins = screen.getAllByRole("link", { name: /でログイン/ });
-      expect(logins[0]).toHaveAccessibleName("LINEでログイン");
+      const logins = screen.getAllByRole("link", { name: /ではじめる/ });
+      expect(logins[0]).toHaveAccessibleName("LINEではじめる");
       // 帯はログインのボタンより上
       expect(notice.compareDocumentPosition(logins[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
@@ -95,7 +95,7 @@ describe("ログインの画面", () => {
       window.history.replaceState(null, "", "/login");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
       renderApp();
-      expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+      expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
       expect(screen.queryByRole("region", { name: "ブラウザで開き直す" })).toBeNull();
     });
 
@@ -107,7 +107,7 @@ describe("ログインの画面", () => {
       mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
       renderApp();
       const notice = await screen.findByRole("region", { name: "ブラウザで開き直す" });
-      expect(notice).toHaveTextContent("LINEの中で開いています。「LINEでログイン」なら、このまま続けられます。");
+      expect(notice).toHaveTextContent("LINEの中で開いています。「LINEではじめる」なら、このまま続けられます。");
       expect(screen.getByRole("link", { name: "ブラウザで開き直す" })).toHaveAttribute("href", "/login?openExternalBrowser=1");
     });
 
@@ -118,7 +118,7 @@ describe("ログインの画面", () => {
       window.history.replaceState(null, "", "/login");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
       renderApp();
-      expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+      expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
       expect(screen.queryByRole("region", { name: "ブラウザで開き直す" })).toBeNull();
       expect(screen.queryByText(/の中で開いています/)).toBeNull();
     });

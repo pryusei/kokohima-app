@@ -96,12 +96,12 @@ test("未ログインでリンクを開くと、発行者の名前と見本が�
   await page.goto(url);
   await expect(page.getByText(a.displayName)).toBeVisible();
   await expect(page.getByRole("region", { name: "ここ暇の見本" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /でログイン$/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /ではじめる$/ })).toHaveCount(0);
   // URLからトークンが消えている
   expect(new URL(page.url()).hash).toBe("");
   await page.getByRole("button", { name: "友達になる" }).click();
   await expect(page.getByText("友達になるには、ログインしてください。")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
 
   // 同じブラウザでログインする（招待Cookieが残っている）。押した反応は持ち越さないので、まだ友達ではない
   const c = uniqueName("C");
@@ -258,8 +258,8 @@ test("LINEのアプリ内ブラウザで招待リンクを開くと、発行者�
     "href",
     `/invite?openExternalBrowser=1#t=${token}`,
   );
-  // LINE の中でもそのままログインできる「LINEでログイン」を最初に出す（T-32）
-  await expect(page.getByRole("link", { name: /でログイン$/ }).first()).toHaveText("LINEでログイン");
+  // LINE の中でもそのままログインできる「LINEではじめる」を最初に出す（T-32）
+  await expect(page.getByRole("link", { name: /ではじめる$/ }).first()).toHaveText("LINEではじめる");
   // URLからはトークンが消えている
   expect(new URL(page.url()).hash).toBe("");
   await context.close();

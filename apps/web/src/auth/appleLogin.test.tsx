@@ -23,7 +23,7 @@ async function loginPage() {
   window.history.replaceState(null, "", "/login");
   mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
   renderApp();
-  await screen.findByRole("link", { name: "Googleでログイン" });
+  await screen.findByRole("link", { name: "Googleではじめる" });
 }
 
 async function invitePage() {
@@ -32,7 +32,7 @@ async function invitePage() {
   renderApp();
   // ログインのボタンは「友達になる」を押してから出る（docs/specs/T-80-guest-preview.md 決めたこと3）
   await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
-  await screen.findByRole("link", { name: "Googleでログイン" });
+  await screen.findByRole("link", { name: "Googleではじめる" });
 }
 
 const pages = { ログイン: loginPage, 招待: invitePage };
@@ -43,17 +43,18 @@ describe("Apple のログインのボタン", () => {
       it(`${name}の画面：VITE_APPLE_LOGIN_ENABLED が ${JSON.stringify(value)} なら出さない`, async () => {
         vi.stubEnv("VITE_APPLE_LOGIN_ENABLED", value);
         await open();
-        expect(screen.queryByRole("link", { name: "Appleでログイン" })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Appleではじめる" })).toBeNull();
+        expect(screen.queryByText(/Appleから受け取る/)).toBeNull();
       });
     }
 
     it(`${name}の画面："1" なら出す`, async () => {
       vi.stubEnv("VITE_APPLE_LOGIN_ENABLED", "1");
       await open();
-      expect(screen.getByRole("link", { name: "Appleでログイン" })).toHaveAttribute(
-        "href",
-        expect.stringContaining("/api/v1/auth/apple/start"),
-      );
+      const apple = screen.getByRole("link", { name: "Appleではじめる" });
+      expect(apple).toHaveAttribute("href", expect.stringContaining("/api/v1/auth/apple/start"));
+      // ボタンのすぐ下に受け取るもの（docs/specs/T-117-login-wording.md 決めたこと3）
+      expect(apple.nextElementSibling).toHaveTextContent("Appleから受け取るのは、ログイン用のIDとメールアドレスだけ。");
     });
   }
 });

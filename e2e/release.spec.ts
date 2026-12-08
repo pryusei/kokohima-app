@@ -28,8 +28,8 @@ async function watchViolations(page: Page) {
 const pages: { path: string; rendered: (page: Page) => ReturnType<Page["getByRole"]> }[] = [
   // 未ログインの / は、JavaScript なしの紹介のページ（docs/specs/T-44-landing.md）
   { path: "/", rendered: (page) => page.getByRole("heading", { name: "ここ暇", level: 1 }) },
-  { path: "/login", rendered: (page) => page.getByRole("link", { name: "Googleでログイン" }) },
-  { path: "/invites/00000000-0000-4000-8000-000000000000", rendered: (page) => page.getByRole("link", { name: "Googleでログイン" }) },
+  { path: "/login", rendered: (page) => page.getByRole("link", { name: "Googleではじめる" }) },
+  { path: "/invites/00000000-0000-4000-8000-000000000000", rendered: (page) => page.getByRole("link", { name: "Googleではじめる" }) },
   { path: "/invite", rendered: (page) => page.getByRole("status").filter({ hasText: "このリンクは使えません" }) },
   // プライバシー ポリシーと利用規約はログインしなくても出る（docs/specs/T-19-privacy-terms.md）
   { path: "/privacy", rendered: (page) => page.getByRole("heading", { name: "プライバシー ポリシー", level: 1 }) },
@@ -50,7 +50,7 @@ for (const { path, rendered } of pages) {
     // 画面が描画される
     await expect(rendered(page)).toBeVisible();
     // 本番のビルドには Apple のボタンがない
-    await expect(page.getByRole("link", { name: "Appleでログイン" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Appleではじめる" })).toHaveCount(0);
     await page.waitForLoadState("networkidle");
     expect(await violations()).toEqual([]);
   });
@@ -74,7 +74,7 @@ test("本番と同じ形では、ハッシュ付きの /assets/ は1年の immut
 test("本番と同じ形で、Service Worker が入ったあとにオフラインで画面を開くと、オフラインの1枚が CSP の違反なく出る。つながってから開き直すと画面に戻る", async ({ page, context }) => {
   const violations = await watchViolations(page);
   await page.goto("/login");
-  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
   // Service Worker が入り（install でオフラインの1枚をキャッシュし終え）、動き出すまで待つ
   type PageGlobal = { navigator: { serviceWorker: { ready: Promise<unknown> } } };
   await page.evaluate(async () => {
@@ -90,7 +90,7 @@ test("本番と同じ形で、Service Worker が入ったあとにオフライ�
   await context.setOffline(false);
   await again.click();
   await expect(page).toHaveURL(/\/login/);
-  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
 });
 
 test("本番と同じ形では、画面の側の POST は405で、テスト用ログインの経路はない", async ({ request }) => {
@@ -257,7 +257,7 @@ test("JavaScript ありでも / は紹介のページで、「はじめる」か
   await expect(page.getByRole("heading", { name: "ここ暇", level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "はじめる", exact: true }).click();
   await expect(page).toHaveURL(/\/login\?from=lp_hero$/);
-  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
 });
 
 test("ログインの Cookie があると / は SPA で、Cookie が無効ならログインの画面に移る", async ({ page }) => {
@@ -269,7 +269,7 @@ test("ログインの Cookie があると / は SPA で、Cookie が無効なら
   expect(res?.headers()["vary"]).toContain("Cookie");
   expect(await res?.text()).toContain('<div id="root">');
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
 });
 
 test("紹介のページからホーム画面に追加しても、start_url の / が開く（manifest は SPA と同じ）", async ({ page, request }) => {

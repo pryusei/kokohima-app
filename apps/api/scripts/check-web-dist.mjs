@@ -80,7 +80,7 @@ const forbidden = [
   /__e2e__/,
   /e2eLogin|e2eExpireBroadcast|e2eCalendar|e2eOutbox|e2eFetch|e2eNotification|e2eDeliverPending|e2eOgpFetch|E2E_LINK_PREVIEW|e2eContact|E2E_CONTACT/,
   /google\.e2e\.invalid|resend\.e2e\.invalid|push\.e2e\.invalid|ogp\.e2e\.invalid|slack\.e2e\.invalid/,
-  /Appleでログイン/,
+  /Appleでログイン|Appleではじめる|Appleから受け取る/,
   // 文言が変わっても見つかるように、Apple のボタンには data-provider="apple-login" の目印を付けている
   /apple-login/,
   // iOS のアプリだけのコード（Capacitor。docs/specs/T-72-ios-app.md「振る舞い 7.」）

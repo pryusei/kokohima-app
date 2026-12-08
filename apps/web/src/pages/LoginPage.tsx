@@ -1,9 +1,20 @@
 import { withOpenExternalBrowser } from "../line/line";
 import { InAppBrowserNotice } from "../line/InAppBrowserNotice";
 import { LoginButtons } from "../auth/LoginButtons";
+import { isAppShell } from "../native/shell";
 import { LegalLinks } from "./LegalDocument";
 import { useDocumentTitle } from "../ui/documentTitle";
-// ログイン画面（docs/specs/T-01-auth.md、キャンバス「2 ログイン」）
+// ログイン画面（docs/specs/T-01-auth.md、キャンバス「2 ログイン」、docs/specs/T-117-login-wording.md）
+
+export const LOGIN_HEADING = "無料ではじめる";
+export const LOGIN_LEAD = "初めての方も、LINEかGoogleでアカウントを作れます。";
+/** LINE と Google は別のアカウントになり、まとめられない（T-32 決めたこと5・利用規約 第3条）ので、前回と同じ方法を選んでもらう */
+export const LOGIN_RETURNING = "登録済みの方は、前回と同じ方法（LINEまたはGoogle）でログインしてください。別の方法だと、別のアカウントになります。";
+/**
+ * ログインのあとに何が起きるか。新しい人は表示名を決める（名前の画面 T-31）。そのあと /start（T-93）か開こうとしていた画面に進み、
+ * ここ暇を置かずに「みんな」へ進んでもよいので、置くことを必須に読ませない
+ */
+export const LOGIN_NEXT = "初めての方は、ログインのあとに表示名を決めます。暇な時間は、あとからでも置けます。";
 
 export function LoginPage({ search }: { search: string }) {
   useDocumentTitle("ログイン");
@@ -23,7 +34,6 @@ export function LoginPage({ search }: { search: string }) {
           暇な時間を友達に見せて、気軽に誘い合えます。
         </p>
       </div>
-      <h2 className="sr-only">ログイン</h2>
       {withdrawn && (
         <p role="status" className="rounded-m bg-surface-sunken px-4 py-3">
           今まで使ってくれてありがとう。またいつでも待ってるね。
@@ -37,7 +47,26 @@ export function LoginPage({ search }: { search: string }) {
       )}
       {/* アプリ内ブラウザの帯（LINE は T-28、X・Instagram・TikTok・Facebook は T-82「4.」、YouTube は T-101） */}
       <InAppBrowserNotice reopenHref={withOpenExternalBrowser(`${window.location.pathname}${search}`)} />
-      <LoginButtons returnTo={returnTo} />
+      {isAppShell() ? (
+        // iOS のアプリではまだログインできないので、ボタンの代わりの一文だけ。登録・ログインの説明は出さない（T-117 決めたこと6）
+        <>
+          <h2 className="sr-only">ログイン</h2>
+          <LoginButtons returnTo={returnTo} />
+        </>
+      ) : (
+        // 初めての人が「ログイン」で引き返さないよう、登録もここでできると先に言う（docs/specs/T-117-login-wording.md 決めたこと1・5）
+        <section aria-labelledby="login-heading" className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <h2 id="login-heading" className="text-xl font-bold">
+              {LOGIN_HEADING}
+            </h2>
+            <p>{LOGIN_LEAD}</p>
+            <p className="text-s text-ink-muted">{LOGIN_RETURNING}</p>
+          </div>
+          <LoginButtons returnTo={returnTo} />
+          <p>{LOGIN_NEXT}</p>
+        </section>
+      )}
       {/* 同意はこの1行で取る。チェックボックスも同意の記録もない（docs/specs/T-19-privacy-terms.md 決めたこと7） */}
       <LegalLinks consent />
     </main>

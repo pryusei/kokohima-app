@@ -116,7 +116,7 @@ describe("ログインの確認中の殻（M-05）", () => {
     renderApp();
     expect(screen.getByRole("heading", { name: "友達", level: 1 })).toBeVisible();
     release(json({}, 401));
-    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
     await waitFor(() => expect(window.location.pathname).toBe("/login"));
   });
 });
