@@ -1,7 +1,13 @@
 import { isSpaPath } from "@kokohima/shared";
 import { countFunnelStep, countPageView, type CountDeps } from "./analytics/application/counts";
 import { loginFrom } from "./analytics/domain/loginFunnel";
-import { signupSrcFromCookieHeader, signupSrcFromUrl, signupSrcSetCookie } from "./analytics/domain/signupSrc";
+import {
+  loginHrefWithSignupSrc,
+  signupSrcFromCookieHeader,
+  signupSrcFromUrl,
+  signupSrcSetCookie,
+  type SignupSrc,
+} from "./analytics/domain/signupSrc";
 import { createApp, defaultDeps } from "./app";
 import { DORMANCY_BATCH, markDormantConnections, wakeDormantConnections } from "./calendar/application/dormancy";
 import { assignSyncs } from "./calendar/application/sync";
@@ -85,9 +91,44 @@ async function fetchHome(
     countPageView("landing", request, count, ctx);
     // 登録の来た元を、ログインをはさんでも失わないよう、短い Cookie に載せる（決めた種類の `?src=` だけ。
     // すでに来た元の Cookie があれば上書きしない＝ファーストタッチ。docs/specs/T-92-signup-src-first-friend.md 決めたこと2）
-    const src = signupSrcFromUrl(new URL(request.url));
-    if (src && !signupSrcFromCookieHeader(request.headers.get("Cookie"))) res.headers.append("Set-Cookie", signupSrcSetCookie(src));
+    const carried = setSignupSrcCookie(request, res);
+    // アプリ内ブラウザから外のブラウザで開き直しても来た元が残るよう、ログインのリンクにも載せる（決めたこと2の4。Issue #409）
+    if (carried) return withSignupSrcOnLoginLinks(res, carried);
   }
+  return res;
+}
+
+/**
+ * 来た元の Cookie を置き（決めた種類の `?src=` があり、決めた種類の Cookie がまだないときだけ）、引き継ぐ来た元を返す。
+ * 引き継ぐのは、すでにある Cookie の値（ファーストタッチ）か、なければ `?src=` の値。どちらもなければ null
+ */
+function setSignupSrcCookie(request: Request, res: Response): SignupSrc | null {
+  const existing = signupSrcFromCookieHeader(request.headers.get("Cookie"));
+  if (existing) return existing;
+  const src = signupSrcFromUrl(new URL(request.url));
+  if (src) res.headers.append("Set-Cookie", signupSrcSetCookie(src));
+  return src;
+}
+
+/** 紹介のページの `/login` へのリンクに `src=<来た元>` を足す（紹介のページは JavaScript なしのまま。T-44） */
+function withSignupSrcOnLoginLinks(res: Response, src: SignupSrc): Response {
+  if (!(res.headers.get("Content-Type") ?? "").includes("text/html")) return res;
+  return new HTMLRewriter()
+    .on('a[href^="/login"]', {
+      element(el) {
+        const href = el.getAttribute("href");
+        if (href !== null) el.setAttribute("href", loginHrefWithSignupSrc(href, src));
+      },
+    })
+    .transform(res);
+}
+
+/**
+ * ログインの画面（`/login?src=…`）でも来た元の Cookie を置く（ログインしていない人の GET の 200 だけ）。
+ * アプリ内ブラウザから外のブラウザで開き直したときは、紹介のページで置いた Cookie がないので、URL の来た元から置き直す（決めたこと2の4。Issue #409）
+ */
+function withLoginSignupSrc(res: Response, request: Request): Response {
+  if (request.method === "GET" && res.status === 200 && !hasRefreshCookie(request)) setSignupSrcCookie(request, res);
   return res;
 }
 
@@ -162,7 +203,10 @@ export async function routeRequest(
   // 返したページ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie によらず数える（docs/specs/T-83-landing-source-count.md 決めたこと9）
   if (isGachaResultPath(pathname)) return countGacha(withPageHeaders(pathname, await fetchGachaResult(request, env.ASSETS)), request, count, ctx);
   if (pathname === GACHA_TOP_PATH) return countGacha(withPageHeaders(pathname, await env.ASSETS.fetch(request)), request, count, ctx);
-  if (pathname === LOGIN_PATH) return countLoginView(withPageHeaders(pathname, await env.ASSETS.fetch(spaRequest(request))), request, count, ctx);
+  if (pathname === LOGIN_PATH) {
+    const page = withLoginSignupSrc(withPageHeaders(pathname, await env.ASSETS.fetch(spaRequest(request))), request);
+    return countLoginView(page, request, count, ctx);
+  }
   // SPA の経路は index.html。ほかは静的なファイルか、なければ 404 のページ（ソフト404にしない。docs/specs/T-87-seo-basics.md 決めたこと3）
   // リンクの受け口（/invite・/group・/ring・/kokodou）は、貼ったときのカード（OGP）を足す（docs/specs/T-94-invite-share-preview.md 決めたこと1）
   if (isSpaPath(pathname)) return withPageHeaders(pathname, withSharePreview(pathname, await env.ASSETS.fetch(spaRequest(request))));

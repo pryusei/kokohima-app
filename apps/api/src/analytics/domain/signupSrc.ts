@@ -22,6 +22,21 @@ export const signupSrcFromUrl = (url: URL): SignupSrc | null => parseSignupSrc(u
 export const signupSrcSetCookie = (src: SignupSrc) =>
   `__Host-${SIGNUP_SRC_COOKIE}=${src}; Path=/; Max-Age=${SIGNUP_SRC_COOKIE_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`;
 
+/** ログインの画面のパス（SPA の /login） */
+const LOGIN_PATH = "/login";
+
+/**
+ * 紹介のページのログインのリンク（`/login`・`/login?…`）に、来た元を `src` として足す（ほかのリンクはそのまま返す）。
+ * アプリ内ブラウザ（YouTube・X・TikTok など）から外のブラウザで開き直すと Cookie は引き継がれないが、URL は引き継がれるので、
+ * ログインの画面の URL にも来た元を載せておく（Issue #409。docs/specs/T-92-signup-src-first-friend.md 決めたこと2）
+ */
+export function loginHrefWithSignupSrc(href: string, src: SignupSrc): string {
+  if (href !== LOGIN_PATH && !href.startsWith(`${LOGIN_PATH}?`)) return href;
+  const url = new URL(href, "https://kokohima.invalid");
+  url.searchParams.set("src", src);
+  return `${url.pathname}${url.search}`;
+}
+
 /** 要求の Cookie の見出しから、今の来た元の Cookie の値を読む（決めた種類のときだけ。ほかは null） */
 export function signupSrcFromCookieHeader(header: string | null): SignupSrc | null {
   if (!header) return null;

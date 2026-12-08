@@ -1,6 +1,6 @@
 # T-92 仕様書：サインアップの流入元の保存と、初めて友達ができた時刻（C1+C2）
 
-- 状態：実装済み（実装PR。ブランチ `feat/T-92-signup-src`。オーナーの指示で、仕様書と実装を1つのPRにした）
+- 状態：実装済み（実装PR。ブランチ `feat/T-92-signup-src`。オーナーの指示で、仕様書と実装を1つのPRにした）。Issue #409 で決めたこと2の4（ログインのリンクと画面の URL に来た元を載せる）を足した（同じく仕様書と実装を1つのPR）
 - タスク票：GitHub Issue #346（親 #345。転換改善の要件定義 v1.0 の C1・C2・C3。土曜のスコープ）。この仕様書が兼ねる
 - 関係する仕様書：T-83（docs/specs/T-83-landing-source-count.md。流入元の扱い。この仕様書はその変更）、T-85（ログインまでの数）、T-01（ログイン）、T-02・T-38・T-37（友達になる：招待・グループ・誘いのリンク）、T-16（退会）、T-19（プライバシー ポリシー）、T-44（紹介のページは JavaScript なし）
 
@@ -13,6 +13,10 @@
    1. Worker が、ログインしていない人に紹介のページ（`/`）を返すとき、`?src=` が決めた種類なら Cookie `__Host-kh_src=<種類>`（HttpOnly・Secure・SameSite=Lax・Path=/・1時間）を置く。すでに決めた種類の `__Host-kh_src` があれば上書きしない（ファーストタッチ）。ログインしている人（SPA）とほかの経路には置かない。
    2. `/api/v1/auth/{google|line|apple}/start` で、その Cookie の値（決めた種類だけ）をログインの開始の記録（`oauth_transactions.signup_src`）に写す。
    3. コールバック（Google・LINE は GET、Apple は POST）で、ログインの開始の記録を取り出し、新しく利用者を作ったときだけ `users.signup_src` に入れる。終わったら Cookie を消す。
+   4. **アプリ内ブラウザから外のブラウザで開き直しても失わない（Issue #409）。** ログインの画面は、アプリ内ブラウザ（YouTube・X・TikTok・Instagram・Facebook・LINE）では「ブラウザで開き直す」案内を出す（T-28・T-82・T-101）。開き直すと Cookie は引き継がれないが、URL は引き継がれる。そこで：
+      - Worker は、紹介のページを返すとき、引き継ぐ来た元（決めた種類の `__Host-kh_src` があればその値＝ファーストタッチ、なければ決めた種類の `?src=`）があれば、本文の `/login` へのリンク（`a[href^="/login"]`）に `src=<種類>` を足す（`HTMLRewriter`。紹介のページは JavaScript なしのまま。ほかのリンクは変えない）。どちらもなければ、リンクを変えない（推測で埋めない）。
+      - Worker は、ログインの画面（`/login`）を GET の 200 で返すとき、ログインしていない人で、`?src=` が決めた種類で、決めた種類の `__Host-kh_src` がまだなければ、1. と同じ Cookie を置く（上書きしない）。ログインのボタン（`/auth/{provider}/start`）は今のとおり Cookie から読む。
+      - 置く値・Cookie の形・時間は 1. と同じ（決めた種類の名前だけ）。ログインの画面を開いた数（T-85 の `login_view`）の数え方は変えない。
 3. **ファーストタッチ。** 既存の利用者・既存のログインには上書きしない。同時の初回ログインでは、先に作られた行の値が残る。
 4. **データ：** マイグレーション `0029_signup_src_first_friend.sql`。`users.signup_src TEXT`・`oauth_transactions.signup_src TEXT`・`users.first_friend_at INTEGER`（どれも NULL を許す）。既存の行の `signup_src` は NULL のまま。
 5. **初めて友達ができた時刻（C2）。** 招待・グループ・誘いのリンクが共通で使う「友達になる文」（`social/infra/repository.ts` の `friendshipEstablishStatements`）の最後に、`users.first_friend_at` を「まだ入っていない人にだけ」入れる文を足す（両方向の友達の行があるときだけ。同じ batch なので、2人に同じ時刻が入る）。解除・ブロックのあとも、もう一度友達になっても変えない。マイグレーションで、今ある友達の行の一番古い時刻から埋める（解除・ブロックで消えた友達は分からないので、計測はリリースの日から数える）。
@@ -47,11 +51,13 @@ GROUP BY day, src ORDER BY day, src;
 - [x] 来た元の読み方（決めた種類だけ・大文字や空は NULL）、Cookie の形と読み方（`analytics/domain/signupSrcKpi.test.ts`）
 - [x] KPI の判定：日本時間の日付をまたぐ、168時間の直前・ちょうど、窓が閉じる前後（pending）、人ごとに1回、未分類、退会を除く（同上）
 - [x] 紹介のページで Cookie を置く・置かない（知らない値・Referer だけ・すでにある・ログインしている・ほかの経路）（`test/signupSrcCookie.test.ts`）
+- [x] 決めたこと2の4：ログインのリンクにだけ `src` を足す（`from` は残す・ほかのリンクと外のサイトは変えない）（`analytics/domain/signupSrcKpi.test.ts`）。紹介のページのログインのリンクに載る値（`?src=`・Cookie の値が先・どちらもなければ変えない・知らない値は変えない）、ログインの画面の `?src=` で Cookie を置く・置かない（未指定・知らない値・すでにある・ログインしている・HEAD）（`test/signupSrcCookie.test.ts`）。外のブラウザで開き直した流れで `/login?src=youtube` から登録すると `signup_src` に入る（`identity/signupSrc.test.ts`）
 - [x] ログインの引き継ぎ：Google・LINE（GET）と Apple（POST）で1回だけ入る、未指定・不正は NULL、既存の利用者に上書きしない、期限切れ、同時の初回ログイン（`identity/signupSrc.test.ts`）
 - [x] 初めて友達ができた時刻：招待で2人に入る、2人めの友達・解除・もう一度友達でも変わらない、共通の文の条件（グループ・誘いのリンクの形）、退会で消す（`social/firstFriend.test.ts`）
 - [x] プライバシー ポリシーの文（`apps/web/src/pages/legal.test.tsx`）
 ### E2Eテスト
 - [x] 本番と同じ形（`e2e/release.spec.ts`）：JavaScript なしの紹介のページを `?src=instagram` で開くと、来た元の Cookie が置かれる（実際の Google・LINE のログインは E2E から通せないので、続きは単体テスト）
+- [x] 決めたこと2の4（`e2e/release.spec.ts`）：JavaScript なしの紹介のページを `?src=youtube` で開くとログインのリンクに `src=youtube` が付き、`src` なしでは付かない。ログインの画面を `?src=youtube` で開くと来た元の Cookie が置かれる
 
 ## スコープ外
 - R3 の日次の集計の表・画面（今の規模では SQL で足りる。#345 v1.0）。R2（招待の導線の文言）。
@@ -62,3 +68,4 @@ GROUP BY day, src ORDER BY day, src;
 | 2026-12-05 | 作成（実装と同じPR） | Issue #346（転換改善 v1.0 の C1・C2・C3） |
 | 2026-12-05 | 決めたこと8に、保存期間（T-17 の表・`retention.ts`）と紹介のページの扱いを足した | 実装PRのレビュー |
 | 2026-12-05 | 「読み方」に、R3 の SQL の正（T-100・手順書）を書いた | T-100（Issue #347） |
+| 2026-12-08 | 決めたこと2の4（アプリ内ブラウザから外のブラウザで開き直しても来た元を失わない：紹介のページのログインのリンクと、ログインの画面の URL に載せる）を足した。テスト計画を足した | Issue #409（本番で `signup_src` が1件も入っていない） |

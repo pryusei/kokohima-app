@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { cookieHeader, createHarness } from "../../test/identity-harness";
+import type { Bindings } from "../env";
+import { routeRequest } from "../worker";
 
 // サインアップの流入元を、ログインの開始 → ログインの開始の記録 → コールバック → 利用者の行へ引き継ぐ
 // （docs/specs/T-92-signup-src-first-friend.md「テスト計画」。Issue #346 の C1 の受け入れ基準）
@@ -43,6 +45,25 @@ describe("流入元の引き継ぎ（C1）", () => {
     expect(await signupSrcOf(sub)).toBe("instagram");
     // 使い終わった Cookie は消す
     expect(cookieHeader(cb, "__Host-kh_src")).toMatch(/Max-Age=0/);
+  });
+
+  it("アプリ内ブラウザから外のブラウザで開き直した流れ：/login?src= で置かれた Cookie で登録すると、signup_src に入る（Issue #409）", async () => {
+    // 外のブラウザには紹介のページで置いた Cookie がない。開き直した URL（ログインの画面）の src から、Worker が Cookie を置き直す
+    const spa = { fetch: async () => new Response("<!doctype html><div id=root></div>", { headers: { "Content-Type": "text/html" } }) } as unknown as Fetcher;
+    const page = await routeRequest(
+      h.app,
+      new Request("https://kokohima.app/login?from=lp_hero&src=youtube&openExternalBrowser=1", { headers: { "User-Agent": "Mozilla/5.0 Safari" } }),
+      { ...h.bindings, ASSETS: spa } as Bindings,
+      { waitUntil: () => undefined, passThroughOnException: () => undefined, props: {} } as unknown as ExecutionContext,
+      { now: () => h.clock.now, rateLimit: async () => true },
+    );
+    const placed = page.headers.getSetCookie().find((c) => c.startsWith("__Host-kh_src="));
+    expect(placed).toMatch(/^__Host-kh_src=youtube;/);
+    const value = /^__Host-kh_src=([^;]*)/.exec(placed ?? "")?.[1] ?? null;
+    const sub = uniq();
+    const { stored } = await loginWithSrc("google", sub, value);
+    expect(stored).toBe("youtube");
+    expect(await signupSrcOf(sub)).toBe("youtube");
   });
 
   it("未指定・知らない値・空は NULL（集計では未分類）", async () => {
