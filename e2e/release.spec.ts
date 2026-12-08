@@ -206,6 +206,33 @@ test("紹介のページを ?src=instagram で開くと、来た元の Cookie（
   expect(other.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("__Host-kh_src="))).toEqual([]);
 });
 
+// アプリ内ブラウザから外のブラウザで開き直しても来た元が残るよう、ログインのリンクと画面の URL に載せる（T-92 決めたこと2の4。Issue #409）
+test.describe("来た元をログインの画面の URL に載せる（JavaScript なし）", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("紹介のページを ?src=youtube で開くと、ログインのリンクに src=youtube が付き、ほかのリンクは変わらない", async ({ page }) => {
+    await page.goto("/?src=youtube");
+    const login = page.locator('a[href^="/login"]');
+    expect(await login.count()).toBeGreaterThan(0);
+    for (const href of await login.evaluateAll((as) => as.map((a) => a.getAttribute("href")))) expect(href).toMatch(/[?&]src=youtube(&|$)/);
+    await expect(page.locator('a[href="/gacha"]').first()).toBeVisible();
+  });
+
+  test("src のない紹介のページでは、ログインのリンクに src を付けない", async ({ page }) => {
+    await page.goto("/");
+    for (const href of await page.locator('a[href^="/login"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
+      expect(href).not.toContain("src=");
+    }
+  });
+});
+
+test("ログインの画面を ?src=youtube で開くと（外のブラウザで開き直したとき）、来た元の Cookie が置かれる", async ({ request }) => {
+  const res = await request.get("/login?from=lp_hero&src=youtube&openExternalBrowser=1");
+  expect(res.status()).toBe(200);
+  const cookies = res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie").map((h) => h.value);
+  expect(cookies).toContain("__Host-kh_src=youtube; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax");
+});
+
 // 最初の1画面の安心根拠（docs/specs/T-91-lp-reassurance.md「テスト計画」。Issue #349）
 test.describe("紹介のページの最初の1画面（スマホ・JavaScript なし）", () => {
   test.use({ viewport: { width: 375, height: 667 }, javaScriptEnabled: false });

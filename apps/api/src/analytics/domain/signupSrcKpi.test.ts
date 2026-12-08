@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cohortDay, cohortRows, KPI_WINDOW_MS, kpiWindowEnd, reachedFriendWithinWindow, windowClosed } from "./friendKpi";
 import { SRC_SOURCES } from "./landingSource";
-import { parseSignupSrc, signupSrcFromCookieHeader, signupSrcFromUrl, signupSrcSetCookie } from "./signupSrc";
+import { loginHrefWithSignupSrc, parseSignupSrc, signupSrcFromCookieHeader, signupSrcFromUrl, signupSrcSetCookie } from "./signupSrc";
 
 // 流入元の読み方と、KPI「友達がいる新規」の判定（docs/specs/T-92-signup-src-first-friend.md「テスト計画」。Issue #346）
 
@@ -19,6 +19,21 @@ describe("流入元の読み方（C1）", () => {
     expect(signupSrcFromCookieHeader("__Host-kh_src=evil")).toBeNull();
     expect(signupSrcFromCookieHeader("kh_src=line")).toBeNull();
     expect(signupSrcFromCookieHeader(null)).toBeNull();
+  });
+});
+
+describe("ログインのリンクに来た元を載せる（Issue #409）", () => {
+  it("/login のリンクにだけ src を足す。ほかのクエリ（from）は残す", () => {
+    expect(loginHrefWithSignupSrc("/login?from=lp_hero", "youtube")).toBe("/login?from=lp_hero&src=youtube");
+    expect(loginHrefWithSignupSrc("/login", "x")).toBe("/login?src=x");
+    // すでに src があれば、引き継ぐ来た元にそろえる（2つにしない）
+    expect(loginHrefWithSignupSrc("/login?src=line&from=lp_end", "tiktok")).toBe("/login?src=tiktok&from=lp_end");
+  });
+
+  it("/login でないリンク（/gacha・/privacy・/loginx・外のサイト）は変えない", () => {
+    for (const href of ["/gacha", "/privacy", "/loginx", "/login/x", "https://kokohima.app/login", "/?src=gacha"]) {
+      expect(loginHrefWithSignupSrc(href, "youtube"), href).toBe(href);
+    }
   });
 });
 
