@@ -17,10 +17,10 @@
 
 ## 初回の手順
 1. Cloudflareで状態ファイル用のR2バケット `kokohima-tfstate` を手動で作る（唯一の手動作業）
-2. 用途を絞ったAPIトークンを作り、`CLOUDFLARE_API_TOKEN` に設定する（アカウントの D1・Workers KV Storage・Workers R2 Storage・Queues と、`kokohima.app` のゾーンの DNS と WAF（Zone WAF。T-26 のカスタムルール）。CI の plan 用は同じ範囲の読み取りだけ）
+2. 用途を絞ったAPIトークンを作り、`CLOUDFLARE_API_TOKEN` に設定する（アカウントの D1・Workers KV Storage・Workers R2 Storage・Queues・Access: Apps and Policies（T-118 の管理画面）と、`kokohima.app` のゾーンの DNS と WAF（Zone WAF。T-26 のカスタムルール）。CI の plan 用は同じ範囲の読み取りだけ）
 3. `cd infra/terraform/envs/prod`（最初のリリースは prod だけ。docs/specs/T-12-release.md）
 4. `terraform init -backend-config="endpoints={s3=\"https://<ACCOUNT_ID>.r2.cloudflarestorage.com\"}"`
-5. `terraform plan -var account_id=<ACCOUNT_ID> -var zone_id=<ZONE_ID>` で確認してから `apply`（`zone_id` は `kokohima.app` のゾーン ID。prod の DNS の記録で使う）
+5. `terraform plan -var account_id=<ACCOUNT_ID> -var zone_id=<ZONE_ID> -var 'admin_emails=["<オーナーのアドレス>"]'` で確認してから `apply`（`zone_id` は `kokohima.app` のゾーン ID。prod の DNS の記録で使う。`admin_emails` は管理画面の Access。docs/specs/T-118-admin-dashboard.md「持ち主の作業」）
 6. 出力されたIDを `apps/api` のwrangler設定の該当環境に転記する
 
 ## 環境
