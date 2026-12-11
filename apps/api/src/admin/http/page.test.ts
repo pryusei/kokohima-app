@@ -107,6 +107,18 @@ describe("画面（決めたこと1〜6）", () => {
     ]);
   });
 
+  it("日別の推移は LP閲覧・ログイン画面・登録 計の3つのグラフ（古い日が左）。合計は日別の表と同じ", () => {
+    const trend = /<section id="trend">([\s\S]*?)<\/section>/.exec(body)?.[1] ?? "";
+    expect([...trend.matchAll(/<figure class="chart (\w+)"><figcaption[^>]*><span[^>]*><\/span>([^<]+)<b>([^<]+)<\/b>/g)].map((m) => [m[1], m[2], m[3]])).toEqual([
+      ["lamp", "LP閲覧", "1,500"],
+      ["lamp", "ログイン画面", "12"],
+      ["meet", "登録 計", "3"],
+    ]);
+    const days = [...trend.matchAll(/<title>(\d{4}-\d{2}-\d{2})：LP閲覧 ([\d,]+)<\/title>/g)].map((m) => [m[1], m[2]]);
+    expect(days.map(([day]) => day)).toEqual(DAYS);
+    expect(days.find(([day]) => day === "2026-12-10")?.[1]).toBe("1,000");
+  });
+
   it("日別は新しい日が上。数は T-118 のまま、合計の行も出す。強調する列と転換率の色", () => {
     const daily = /<table class="daily">([\s\S]*?)<\/table>/.exec(body)?.[1] ?? "";
     const data = tableRows(daily).slice(2);

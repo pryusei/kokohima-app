@@ -1,6 +1,7 @@
 import { ADMIN_PATH } from "../domain/access";
 import { ADMIN_PERIODS, type AdminPeriod } from "../domain/period";
 import type { Dashboard, DailyRow, Share } from "../domain/summary";
+import { dailyBarChart } from "./chart";
 
 // 管理画面の HTML（出す数は docs/specs/T-118-admin-dashboard.md、見た目は docs/specs/T-120-admin-ui.md）。読むだけの表で、スクリプトは使わない。
 // 利用者が入れた文字（表示名）と、D1 の値はすべてエスケープしてから入れる。
@@ -189,7 +190,7 @@ table.daily th:first-child,table.daily td:first-child{position:sticky;left:0;bac
 table.daily thead th:first-child,table.daily tfoot th:first-child{background:#f2f1f0}
 table.daily tr.groups th:first-child{background:#ffffff}
 .bc{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
-.bar{display:inline-block;width:72px;height:8px;background:#f2f1f0;border-radius:2px;overflow:hidden}
+.bar{display:inline-block;width:96px;height:8px;background:#f2f1f0;border-radius:2px;overflow:hidden}
 .bar.quiet i{background:#c1bdb7}
 .legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:#6c6961;margin:8px 0 0;padding:0;list-style:none}
 .legend span{display:inline-block;padding:0 6px;border-radius:3px;margin-right:4px}
@@ -199,6 +200,19 @@ table.daily tr.groups th:first-child{background:#ffffff}
 .st.quiet{background:#edebe8;color:#65625b}
 td.gone{color:#65625b}
 ${WIDTHS}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+figure.chart{margin:0;background:#ffffff;border:1px solid #d6d3d0;border-radius:8px;padding:12px 12px 6px}
+figure.chart figcaption{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:bold;margin:0 0 4px}
+figure.chart figcaption b{margin-left:auto;font-size:20px;font-variant-numeric:tabular-nums}
+figure.chart .key{display:inline-block;width:10px;height:10px;border-radius:2px;align-self:center}
+figure.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart line.grid{stroke:#edebe8;stroke-width:1}
+.chart line.grid.base{stroke:#8c8880}
+.chart text{font-size:11px;fill:#6c6961;font-variant-numeric:tabular-nums}
+.chart rect.hit{fill:transparent}
+.chart g.day:hover rect.hit{fill:#f2f1f0}
+.chart.lamp .mark{fill:#d9a90f}.chart.lamp .key{background:#d9a90f}
+.chart.meet .mark{fill:#0f7f85}.chart.meet .key{background:#0f7f85}
 @media (max-width:760px){
 .users{grid-template-columns:minmax(0,1fr)}
 .top form{margin-left:0}
@@ -274,7 +288,7 @@ export function renderDashboard(d: Dashboard & { days: string[] }, period: Admin
 <p class="asof">${escapeHtml(nowLabel)} 時点（日本時間）。本番の D1 をそのまま読んだ数です。期間：${escapeHtml(range)}</p>
 </div></header>
 <nav class="toc" aria-label="この画面の中">
-<a href="#users">利用者</a><a href="#funnel">LPファネル</a><a href="#daily">日別</a><a href="#sources">流入元</a><a href="#login">ログイン</a><a href="#signup-src">signup_src</a><a href="#recent">直近の登録</a>
+<a href="#users">利用者</a><a href="#funnel">LPファネル</a><a href="#trend">推移</a><a href="#daily">日別</a><a href="#sources">流入元</a><a href="#login">ログイン</a><a href="#signup-src">signup_src</a><a href="#recent">直近の登録</a>
 </nav>
 <main>
 
@@ -288,6 +302,16 @@ ${users}
 <h2>LPファネル（期間の合計）</h2>
 <div class="panel">${funnel(d.dailyTotal)}</div>
 <p class="note">バーは、5つの段のうちいちばん大きい数に対する長さ。数は下の日別の表の「合計」と同じ。</p>
+</section>
+
+<section id="trend">
+<h2>日別の推移</h2>
+<div class="charts">
+${dailyBarChart({ id: "trend-landing", label: "LP閲覧", tone: "lamp", points: d.daily.map((r) => ({ day: r.day, n: r.landing })) })}
+${dailyBarChart({ id: "trend-login", label: "ログイン画面", tone: "lamp", points: d.daily.map((r) => ({ day: r.day, n: r.loginView })) })}
+${dailyBarChart({ id: "trend-signup", label: "登録 計", tone: "meet", points: d.daily.map((r) => ({ day: r.day, n: r.signups })) })}
+</div>
+<p class="note">古い日が左。数の大きさが違うので、グラフごとに縦軸を分けた（右上は期間の合計）。棒にカーソルを合わせると、その日の数が出る。数は下の日別の表と同じ。</p>
 </section>
 
 <section id="daily">
