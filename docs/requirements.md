@@ -370,4 +370,4 @@ Cloudflare Workersを基盤に、フロントとAPIで型と入力検証のス�
 - [ ] 暗号鍵とJWT署名鍵のローテーション手順
 
 **公開後でよい**
-- [ ] 運営用機能の範囲と保護方法
+- [ ] 運営用機能の範囲と保護方法（読み取りだけの管理画面 `/admin` は、Cloudflare Access と Worker での Access の JWT・メールアドレスの確かめで守る。docs/specs/T-118-admin-dashboard.md。書き込みの運営機能は未定）

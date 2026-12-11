@@ -8,7 +8,9 @@ import {
   signupSrcSetCookie,
   type SignupSrc,
 } from "./analytics/domain/signupSrc";
-import { createApp, defaultDeps } from "./app";
+import { adminResponse } from "./admin/http/handler";
+import { isAdminPath } from "./admin/domain/access";
+import { accessJwks, createApp, defaultDeps } from "./app";
 import { DORMANCY_BATCH, markDormantConnections, wakeDormantConnections } from "./calendar/application/dormancy";
 import { assignSyncs } from "./calendar/application/sync";
 import type { AppDeps, Bindings, JobMessage } from "./env";
@@ -209,9 +211,15 @@ export async function routeRequest(
   request: Request,
   env: Bindings,
   ctx: ExecutionContext,
-  deps: Pick<AppDeps, "now" | "rateLimit"> = defaultDeps(),
+  deps: Pick<AppDeps, "now" | "rateLimit"> & Partial<Pick<AppDeps, "accessJwks">> = defaultDeps(),
 ): Promise<Response> {
   const { pathname } = new URL(request.url);
+  // 管理画面（docs/specs/T-118-admin-dashboard.md）。Access の JWT とメールアドレスが通ったときだけ返し、
+  // 通らなければ下の振り分けに進む（ないパスと同じ 404 になる）。ASSETS の有無によらない
+  if (isAdminPath(pathname)) {
+    const admin = await adminResponse(request, env, { now: deps.now, accessJwks: deps.accessJwks ?? accessJwks });
+    if (admin) return admin;
+  }
   // iOS のアプリの Universal Links（docs/specs/T-72-ios-app.md「API」）。ASSETS の有無によらず、静的アセットより先に返す
   if (pathname === APPLE_APP_SITE_ASSOCIATION_PATH) return appleAppSiteAssociation(request.method, env.APPLE_TEAM_ID);
   if (isApiPath(pathname) || !env.ASSETS) return withApiHeaders(await app.fetch(request, env, ctx));
