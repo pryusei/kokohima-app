@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import landingHtml from "../landing.html?raw";
 
-// 紹介のページの最初の1画面で、何のアプリか・誰のためかを言い切る（docs/specs/T-117-lp-who-what.md「テスト計画」。Issue #418）。
+// 紹介のページの最初の1画面で、何のアプリか・誰のためかを言い切る（docs/specs/T-119-lp-who-what.md「テスト計画」。Issue #418）。
 // 紹介のページは JavaScript なし（T-44）なので、静的な HTML に書いてあることを確かめる
 
 const doc = new DOMParser().parseFromString(landingHtml, "text/html");
@@ -10,7 +10,7 @@ const lpText = hero.querySelector(".lp-text") as HTMLElement;
 const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, "");
 const isBefore = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-describe("紹介のページの最初の1画面：何のアプリか・誰のためか（T-117）", () => {
+describe("紹介のページの最初の1画面：何のアプリか・誰のためか（T-119）", () => {
   it("何のアプリかの一文が、説明の列のいちばん上（キャッチの下）にある", () => {
     const what = lpText.querySelector(".lp-what");
     expect(text(what)).toBe("友達の「空いてる時間」だけが見えて、そのまま誘えるアプリ。");

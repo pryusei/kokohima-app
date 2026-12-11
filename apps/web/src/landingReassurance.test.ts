@@ -19,7 +19,7 @@ describe("紹介のページの最初の1画面（T-91）", () => {
     expect(landingHtml).not.toContain("ずっと無料");
   });
 
-  it("「はじめる」のすぐ下に、アクションの直前の一言（文言は T-117 決めたこと3）。安心の3つは「はじめる」より上", () => {
+  it("「はじめる」のすぐ下に、アクションの直前の一言（文言は T-119 決めたこと3）。安心の3つは「はじめる」より上", () => {
     const cta = hero.querySelector('a[href="/login?from=lp_hero"]') as HTMLElement;
     expect(text(cta)).toBe("はじめる");
     const note = cta.nextElementSibling?.querySelector(".lp-note");

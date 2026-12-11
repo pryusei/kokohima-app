@@ -189,7 +189,7 @@ for (const width of [360, 1024, 1440]) {
           tag1: box(".lp-tag-1"),
           tag2: box(".lp-tag-2"),
           lead: range.getBoundingClientRect(),
-          // 何のアプリか・誰のためか（docs/specs/T-117-lp-who-what.md 決めたこと6）。説明の文と同じく文字の範囲で測る
+          // 何のアプリか・誰のためか（docs/specs/T-119-lp-who-what.md 決めたこと6）。説明の文と同じく文字の範囲で測る
           what: textBox(".lp-what"),
           who: textBox(".lp-who"),
         },
@@ -265,7 +265,7 @@ test.describe("紹介のページの最初の1画面（スマホ・JavaScript �
   });
 });
 
-// 何のアプリか・誰のためか（docs/specs/T-117-lp-who-what.md「テスト計画」。Issue #418）。スマホと PC の最初の1画面に入る
+// 何のアプリか・誰のためか（docs/specs/T-119-lp-who-what.md「テスト計画」。Issue #418）。スマホと PC の最初の1画面に入る
 test.describe("紹介のページの最初の1画面に、何のアプリか・誰のためか・見本のリンク（JavaScript なし）", () => {
   test.use({ javaScriptEnabled: false });
 

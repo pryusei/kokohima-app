@@ -44,6 +44,7 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.TFSTATE_R2_SECRET_ACCESS_KEY }}
       TF_VAR_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TF_VAR_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}          # kokohima.app のゾーン（prod の DNS の記録で使う）
+      TF_VAR_admin_emails: ${{ secrets.CLOUDFLARE_ADMIN_EMAILS }} # 管理画面を見てよいアドレス（JSON の配列。prod の Access。T-118）
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

@@ -192,7 +192,7 @@
   .lp-tag-1 { top: 66px; }
   .lp-tag-2 { top: 216px; }
 
-  /* 何のアプリか・誰のためか（docs/specs/T-117-lp-who-what.md）：キャッチの下に一文で言い切り、安心の3つの上に誰向けかを置く */
+  /* 何のアプリか・誰のためか（docs/specs/T-119-lp-who-what.md）：キャッチの下に一文で言い切り、安心の3つの上に誰向けかを置く */
   .lp-what {
     margin: 0;
     font-size: 17px;
