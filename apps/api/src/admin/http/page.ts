@@ -2,8 +2,9 @@ import { ADMIN_PATH } from "../domain/access";
 import { ADMIN_PERIODS, type AdminPeriod } from "../domain/period";
 import type { Dashboard, DailyRow, Share } from "../domain/summary";
 
-// 管理画面の HTML（docs/specs/T-118-admin-dashboard.md「画面」）。読むだけの表で、スクリプトは使わない。
-// 利用者が入れた文字（表示名）と、D1 の値はすべてエスケープしてから入れる
+// 管理画面の HTML（出す数は docs/specs/T-118-admin-dashboard.md、見た目は docs/specs/T-120-admin-ui.md）。読むだけの表で、スクリプトは使わない。
+// 利用者が入れた文字（表示名）と、D1 の値はすべてエスケープしてから入れる。
+// CSP は nonce の style だけを許す（style 属性は使えない）ので、バーの幅は .w0〜.w100 のクラスで描く
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
@@ -13,12 +14,34 @@ const pct = (p: number | null) => (p === null ? "—" : `${p.toFixed(1)}%`);
 const cell = (s: string | number, cls = "") => `<td${cls ? ` class="${cls}"` : ""}>${typeof s === "number" ? num(s) : escapeHtml(s)}</td>`;
 const head = (labels: readonly string[]) => `<thead><tr>${labels.map((l) => `<th scope="col">${escapeHtml(l)}</th>`).join("")}</tr></thead>`;
 
-function table(caption: string, labels: readonly string[], body: string[], foot?: string) {
-  const rows = body.length > 0 ? body.join("") : `<tr><td colspan="${labels.length}" class="empty">まだありません</td></tr>`;
-  return `<table><caption>${escapeHtml(caption)}</caption>${head(labels)}<tbody>${rows}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`;
+/** バーの幅（0〜100 の整数）。0 でなければ最低 1 にして、少ない数も見えるようにする（T-120 決めたこと3） */
+export function barWidth(value: number | null, max = 100): number {
+  if (value === null || value <= 0 || max <= 0) return 0;
+  return Math.min(100, Math.max(1, Math.round((value / max) * 100)));
 }
 
-const shareRows = (list: readonly Share[]) => list.map((s) => `<tr>${cell(s.key)}${cell(s.n, "n")}${cell(pct(s.share), "n")}</tr>`);
+/** 割合のバー（読み上げでは数字だけを読む） */
+const bar = (width: number, tone = "") => `<span class="bar${tone ? ` ${tone}` : ""}" aria-hidden="true"><i class="w${width}"></i></span>`;
+
+/** 数字とバーを並べたセル */
+const barCell = (text: string, width: number, tone = "") => `<td class="n"><span class="bc">${escapeHtml(text)}${bar(width, tone)}</span></td>`;
+
+function table(caption: string, thead: string, columns: number, body: string[], foot?: string) {
+  const rows = body.length > 0 ? body.join("") : `<tr><td colspan="${columns}" class="empty">まだありません</td></tr>`;
+  return `<table><caption>${escapeHtml(caption)}</caption>${thead}<tbody>${rows}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`;
+}
+
+const simpleTable = (caption: string, labels: readonly string[], body: string[], foot?: string) => table(caption, head(labels), labels.length, body, foot);
+
+const shareRows = (list: readonly Share[]) => list.map((s) => `<tr>${cell(s.key)}${cell(s.n, "n")}${barCell(pct(s.share), barWidth(s.share))}</tr>`);
+
+const DAILY_GROUPS = [
+  ["", 1],
+  ["紹介のページ", 2],
+  ["ログイン", 5],
+  ["登録", 4],
+  ["突き合わせ", 1],
+] as const;
 
 const DAILY_LABELS = [
   "日付",
@@ -36,10 +59,28 @@ const DAILY_LABELS = [
   "利用者の表の新規",
 ] as const;
 
-const dailyCells = (d: DailyRow) =>
+/** 強調する列（LP閲覧・登録 計・転換率）。T-120 決めたこと4 */
+const KEY_COLUMNS = new Set<number>([1, 10, 11]);
+
+const dailyHead = `<thead><tr class="groups">${DAILY_GROUPS.map(([label, span]) => `<th scope="colgroup" colspan="${span}">${escapeHtml(label)}</th>`).join("")}</tr><tr>${DAILY_LABELS.map(
+  (l, i) => `<th scope="col"${KEY_COLUMNS.has(i) ? ' class="key"' : ""}>${escapeHtml(l)}</th>`,
+).join("")}</tr></thead>`;
+
+/**
+ * 転換率の状態（T-120 決めたこと4）。期間の合計の率以上なら good、0% なら zero、LP閲覧が0（—）なら none。
+ * 低い日に赤やエラー色は使わない
+ */
+export function conversionTone(rate: number | null, periodRate: number | null): "good" | "zero" | "none" | "" {
+  if (rate === null) return "none";
+  if (rate === 0) return "zero";
+  if (periodRate !== null && periodRate > 0 && rate >= periodRate) return "good";
+  return "";
+}
+
+const dailyCells = (d: DailyRow, tone: string) =>
   [
-    cell(d.day),
-    cell(d.landing, "n"),
+    `<th scope="row">${escapeHtml(d.day)}</th>`,
+    cell(d.landing, "n key"),
     cell(d.gacha, "n"),
     cell(d.loginView, "n"),
     cell(d.authStart, "n"),
@@ -48,68 +89,172 @@ const dailyCells = (d: DailyRow) =>
     cell(d.fail, "n"),
     cell(d.signupOther, "n"),
     cell(d.signupHandoff, "n"),
-    cell(d.signups, "n"),
-    cell(pct(d.conversion), "n"),
+    cell(d.signups, "n key"),
+    cell(pct(d.conversion), `n key${tone ? ` cv-${tone}` : ""}`),
     cell(d.usersCreated, "n"),
   ].join("");
 
+/** LP ファネルの段（期間の合計）。幅は段のうちいちばん大きい数に対する長さ */
+function funnel(total: DailyRow): string {
+  const steps = [
+    ["LP閲覧", total.landing],
+    ["ログイン画面", total.loginView],
+    ["認証開始", total.authStart],
+    ["成功（新規）", total.okNew],
+    ["登録 計", total.signups],
+  ] as const;
+  const max = Math.max(...steps.map(([, n]) => n));
+  return `<ol class="funnel">${steps
+    .map(
+      ([label, n], i) =>
+        `<li${i === steps.length - 1 ? ' class="last"' : ""}><span class="fl">${escapeHtml(label)}</span><span class="track" aria-hidden="true"><i class="w${barWidth(n, max)}"></i></span><b class="fn">${num(n)}</b></li>`,
+    )
+    .join("")}</ol>`;
+}
+
+const stat = (label: string, n: number) => `<div><dt>${escapeHtml(label)}</dt><dd>${num(n)}</dd></div>`;
+
+const WIDTHS = Array.from({ length: 101 }, (_, i) => `.w${i}{width:${i}%}`).join("");
+
+// 色はここ暇のトークン（apps/web/src/index.css の明るいテーマ）の値だけを使う（テストで確かめる）
 const STYLE = `
-body{margin:0;background:#f8f7f6;color:#23221e;font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
-main{max-width:1200px;margin:0 auto;padding:24px 16px 48px}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:32px 0 8px;border-bottom:1px solid #d6d3d0;padding-bottom:4px}
-p.note{color:#6c6961;margin:4px 0}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0;padding:0;list-style:none}
-.cards li{background:#fff;border:1px solid #d6d3d0;border-radius:8px;padding:8px 12px}
-.cards b{display:block;font-size:22px}
-.wrap{overflow-x:auto}
-table{border-collapse:collapse;background:#fff;margin:8px 0 16px;min-width:320px}
-caption{text-align:left;font-weight:bold;padding:4px 0}
-th,td{border:1px solid #d6d3d0;padding:4px 8px;white-space:nowrap}
-th{background:#edebe8;font-weight:bold}
+*{box-sizing:border-box}
+body{margin:0;background:#f8f7f6;color:#23221e;font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+a{color:#006bb3}
+a:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid #0077c7;outline-offset:2px}
+.top{background:#ffffff;border-bottom:1px solid #d6d3d0}
+.top .in{max-width:1200px;margin:0 auto;padding:12px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+h1{font-size:18px;margin:0;display:flex;align-items:center;gap:8px}
+h1::before{content:"";width:12px;height:12px;border-radius:50%;background:#ffcc17;border:1px solid #d9a90f;flex:none}
+.top form{margin:0 0 0 auto;display:flex;align-items:center;gap:8px}
+select,button{font:inherit;min-height:36px;border-radius:6px;border:1px solid #8c8880;background:#ffffff;color:#23221e;padding:0 8px}
+button{background:#23221e;color:#ffffff;border-color:#23221e;padding:0 14px;cursor:pointer}
+.asof{color:#6c6961;font-size:12px;width:100%;margin:0}
+nav.toc{max-width:1200px;margin:0 auto;padding:8px 16px 0;display:flex;gap:4px 16px;overflow-x:auto;white-space:nowrap;font-size:13px}
+nav.toc a{text-decoration:none;padding:4px 0}
+main{max-width:1200px;margin:0 auto;padding:8px 16px 48px}
+section{margin-top:28px}
+h2{font-size:15px;margin:0 0 10px;padding-left:10px;border-left:4px solid #ffcc17;line-height:1.3}
+h3{font-size:13px;margin:0 0 4px;color:#6c6961;font-weight:bold}
+p.note{color:#6c6961;font-size:12px;margin:6px 0 0;max-width:72em}
+.panel{background:#ffffff;border:1px solid #d6d3d0;border-radius:8px;padding:16px}
+.users{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px}
+.hero{background:#fff5d1;border:1px solid #d9a90f;border-radius:8px;padding:16px 20px}
+.hero .kpi{margin:0;font-size:12px;font-weight:bold;letter-spacing:.04em;color:#23221e}
+.hero .nums{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 32px;margin:4px 0 10px}
+.hero .lbl{display:block;font-size:13px;color:#23221e}
+.hero .big{font-size:48px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
+.hero .mid{font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums}
+.hero .u{font-size:13px;margin-left:2px}
+.hero .of{font-size:12px;margin:4px 0 0;color:#23221e}
+.hero .track{background:#ffffff;border-color:#d9a90f}
+.side{display:flex;flex-direction:column;gap:12px}
+dl.stats{display:flex;margin:0;background:#ffffff;border:1px solid #d6d3d0;border-radius:8px}
+dl.stats>div{flex:1;padding:10px 14px;min-width:0}
+dl.stats>div+div{border-left:1px solid #d6d3d0}
+dl.stats dt{font-size:12px;color:#6c6961}
+dl.stats dd{margin:0;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.3}
+dl.stats.sub dd{font-size:18px}
+.track{display:block;height:10px;background:#f2f1f0;border:1px solid #d6d3d0;border-radius:3px;overflow:hidden}
+.track i,.bar i{display:block;height:100%;background:#ffcc17}
+ol.funnel{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ol.funnel li{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5em;align-items:center;gap:12px}
+ol.funnel .fl{font-size:13px}
+ol.funnel .track{height:18px}
+ol.funnel .fn{text-align:right;font-size:16px;font-variant-numeric:tabular-nums}
+ol.funnel li.last .track i{background:#0f7f85}
+.wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #d6d3d0;border-radius:8px;background:#ffffff}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+.stack{display:grid;gap:12px}
+table{border-collapse:collapse;width:100%}
+caption{text-align:left;font-weight:bold;font-size:13px;padding:10px 12px 6px;color:#23221e}
+th,td{padding:6px 12px;white-space:nowrap;border-bottom:1px solid #edebe8;text-align:left}
+thead th{background:#f2f1f0;color:#6c6961;font-size:12px;font-weight:bold;border-bottom:1px solid #d6d3d0;vertical-align:bottom}
+tr.groups th{background:#ffffff;color:#23221e;border-bottom:0;padding-bottom:0}
+tr.groups th:not(:empty){border-left:1px solid #d6d3d0}
+tbody th{font-weight:normal;font-variant-numeric:tabular-nums}
+tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
-td.empty{color:#6c6961}
-tfoot td{font-weight:bold;background:#f2f1f0}
-form{margin:8px 0}
+thead th.key{color:#23221e}
+td.key{background:#fff5d1;font-weight:bold}
+td.cv-good{background:#e1f2f2;color:#0b6166}
+td.cv-zero{background:#edebe8;color:#65625b;font-weight:normal}
+td.cv-none{color:#6c6961;font-weight:normal}
+td.empty{color:#6c6961;text-align:center}
+tfoot td,tfoot th{font-weight:bold;background:#f2f1f0;border-top:1px solid #d6d3d0;border-bottom:0}
+tfoot td.key{background:#fff5d1}
+table.daily thead th{white-space:normal;min-width:4.5em;line-height:1.35}
+table.daily th,table.daily td{padding-left:8px;padding-right:8px}
+table.daily th:first-child,table.daily td:first-child{position:sticky;left:0;background:#ffffff;z-index:1}
+table.daily thead th:first-child,table.daily tfoot th:first-child{background:#f2f1f0}
+table.daily tr.groups th:first-child{background:#ffffff}
+.bc{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
+.bar{display:inline-block;width:72px;height:8px;background:#f2f1f0;border-radius:2px;overflow:hidden}
+.bar.quiet i{background:#c1bdb7}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:#6c6961;margin:8px 0 0;padding:0;list-style:none}
+.legend span{display:inline-block;padding:0 6px;border-radius:3px;margin-right:4px}
+.legend .g{background:#e1f2f2;color:#0b6166}
+.legend .z{background:#edebe8;color:#65625b}
+.st{display:inline-block;padding:0 8px;border-radius:999px;font-size:12px;background:#e1f2f2;color:#0b6166}
+.st.quiet{background:#edebe8;color:#65625b}
+td.gone{color:#65625b}
+${WIDTHS}
+@media (max-width:760px){
+.users{grid-template-columns:minmax(0,1fr)}
+.top form{margin-left:0}
+.hero .big{font-size:40px}
+dl.stats>div{padding:8px 10px}
+dl.stats dd{font-size:18px}
+ol.funnel li{grid-template-columns:6.5em minmax(0,1fr) 4em;gap:8px}
+th,td{padding:6px 8px}
+}
 `;
 
 export function renderDashboard(d: Dashboard & { days: string[] }, period: AdminPeriod, nowLabel: string, nonce: string): string {
   const options = ADMIN_PERIODS.map((p) => `<option value="${p}"${p === period ? " selected" : ""}>${p}日</option>`).join("");
   const range = `${d.days[0] ?? ""} 〜 ${d.days[d.days.length - 1] ?? ""}`;
   const t = d.totals;
-  const cards = [
-    ["総ユーザー", t.total],
-    ["有効", t.active],
-    ["退会", t.withdrawn],
-    ["友達あり（今）", t.withFriends],
-    ["一度でも友達ができた", t.everFriend],
-    ...d.windows.map((w) => [`新規（直近${w.label}）`, w.n] as const),
-  ]
-    .map(([label, n]) => `<li>${escapeHtml(String(label))}<b>${num(Number(n))}</b></li>`)
-    .join("");
 
-  const daily = table(
-    `日別（${range}。日本時間）`,
-    DAILY_LABELS,
-    [...d.daily].reverse().map((r) => `<tr>${dailyCells(r)}</tr>`),
-    `<tr>${dailyCells(d.dailyTotal)}</tr>`,
-  );
+  const users = `<div class="users">
+<div class="hero">
+<p class="kpi">KPI「友達がいる」</p>
+<div class="nums">
+<div><span class="lbl">友達あり（今）</span><b class="big">${num(t.withFriends)}</b><span class="u">人</span></div>
+<div><span class="lbl">一度でも友達ができた</span><b class="mid">${num(t.everFriend)}</b><span class="u">人</span></div>
+</div>
+<span class="track" aria-hidden="true"><i class="w${barWidth(t.withFriends, t.active)}"></i></span>
+<p class="of">バーは、有効な人（${num(t.active)}人）のうちの「友達あり（今）」</p>
+</div>
+<div class="side">
+<dl class="stats">${stat("総ユーザー", t.total)}${stat("有効", t.active)}${stat("退会", t.withdrawn)}</dl>
+<dl class="stats sub">${d.windows.map((w) => stat(`新規（直近${w.label}）`, w.n)).join("")}</dl>
+</div>
+</div>`;
+
+  const periodRate = d.dailyTotal.conversion;
+  const daily = `<table class="daily"><caption>${escapeHtml(`日別（${range}。日本時間。新しい日が上）`)}</caption>${dailyHead}<tbody>${[...d.daily]
+    .reverse()
+    .map((r) => `<tr>${dailyCells(r, conversionTone(r.conversion, periodRate))}</tr>`)
+    .join("")}</tbody><tfoot><tr>${dailyCells(d.dailyTotal, "")}</tr></tfoot></table>`;
 
   const p = d.providerTotal;
-  const providers = table(
+  const providerCells = (r: typeof p) =>
+    `${cell(r.provider)}${cell(r.authStart, "n")}${cell(r.okNew, "n")}${cell(r.okExisting, "n")}${cell(r.fail, "n")}${barCell(pct(r.failRate), barWidth(r.failRate), "quiet")}`;
+  const providers = simpleTable(
     "ログインの方法ごと（期間の合計）",
     ["方法", "認証開始", "成功（新規）", "成功（既存）", "失敗", "失敗率（失敗÷戻ってきた数）"],
-    d.providers.map(
-      (r) => `<tr>${cell(r.provider)}${cell(r.authStart, "n")}${cell(r.okNew, "n")}${cell(r.okExisting, "n")}${cell(r.fail, "n")}${cell(pct(r.failRate), "n")}</tr>`,
-    ),
-    `<tr>${cell(p.provider)}${cell(p.authStart, "n")}${cell(p.okNew, "n")}${cell(p.okExisting, "n")}${cell(p.fail, "n")}${cell(pct(p.failRate), "n")}</tr>`,
+    d.providers.map((r) => `<tr>${providerCells(r)}</tr>`),
+    `<tr>${providerCells(p)}</tr>`,
   );
 
-  const recent = table(
+  const recent = simpleTable(
     "直近の登録（新しい順）",
     ["登録（日本時間）", "表示名", "友達", "来た元（signup_src）", "状態"],
     d.recent.map(
       (u) =>
-        `<tr>${cell(u.createdAt)}${cell(u.withdrawn ? "（退会）" : (u.displayName ?? "（未設定）"))}${cell(u.friends, "n")}${cell(u.signupSrc ?? "unknown")}${cell(u.withdrawn ? "退会" : "利用中")}</tr>`,
+        `<tr>${cell(u.createdAt)}${cell(u.withdrawn ? "（退会）" : (u.displayName ?? "（未設定）"), u.withdrawn ? "gone" : "")}${cell(u.friends, "n")}${cell(u.signupSrc ?? "unknown")}<td>${
+          u.withdrawn ? '<span class="st quiet">退会</span>' : '<span class="st">利用中</span>'
+        }</td></tr>`,
     ),
   );
 
@@ -123,40 +268,72 @@ export function renderDashboard(d: Dashboard & { days: string[] }, period: Admin
 <style nonce="${nonce}">${STYLE}</style>
 </head>
 <body>
-<main>
+<header class="top"><div class="in">
 <h1>ここ暇 管理（読み取り専用）</h1>
-<p class="note">${escapeHtml(nowLabel)} 時点（日本時間）。本番の D1 をそのまま読んだ数です。</p>
 <form method="get" action="${ADMIN_PATH}"><label>期間 <select name="days">${options}</select></label> <button type="submit">表示</button></form>
+<p class="asof">${escapeHtml(nowLabel)} 時点（日本時間）。本番の D1 をそのまま読んだ数です。期間：${escapeHtml(range)}</p>
+</div></header>
+<nav class="toc" aria-label="この画面の中">
+<a href="#users">利用者</a><a href="#funnel">LPファネル</a><a href="#daily">日別</a><a href="#sources">流入元</a><a href="#login">ログイン</a><a href="#signup-src">signup_src</a><a href="#recent">直近の登録</a>
+</nav>
+<main>
 
+<section id="users">
 <h2>利用者</h2>
-<ul class="cards">${cards}</ul>
-<p class="note">「友達あり（今）」は、有効な人のうち、今いる友達（退会した人を除く）が1人以上の人。「一度でも友達ができた」は first_friend_at がある有効な人（2026-12-05 から記録）。新規は退会した人も含む。</p>
+${users}
+<p class="note">「友達あり（今）」は、有効な人のうち、今いる友達（退会した人を除く）が1人以上の人。「一度でも友達ができた」は first_friend_at がある有効な人（2026-12-05 から記録）。新規は退会した人も含む。KPI「友達がいる新規」の7日のコホートの率は、この画面では出さない（T-100 の SQL）。</p>
+</section>
 
+<section id="funnel">
+<h2>LPファネル（期間の合計）</h2>
+<div class="panel">${funnel(d.dailyTotal)}</div>
+<p class="note">バーは、5つの段のうちいちばん大きい数に対する長さ。数は下の日別の表の「合計」と同じ。</p>
+</section>
+
+<section id="daily">
 <h2>LPファネル（日別）</h2>
 <div class="wrap">${daily}</div>
+<ul class="legend"><li><span class="g">緑青</span>期間の合計の転換率以上</li><li><span class="z">灰色</span>0.0%（登録なし）</li><li>— は LP閲覧が0の日</li></ul>
 <p class="note">LP閲覧・ガチャ閲覧は landing_daily_counts、ログイン画面〜失敗は login_funnel_daily_counts、登録は signup_daily_counts（LP等＝other、招待＝handoff）。「利用者の表の新規」は users の作成日（突き合わせ用）。ボットと同じ IP の数え過ぎは数えていない。</p>
+</section>
 
+<section id="sources">
 <h2>流入元（LP閲覧。期間の合計）</h2>
-<div class="wrap">${table("来た元（source）", ["来た元", "閲覧", "割合"], shareRows(d.sources))}
-${table("「other」のドメイン（上位）", ["ドメイン", "閲覧"], d.hosts.map((h) => `<tr>${cell(h.host || "（上限を超えた分）")}${cell(h.views, "n")}</tr>`))}</div>
+<div class="pair">
+<div class="wrap">${simpleTable("来た元（source）", ["来た元", "閲覧", "割合"], shareRows(d.sources))}</div>
+<div class="wrap">${simpleTable("「other」のドメイン（上位）", ["ドメイン", "閲覧"], d.hosts.map((h) => `<tr>${cell(h.host || "（上限を超えた分）")}${cell(h.views, "n")}</tr>`))}</div>
+</div>
+</section>
 
+<section id="login">
 <h2>ログインファネル（期間の合計）</h2>
-<div class="wrap">${providers}
-${table("ログイン画面の来た元（from）", ["from", "表示", "割合"], shareRows(d.loginFrom))}
-${table("失敗の理由（callback_fail の detail）", ["方法", "理由", "件数"], d.failDetails.map((f) => `<tr>${cell(f.provider)}${cell(f.detail)}${cell(f.n, "n")}</tr>`))}
-${table(
-  "ブラウザごと",
-  ["ブラウザ", "ログイン画面", "認証開始", "成功", "失敗"],
-  d.browsers.map((b) => `<tr>${cell(b.browser)}${cell(b.loginView, "n")}${cell(b.authStart, "n")}${cell(b.ok, "n")}${cell(b.fail, "n")}</tr>`),
-)}</div>
+<div class="stack">
+<div class="wrap">${providers}</div>
+<div class="pair">
+<div class="wrap">${simpleTable("ログイン画面の来た元（from）", ["from", "表示", "割合"], shareRows(d.loginFrom))}</div>
+<div class="wrap">${simpleTable("失敗の理由（callback_fail の detail）", ["方法", "理由", "件数"], d.failDetails.map((f) => `<tr>${cell(f.provider)}${cell(f.detail)}${cell(f.n, "n")}</tr>`))}</div>
+</div>
+<div class="wrap">${simpleTable(
+    "ブラウザごと",
+    ["ブラウザ", "ログイン画面", "認証開始", "成功", "失敗"],
+    d.browsers.map((b) => `<tr>${cell(b.browser)}${cell(b.loginView, "n")}${cell(b.authStart, "n")}${cell(b.ok, "n")}${cell(b.fail, "n")}</tr>`),
+  )}</div>
+</div>
+</section>
 
+<section id="signup-src">
 <h2>登録の来た元（signup_src）</h2>
-<div class="wrap">${table(`期間（${range}）に登録した人`, ["signup_src", "人数", "割合"], shareRows(d.srcInPeriod))}
-${table("全期間", ["signup_src", "人数", "割合"], shareRows(d.srcAllTime))}</div>
+<div class="pair">
+<div class="wrap">${simpleTable(`期間（${range}）に登録した人`, ["signup_src", "人数", "割合"], shareRows(d.srcInPeriod))}</div>
+<div class="wrap">${simpleTable("全期間", ["signup_src", "人数", "割合"], shareRows(d.srcAllTime))}</div>
+</div>
 <p class="note">signup_src は 2026-12-05 から記録（それより前の人は unknown）。退会した人も含む。</p>
+</section>
 
+<section id="recent">
 <h2>直近の登録</h2>
 <div class="wrap">${recent}</div>
+</section>
 </main>
 </body>
 </html>`;
