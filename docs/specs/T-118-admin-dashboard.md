@@ -9,7 +9,7 @@
 ファネルと利用者の数を見るたびに、Cloudflare の管理画面から本番の D1 に SQL を手で打っている。アプリと同じ Worker に、読み取りだけの管理画面 `/admin` を置き、Cloudflare Access でオーナーのメールアドレスだけに開く。数は、すでにある表（利用者・友達と、日ごとの数の3つの表）をそのまま読む。新しい計測は足さない。
 
 ## 決めたこと
-1. **置き場所は `https://kokohima.app/admin`。** Worker が HTML を作って返す（画面 apps/web の SPA には入れない）。スクリプトは使わず、表とフォーム（期間を選ぶ GET）だけ。`/admin` と `/admin/` だけを管理画面にし、`/admin/...` のほかのパスは今までどおり 404。
+1. **置き場所は `https://kokohima.app/admin`。** Worker が HTML を作って返す（画面 apps/web の SPA には入れない）。スクリプトは使わず、表と、期間を選ぶリンク（GET）だけ（T-121 でフォームからリンクにした）。`/admin` と `/admin/` だけを管理画面にし、`/admin/...` のほかのパスは今までどおり 404。
 2. **Cloudflare Access で守る。** Access のアプリ（self-hosted）を `kokohima.app/admin` に置き、ポリシーはオーナーのメールアドレスだけを通す（`infra/terraform/envs/prod/access.tf`）。IP の制限はしない。アドレスはコミットしない（`TF_VAR_admin_emails`。CI の plan は GitHub の秘密 `CLOUDFLARE_ADMIN_EMAILS`）。
 3. **Worker でも確かめる（多重の守り）。** Access が付ける `Cf-Access-Jwt-Assertion` の JWT を、Access の公開鍵（`https://<チーム>.cloudflareaccess.com/cdn-cgi/access/certs`）で検証し、RS256・発行者（`https://<チーム>.cloudflareaccess.com`）・宛先（Access のアプリの AUD タグ）・期限と、`email` が見てよい一覧にあることを確かめる（大文字小文字は区別しない）。設定は wrangler secret の `ACCESS_TEAM_DOMAIN`（`<チーム>.cloudflareaccess.com` の形だけ受ける。ほかのホストの鍵を取りに行かない）・`ACCESS_AUD`（16進）・`ADMIN_EMAILS`（カンマ区切り）。1つでも欠ける・形が合わないときは、誰にも開かない。
 4. **通らないときは、ないページと同じ応答にする。** JWT がない・壊れている・署名・発行者・宛先・期限が合わない・メールアドレスがない（サービストークン）か一覧にない・設定がない、のどれでも、管理画面があることを見せず、`/admin` がないときの振り分け（本番は 404 のページ）に進む。ログは `admin_access_denied`（`reason`：`no_config`・`no_token`・`invalid_token`・`not_allowed`）だけで、メールアドレス・トークンは出さない（T-64）。
@@ -55,7 +55,7 @@
 - [x] 設定：3つがそろい形が合うときだけ。ほかのホストのチームのドメイン・短い AUD・アドレスのない一覧は受けない（`apps/api/src/admin/domain/admin.domain.test.ts`）
 - [x] 期間（`?days=`）・日本時間の日付・率の丸め・日時の表示
 - [x] 表の形にまとめる：期間の外の行を数えない、段ごとの足し算、失敗率、失敗の理由、割合
-- [x] オーナーの JWT なら 200 の HTML。`no-store`・`noindex`・CSP（nonce の style だけ、スクリプトなし）・`X-Frame-Options`。フォームは期間の GET だけ（`apps/api/src/admin/admin.test.ts`）
+- [x] オーナーの JWT なら 200 の HTML。`no-store`・`noindex`・CSP（nonce の style だけ、スクリプトなし）・`X-Frame-Options`。フォームはなく、期間はリンクの GET で選ぶ（`apps/api/src/admin/admin.test.ts`）
 - [x] 他人では見られない：JWT なし・許可していないアドレス・アドレスなし・AUD 違い・発行者違い・期限切れ・別の鍵・壊れた JWT・設定の欠け、のどれでも、ないパスと同じ 404。ログにアドレスを出さない
 - [x] 画面のアセットがない環境でも、ないパスと同じ応答。POST は 405。`/admin/users` は 404
 - [x] 数：利用者（総・有効・退会・友達あり・一度でも）・新規の窓・日別・流入元・ドメイン・方法ごと・失敗の理由・signup_src（期間・全期間）・直近の登録（日本時間・退会・友達の数）を、D1 に入れた行から確かめる
@@ -70,7 +70,7 @@
 - 書き込み・操作（利用者の停止・データの削除など）。v1 は読み取りだけ
 - KPI「友達がいる新規」のコホートの率（T-100 の SQL のまま）
 - 新しい計測（ボットの除外の見直し・滞在秒数・プロバイダのタップ）
-- グラフ（見た目・割合のバー・日別の推移のグラフは T-120 で足した）
+- グラフ（見た目・割合のバー・日別の推移のグラフは T-120 で足し、T-121 で今の形にした）
 
 ## 確認事項
 1. Terraform の `cloudflare_zero_trust_access_policy` の `include` のメールの形（`{ email = { email = "…" } }`）は、プロバイダの公式のスキーマから書いた（例にはない）。CI の validate と、持ち主の plan で確かめる。
@@ -80,3 +80,4 @@
 | --- | --- | --- |
 | 2026-12-11 | 作成（実装と同じPR） | Issue #411 |
 | 2026-12-11 | 画面の見た目と自動更新は T-120 に移した（数は変えない） | Issue #420 |
+| 2026-12-11 | 期間の選び方をフォームからリンクにした（T-121） | 管理画面のデザインのモック |
