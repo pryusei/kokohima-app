@@ -192,6 +192,25 @@
   .lp-tag-1 { top: 66px; }
   .lp-tag-2 { top: 216px; }
 
+  /* 何のアプリか・誰のためか（docs/specs/T-117-lp-who-what.md）：キャッチの下に一文で言い切り、安心の3つの上に誰向けかを置く */
+  .lp-what {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.6;
+    font-weight: 700;
+  }
+  .lp-who {
+    margin: 6px 0 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--color-on-night-muted);
+  }
+  /* 句切れで折り返す（狭い幅でも語の途中で切らない） */
+  .lp-who span,
+  .lp-note span {
+    display: inline-block;
+  }
+
   /* 安心の3つ（docs/specs/T-91-lp-reassurance.md）：最初の1画面に、「はじめる」より上に置く */
   .lp-assure {
     display: flex;
@@ -242,10 +261,32 @@
   .lp-night a:focus-visible {
     outline-color: var(--color-on-night);
   }
+  /* 「はじめる」の下：注記と、ログインなしで見本（「さわってみる」）へ移るリンクを横に並べる（狭い幅では折り返す） */
+  .lp-after {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 14px;
+    margin-top: 10px;
+  }
   .lp-note {
-    margin: 14px 0 0;
+    margin: 0;
     font-size: 12px;
     color: var(--color-on-night-muted);
+  }
+  .lp-sample {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-on-night);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  /* 見本のリンクで移ったとき、「さわってみる」の見出しを画面の端に付けない */
+  .lp-try h2 {
+    scroll-margin-top: 24px;
   }
   .lp-fade {
     height: 72px;
@@ -621,13 +662,16 @@
   /* ---------- スマホ（640px 未満）：安心の3つと「はじめる」を最初の1画面に入れる（docs/specs/T-91-lp-reassurance.md）。
      夜の街を低くし、ビルを縮める（transform なので並びは変わらない） ---------- */
   @media (max-width: 639px) {
-    .lp-scene { height: 292px; }
-    .lp-copy { font-size: 26px; }
-    .lp-building { transform: scale(0.6); transform-origin: left bottom; }
-    .lp-text { padding-top: 14px; }
-    .lp-lead { font-size: 14px; line-height: 1.75; }
-    .lp-cta { margin-top: 14px; }
-    .lp-note { margin-top: 8px; }
+    .lp-scene { height: 228px; }
+    .lp-copy { font-size: 24px; top: 4px; }
+    .lp-building { transform: scale(0.56); transform-origin: left bottom; }
+    .lp-text { padding-top: 12px; }
+    .lp-what { font-size: 16px; line-height: 1.5; }
+    .lp-who { margin: 4px 0 10px; font-size: 12px; line-height: 1.5; }
+    .lp-assure { margin-bottom: 10px; }
+    .lp-lead { font-size: 14px; line-height: 1.7; }
+    .lp-cta { margin-top: 12px; }
+    .lp-after { margin-top: 2px; }
     .lp-fade { margin-top: 32px; }
   }
 
@@ -664,6 +708,12 @@
     .lp-tag-1 { top: 86px; }
     .lp-tag-2 { top: 290px; }
     .lp-text { padding: 0; }
+    /* 縦書きのキャッチが列の左へはみ出すので、句切れで2行にして重ねない */
+    .lp-what { font-size: 20px; }
+    .lp-what span { display: inline-block; }
+    .lp-who { margin: 8px 0 18px; font-size: 14px; }
+    /* 注記を句切れで2行にし、見本のリンクを横に並べる（列が狭いときはリンクが下に回る） */
+    .lp-note { max-width: 228px; }
     .lp-lead { font-size: 18px; line-height: 2; }
     .lp-fade { margin-top: 0; }
     .lp-week {
@@ -701,6 +751,8 @@
   @media (min-width: 1024px) and (max-width: 1279px) {
     .lp-copy { right: 371px; font-size: 40px; }
     .lp-building { right: 120px; }
+    /* 横に並べる幅がないので、注記は1行にしてリンクを下に回す */
+    .lp-note { max-width: none; }
   }
 
   /* スマホ：見出しの終わりと「あや」の吹き出しの間をあける */
