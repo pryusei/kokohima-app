@@ -19,11 +19,11 @@ describe("紹介のページの最初の1画面（T-91）", () => {
     expect(landingHtml).not.toContain("ずっと無料");
   });
 
-  it("「はじめる」のすぐ下に、アクションの直前の一言。安心の3つは「はじめる」より上", () => {
+  it("「はじめる」のすぐ下に、アクションの直前の一言（文言は T-119 決めたこと3）。安心の3つは「はじめる」より上", () => {
     const cta = hero.querySelector('a[href="/login?from=lp_hero"]') as HTMLElement;
     expect(text(cta)).toBe("はじめる");
-    expect(cta.nextElementSibling?.classList.contains("lp-note")).toBe(true);
-    expect(text(cta.nextElementSibling)).toBe("※ブラウザのまま10秒で完了・勝手に投稿されません");
+    const note = cta.nextElementSibling?.querySelector(".lp-note");
+    expect(text(note)).toBe("ブラウザのまま10秒。はじめたら友達に招待リンクを送るだけ");
     const assure = hero.querySelector(".lp-assure") as Element;
     expect(assure.compareDocumentPosition(cta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
