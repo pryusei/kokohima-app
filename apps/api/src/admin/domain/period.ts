@@ -38,3 +38,14 @@ export function percent(numerator: number, denominator: number): number | null {
 export function jstDateTime(ms: number): string {
   return new Date(ms + 9 * HOUR_MS).toISOString().slice(0, 16).replace("T", " ");
 }
+
+/** 日本時間の時刻（`HH:MM:SS`）。管理画面の「最終更新」に使う（docs/specs/T-120-admin-ui.md 決めたこと9） */
+export function jstClock(ms: number): string {
+  return new Date(ms + 9 * HOUR_MS).toISOString().slice(11, 19);
+}
+
+/** 自動更新の間隔（秒） */
+export const AUTO_REFRESH_SECONDS = 60;
+
+/** `?auto=` を読む。`0` のときだけ自動更新を止める */
+export const parseAuto = (value: string | null): boolean => value !== "0";

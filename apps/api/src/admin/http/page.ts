@@ -1,5 +1,5 @@
 import { ADMIN_PATH } from "../domain/access";
-import { ADMIN_PERIODS, type AdminPeriod } from "../domain/period";
+import { ADMIN_PERIODS, AUTO_REFRESH_SECONDS, type AdminPeriod } from "../domain/period";
 import type { Dashboard, DailyRow, Share } from "../domain/summary";
 import { dailyBarChart } from "./chart";
 
@@ -213,7 +213,34 @@ figure.chart svg{display:block;width:100%;height:auto;overflow:visible}
 .chart g.day:hover rect.hit{fill:#f2f1f0}
 .chart.lamp .mark{fill:#d9a90f}.chart.lamp .key{background:#d9a90f}
 .chart.meet .mark{fill:#0f7f85}.chart.meet .key{background:#0f7f85}
+.live{width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:12px;color:#6c6961;background:#f2f1f0;border-radius:6px;padding:6px 10px}
+.live .clock{color:#23221e}
+.live .clock b{font-variant-numeric:tabular-nums;font-size:13px}
+.live .dot{width:8px;height:8px;border-radius:50%;background:#0f7f85;flex:none}
+.live .dot.off{background:#c1bdb7}
+.live.on .dot{animation:blink 2s ease-in-out infinite}
+.live .next{font-variant-numeric:tabular-nums}
+.live .sec{display:inline-block;min-width:1.4em;text-align:right;counter-reset:s var(--s);animation:count ${AUTO_REFRESH_SECONDS}s linear forwards}
+.live .sec::after{content:counter(s)}
+.live .drain{display:block;width:64px;height:4px;background:#d6d3d0;border-radius:2px;overflow:hidden}
+.live .drain i{display:block;height:100%;width:100%;background:#0f7f85;transform-origin:left;animation:drain ${AUTO_REFRESH_SECONDS}s linear forwards}
+.live .acts{margin-left:auto;display:flex;gap:14px}
+.live a.reload{font-weight:bold}
+@property --s{syntax:"<integer>";inherits:false;initial-value:${AUTO_REFRESH_SECONDS}}
+@keyframes count{from{--s:${AUTO_REFRESH_SECONDS}}to{--s:0}}
+@keyframes drain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleY(0)}to{transform:none}}
+@keyframes grow-x{from{transform:scaleX(0)}to{transform:none}}
+.hero b,dl.stats dd,ol.funnel .fn,figure.chart figcaption b,td.n{animation:rise .5s ease-out both}
+.chart .mark{transform-box:fill-box;transform-origin:bottom;animation:grow .6s ease-out both}
+.track i,.bar i{transform-origin:left;animation:grow-x .6s ease-out both}
+@media (prefers-reduced-motion:reduce){
+.hero b,dl.stats dd,ol.funnel .fn,figure.chart figcaption b,td.n,.chart .mark,.track i,.bar i,.live.on .dot,.live .drain i{animation:none}
+}
 @media (max-width:760px){
+.live .acts{margin-left:0}
 .users{grid-template-columns:minmax(0,1fr)}
 .top form{margin-left:0}
 .hero .big{font-size:40px}
@@ -224,7 +251,27 @@ th,td{padding:6px 8px}
 }
 `;
 
-export function renderDashboard(d: Dashboard & { days: string[] }, period: AdminPeriod, nowLabel: string, nonce: string): string {
+/** 自動更新（T-120 決めたこと9）。auto＝60秒ごとに読み直すか、clock＝最終更新の時刻（日本時間 HH:MM:SS） */
+export type LiveOptions = { auto: boolean; clock: string };
+
+/** 管理画面の URL（期間と自動更新の指定を残す） */
+const adminUrl = (period: AdminPeriod, auto: boolean) => `${ADMIN_PATH}?days=${period}${auto ? "" : "&amp;auto=0"}`;
+
+function liveBar(period: AdminPeriod, live: LiveOptions): string {
+  const state = live.auto
+    ? `<span class="dot" aria-hidden="true"></span><span>自動更新 ${AUTO_REFRESH_SECONDS}秒ごと</span><span class="next" aria-hidden="true">次の更新まで <span class="sec"></span>秒</span><span class="drain" aria-hidden="true"><i></i></span>`
+    : `<span class="dot off" aria-hidden="true"></span><span>自動更新は止めています</span>`;
+  const toggle = live.auto ? `<a href="${adminUrl(period, false)}">自動更新を止める</a>` : `<a href="${adminUrl(period, true)}">自動更新を始める</a>`;
+  return `<div class="live${live.auto ? " on" : ""}"><span class="clock">最終更新 <b>${escapeHtml(live.clock)}</b></span>${state}<span class="acts"><a class="reload" href="${adminUrl(period, live.auto)}">今すぐ更新</a>${toggle}</span></div>`;
+}
+
+export function renderDashboard(
+  d: Dashboard & { days: string[] },
+  period: AdminPeriod,
+  nowLabel: string,
+  nonce: string,
+  live: LiveOptions,
+): string {
   const options = ADMIN_PERIODS.map((p) => `<option value="${p}"${p === period ? " selected" : ""}>${p}日</option>`).join("");
   const range = `${d.days[0] ?? ""} 〜 ${d.days[d.days.length - 1] ?? ""}`;
   const t = d.totals;
@@ -278,14 +325,15 @@ export function renderDashboard(d: Dashboard & { days: string[] }, period: Admin
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>管理 | ここ暇</title>
+${live.auto ? `<meta http-equiv="refresh" content="${AUTO_REFRESH_SECONDS}">\n` : ""}<title>管理 | ここ暇</title>
 <style nonce="${nonce}">${STYLE}</style>
 </head>
 <body>
 <header class="top"><div class="in">
 <h1>ここ暇 管理（読み取り専用）</h1>
-<form method="get" action="${ADMIN_PATH}"><label>期間 <select name="days">${options}</select></label> <button type="submit">表示</button></form>
+<form method="get" action="${ADMIN_PATH}"><label>期間 <select name="days">${options}</select></label>${live.auto ? "" : '<input type="hidden" name="auto" value="0">'} <button type="submit">表示</button></form>
 <p class="asof">${escapeHtml(nowLabel)} 時点（日本時間）。本番の D1 をそのまま読んだ数です。期間：${escapeHtml(range)}</p>
+${liveBar(period, live)}
 </div></header>
 <nav class="toc" aria-label="この画面の中">
 <a href="#users">利用者</a><a href="#funnel">LPファネル</a><a href="#trend">推移</a><a href="#daily">日別</a><a href="#sources">流入元</a><a href="#login">ログイン</a><a href="#signup-src">signup_src</a><a href="#recent">直近の登録</a>

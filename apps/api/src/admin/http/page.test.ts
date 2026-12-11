@@ -47,7 +47,7 @@ const rows: DashboardRows = {
 };
 
 const dashboard = { ...summarize(rows, DAYS, ["24時間", "7日", "30日"]), days: DAYS };
-const html = renderDashboard(dashboard, 7, "2026-12-11 12:00", "n0nce");
+const html = renderDashboard(dashboard, 7, "2026-12-11 12:00", "n0nce", { auto: true, clock: "12:00:05" });
 const body = html.replace(/<style[^>]*>[\s\S]*?<\/style>/, "");
 const style = /<style nonce="n0nce">([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "";
 
@@ -153,8 +153,34 @@ describe("画面（決めたこと1〜6）", () => {
 
   it("中身のない期間は「まだありません」", () => {
     const empty = summarize({ ...rows, sources: [], hosts: [], funnel: [], srcInPeriod: [], srcAllTime: [], recent: [] }, DAYS, ["24時間", "7日", "30日"]);
-    const h = renderDashboard({ ...empty, days: DAYS }, 7, "2026-12-11 12:00", "x");
+    const h = renderDashboard({ ...empty, days: DAYS }, 7, "2026-12-11 12:00", "x", { auto: true, clock: "12:00:00" });
     expect(h.match(/まだありません/g)).toHaveLength(9);
+  });
+});
+
+describe("自動更新（決めたこと9）", () => {
+  it("60秒ごとに読み直す（スクリプトなし）。最終更新の時刻・次の更新までの秒・今すぐ更新・止めるリンク", () => {
+    expect(html).toContain('<meta http-equiv="refresh" content="60">');
+    expect(body).toContain("最終更新 <b>12:00:05</b>");
+    expect(body).toContain("自動更新 60秒ごと");
+    expect(body).toContain('次の更新まで <span class="sec"></span>秒');
+    expect(body).toContain('<a class="reload" href="/admin?days=7">今すぐ更新</a>');
+    expect(body).toContain('<a href="/admin?days=7&amp;auto=0">自動更新を止める</a>');
+    // 秒の数え下げは CSS で描く
+    expect(style).toContain("@keyframes count{from{--s:60}to{--s:0}}");
+    // 動きを減らす設定では、ふわっと出す・伸びる動きを止める
+    expect(style).toMatch(/@media \(prefers-reduced-motion:reduce\)\{[^}]*animation:none\}/);
+  });
+
+  it("止めているときは読み直さず、期間を変えても止めたまま。始めるリンクを出す", () => {
+    const off = renderDashboard(dashboard, 30, "2026-12-11 12:00", "n", { auto: false, clock: "12:00:05" });
+    expect(off).not.toContain('http-equiv="refresh"');
+    expect(off).toContain("自動更新は止めています");
+    expect(off).not.toContain('class="sec"');
+    expect(off).toContain('<a class="reload" href="/admin?days=30&amp;auto=0">今すぐ更新</a>');
+    expect(off).toContain('<a href="/admin?days=30">自動更新を始める</a>');
+    expect(off).toContain('<input type="hidden" name="auto" value="0">');
+    expect(off.match(/<form [^>]*>/g)).toEqual(['<form method="get" action="/admin">']);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adminAccessConfig, isAdminPath, isAllowedEmail, parseAdminEmails } from "./access";
-import { jstDateTime, parsePeriod, percent, periodDays } from "./period";
+import { jstClock, jstDateTime, parseAuto, parsePeriod, percent, periodDays } from "./period";
 import { summarize, type DashboardRows } from "./summary";
 
 // 管理画面の純粋な関数（docs/specs/T-118-admin-dashboard.md「テスト計画」）
@@ -69,6 +69,7 @@ describe("期間と率（決めたこと5・6）", () => {
 
   it("日時は日本時間", () => {
     expect(jstDateTime(Date.parse("2026-12-08T11:00:00Z"))).toBe("2026-12-08 20:00");
+    expect(jstClock(Date.parse("2026-12-08T15:04:05Z"))).toBe("00:04:05");
   });
 });
 
@@ -144,5 +145,14 @@ describe("表の形にまとめる（決めたこと6）", () => {
 
   it("直近の登録は日本時間の日時", () => {
     expect(d.recent).toEqual([{ createdAt: "2026-12-10 12:00", displayName: "あき", friends: 1, signupSrc: null, withdrawn: false }]);
+  });
+});
+
+describe("自動更新の指定（docs/specs/T-120-admin-ui.md 決めたこと9）", () => {
+  it("`?auto=0` のときだけ止める。ほかは自動更新", () => {
+    expect(parseAuto("0")).toBe(false);
+    expect(parseAuto(null)).toBe(true);
+    expect(parseAuto("1")).toBe(true);
+    expect(parseAuto("off")).toBe(true);
   });
 });

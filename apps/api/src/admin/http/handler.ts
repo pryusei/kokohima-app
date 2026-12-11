@@ -4,7 +4,7 @@ import { COMMON_HEADERS } from "../../http/securityHeaders";
 import { logEvent } from "../../shared/log/log";
 import { loadDashboard } from "../application/dashboard";
 import { adminAccessConfig, isAllowedEmail, type AdminAccessConfig } from "../domain/access";
-import { jstDateTime, parsePeriod } from "../domain/period";
+import { jstClock, jstDateTime, parseAuto, parsePeriod } from "../domain/period";
 import { renderDashboard } from "./page";
 
 // 管理画面の入口（docs/specs/T-118-admin-dashboard.md 決めたこと2〜4）。
@@ -54,10 +54,11 @@ export async function adminResponse(request: Request, env: Bindings, deps: Admin
     return null;
   }
   const now = deps.now();
-  const period = parsePeriod(new URL(request.url).searchParams.get("days"));
+  const params = new URL(request.url).searchParams;
+  const period = parsePeriod(params.get("days"));
   const dashboard = await loadDashboard(env.DB, now, period);
   const nonce = crypto.randomUUID().replaceAll("-", "");
-  const html = renderDashboard(dashboard, period, jstDateTime(now), nonce);
+  const html = renderDashboard(dashboard, period, jstDateTime(now), nonce, { auto: parseAuto(params.get("auto")), clock: jstClock(now) });
   const headers = new Headers({
     ...COMMON_HEADERS,
     "Content-Type": "text/html; charset=utf-8",

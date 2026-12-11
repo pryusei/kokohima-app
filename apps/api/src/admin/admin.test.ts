@@ -262,4 +262,13 @@ describe("数（本番の D1 の行をそのまま数える。決めたこと6�
     const bad = await (await call("/admin?days=1000", { jwt: await token({ email: OWNER }) })).text();
     expect(bad).toContain('<option value="7" selected>');
   });
+
+  it("自動更新：既定は60秒ごと。?auto=0 で止める（docs/specs/T-120-admin-ui.md 決めたこと9）", async () => {
+    const on = await (await call("/admin", { jwt: await token({ email: OWNER }) })).text();
+    expect(on).toContain('<meta http-equiv="refresh" content="60">');
+    expect(on).toContain("最終更新 <b>00:15:00</b>");
+    const off = await (await call("/admin?days=14&auto=0", { jwt: await token({ email: OWNER }) })).text();
+    expect(off).not.toContain('http-equiv="refresh"');
+    expect(off).toContain('<a href="/admin?days=14">自動更新を始める</a>');
+  });
 });
