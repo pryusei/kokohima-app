@@ -73,7 +73,8 @@
 - グラフ（表だけ）
 
 ## 確認事項
-1. Terraform の `cloudflare_zero_trust_access_policy` の `include` のメールの形（`{ email = { email = "…" } }`）は、プロバイダの公式のスキーマから書いた（例にはない）。CI の validate と、持ち主の plan で確かめる。
+1. Terraform の `cloudflare_zero_trust_access_policy` の `include` のメールの形（`{ email = { email = "…" } }`）は、プロバイダの公式のスキーマから書いた（例にはない）。CI の validate は通った（PR #416）。持ち主の plan でも確かめる。
+2. CI の plan（prod）は、GitHub の秘密 `CLOUDFLARE_ADMIN_EMAILS` を入れるまで、`admin_emails` の検査で失敗する（「持ち主の作業」3.）。秘密がないときは `[]` を渡し、何をすればよいかを検査のメッセージで出す。
 
 ## 変更履歴
 | 日付 | 変更内容 | 理由 |
