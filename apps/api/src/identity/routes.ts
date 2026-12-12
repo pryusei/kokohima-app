@@ -33,6 +33,7 @@ import {
 } from "./cookies";
 import { sha256 } from "../shared/crypto";
 import type { OidcProviderName } from "./infra/oidc";
+import { sanitizeReturnTo } from "./domain/returnTo";
 import { requireActiveSession, requireAuth, requireSameOrigin } from "./middleware";
 
 // 認証のAPI（docs/specs/T-01-auth.md「API」）
@@ -47,7 +48,9 @@ const unauthenticated = (c: Context<AppEnv>) => problemFrom(c, 401, "unauthentic
  */
 const loginFailed = (c: Context<AppEnv>, provider: OidcProviderName, returnTo?: string) => {
   const q = new URLSearchParams({ error: "login_failed", provider });
-  if (returnTo && returnTo !== "/") q.set("returnTo", returnTo);
+  // 検証済みの値だけを付ける（T-124 決めたこと6）。開始失敗では query の生の値が来るため、ここで必ず検証する
+  const safeReturnTo = sanitizeReturnTo(returnTo, c.env.APP_ORIGIN);
+  if (safeReturnTo !== "/") q.set("returnTo", safeReturnTo);
   if (provider === "line") q.set("retry", "1");
   c.header("Cache-Control", "no-store");
   return c.redirect(`/login?${q}`, 303);

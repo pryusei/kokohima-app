@@ -39,6 +39,22 @@ describe("結びつけ Cookie は試行ごと（決めたこと1）", () => {
     expect((await finish("line", b, uniq())).status).toBe(200);
   });
 
+  it("2つの試行の Cookie を同時に送り、両方のコールバックのあとで完了しても、完了用の Cookie が上書きされない", async () => {
+    const a = await h.start("line");
+    const b = await h.start("line");
+    const both = `${a.bindingCookie}; ${b.bindingCookie}`;
+    h.respondWithIdToken((p) => h.signIdToken(p, { sub: uniq(), nonce: a.nonce }));
+    const cbA = await h.callback("line", { code: "auth-code", state: a.state }, both);
+    h.respondWithIdToken((p) => h.signIdToken(p, { sub: uniq(), nonce: b.nonce }));
+    const cbB = await h.callback("line", { code: "auth-code", state: b.state }, both);
+    const completeA = bindingCookieOf(cbA) ?? "";
+    const completeB = bindingCookieOf(cbB) ?? "";
+    expect(completeA.split("=")[0]).not.toBe(completeB.split("=")[0]);
+    const jar = `${completeA}; ${completeB}`;
+    expect((await h.complete(completeCodeFrom(cbA) ?? "", jar)).status).toBe(200);
+    expect((await h.complete(completeCodeFrom(cbB) ?? "", jar)).status).toBe(200);
+  });
+
   it("違うプロバイダで同時に始めても、互いを壊さない", async () => {
     const line = await h.start("line");
     const google = await h.start("google");
@@ -76,6 +92,15 @@ describe("照合を通ってから消費する（決めたこと4）", () => {
     expect((await finish("line", s, uniq())).status).toBe(200);
   });
 
+  it("同じ名前で値だけが違う Cookie のコールバックは失敗し、正しい値で同じ state を続けられる", async () => {
+    const s = await h.start("line");
+    const name = s.bindingCookie.split("=")[0];
+    h.respondWithIdToken((p) => h.signIdToken(p, { sub: uniq(), nonce: s.nonce }));
+    const wrong = await h.callback("line", { code: "auth-code", state: s.state }, `${name}=not-the-binding`);
+    expect(wrong.headers.get("Location")).toContain("error=login_failed");
+    expect((await finish("line", s, uniq())).status).toBe(200);
+  });
+
   it("結びつけ Cookie が違う完了は401で、正しい Cookie で同じ完了コードを続けられる", async () => {
     const s = await h.start("google");
     h.respondWithIdToken((p) => h.signIdToken(p, { sub: uniq(), nonce: s.nonce }));
@@ -90,6 +115,8 @@ describe("照合を通ってから消費する（決めたこと4）", () => {
     const cleared = cb.headers.getSetCookie().find((c) => c.startsWith(`${s.bindingCookie.split("=")[0]}=`));
     expect(cleared).toMatch(/Max-Age=0/i);
 
+    // 同じ名前で値だけ違う（不一致）と、旧名で別の値（不一致）と、なし（欠落）
+    expect((await h.complete(code, `${completeCookie.split("=")[0]}=other-binding-value`)).status).toBe(401);
     expect((await h.complete(code, "other-binding-value")).status).toBe(401);
     expect((await h.complete(code)).status).toBe(401);
     expect((await h.complete(code, completeCookie)).status).toBe(200);
@@ -143,6 +170,16 @@ describe("LINE の自動ログインを止める条件（決めたこと5）", (
     expect(other.location.searchParams.get("disable_auto_login")).toBeNull();
   });
 
+  it("Apple には付けない", async () => {
+    h.bindings.APPLE_LOGIN_ENABLED = "1";
+    const s = await h.start("apple", undefined, {
+      headers: { "User-Agent": INSTAGRAM_UA },
+      query: "retry=1",
+    });
+    expect(s.res.status).toBe(302);
+    expect(s.location.searchParams.get("disable_auto_login")).toBeNull();
+  });
+
   it("Google には付けない", async () => {
     const s = await h.start("google", undefined, {
       headers: { "User-Agent": INSTAGRAM_UA },
@@ -162,5 +199,30 @@ describe("失敗の戻り先（決めたこと6）", () => {
     const s = await h.start("google", "/invite/abc");
     const res = await h.callback("google", { error: "access_denied", state: s.state }, s.bindingCookie);
     expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=google&returnTo=%2Finvite%2Fabc");
+  });
+
+  it("開始失敗（止めた方法）では、検証を通らない returnTo を付けない", async () => {
+    h.bindings.APPLE_LOGIN_ENABLED = "0";
+    for (const bad of ["//example.org", "/api/foo", "https://example.org/", "/a b"]) {
+      const res = await h.request(`/api/v1/auth/apple/start?returnTo=${encodeURIComponent(bad)}`);
+      expect(res.status, bad).toBe(303);
+      expect(res.headers.get("Location"), bad).toBe("/login?error=login_failed&provider=apple");
+    }
+  });
+
+  it("知らない retry の値でも、正しい returnTo は失われない", async () => {
+    const s = await h.start("google", "/invite/abc", { query: "retry=123456789" });
+    expect(s.res.status).toBe(302);
+    const res = await h.callback("google", { error: "access_denied", state: s.state }, s.bindingCookie);
+    expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=google&returnTo=%2Finvite%2Fabc");
+  });
+
+  it("returnTo が長すぎても、retry=1 は効く", async () => {
+    const s = await h.start("line", `/${"a".repeat(3000)}`, {
+      headers: { "User-Agent": SAFARI_UA },
+      query: "retry=1",
+    });
+    expect(s.res.status).toBe(302);
+    expect(s.location.searchParams.get("disable_auto_login")).toBe("true");
   });
 });
