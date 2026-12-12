@@ -1,8 +1,10 @@
 import { createdInviteLinkSchema, INVITE_DEFAULTS, type CreatedInviteLink } from "@kokohima/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { apiSend } from "../api/client";
 import { keys } from "../api/keys";
+import { mineQuery, today } from "../availability/queries";
+import { inviteShareLead } from "../line/inviteLead";
 import { ShareLinkActions } from "../line/ShareLinkActions";
 import { NotifyFriendJoin } from "../notifications/NotifyFriendJoin";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -14,6 +16,7 @@ import { Chip, ChipRow, Field, inputClass } from "../ui/form";
 // 友達タブの「招待リンクを作る」と、「みんな」の「友達を招待する」（友達が0人：T-34、1人：T-65「2.」）から開く。
 // 開いたら既定（3日・5人）で1本作り、すぐ「共有する」「LINEで送る」を押せる。期間と人数は「設定を変える」にたたむ。
 // 表示名が未設定の人は名前の画面（T-31 の NameGate）で止まるので、ここでは名前を聞かない
+// 送る文の先頭には、自分の直近のここ暇の日時を入れ、シートにもそのまま見せる（docs/specs/T-123-invite-zero-friend.md 決めたこと1・2）
 
 type Days = 1 | 3 | 7;
 type Settings = { expiresInDays: Days; maxUses: number };
@@ -39,6 +42,12 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
   // 「もう一度作る」「この設定で作り直す」は作れると消えるので、フォーカスを「共有する」へ移す（docs/specs/T-47-a11y.md「5.」の表）
   const shareButton = useRef<HTMLButtonElement>(null);
   const focusAfter = useFocusAfterAction(() => shareButton.current);
+  // 自分のここ暇（今日から14日分）。今ひま・自分のここ暇と同じキーで読む（開いたときの日付のまま持つ）。
+  // 読み込み中・読めないときは固定の文だけにして、招待の操作を止めない（T-123 決めたこと1）
+  const [date] = useState(today);
+  const [openedAt] = useState(Date.now);
+  const mine = useQuery(mineQuery(date));
+  const lead = inviteShareLead(mine.data?.items, openedAt);
 
   const refreshList = () => void queryClient.invalidateQueries({ queryKey: keys.inviteLinks.list() });
   const remember = (link: CreatedInviteLink | undefined, settings: Settings) => {
@@ -97,7 +106,18 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
           </p>
           <input aria-label="招待リンクのURL" readOnly className={`${inputClass} text-s`} value={current.link.url} />
           {/* 使える期間・人数は上の1行。閉じても作り直せることを伝える（docs/specs/T-94-invite-share-preview.md 決めたこと7） */}
-          <ShareLinkActions url={current.link.url} note="あとで作り直せます。" shareRef={shareButton} onSent={() => setSent(true)} />
+          {/* 相手に何が届くかを見てから送れるように、送る文をそのまま見せる（T-123 決めたこと2） */}
+          <div className="flex flex-col gap-1 rounded-l bg-surface-sunken px-4 py-3">
+            <p className="text-s text-ink-muted">送る文</p>
+            <p className="text-s">{lead}</p>
+          </div>
+          <ShareLinkActions
+            url={current.link.url}
+            lead={lead}
+            note="あとで作り直せます。"
+            shareRef={shareButton}
+            onSent={() => setSent(true)}
+          />
           {/* 送ったあとに、友達が来たらお知らせを受け取るかを聞く（docs/specs/T-97-notify-inviter.md） */}
           {sent && <NotifyFriendJoin />}
           {revoke.isError && (

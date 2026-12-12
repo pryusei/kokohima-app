@@ -11,6 +11,7 @@ import { OneAvailability } from "./WelcomePage";
 
 // 名前を決めた直後の最初の一歩（docs/specs/T-93-first-step.md）
 // 「ここ暇を1つ出す」と「友達にリンクを送る」だけ。どちらも飛ばせる。お知らせの許可はここでは聞かない（決めたこと5）
+// 先に出したここ暇の時間が招待の送る文に入るので、この順のまま（docs/specs/T-123-invite-zero-friend.md 決めたこと3）
 
 export function FirstStepPage() {
   useDocumentTitle("はじめに");
@@ -21,10 +22,10 @@ export function FirstStepPage() {
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-6 py-12">
       <p className="font-bold text-ink-muted">ここ暇</p>
       <h1 className="text-xl font-bold">{name ? `${name}さん、ようこそ` : "ようこそ"}</h1>
-      <Note>まず2つだけ。どちらも、あとでできます。</Note>
+      <Note>まず1人だけ。ここ暇を1つ出して、その時間入りの文で友達に送ろう。どちらも、あとでできます。</Note>
       <OneAvailability />
       <Section title="よく遊ぶ友達に送る">
-        <Note>友達がリンクから入ると、おたがいのここ暇が「みんな」に並びます。</Note>
+        <Note>出したここ暇の時間が、送る文に自動で入ります。友達がリンクから入ると、おたがいのここ暇が「みんな」に並びます。</Note>
         <Button variant="primary" block onClick={() => setInviting(true)}>
           友達にリンクを送る（LINEなど）
         </Button>
