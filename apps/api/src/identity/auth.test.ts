@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { cleanupExpired } from "../jobs/dispatch";
 import { hasEarlierSession } from "./application/auth";
 import {
+  bindingSetCookie,
   completeCodeFrom,
   cookieHeader,
   cookieValue,
@@ -40,7 +41,7 @@ describe("ログインの開始", () => {
     expect(s.location.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/v1/auth/google/callback`);
     expect(s.state).toHaveLength(43);
     expect(s.nonce).toHaveLength(43);
-    const cookie = cookieHeader(s.res, "__Host-kh_oauth") ?? "";
+    const cookie = bindingSetCookie(s.res) ?? "";
     expect(cookie).toMatch(/HttpOnly/);
     expect(cookie).toMatch(/Secure/);
     expect(cookie).toMatch(/SameSite=Lax/);
@@ -52,7 +53,7 @@ describe("ログインの開始", () => {
     expect(s.location.searchParams.get("response_mode")).toBe("form_post");
     expect(s.location.searchParams.get("scope")).toBe("email");
     expect(s.location.searchParams.get("code_challenge")).toBeNull();
-    expect(cookieHeader(s.res, "__Host-kh_oauth")).toMatch(/SameSite=None/);
+    expect(bindingSetCookie(s.res)).toMatch(/SameSite=None/);
   });
 
   it("state は生の値をD1に保存しない", async () => {
@@ -183,7 +184,7 @@ describe("ログイン（Apple）", () => {
     h.setTokenResponder(async () => new Response("error", { status: 400 }));
     const forged = await h.signIdToken("apple", { sub: uniq(), nonce: s.nonce });
     const cb = await h.callback("apple", { code: "x", state: s.state, id_token: forged }, s.binding);
-    expect(cb.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(cb.headers.get("Location")).toBe("/login?error=login_failed&provider=apple");
   });
 });
 
@@ -194,7 +195,7 @@ describe("コールバックで拒否する", () => {
     const s = await h.start("google");
     const res = await mutate(s);
     expect(res.status).toBe(303);
-    expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=google");
     const after = await dbAll("SELECT * FROM login_codes");
     expect(after.length).toBe(before.length);
     expect((await dbAll("SELECT * FROM sessions")).length).toBe(sessionsBefore.length);
@@ -214,7 +215,7 @@ describe("コールバックで拒否する", () => {
     const first = await h.callback("google", { code: "x", state: s.state }, s.binding);
     expect(completeCodeFrom(first)).toBeTruthy();
     const second = await h.callback("google", { code: "x", state: s.state }, s.binding);
-    expect(second.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(second.headers.get("Location")).toBe("/login?error=login_failed&provider=google");
   });
 
   it("期限切れの state（10分）", () =>
@@ -228,7 +229,7 @@ describe("コールバックで拒否する", () => {
     const s = await h.start("apple");
     ok(s);
     const res = await h.callback("google", { code: "x", state: s.state }, s.binding);
-    expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=google");
   });
 
   it("結びつけCookieがない", () =>

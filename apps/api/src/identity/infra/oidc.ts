@@ -81,7 +81,7 @@ export async function authorizeUrl(
   env: Bindings,
   deps: AppDeps,
   provider: OidcProviderName,
-  params: { state: string; nonce: string; codeVerifier: string },
+  params: { state: string; nonce: string; codeVerifier: string; disableAutoLogin?: boolean },
 ): Promise<string> {
   const config = PROVIDERS[provider];
   const url = new URL(config.authorizeEndpoint(deps));
@@ -92,6 +92,8 @@ export async function authorizeUrl(
     state: params.state,
     nonce: params.nonce,
     ...config.authorizeParams,
+    // LINE の自動ログイン（アプリへの切り替え）を止め、同じブラウザの中で完結させる（docs/specs/T-124-login-binding.md 決めたこと5）
+    ...(provider === "line" && params.disableAutoLogin ? { disable_auto_login: "true" } : {}),
     ...(config.usePkce
       ? { code_challenge: await pkceChallenge(params.codeVerifier), code_challenge_method: "S256" }
       : {}),
