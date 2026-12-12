@@ -24,3 +24,7 @@ for (const { page, component } of pages) {
   writeFileSync(join(dist, page.fileName), legalPageHtml(template, page, bodyHtml));
   console.log(`${page.fileName} を出しました（本文 ${bodyHtml.length} 文字）`);
 }
+
+// 原文コンポーネントが読み込むモジュール（src/auth/refresh.ts の BroadcastChannel など）が Node のイベントループを
+// 生かしたままにし、終わらないビルドになるため、書き出したら明示的に終える
+process.exit(0);

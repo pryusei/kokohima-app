@@ -63,6 +63,8 @@ export default defineConfig(({ mode, command, isSsrBuild }) => {
   // 入口は SPA（index.html）と、JavaScript なしの紹介のページ（landing.html。docs/specs/T-44-landing.md「5.」）と、
   // 暇つぶしガチャ（gacha.html。docs/specs/T-84-gacha.md 決めたこと1）。iOS のアプリには紹介のページとガチャを入れない
   build: {
+    // プリレンダリングの入口（SSR ビルド）には public の中身を写さない（docs/specs/T-122-legal-static-pages.md 決めたこと3）
+    copyPublicDir: !isSsrBuild,
     rollupOptions: {
       input: {
         index: fileURLToPath(new URL("./index.html", import.meta.url)),

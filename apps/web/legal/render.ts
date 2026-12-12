@@ -55,6 +55,6 @@ export function legalPageHtml(template: string, page: LegalPage, bodyHtml: strin
   ].join("\n    ");
   return template
     .replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(page.title)}</title>`)
-    .replace("</head>", `    ${head}\n  </head>`)
+    .replace("</head>", `  ${head}\n  </head>`)
     .replace('<div id="root"></div>', `<div id="root">${bodyHtml}</div>`);
 }
