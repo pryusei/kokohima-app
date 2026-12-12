@@ -20,7 +20,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "pnpm -s lint --fix >/dev/null 2>&1 || true"
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/agent-hooks/lint-edited.mjs\"",
+            "timeout": 60
           }
         ]
       }
