@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { cookieHeader, createHarness } from "../../test/identity-harness";
+import { bindingCookieOf, cookieHeader, createHarness } from "../../test/identity-harness";
 import type { Bindings } from "../env";
 import { routeRequest } from "../worker";
 
@@ -38,7 +38,7 @@ async function loginWithSrc(
   const location = new URL(res.headers.get("Location") ?? "");
   const state = location.searchParams.get("state") ?? "";
   const nonce = location.searchParams.get("nonce") ?? "";
-  const binding = /__Host-kh_oauth=([^;]*)/.exec(cookieHeader(res, "__Host-kh_oauth") ?? "")?.[1] ?? "";
+  const binding = bindingCookieOf(res) ?? "";
   const stored = await env.DB.prepare("SELECT signup_src AS s, return_to AS r FROM oauth_transactions ORDER BY expires_at DESC LIMIT 1").first<{
     s: string | null;
     r: string;
@@ -103,11 +103,11 @@ describe("流入元の引き継ぎ（C1）", () => {
     const sub = uniq();
     const res = await h.request("/api/v1/auth/google/start", { headers: { Cookie: "__Host-kh_src=youtube" } });
     const location = new URL(res.headers.get("Location") ?? "");
-    const binding = /__Host-kh_oauth=([^;]*)/.exec(cookieHeader(res, "__Host-kh_oauth") ?? "")?.[1] ?? "";
+    const binding = bindingCookieOf(res) ?? "";
     h.clock.now += 10 * 60 * 1000 + 1;
     h.respondWithIdToken((p) => h.signIdToken(p, { sub, nonce: location.searchParams.get("nonce") ?? "" }));
     const cb = await h.callback("google", { code: "auth-code", state: location.searchParams.get("state") ?? "" }, binding);
-    expect(cb.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(cb.headers.get("Location")).toBe("/login?error=login_failed&provider=google");
     expect(await signupSrcOf(sub)).toBeUndefined();
   });
 
@@ -117,7 +117,7 @@ describe("流入元の引き継ぎ（C1）", () => {
     const b = await h.request("/api/v1/auth/google/start", { headers: { Cookie: "__Host-kh_src=facebook" } });
     const parse = (res: Response) => {
       const l = new URL(res.headers.get("Location") ?? "");
-      return { state: l.searchParams.get("state") ?? "", nonce: l.searchParams.get("nonce") ?? "", binding: /__Host-kh_oauth=([^;]*)/.exec(cookieHeader(res, "__Host-kh_oauth") ?? "")?.[1] ?? "" };
+      return { state: l.searchParams.get("state") ?? "", nonce: l.searchParams.get("nonce") ?? "", binding: bindingCookieOf(res) ?? "" };
     };
     const pa = parse(a);
     const pb = parse(b);
@@ -213,5 +213,45 @@ describe("切れ目を塞ぐ（T-125。Issue #430）", () => {
     await loginWithSrc("google", sub, null);
     await loginWithSrc("google", sub, null, { query: "?src=neoapp", cookies: ["__Host-kh_invite=tok"] });
     expect(await signupSrcOf(sub)).toBeNull();
+  });
+
+  it("長すぎる returnTo（2049文字）でも、有効な src は残る（項目ごとに捨てる。T-124 の .catch(undefined)）", async () => {
+    const sub = uniq();
+    const { stored, returnTo, cb } = await loginWithSrc("google", sub, null, { query: `?returnTo=${encodeURIComponent(`/${"a".repeat(2048)}`)}&src=neoapp` });
+    expect(stored).toBe("neoapp");
+    expect(returnTo).toBe("/");
+    expect(cb.status).toBe(303);
+    expect(await signupSrcOf(sub)).toBe("neoapp");
+  });
+
+  it("LINE の再試行（retry=1。T-124 決めたこと5）と src を併用できる", async () => {
+    const res = await h.request("/api/v1/auth/line/start?returnTo=%2Ffriends&retry=1&src=neoapp");
+    expect(res.status).toBe(302);
+    expect(new URL(res.headers.get("Location") ?? "").searchParams.get("disable_auto_login")).toBe("true");
+    const stored = await env.DB.prepare("SELECT signup_src AS s, return_to AS r FROM oauth_transactions ORDER BY expires_at DESC LIMIT 1").first<{ s: string | null; r: string }>();
+    expect(stored).toEqual({ s: "neoapp", r: "/friends" });
+    const sub = uniq();
+    const flow = await loginWithSrc("line", sub, null, { query: "?retry=1&src=neoapp" });
+    expect(flow.stored).toBe("neoapp");
+    expect(await signupSrcOf(sub)).toBe("neoapp");
+  });
+
+  it("他人の利用者 ID をクエリに混ぜて登録しても、その人の来た元は応答に出ず、変わらない", async () => {
+    const other = uniq();
+    await loginWithSrc("google", other, "tamago");
+    const otherId = (
+      await env.DB.prepare("SELECT u.id AS id FROM users u JOIN user_identities i ON i.user_id = u.id WHERE i.subject = ?").bind(other).first<{ id: string }>()
+    )?.id;
+    expect(otherId).toBeTruthy();
+    const id = encodeURIComponent(otherId ?? "");
+    const me = uniq();
+    const { stored, cb } = await loginWithSrc("google", me, null, { query: `?userId=${id}&user_id=${id}&src=${id}&returnTo=%2F` });
+    // 他人の ID は来た元の形に合わないので捨てられ、自分の行は未分類のまま
+    expect(stored).toBeNull();
+    expect(await signupSrcOf(me)).toBeNull();
+    expect(cb.headers.get("Location") ?? "").not.toContain("tamago");
+    expect(await cb.text()).not.toContain("tamago");
+    // 他人の行は変わらない
+    expect(await signupSrcOf(other)).toBe("tamago");
   });
 });

@@ -65,13 +65,13 @@ const row = (step: string, provider: string, detail: string, count = 1, browser 
 async function start(provider: Provider, headers: Record<string, string> = {}) {
   const res = await h.request(`/api/v1/auth/${provider}/start`, { headers: { "User-Agent": SAFARI, ...headers } });
   const location = new URL(res.headers.get("Location") ?? "", "https://kokohima.app");
-  const binding = /__Host-kh_oauth=([^;]*)/.exec(res.headers.getSetCookie().join("\n"))?.[1] ?? "";
+  const binding = res.headers.getSetCookie().find((c) => /^__Host-kh_oauth_[^=;]+=[^;]/.test(c))?.split(";")[0] ?? "";
   return { res, state: location.searchParams.get("state") ?? "", nonce: location.searchParams.get("nonce") ?? "", binding };
 }
 
 /** callback を User-Agent つきで呼ぶ（Google・LINE は GET、Apple は POST の form） */
 async function callback(provider: Provider, params: Record<string, string>, binding: string | null, ua = SAFARI) {
-  const headers: Record<string, string> = { "User-Agent": ua, ...(binding ? { Cookie: `__Host-kh_oauth=${binding}` } : {}) };
+  const headers: Record<string, string> = { "User-Agent": ua, ...(binding ? { Cookie: binding.includes("=") ? binding : `__Host-kh_oauth=${binding}` } : {}) };
   if (provider !== "apple") return h.request(`/api/v1/auth/${provider}/callback?${new URLSearchParams(params)}`, { headers });
   return h.request("/api/v1/auth/apple/callback", {
     method: "POST",
@@ -109,7 +109,9 @@ describe("ログインの開始（auth_start）", () => {
     for (const provider of ["apple", "line"] as const) {
       const { res } = await start(provider);
       expect(res.status).toBe(303);
-      expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+      expect(res.headers.get("Location")).toBe(
+        provider === "line" ? "/login?error=login_failed&provider=line&retry=1" : "/login?error=login_failed&provider=apple",
+      );
     }
     await h.settle();
     expect(await rows()).toEqual([]);
@@ -119,7 +121,7 @@ describe("ログインの開始（auth_start）", () => {
     h.limiter.allow = (_name, key) => !key.startsWith("auth_start:");
     const { res } = await start("google", { "CF-Connecting-IP": "203.0.113.5" });
     expect(res.status).toBe(303);
-    expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=google");
     await h.settle();
     expect(await rows()).toEqual([]);
   });
@@ -171,7 +173,7 @@ describe("戻ってきた結果（callback_ok・callback_fail）", () => {
     ];
     for (const res of failures) {
       expect(res.status).toBe(303);
-      expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+      expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=google");
     }
     await h.settle();
     const fails = (await rows()).filter((r) => r.step === "callback_fail");
@@ -188,7 +190,7 @@ describe("戻ってきた結果（callback_ok・callback_fail）", () => {
   it("止めたログインの方法の callback は数えない（login_failed のログも出ない）", async () => {
     h.bindings.LINE_CHANNEL_SECRET = undefined;
     const res = await callback("line", { code: "c", state: "s" }, "b");
-    expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=line&retry=1");
     await h.settle();
     expect(await rows()).toEqual([]);
     expect(events("login_failed")).toEqual([]);

@@ -1,6 +1,6 @@
 import { withOpenExternalBrowser } from "../line/line";
 import { InAppBrowserNotice } from "../line/InAppBrowserNotice";
-import { LoginButtons } from "../auth/LoginButtons";
+import { LoginButtons, type LoginProvider } from "../auth/LoginButtons";
 import { LegalLinks } from "./LegalDocument";
 import { useDocumentTitle } from "../ui/documentTitle";
 // ログイン画面（docs/specs/T-01-auth.md、キャンバス「2 ログイン」）
@@ -9,6 +9,12 @@ export function LoginPage({ search }: { search: string }) {
   useDocumentTitle("ログイン");
   const params = new URLSearchParams(search);
   const failed = params.get("error") === "login_failed";
+  // 失敗したプロバイダ（T-124 決めたこと6・7）。知らない値は無視する
+  const providerParam = params.get("provider");
+  const failedProvider: LoginProvider | undefined =
+    failed && (providerParam === "line" || providerParam === "google" || providerParam === "apple")
+      ? providerParam
+      : undefined;
   const withdrawn = params.get("withdrawn") === "1";
   const returnTo = params.get("returnTo") ?? "/";
   // 来た元（紹介のページのログインのリンクに Worker が足したもの）を、ログインの開始に載せる（docs/specs/T-125-signup-src-fix.md 決めたこと5）
@@ -35,11 +41,17 @@ export function LoginPage({ search }: { search: string }) {
         // 断りや失敗は赤やエラー色で驚かせない
         <p role="status" className="rounded-m bg-surface-sunken px-4 py-3">
           ログインできませんでした。もう一度お試しください。
+          {failedProvider === "line" && (
+            <>
+              <br />
+              LINEアプリに切り替わって戻れなかったのかもしれません。もう一度押すと、このブラウザの中で続けられる方法で試します。
+            </>
+          )}
         </p>
       )}
       {/* アプリ内ブラウザの帯（LINE は T-28、X・Instagram・TikTok・Facebook は T-82「4.」、YouTube は T-101） */}
       <InAppBrowserNotice reopenHref={withOpenExternalBrowser(`${window.location.pathname}${search}`)} />
-      <LoginButtons returnTo={returnTo} src={src} />
+      <LoginButtons returnTo={returnTo} retryProvider={failedProvider} src={src} />
       {/* 同意はこの1行で取る。チェックボックスも同意の記録もない（docs/specs/T-19-privacy-terms.md 決めたこと7） */}
       <LegalLinks consent />
     </main>

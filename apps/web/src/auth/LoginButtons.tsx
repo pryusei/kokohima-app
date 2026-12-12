@@ -10,16 +10,28 @@ import { Reassurance } from "./Reassurance";
 export type LoginProvider = "line" | "google" | "apple";
 
 /**
- * ログインの開始の URL。src はログインの画面の `?src=`（来た元）で、形が合うときだけ足す（docs/specs/T-125-signup-src-fix.md 決めたこと5）。
- * 決めた種類かはサーバーが確かめる
+ * ログインの開始の URL。retry は失敗後の再試行（T-124 決めたこと5）。src はログインの画面の `?src=`（来た元）で、
+ * 形が合うときだけ足す（docs/specs/T-125-signup-src-fix.md 決めたこと5）。決めた種類かはサーバーが確かめる
  */
-export const loginStartUrl = (provider: LoginProvider, returnTo: string, src?: string | null) =>
-  `/api/v1/auth/${provider}/start?returnTo=${encodeURIComponent(returnTo)}${src && SIGNUP_SRC_PARAM_PATTERN.test(src) ? `&src=${src}` : ""}`;
+export const loginStartUrl = (provider: LoginProvider, returnTo: string, { retry = false, src }: { retry?: boolean; src?: string | null } = {}) =>
+  `/api/v1/auth/${provider}/start?returnTo=${encodeURIComponent(returnTo)}${retry ? "&retry=1" : ""}${
+    src && SIGNUP_SRC_PARAM_PATTERN.test(src) ? `&src=${src}` : ""
+  }`;
 
 /** iOS のアプリでログインできるようになるまで（T-73）の、ボタンの代わりの一文（docs/specs/T-72-ios-app.md 決めたこと9） */
 export const APP_LOGIN_PENDING = "アプリでのログインは、次の更新で使えるようになります";
 
-export function LoginButtons({ returnTo, src }: { returnTo: string; src?: string | null }) {
+export function LoginButtons({
+  returnTo,
+  retryProvider,
+  src,
+}: {
+  returnTo: string;
+  /** 失敗したプロバイダ（T-124 決めたこと7）。LINE のときは再試行として開始する */
+  retryProvider?: LoginProvider;
+  /** ログインの画面の `?src=`（T-125 決めたこと5）。開始の URL に載せる */
+  src?: string | null;
+}) {
   if (isAppShell()) {
     return (
       <p role="status" className="text-s text-ink-muted">
@@ -37,11 +49,11 @@ export function LoginButtons({ returnTo, src }: { returnTo: string; src?: string
       <a
         data-provider="line-login"
         className={buttonClass("line", { block: true })}
-        href={loginStartUrl("line", returnTo, src)}
+        href={loginStartUrl("line", returnTo, { retry: retryProvider === "line", src })}
       >
         LINEでログイン
       </a>
-      <a className={buttonClass("google", { block: true })} href={loginStartUrl("google", returnTo, src)}>
+      <a className={buttonClass("google", { block: true })} href={loginStartUrl("google", returnTo, { src })}>
         <GoogleLogo />
         Googleでログイン
       </a>
@@ -50,7 +62,7 @@ export function LoginButtons({ returnTo, src }: { returnTo: string; src?: string
         <a
           data-provider="apple-login"
           className={buttonClass("apple", { block: true })}
-          href={loginStartUrl("apple", returnTo, src)}
+          href={loginStartUrl("apple", returnTo, { src })}
         >
           <AppleLogo />
           Appleでログイン

@@ -1040,7 +1040,7 @@ describe("登録の来た元と初めて友達ができた日時の本文（T-92
     await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
     const two = clause("2. 預かる情報").textContent ?? "";
     expect(two).toContain(
-      "登録したときの来た元（紹介のページ・暇つぶしガチャ・ログインの画面のリンクに付いた、決めた種類の名前だけ。例：instagram。招待リンク・グループのリンク・誘いのリンクから登録したときは friend。どれもなければ記録しません）と、初めて友達ができた日時。",
+      "登録したときの来た元（紹介のページ・暇つぶしガチャ・ログインの画面のリンクに付いた、決めた種類の名前だけ。例：instagram。リンクに付いた来た元がなく、招待リンク・グループのリンク・誘いのリンクから登録したときは friend。どちらもなければ記録しません）と、初めて友達ができた日時。",
     );
     expect(two).toContain("これらの数には、誰が開いたか・誰が登録したかが分かる情報は入れません。");
     expect(clause("3. 使う目的").textContent).toContain("登録した人が友達とつながれているかを数で知り");
@@ -1051,6 +1051,10 @@ describe("登録の来た元と初めて友達ができた日時の本文（T-92
     expect(RETENTION.signupSrcCookieDays).toBe(7);
     expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
       "登録したときの来た元を friend にするときにも、この Cookie があるかだけを見ます（値は残しません）。",
+    );
+    // 外部の解析サービスと、自社で来た元を数える Cookie を区別する（T-125 決めたこと7。#435 のレビュー）
+    expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
+      "外部の事業者による追跡・広告・アクセス解析の Cookie は使いません。登録の来た元はこのサービスが自分で数え、上の来た元の Cookie はそのためだけに使い、ほかの事業者には渡しません。ほかのサイトのスクリプトも読み込みません。",
     );
     // 11.の英語の段落は Google から受け取った情報だけの要約なので、来た元のことは書かない
     expect(clause("11. Google から受け取った情報の扱い").textContent).not.toMatch(/来た元|signup|source/i);

@@ -7,9 +7,12 @@ export const SIGNUP_SRC_PARAM_PATTERN = /^[a-z0-9]{1,32}$/;
 
 export const authStartQuerySchema = z.object({
   // 形の検証はサーバーの sanitizeReturnTo で行い、満たさなければ "/" に置き換える
-  returnTo: z.string().max(2048).optional(),
+  // 項目ごとに独立して扱う：片方が不正でも、もう片方は生かす（不正な値はその項目だけ無いものとする）
+  returnTo: z.string().max(2048).optional().catch(undefined),
+  // 失敗後の再試行（T-124 決めたこと5）。"1" のときだけ LINE の自動ログインを無効にする。知らない値は無視する
+  retry: z.string().max(8).optional().catch(undefined),
   // ログインの画面の `?src=`（来た元。docs/specs/T-125-signup-src-fix.md 決めたこと5）。決めた種類かはサーバーが確かめる。
-  // 形が合わなければ捨てる（要求全体は失敗にせず、returnTo は使う）
+  // 形が合わなければこの項目だけ捨てる
   src: z.string().regex(SIGNUP_SRC_PARAM_PATTERN).optional().catch(undefined),
 });
 export type AuthStartQuery = z.infer<typeof authStartQuerySchema>;
