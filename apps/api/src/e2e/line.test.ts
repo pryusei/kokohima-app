@@ -8,8 +8,9 @@ import { e2eLineFetch } from "./line";
 
 const ORIGIN = env.APP_ORIGIN;
 const bindings = { ...env, E2E_MODE: "1" } as Bindings;
-const cookieOf = (res: Response, name: string) =>
-  res.headers.getSetCookie().find((c) => c.startsWith(`${name}=`))?.split(";")[0] ?? "";
+/** 結びつけ Cookie（試行ごとの名前。T-124）の「名前=値」 */
+const bindingCookieOf = (res: Response) =>
+  res.headers.getSetCookie().find((c) => /^__Host-kh_oauth_[^=;]+=[^;]/.test(c))?.split(";")[0] ?? "";
 
 describe("偽の LINE ログイン", () => {
   it("開始 → 偽の認可画面 → コールバック → 完了まで通り、新しい利用者になる", async () => {
@@ -17,7 +18,7 @@ describe("偽の LINE ログイン", () => {
     expect(start.status).toBe(302);
     const authorize = new URL(start.headers.get("Location") ?? "");
     expect(authorize.toString()).toMatch(/^http:\/\/localhost:8787\/__e2e__\/line\/authorize\?/);
-    const binding = cookieOf(start, "__Host-kh_oauth");
+    const binding = bindingCookieOf(start);
 
     const consented = await app.request(`${authorize.pathname}${authorize.search}`, {}, bindings);
     expect(consented.status).toBe(302);
@@ -31,7 +32,7 @@ describe("偽の LINE ログイン", () => {
 
     const complete = await app.request(
       "/api/v1/auth/complete",
-      { method: "POST", headers: { Origin: ORIGIN, Cookie: binding, "Content-Type": "application/json" }, body: JSON.stringify({ code }) },
+      { method: "POST", headers: { Origin: ORIGIN, Cookie: bindingCookieOf(callback), "Content-Type": "application/json" }, body: JSON.stringify({ code }) },
       bindings,
     );
     expect(complete.status).toBe(200);

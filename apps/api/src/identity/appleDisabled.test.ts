@@ -30,15 +30,10 @@ describe("Apple を止める", () => {
       const before = await countTransactions();
       const res = await h.request("/api/v1/auth/apple/start?returnTo=%2Ffriends");
       expect(res.status).toBe(303);
-      expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+      expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=apple&returnTo=%2Ffriends");
       expect(res.headers.get("Cache-Control")).toBe("no-store");
-      // T-01 の失敗と同じく、結びつけ Cookie を消す Set-Cookie だけが出る
-      const cookies = res.headers.getSetCookie();
-      expect(cookies.length).toBeGreaterThan(0);
-      for (const c of cookies) {
-        expect(c).toMatch(/^__Host-kh_oauth=;/);
-        expect(c).toMatch(/Max-Age=0/i);
-      }
+      // 結びつけ Cookie は出さないし、消しもしない（進行中の別の試行を巻き添えにしない。T-124 決めたこと1）
+      expect(res.headers.getSetCookie()).toEqual([]);
       expect(await countTransactions()).toBe(before);
     });
   }
@@ -69,7 +64,7 @@ describe("Apple を止める", () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const res = await h.request("/api/v1/auth/apple/start", { headers: { "CF-Connecting-IP": "203.0.113.5" } });
     expect(res.status).toBe(303);
-    expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=apple");
     expect(h.limiter.calls.at(-1)).toEqual({ limiter: "RL_PUBLIC", key: "auth_start:ip4:203.0.113.5" });
     vi.restoreAllMocks();
   });

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { cookieHeader, createHarness } from "../../test/identity-harness";
+import { bindingCookieOf, cookieHeader, createHarness } from "../../test/identity-harness";
 import type { Bindings } from "../env";
 import { routeRequest } from "../worker";
 
@@ -28,7 +28,7 @@ async function loginWithSrc(provider: "google" | "line" | "apple", sub: string, 
   const location = new URL(res.headers.get("Location") ?? "");
   const state = location.searchParams.get("state") ?? "";
   const nonce = location.searchParams.get("nonce") ?? "";
-  const binding = /__Host-kh_oauth=([^;]*)/.exec(cookieHeader(res, "__Host-kh_oauth") ?? "")?.[1] ?? "";
+  const binding = bindingCookieOf(res) ?? "";
   const stored = await env.DB.prepare("SELECT signup_src AS s FROM oauth_transactions ORDER BY expires_at DESC LIMIT 1").first<{ s: string | null }>();
   h.respondWithIdToken((p) => h.signIdToken(p, { sub, nonce }));
   const cb = await h.callback(provider, { code: "auth-code", state }, binding);
@@ -90,11 +90,11 @@ describe("流入元の引き継ぎ（C1）", () => {
     const sub = uniq();
     const res = await h.request("/api/v1/auth/google/start", { headers: { Cookie: "__Host-kh_src=youtube" } });
     const location = new URL(res.headers.get("Location") ?? "");
-    const binding = /__Host-kh_oauth=([^;]*)/.exec(cookieHeader(res, "__Host-kh_oauth") ?? "")?.[1] ?? "";
+    const binding = bindingCookieOf(res) ?? "";
     h.clock.now += 10 * 60 * 1000 + 1;
     h.respondWithIdToken((p) => h.signIdToken(p, { sub, nonce: location.searchParams.get("nonce") ?? "" }));
     const cb = await h.callback("google", { code: "auth-code", state: location.searchParams.get("state") ?? "" }, binding);
-    expect(cb.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(cb.headers.get("Location")).toBe("/login?error=login_failed&provider=google");
     expect(await signupSrcOf(sub)).toBeUndefined();
   });
 
@@ -104,7 +104,7 @@ describe("流入元の引き継ぎ（C1）", () => {
     const b = await h.request("/api/v1/auth/google/start", { headers: { Cookie: "__Host-kh_src=facebook" } });
     const parse = (res: Response) => {
       const l = new URL(res.headers.get("Location") ?? "");
-      return { state: l.searchParams.get("state") ?? "", nonce: l.searchParams.get("nonce") ?? "", binding: /__Host-kh_oauth=([^;]*)/.exec(cookieHeader(res, "__Host-kh_oauth") ?? "")?.[1] ?? "" };
+      return { state: l.searchParams.get("state") ?? "", nonce: l.searchParams.get("nonce") ?? "", binding: bindingCookieOf(res) ?? "" };
     };
     const pa = parse(a);
     const pb = parse(b);

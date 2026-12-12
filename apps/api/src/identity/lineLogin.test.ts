@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { meResponseSchema } from "@kokohima/shared";
 import { SignJWT } from "jose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { completeCodeFrom, cookieHeader, createHarness, ORIGIN } from "../../test/identity-harness";
+import { bindingSetCookie, completeCodeFrom, createHarness, ORIGIN } from "../../test/identity-harness";
 import { providerEnabled } from "./application/auth";
 import { REAUTH_WINDOW_MS } from "./application/withdrawal";
 
@@ -45,7 +45,7 @@ describe("LINE：ログインの開始", () => {
     expect(s.nonce).toHaveLength(43);
     // チャネルシークレットは認可画面の URL に出さない
     expect(s.location.toString()).not.toContain(env.LINE_CHANNEL_SECRET ?? "unset");
-    const cookie = cookieHeader(s.res, "__Host-kh_oauth") ?? "";
+    const cookie = bindingSetCookie(s.res) ?? "";
     expect(cookie).toMatch(/HttpOnly/);
     expect(cookie).toMatch(/Secure/);
     expect(cookie).toMatch(/SameSite=Lax/);
@@ -132,14 +132,14 @@ describe("LINE：ログイン", () => {
 });
 
 describe("LINE：コールバックで拒否する", () => {
-  /** 失敗の理由によらず /login?error=login_failed で、完了コードもセッションも作らない */
+  /** 失敗の理由によらず /login?error=login_failed&provider=line&retry=1 で、完了コードもセッションも作らない（T-124 決めたこと6） */
   async function failsWith(mutate: (s: Awaited<ReturnType<Harness["start"]>>) => Promise<Response>) {
     const codes = (await dbAll("SELECT * FROM login_codes")).length;
     const sessions = (await dbAll("SELECT * FROM sessions")).length;
     const s = await h.start("line");
     const res = await mutate(s);
     expect(res.status).toBe(303);
-    expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=line&retry=1");
     expect((await dbAll("SELECT * FROM login_codes")).length).toBe(codes);
     expect((await dbAll("SELECT * FROM sessions")).length).toBe(sessions);
   }
@@ -234,7 +234,7 @@ describe("LINE：コールバックで拒否する", () => {
     const s = await h.start("google");
     h.respondWithIdToken((p) => h.signIdToken(p, { sub: uniq(), nonce: s.nonce }));
     const res = await h.callback("line", { code: "x", state: s.state }, s.binding);
-    expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=line&retry=1");
   });
 
   it("結びつけCookieがない・別のブラウザの値", async () => {
@@ -268,7 +268,7 @@ describe("LINE：コールバックで拒否する", () => {
         .sign(new TextEncoder().encode("x".repeat(32)));
       h.setTokenResponder(async () => Response.json({ id_token: forged }));
       const res = await h.callback("line", { code: "secret-auth-code", state: s.state }, s.binding);
-      expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+      expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=line&retry=1");
       const logged = warn.mock.calls.map((c) => String(c[0])).join("\n");
       expect(logged).toContain('"provider":"line"');
       expect(logged).toContain('"reason":"id_token_invalid"');
@@ -293,8 +293,8 @@ describe("LINE：止めた環境（チャネル ID かシークレットがな�
     const before = (await dbAll("SELECT * FROM oauth_transactions")).length;
     const res = await h.request("/api/v1/auth/line/start");
     expect(res.status).toBe(303);
-    expect(res.headers.get("Location")).toBe("/login?error=login_failed");
-    expect(cookieHeader(res, "__Host-kh_oauth") ?? "").not.toMatch(/__Host-kh_oauth=[^;]+;.*Max-Age=600/);
+    expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=line&retry=1");
+    expect(bindingSetCookie(res)).toBeUndefined();
     expect((await dbAll("SELECT * FROM oauth_transactions")).length).toBe(before);
   });
 
@@ -303,7 +303,7 @@ describe("LINE：止めた環境（チャネル ID かシークレットがな�
     h.respondWithIdToken((p) => h.signIdToken(p, { sub: uniq(), nonce: s.nonce }));
     h.bindings.LINE_CHANNEL_ID = "";
     const res = await h.callback("line", { code: "x", state: s.state }, s.binding);
-    expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+    expect(res.headers.get("Location")).toBe("/login?error=login_failed&provider=line&retry=1");
     expect(h.verifyRequests).toHaveLength(0);
   });
 });
