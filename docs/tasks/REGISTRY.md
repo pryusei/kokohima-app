@@ -139,6 +139,7 @@
 | T-121 | 管理画面（/admin）を新しいデザインのモックに合わせる（表示だけ。数・守り方は T-118 のまま） | 作業中 | docs/specs/T-121-admin-redesign.md | Issue なし（オーナーのデザインのモック）。T-118・T-120 と同じく仕様書と実装を1つのPRに |
 | T-123 | 友達0人の新規への招待導線（招待文に具体的な暇時間を自動で入れる） | 作業中 | docs/specs/T-123-invite-zero-friend.md | Issue #429。仕様書PRと実装PRを分ける（実装は仕様書PRの上に積む） |
 | T-124 | ログインの結びつけ Cookie を試行ごとにし、失敗から戻れるようにする | 作業中 | docs/specs/T-124-login-binding.md | Issue #432。T-122 は PR #427・#428、T-123 は PR #431 で使用中。仕様書PRと実装PRを分ける |
+| T-125 | 登録の来た元（signup_src）の切れ目を塞ぐ（掲載サイトの値・Cookie 7日・ガチャの入口・friend・ログインの画面の src） | 作業中 | docs/specs/T-125-signup-src-fix.md | Issue #430。T-123 は #431（友達0導線）と重なったため振り直し |
 
 ## 重なり（番号が2回使われたもの）
 
