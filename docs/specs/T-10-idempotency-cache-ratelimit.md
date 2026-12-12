@@ -54,6 +54,7 @@
   - Cookie で結果が決まる：`POST /invite-links/accept`（招待 Cookie を消費する。再送は404 で害がない。T-02）、`POST /rings/join`（輪の Cookie。2回目は「もう入っている」の200で、友達は増えない。T-38）、`POST /link-invites/responses`（誘いのリンクの Cookie で決まり、2回目はリンクを使い切っているので404。T-37）。
   - 認証（T-01）と読み取り（`POST /invite-links/lookup`・`POST /rings/lookup`・`POST /link-invites/lookup`）。
   - 退会 `POST /me/withdrawal`（T-16）。2回目はセッションがないので401になり、何も変わらない。
+  - 画面のエラーの報告 `POST /client-errors`（T-18）。何度送っても結果が同じ（同じ報告が2回届いてもログが1行増えるだけ）。
 - ヘッダーは任意。付いていなければ今までどおり処理する（古いクライアントと E2E を壊さない）。
 - 値は UUID（`z.uuid()`）。違えば400 `validation_failed`。
 
@@ -71,6 +72,7 @@
 | `GET /api/v1/link-previews/images/{imageId}` | `link_image` | IP | 60秒に30回（拠点ごと、おおよそ） | `RL_PUBLIC` | 429（本文なし。`<img>` が読む経路のため。T-08） |
 | `GET /api/v1/health/ready` | `health_ready` | IP | 60秒に30回（拠点ごと、おおよそ） | `RL_PUBLIC` | 429 `rate_limited`（T-13） |
 | `PUT /api/v1/me/avatar` | `avatar_upload` | 利用者 ID | 60秒に20回（拠点ごと、おおよそ） | `RL_USER` | 429 `rate_limited`（T-27。配信の `GET /api/v1/avatars/{avatarId}` には付けない。T-27 決めたこと6） |
+| `POST /api/v1/client-errors` | `client_errors` | IP と全体（固定の鍵 `client_errors:global`） | IP ごとに60秒に10回、全体で60秒に60回（拠点ごと、おおよそ） | `RL_CLIENT_ERRORS_IP`・`RL_CLIENT_ERRORS_GLOBAL` | 429 `rate_limited`。超えたときの `rate_limited` のログは出さない。判定できないときは通さずに204で捨てる（T-18） |
 | 紹介のページ・ガチャを開いた数を足す前（`/`・`/gacha`・`/gacha/r/<番号>`。T-83） | `page_views` | IP | 60秒に30回（拠点ごと、おおよそ） | `RL_PUBLIC` | 返事は変えず、数を足さない（ログも出さない。docs/specs/T-83-landing-source-count.md「振る舞い 3.」） |
 | `POST /api/v1/meetups/{id}/ics-links` | — | 利用者 ID | 直近5分で20本（厳密） | D1（`ics_tokens` の行の数） | 429 `rate_limited` |
 | `POST /api/v1/contact-messages` | `contact_messages`（ログの `group`） | 利用者 ID | 直近24時間で3件（厳密） | D1（outbox の `ContactMessageSubmitted` の行の数） | 429 `rate_limited`（T-24） |
@@ -169,7 +171,8 @@
   - KV の書き込みの回数は、`free_slots` の上限（60秒に20回）で抑えられる。
 
 ### 回数の上限
-- Rate Limiting のバインディングを2つ持つ（`RL_PUBLIC`：60秒に30回、`RL_USER`：60秒に20回）。キーは `<まとまりの名前>:<IP か利用者ID>`。
+- Rate Limiting のバインディングを4つ持つ（`RL_PUBLIC`：60秒に30回、`RL_USER`：60秒に20回、画面のエラーの受け口だけが使う `RL_CLIENT_ERRORS_IP`：60秒に10回と `RL_CLIENT_ERRORS_GLOBAL`：60秒に60回。T-18）。キーは `<まとまりの名前>:<IP か利用者ID>`、経路の全体で数えるとき（`rateLimit` の `by: "global"`）は `<まとまりの名前>:global`。
+- 判定（`AppDeps.rateLimit`）は `"allowed" | "limited" | "unavailable"` を返す。`unavailable`（判定できない）のときの扱いは `rateLimit` のミドルウェアが決め、既定は通す。`onUnavailable` を渡した経路（画面のエラーの受け口だけ）はその応答を返す。`quietWhenLimited` を渡した経路（同じ）は、超えたときの `rate_limited` のログを出さない（T-18）。
 - IP は `CF-Connecting-IP` を使う（Cloudflare のエッジが付け直すので、外から差し替えられない）。
   - IPv4 はそのまま、IPv6 は /64 の接頭辞にまとめて数える（1つの回線が /64 を持てるので、アドレスごとに数えると上限を回避できる）。読めない値はヘッダーがないときと同じ扱い。
   - ヘッダーがなければ、上限をかけずに「ヘッダーがない」ことだけをログに出す（全員が1つの数え方にまとまって、ログインできなくなるのを防ぐ）。本番・staging・ローカル・テストで同じ扱い（ローカルの wrangler dev はヘッダーを付ける）。
@@ -194,9 +197,11 @@
 | `CACHE` | KV | `kokohima-<env>-cache`。ID は Terraform の出力を転記（TODO） |
 | `RL_PUBLIC` | Rate Limiting | `namespace_id` はアカウントの中で一意の整数。`simple: { limit: 30, period: 60 }` |
 | `RL_USER` | Rate Limiting | 同上。`simple: { limit: 20, period: 60 }` |
+| `RL_CLIENT_ERRORS_IP` | Rate Limiting | 同上。`simple: { limit: 10, period: 60 }`（T-18） |
+| `RL_CLIENT_ERRORS_GLOBAL` | Rate Limiting | 同上。`simple: { limit: 60, period: 60 }`（T-18） |
 
-- `namespace_id`：ローカル 1001・1002、e2e 1101・1102、assets（T-12）1201・1202、staging 2001・2002、prod 3001・3002（`RL_PUBLIC`・`RL_USER` の順）。
-- バインディングがない（設定の漏れ）・判定に失敗したときは、上限をかけずに `rate_limit_skipped` の記録を残す（キー・IP・利用者 ID は入れない）。おおよその上限なので、止めるより通す側に倒す。
+- `namespace_id`：ローカル 1001〜1004、e2e 1101〜1104、assets（T-12）1201〜1204、staging 2001〜2004、prod 3001〜3004（`RL_PUBLIC`・`RL_USER`・`RL_CLIENT_ERRORS_IP`・`RL_CLIENT_ERRORS_GLOBAL` の順）。バインディングは環境に引き継がれないので、既定と各環境に書く（`check-wrangler-config.mjs` が4つそろっていることを確かめる）。
+- バインディングがない（設定の漏れ）・判定に失敗したときは、上限をかけずに `rate_limit_skipped` の記録を残す（キー・IP・利用者 ID は入れない）。おおよその上限なので、止めるより通す側に倒す。画面のエラーの受け口だけは、落としても利用者に害がないので、通さずに204で捨てる（T-18）。
 
 - wrangler の各環境（既定のローカル・e2e・assets（T-12）・staging・prod）すべてに書く（T-06 の `JOBS` と同じ）。ローカルと e2e の KV の ID は、ローカルでだけ使う値でよい。
 
@@ -270,4 +275,5 @@
 | 2026-11-23 | 回数の上限の表に `avatar_upload` を足した | T-27 実装PR（docs/specs/T-27-avatar-upload.md） |
 | 2026-11-29 | 回数の上限の表に `ring_lookup` を、`Idempotency-Key` の対象外に輪のリンクの経路を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | 誘いのリンクの経路を対象外の経路に足し、`link_invite_lookup` の行を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
+| 2026-11-29 | 回数の上限の表に `client_errors`（専用のバインディング `RL_CLIENT_ERRORS_IP`・`RL_CLIENT_ERRORS_GLOBAL`、`by: "global"`、超えたときのログを止める設定、判定の戻り値を3つの値に）と `namespace_id`、「受け付けない経路と理由」に `POST /client-errors` を足した | T-18 実装PR（docs/specs/T-18-client-errors.md） |
 | 2026-11-30 | 回数の上限の表に `page_views`（開いた数を足す前。T-83）を足した | T-83 実装PR（#317） |

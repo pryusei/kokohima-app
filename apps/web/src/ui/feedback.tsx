@@ -84,16 +84,19 @@ export function FadeIn({ className, children }: { className?: string; children: 
   return <div className={`kh-fade${className ? ` ${className}` : ""}`}>{children}</div>;
 }
 
-/** 読み込めないとき。retry があれば「もう一度」を出す */
+/** 読み込めないとき。retry があれば「もう一度」（retryLabel を渡せばその文言）を出す */
 export function LoadError({
   text = "読み込めませんでした。もう一度お試しください",
   retry,
   retrySize = "s",
+  retryLabel = "もう一度",
 }: {
   text?: string;
   retry?: () => void;
   /** 「もう一度」の大きさ。その画面の操作が「もう一度」だけのときは m（docs/specs/T-49-perf-small-fixes.md「4.」） */
   retrySize?: "s" | "m";
+  /** ボタンの文言。壊れたときの画面だけ「読み込み直す」（docs/specs/T-18-client-errors.md「5.」） */
+  retryLabel?: string;
 }) {
   return (
     <div className="flex items-center gap-3 rounded-m bg-surface-sunken px-4 py-3">
@@ -102,7 +105,7 @@ export function LoadError({
       </p>
       {retry && (
         <Button size={retrySize} onClick={retry}>
-          もう一度
+          {retryLabel}
         </Button>
       )}
     </div>

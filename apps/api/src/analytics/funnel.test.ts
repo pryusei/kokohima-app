@@ -136,6 +136,14 @@ describe("ログインの開始（auth_start）", () => {
     expect(await rows()).toEqual([]);
   });
 
+  it("page_views の上限を判定できない（unavailable）ときは、ほかの経路と同じく数える（T-18）", async () => {
+    h.limiter.allow = (_name, key) => (key.startsWith("page_views:") ? "unavailable" : true);
+    const { res } = await start("google", { "CF-Connecting-IP": "203.0.113.6" });
+    expect(res.status).toBe(302);
+    await h.settle();
+    expect((await rows()).length).toBe(1);
+  });
+
   it("ボット・User-Agent のない要求は数えない", async () => {
     await start("google", { "User-Agent": "Googlebot/2.1" });
     await h.request("/api/v1/auth/google/start");

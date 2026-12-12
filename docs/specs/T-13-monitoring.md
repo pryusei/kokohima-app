@@ -95,6 +95,7 @@
   - これから足すログも、この分け方に従う（`event` で数えて通知したいものは warn 以下、想定外の例外は error）。
   - 重さは呼ぶ側では選ばず、許可リスト `LOG_EVENTS`（`apps/api/src/shared/log/events.ts`）で event ごとに決める。ログは `logEvent` だけで出し、出してよい項目と値の型も許可リストで決める（docs/specs/T-64-log-allowlist.md）。
   - Issues の自動の通知に、対象を絞る条件があるかは確かめられていない。ログの重さで分けるので、絞れなくても二重にならない。
+- 画面のエラー（T-18）：受け口が受けた報告を `client_error`（warn。`kind`・`name`・`route`・`appVersion`）で出す。全体の回数の上限で報告を落としたときは `client_error_dropped`（warn。項目なし。1つの isolate で60秒に1行まで）。
 - サービス全体の1日のメール数の上限（`MAIL_DAILY_LIMIT`、T-07 決定事項8）で送らなかったとき、ログを出す：`{ event: "notification_mail_global_limit", kind }`。
   - `kind` はお知らせの種類だけ。宛先・利用者IDは出さない。利用者ごとの上限（`limited`）では出さない。
 - ほかのログの名前と項目は変えない。ログの書き方（1行の JSON、`event` で種類を表す）も変えない。
@@ -135,6 +136,8 @@
 | `wish_suggest_global_limit` | 1時間に1件以上 | 行きたいのAI提案の、サービス全体の1日の回数の上限に達した（T-29）。悪用か、上限が低すぎるか。Anthropic の Console で使用料も確かめる |
 | `wish_suggest_config_invalid` | 1時間に1件以上 | 行きたいのAI提案の設定値（`ANTHROPIC_API_KEY`・上限）がない・形が違う（T-29）。機能が止まっている |
 | `calendar_sync_held` | 1時間に5件以上 | カレンダーの大きな変化での保留が多い（T-06） |
+| `client_error` | 1時間に5件以上 | 画面のエラーが多い（T-18）。`kind`・`route`・`appVersion` で絞り、デプロイのあとに増えたかを見る。ブラウザの拡張の例外（`name` が `other`）や偽の報告も含む |
+| `client_error_dropped` | 1時間に1件以上 | 画面のエラーの全体の回数の上限に当たり、本物の報告も落ちている（T-18）。偽の報告か、上限が低すぎるか |
 | `contact_delivered_after_withdrawal` | 1時間に1件以上 | 問い合わせを Slack に届けている間に送り主が退会した（T-24）。ログの `id`（受付番号）のメッセージを `#kokohima-contact` で探して消す |
 | `withdrawal_calendar_abandoned` | 1時間に1件以上 | 退会の後始末で、カレンダーの一時的な失敗が72時間続いたので諦めて連携の行を消した（T-16 決定事項12）。退会した人の Google 側に許可が残っている（トークンは消えているので、こちらからは直せない）。`step` と `reason` を見て、鍵の設定（`decrypt`）か Google の障害かを確かめ、ほかの人で続かないようにする |
 | `cleanup_capped`（毎分の step。並びは手順書「1-3.」の `cleanup_capped_minutely`） | 1時間に30件以上（これらの step の合計の件数） | 毎分の保持期間の掃除が、上限いっぱいまで処理する実行が続いている（1つの step が詰まり続けると1時間に60件。T-17「9.」）。`step` を見て上限の見直し。お知らせを30日に変えた直後や、最初の掃除では一時的に出る |
@@ -295,4 +298,5 @@
 | 2026-11-29 | `cleanup_capped` の毎分の step に `cleanup_rings` を足した | T-38 実装PR（docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | `cleanup_capped` の毎分の step に `cleanup_link_invites` を足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
 | 2026-11-29 | 気づけばよいの表に `withdrawal_calendar_abandoned` を足した | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |
+| 2026-11-29 | 「3.」に `client_error`・`client_error_dropped`、「4.」の「気づけばよい」に `client_error`（1時間に5件以上）と `client_error_dropped`（1時間に1件以上）を足した | T-18 実装PR（docs/specs/T-18-client-errors.md「6.」） |
 | 2026-12-02 | `cleanup_capped` の2行の step の並びを、手順書「1-3.」への参照にした（並びは手順書の1か所に書き、単体テストでコードと突き合わせる） | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 2.」） |
