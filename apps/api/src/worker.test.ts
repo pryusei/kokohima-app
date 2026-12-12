@@ -340,8 +340,10 @@ describe("/ の振り分け（紹介のページ）", () => {
       await call(path);
       await call(path, { headers: { Cookie: "__Host-kh_rt=x" } });
     }
-    // SPA の経路は / を取る（index.html。T-87）。/landing は静的なファイルのまま
-    expect(assets.seen.map((s) => s.path)).toEqual(paths.flatMap((p) => (p === "/landing" ? [p, p] : ["/", "/"])));
+    // SPA の経路は / を取る（index.html。T-87）。/privacy（静的HTML。T-122）と /landing は静的なファイルのまま
+    expect(assets.seen.map((s) => s.path)).toEqual(
+      paths.flatMap((p) => (p === "/landing" || p === "/privacy" ? [p, p] : ["/", "/"])),
+    );
     const other = await call("/login");
     expect(other.headers.get("Vary")).toBeNull();
   });

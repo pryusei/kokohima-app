@@ -41,7 +41,7 @@ const escapeHtml = (s: string) =>
  */
 export function legalPageHtml(template: string, page: LegalPage, bodyHtml: string): string {
   if (!template.includes('<div id="root"></div>')) {
-    throw new Error("index.html に <div id=\"root\"></div> がありません（apps/web/index.html を確かめてください）");
+    throw new Error("index.html に #root（<div id=\"root\"></div>）がありません（apps/web/index.html を確かめてください）");
   }
   if (!/<title>[^<]*<\/title>/.test(template)) {
     throw new Error("index.html に <title> がありません（apps/web/index.html を確かめてください）");
