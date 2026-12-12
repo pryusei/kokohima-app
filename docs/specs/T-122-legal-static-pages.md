@@ -20,6 +20,8 @@
 5. **Workerの振り分け**：`/privacy` と `/terms` はSPAの入口（index.html）ではなく、静的アセットの `privacy.html` / `terms.html` をそのまま返す（`html_handling` の既定で `/privacy` で取れる。紹介のページ・ガチャと同じ方式）。アプリ内の遷移（SPAの画面切り替え）は今までどおりで、経路の表（`packages/shared/src/spaRoutes.ts`）は変えない。
 6. **iOSのアプリ用のビルド（--mode app）には入れない**。紹介のページ・ガチャ・robots.txtと同じ扱い。アプリ内では今までどおりSPAの画面で出す。
 7. **ビルドの検査（check-web-dist）に静的HTMLの検査を足す**。`privacy.html` / `terms.html` があり、制定日の行・title・canonical・本文の目印（プライバシーは「預かる情報」、規約は「第1条」）を含むこと。生成が壊れたままデプロイされるのを止める。
+8. **SPAで別の経路に移ったら、静的HTMLが足したcanonical・meta descriptionを取り除く**。静的HTMLが足す2つの要素には、目印としてそのページのパスを付ける（`data-legal-head="/privacy"` など）。SPAは経路が変わるたびに、今の経路のものでない目印付きの要素を head から取り除く（`apps/web/src/legalHead.ts`）。規約からポリシーへ移ったときなどに、前のページのcanonical・説明文が残らないようにする。SPAの中で戻ってきたときに付け直すことはしない（ほかのSPA画面と同じく、canonical・説明文なし）。
+9. **プリレンダリングは書き出したら明示的に終える**。原文コンポーネントが読み込むモジュール（`src/auth/refresh.ts` の BroadcastChannel など）が Node のイベントループを生かし続け、ビルドが終わらないため。SSRビルドには public の中身を写さない。
 
 ## 振る舞い
 
@@ -41,7 +43,8 @@
 ### 単体テスト（実装PRで必須）
 - [ ] 静的HTMLの組み立て（`apps/web/legal/render.ts`）：#rootへの本文の差し込み、title・meta description・canonicalの付与、差し込み口がないテンプレートでは止まること
 - [ ] Workerの振り分け：`/privacy`・`/terms` は静的アセットをそのまま返し、SPAの入口（`/`）を取りに行かないこと
-- [ ] check-web-distの検査（`apps/api/scripts/lib/legal.mjs`）：本文・制定日・canonicalが欠けたHTMLを問題として出すこと
+- [ ] check-web-distの検査（`apps/api/scripts/lib/legal.mjs`）：本文・制定日・canonicalが欠けたHTML、別のページを指すcanonicalを問題として出すこと
+- [ ] 静的HTML由来の要素の後始末（`apps/web/src/legalHead.ts`）：同じページでは残し、ほかの経路に移ったら目印付きの要素だけを取り除くこと
 - [ ] 既存のlegal系テスト（legal.test.tsx）とspaRoutes.test.tsが通ること
 
 ### E2Eテスト
@@ -61,3 +64,4 @@
 | 日付 | 変更内容 | 理由 |
 | --- | --- | --- |
 | 2026-12-12 | 初版 | Google OAuth確認でプライバシーポリシーがコンテンツ不足と判定されたため（Issue #426） |
+| 2026-12-13 | 決めたこと8（SPAで移ったあとのcanonical・説明文の後始末）・9（プリレンダリングの終え方）を追加 | 相互レビューで、SPAで移ったあとに前のページのcanonicalが残ること、ビルドが終わらないことが分かったため |

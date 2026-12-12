@@ -30,10 +30,11 @@ describe("legalPageHtml", () => {
     const privacy = legalPageHtml(TEMPLATE, PRIVACY_PAGE, "<article/>");
     expect(privacy).toContain("<title>プライバシー ポリシー｜ここ暇</title>");
     expect(privacy).toContain('<meta name="description" content="ここ暇（kokohima.app）のプライバシー ポリシー。');
-    expect(privacy).toContain('<link rel="canonical" href="https://kokohima.app/privacy" />');
+    expect(privacy).toContain('<link rel="canonical" href="https://kokohima.app/privacy" data-legal-head="/privacy" />');
+    expect(privacy).toMatch(/<meta name="description" content="[^"]+" data-legal-head="\/privacy" \/>/);
     const terms = legalPageHtml(TEMPLATE, TERMS_PAGE, "<article/>");
     expect(terms).toContain("<title>利用規約｜ここ暇</title>");
-    expect(terms).toContain('<link rel="canonical" href="https://kokohima.app/terms" />');
+    expect(terms).toContain('<link rel="canonical" href="https://kokohima.app/terms" data-legal-head="/terms" />');
   });
 
   it("差し込み口がないテンプレートでは止まる", () => {

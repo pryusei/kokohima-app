@@ -23,7 +23,7 @@ export function legalDistProblems(input) {
     if (!html.includes(page.marker)) problems.push(`${page.fileName} に本文の目印「${page.marker}」がありません`);
     if (!html.includes("制定日：")) problems.push(`${page.fileName} に制定日の行がありません`);
     if (!html.includes(`<title>${page.title}</title>`)) problems.push(`${page.fileName} の title が「${page.title}」ではありません`);
-    if (!html.includes(`<link rel="canonical" href="${page.canonical}" />`))
+    if (!html.includes(`<link rel="canonical" href="${page.canonical}"`))
       problems.push(`${page.fileName} に canonical（${page.canonical}）がありません`);
     if (!/<meta name="description" content="[^"]+"/.test(html)) problems.push(`${page.fileName} に meta description がありません`);
     if (/<div id="root"><\/div>/.test(html)) problems.push(`${page.fileName} の #root が空です（プリレンダリングできていません）`);

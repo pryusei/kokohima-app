@@ -2,6 +2,8 @@
 // ファイルを読み書きしない純粋な関数。ビルドのプリレンダリング（prerender.tsx）から呼び、単体テスト（render.test.ts）で確かめる。
 // 本文は原文コンポーネント（src/pages/PrivacyPage.tsx・TermsPage.tsx）を描画したものを受け取る。ここに文言を書かない
 
+import { LEGAL_HEAD_ATTR } from "../src/legalHead";
+
 /** 本番のオリジン（canonical は絶対URL。apps/web/seo/files.ts と同じ） */
 const SITE_ORIGIN = "https://kokohima.app";
 
@@ -50,8 +52,9 @@ export function legalPageHtml(template: string, page: LegalPage, bodyHtml: strin
     throw new Error("index.html に </head> がありません（apps/web/index.html を確かめてください）");
   }
   const head = [
-    `<meta name="description" content="${escapeHtml(page.description)}" />`,
-    `<link rel="canonical" href="${SITE_ORIGIN}${page.path}" />`,
+    // SPA でほかの経路に移ったら取り除けるよう、目印にページのパスを付ける（決めたこと8。src/legalHead.ts）
+    `<meta name="description" content="${escapeHtml(page.description)}" ${LEGAL_HEAD_ATTR}="${page.path}" />`,
+    `<link rel="canonical" href="${SITE_ORIGIN}${page.path}" ${LEGAL_HEAD_ATTR}="${page.path}" />`,
   ].join("\n    ");
   return template
     .replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(page.title)}</title>`)

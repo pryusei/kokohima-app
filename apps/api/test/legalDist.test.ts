@@ -10,7 +10,7 @@ const page = (title: string, canonical: string, marker: string) =>
     "  <head>",
     `    <title>${title}</title>`,
     '    <meta name="description" content="説明" />',
-    `    <link rel="canonical" href="${canonical}" />`,
+    `    <link rel="canonical" href="${canonical}" data-legal-head="${new URL(canonical).pathname}" />`,
     "  </head>",
     `  <body><div id="root"><article><p>制定日：2026年11月23日</p><h2>${marker}</h2></article></div></body>`,
     "</html>",
@@ -39,5 +39,16 @@ describe("legalDistProblems", () => {
     expect(problems).toContain("privacy.html に本文の目印「預かる情報」がありません");
     expect(problems).toContain("privacy.html に制定日の行がありません");
     expect(problems).toContain("privacy.html の #root が空です（プリレンダリングできていません）");
+  });
+
+  it("canonical がない・別のページを指すときは問題として出す", () => {
+    const missing = ok.privacy.replace(/ *<link rel="canonical"[^>]*>\n/, "");
+    expect(legalDistProblems({ privacy: missing, terms: ok.terms })).toEqual([
+      "privacy.html に canonical（https://kokohima.app/privacy）がありません",
+    ]);
+    const other = ok.terms.replace("https://kokohima.app/terms", "https://kokohima.app/privacy");
+    expect(legalDistProblems({ privacy: ok.privacy, terms: other })).toEqual([
+      "terms.html に canonical（https://kokohima.app/terms）がありません",
+    ]);
   });
 });
