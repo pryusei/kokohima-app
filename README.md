@@ -7,10 +7,11 @@
 
 | パス | 内容 |
 | --- | --- |
-| `CLAUDE.md` | 実装LLMが毎回読むルール（短く保つ） |
+| `CLAUDE.md` | 実装LLMが毎回読むルール（禁止事項・主要コマンド・案内だけ。約50行以内に保つ） |
+| `docs/agents/` | CLAUDE.md・AGENTS.md から案内する詳細ルールと、引き継ぎの手順 |
 | `.claude/skills/` | 必要なときだけ読み込むドメイン知識と手順 |
 | `.claude/agents/` | 仕様レビュー・セキュリティレビューのサブエージェント |
-| `.claude/hooks/` | 例外なく守らせるルール（秘密情報・適用済みマイグレーションの編集禁止） |
+| `.claude/hooks/` | 例外なく守らせるルール（秘密情報・適用済みマイグレーションの編集禁止）。編集直後の lint は `scripts/agent-hooks/` |
 | `.claude/claude-security-guidance.md` | security-guidanceプラグインに渡す脅威モデル |
 | `.claude/security-patterns.json` | 編集ごとに走る独自の検出パターン |
 | `docs/requirements.md` | 要求定義書（仕様の正） |
