@@ -171,14 +171,23 @@ test("名前のないユーザーでアプリを開くと名前の画面が出�
 
   // ここ暇を1つ出す（終わっていない最初の時間帯）
   const one = page.getByRole("region", { name: /のここ暇を1つ出す$/ });
-  await one.getByRole("button", { disabled: false }).first().click();
+  const chip = one.getByRole("button", { disabled: false }).first();
+  const [, start, end] = /(\d{2}:\d{2})〜(\d{2}:\d{2})/.exec((await chip.textContent()) ?? "") ?? [];
+  await chip.click();
   await expect(page.getByText("出しました")).toBeVisible();
 
   // 友達にリンクを送る：発行のシートで1本作る
   await page.getByRole("button", { name: "友達にリンクを送る（LINEなど）" }).click();
   const dialog = sheet(page, "招待リンクを作る");
   await expect(dialog.getByLabel("招待リンクのURL")).toHaveValue(/\/invite#t=/);
-  await expect(dialog.getByRole("link", { name: "LINEで送る" })).toBeVisible();
+  // 出したばかりのここ暇の時間が、送る文と「LINEで送る」の本文の先頭に入る（docs/specs/T-123-invite-zero-friend.md「振る舞い」）
+  const fixed = "暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓";
+  const timed = new RegExp(`^(?:今${end}までひま。|(?:今日|明日)${start}〜${end}、ひま。)${fixed}$`);
+  const sent = dialog.getByText(/ひま。暇な時間だけ見せ合えるアプリ入れてみた/);
+  await expect(sent).toHaveText(timed);
+  const href = (await dialog.getByRole("link", { name: "LINEで送る" }).getAttribute("href")) ?? "";
+  const [lineLead] = decodeURIComponent(href.slice("https://line.me/R/share?text=".length)).split("\n");
+  expect(lineLead).toBe(await sent.textContent());
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
