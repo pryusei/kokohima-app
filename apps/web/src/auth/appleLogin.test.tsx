@@ -30,8 +30,8 @@ async function invitePage() {
   window.history.replaceState(null, "", "/invite#t=secret-invite-token");
   mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
   renderApp();
-  // ログインのボタンは「友達になる」を押してから出る（docs/specs/T-80-guest-preview.md 決めたこと3）
-  await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+  // ログインのボタンは「私もひま」を押してから出る（docs/specs/T-80-guest-preview.md 決めたこと3）
+  await userEvent.click(await screen.findByRole("button", { name: "私もひま" }));
   await screen.findByRole("link", { name: "Googleでログイン" });
 }
 
