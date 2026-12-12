@@ -34,11 +34,13 @@ function openAsGuest(lookup: Route = lookupOk, path = "/invite#t=secret-invite-t
 }
 
 describe("招待リンク（/invite）・未ログイン", () => {
-  it("名前・アイコン・「友達になる」・見本が出て、ログインのボタンと同意の1行は出ない", async () => {
+  it("名前・アイコン・「私もひま」・見本が出て、ログインのボタンと同意の1行は出ない", async () => {
     openAsGuest();
     expect(await screen.findByText(`${INVITER}さんから、ここ暇の友達の招待が届いています。`)).toBeVisible();
     expect(screen.getByText("友達になると、おたがいの「ここ暇」が見えて、気軽に誘えるようになります。")).toBeVisible();
-    expect(screen.getByRole("button", { name: "友達になる" })).toBeVisible();
+    // 未ログインの主ボタンは「私もひま」（docs/specs/T-123-invite-zero-friend.md 決めたこと4）
+    expect(screen.getByRole("button", { name: "私もひま" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "友達になる" })).toBeNull();
     expect(sample()).toBeVisible();
     expect(screen.queryByRole("link", { name: /でログイン$/ })).toBeNull();
     expect(screen.queryByText("友達になるには、ログインしてください。")).toBeNull();
@@ -48,9 +50,9 @@ describe("招待リンク（/invite）・未ログイン", () => {
     expect(screen.getByRole("link", { name: "プライバシー ポリシー" })).toHaveAttribute("href", "/privacy");
   });
 
-  it("「友達になる」を押すと、1行（フォーカスが移る）・ログインのボタン（LINE が最初、returnTo=/invite）・同意の1行が出る。並びは反応→ログイン→見本→規約", async () => {
+  it("「私もひま」を押すと、1行（フォーカスが移る）・ログインのボタン（LINE が最初、returnTo=/invite）・同意の1行が出る。並びは反応→ログイン→見本→規約", async () => {
     openAsGuest();
-    await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+    await userEvent.click(await screen.findByRole("button", { name: "私もひま" }));
     const lead = await screen.findByText("友達になるには、ログインしてください。");
     await waitFor(() => expect(lead).toHaveFocus());
     const logins = screen.getAllByRole("link").filter((a) => /でログイン$/.test(a.textContent ?? ""));
@@ -60,7 +62,7 @@ describe("招待リンク（/invite）・未ログイン", () => {
     expect(screen.getByText(CONSENT)).toBeVisible();
     // 「ゲストページの共通の形」の順（T-80「2.」）
     const order = [
-      screen.getByRole("button", { name: "友達になる" }),
+      screen.getByRole("button", { name: "私もひま" }),
       lead,
       logins[0] as HTMLElement,
       sample() as HTMLElement,
@@ -70,13 +72,13 @@ describe("招待リンク（/invite）・未ログイン", () => {
       expect(order[i - 1]?.compareDocumentPosition(order[i] as Node) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     }
     // 押しても何も送らない（ログインして確定のボタンを押すまで）
-    expect(screen.getByRole("button", { name: "友達になる" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "私もひま" })).toBeVisible();
   });
 
-  it("開いてから「友達になる」を押してログインのボタンを出すまで、localStorage・sessionStorage に何も書かない", async () => {
+  it("開いてから「私もひま」を押してログインのボタンを出すまで、localStorage・sessionStorage に何も書かない", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     openAsGuest();
-    await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+    await userEvent.click(await screen.findByRole("button", { name: "私もひま" }));
     expect(await screen.findByRole("link", { name: "LINEでログイン" })).toBeVisible();
     expect(setItem).not.toHaveBeenCalled();
     expect(window.localStorage.length).toBe(0);
@@ -85,7 +87,7 @@ describe("招待リンク（/invite）・未ログイン", () => {
 
   it("見本を出しても、押しても、lookup と /auth/refresh のほかに fetch を呼ばない", async () => {
     const { calls } = openAsGuest();
-    await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+    await userEvent.click(await screen.findByRole("button", { name: "私もひま" }));
     await screen.findByRole("link", { name: "LINEでログイン" });
     expect(new Set(calls.map((c) => c.url.split("?")[0]))).toEqual(new Set(["/api/v1/auth/refresh", "/api/v1/invite-links/lookup"]));
   });
@@ -124,7 +126,7 @@ describe("見本「ここ暇って？」", () => {
     openAsGuest(lookup);
     expect(await screen.findByText(text)).toBeVisible();
     expect(sample()).toBeNull();
-    expect(screen.queryByRole("button", { name: "友達になる" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "私もひま" })).toBeNull();
     expect(screen.queryByRole("link", { name: /でログイン$/ })).toBeNull();
   });
 
@@ -133,7 +135,7 @@ describe("見本「ここ暇って？」", () => {
     expect(await screen.findByText(/このリンクは使えません/)).toBeVisible();
     expect(JSON.parse(String(calls.find((c) => c.url === "/api/v1/invite-links/lookup")?.init.body))).toEqual({});
     expect(sample()).toBeNull();
-    expect(screen.queryByRole("button", { name: "友達になる" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "私もひま" })).toBeNull();
   });
 
   it("「見本」の印があり、3つの場面と最後の1行がある。lookup の名前・アイコンを使わない。押せる要素がない。断りにエラー色を使わない", async () => {

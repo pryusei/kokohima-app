@@ -86,8 +86,9 @@ test("リンクを開いて「友達になる」と、双方の友達一覧に�
   await expect(friendList(a.page).getByRole("link", { name: b.displayName, exact: true })).toBeVisible();
 });
 
-// T-80 ゲストページ（docs/specs/T-80-guest-preview.md「E2Eテスト」）：ログインの前に中身と見本を見せ、「友達になる」を押してからログインを求める
-test("未ログインでリンクを開くと、発行者の名前と見本が出て、「友達になる」を押すとログインを求められる。ログイン後に /invite を開くと友達になれる", async ({ browser }) => {
+// T-80 ゲストページ（docs/specs/T-80-guest-preview.md「E2Eテスト」）：ログインの前に中身と見本を見せ、「私もひま」を押してからログインを求める
+// 未ログインの主ボタンは「私もひま」（docs/specs/T-123-invite-zero-friend.md 決めたこと4）
+test("未ログインでリンクを開くと、発行者の名前と見本が出て、「私もひま」を押すとログインを求められる。ログイン後に /invite を開くと友達になれる", async ({ browser }) => {
   const a = await newUser(browser, "A");
   const url = await createInviteUrl(a.page);
 
@@ -99,7 +100,8 @@ test("未ログインでリンクを開くと、発行者の名前と見本が�
   await expect(page.getByRole("link", { name: /でログイン$/ })).toHaveCount(0);
   // URLからトークンが消えている
   expect(new URL(page.url()).hash).toBe("");
-  await page.getByRole("button", { name: "友達になる" }).click();
+  await expect(page.getByRole("button", { name: "友達になる" })).toHaveCount(0);
+  await page.getByRole("button", { name: "私もひま" }).click();
   await expect(page.getByText("友達になるには、ログインしてください。")).toBeVisible();
   await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
 
@@ -169,14 +171,23 @@ test("名前のないユーザーでアプリを開くと名前の画面が出�
 
   // ここ暇を1つ出す（終わっていない最初の時間帯）
   const one = page.getByRole("region", { name: /のここ暇を1つ出す$/ });
-  await one.getByRole("button", { disabled: false }).first().click();
+  const chip = one.getByRole("button", { disabled: false }).first();
+  const [, start, end] = /(\d{2}:\d{2})〜(\d{2}:\d{2})/.exec((await chip.textContent()) ?? "") ?? [];
+  await chip.click();
   await expect(page.getByText("出しました")).toBeVisible();
 
   // 友達にリンクを送る：発行のシートで1本作る
   await page.getByRole("button", { name: "友達にリンクを送る（LINEなど）" }).click();
   const dialog = sheet(page, "招待リンクを作る");
   await expect(dialog.getByLabel("招待リンクのURL")).toHaveValue(/\/invite#t=/);
-  await expect(dialog.getByRole("link", { name: "LINEで送る" })).toBeVisible();
+  // 出したばかりのここ暇の時間が、送る文と「LINEで送る」の本文の先頭に入る（docs/specs/T-123-invite-zero-friend.md「振る舞い」）
+  const fixed = "暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓";
+  const timed = new RegExp(`^(?:今${end}までひま。|(?:今日|明日)${start}〜${end}、ひま。)${fixed}$`);
+  const sent = dialog.getByText(/ひま。暇な時間だけ見せ合えるアプリ入れてみた/);
+  await expect(sent).toHaveText(timed);
+  const href = (await dialog.getByRole("link", { name: "LINEで送る" }).getAttribute("href")) ?? "";
+  const [lineLead] = decodeURIComponent(href.slice("https://line.me/R/share?text=".length)).split("\n");
+  expect(lineLead).toBe(await sent.textContent());
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
@@ -226,16 +237,21 @@ test("友達を解除すると、双方の一覧から消える", async ({ brows
 });
 
 // T-28 LINEで送る（docs/specs/T-28-line-share.md「E2Eテスト」）
-test("招待リンクの「LINEで送る」は、openExternalBrowser 付きの招待リンクを本文に持つ（LINEは開かない）", async ({ browser }) => {
+// T-123（docs/specs/T-123-invite-zero-friend.md「E2Eテスト」）：ここ暇を出していなければ、シートの「送る文」も本文の1行目も固定の文
+test("招待リンクの「LINEで送る」は、openExternalBrowser 付きの招待リンクを本文に持つ（LINEは開かない）。シートに同じ送る文が出る", async ({ browser }) => {
   const a = await newUser(browser, "A");
   const url = await createInviteUrl(a.page);
+  const lead1 = "暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓";
+  const dialog = sheet(a.page, "招待リンクを作る");
+  await expect(dialog.getByText("送る文")).toBeVisible();
+  await expect(dialog.getByText(lead1, { exact: true })).toBeVisible();
 
   const href = (await a.page.getByRole("link", { name: "LINEで送る" }).getAttribute("href")) ?? "";
   const prefix = "https://line.me/R/share?text=";
   expect(href.startsWith(prefix)).toBe(true);
   const [lead, shared] = decodeURIComponent(href.slice(prefix.length)).split("\n");
   // 本文の固定の文（docs/specs/T-94-invite-share-preview.md 決めたこと4）
-  expect(lead).toBe("暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓");
+  expect(lead).toBe(lead1);
   const expected = new URL(url);
   expected.searchParams.set("openExternalBrowser", "1");
   expect(shared).toBe(expected.toString());
@@ -252,8 +268,8 @@ test("LINEのアプリ内ブラウザで招待リンクを開くと、発行者�
   const page = await newPage(context);
   await page.goto(url);
   await expect(page.getByText(a.displayName)).toBeVisible();
-  // 帯とログインのボタンは「友達になる」を押してから出る（T-80「2.」）
-  await page.getByRole("button", { name: "友達になる" }).click();
+  // 帯とログインのボタンは「私もひま」を押してから出る（T-80「2.」・T-123 決めたこと4）
+  await page.getByRole("button", { name: "私もひま" }).click();
   await expect(page.getByRole("link", { name: "ブラウザで開き直す" })).toHaveAttribute(
     "href",
     `/invite?openExternalBrowser=1#t=${token}`,

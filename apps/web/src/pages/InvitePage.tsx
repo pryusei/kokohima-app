@@ -27,7 +27,7 @@ import { useDocumentTitle } from "../ui/documentTitle";
 
 // 招待リンクの受け口（docs/specs/T-02-friends.md「招待リンクの受け口」）
 // トークンはURLのフラグメントから読んだらすぐ消し、ブラウザのストレージには置かない（サーバーが招待Cookieで持ち越す）
-// 未ログインはゲストページ（docs/specs/T-80-guest-preview.md「2.」「3.」）：「友達になる」を押してからログインを求め、見本を出す
+// 未ログインはゲストページ（docs/specs/T-80-guest-preview.md「2.」「3.」）：「私もひま」を押してからログインを求め、見本を出す（T-123 決めたこと4）
 
 export function readAndClearInviteToken(): string | null {
   const token = new URLSearchParams(window.location.hash.slice(1)).get("t");
@@ -56,7 +56,7 @@ export function InvitePage() {
   const [sending, setSending] = useState(false);
   // LINEのアプリ内ブラウザから開き直すために、読んだトークンを画面のメモリにだけ持つ（ストレージに置かない。T-28）
   const [token, setToken] = useState<string | null>(null);
-  // 未ログインで「友達になる」を押したか。画面のメモリにだけ持つ（ログインに進むと消える。T-80「2.」）
+  // 未ログインで「私もひま」を押したか。画面のメモリにだけ持つ（ログインに進むと消える。T-80「2.」）
   const [reacted, setReacted] = useState(false);
   const started = useRef(false);
   const read = useRef<{ token: string | null } | null>(null);
@@ -220,9 +220,10 @@ export function InvitePage() {
             <Loading />
           ) : (
             <>
-              {/* 押しても何も送らない。ログインして「友達になる」を押したときに確定する（T-80 決めたこと3・5） */}
+              {/* 押しても何も送らない。ログインして「友達になる」を押したときに確定する（T-80 決めたこと3・5）。
+                  文言は「私もひま」（docs/specs/T-123-invite-zero-friend.md 決めたこと4） */}
               <Button variant="primary" block onClick={() => setReacted(true)}>
-                友達になる
+                私もひま
               </Button>
               {/* 押す前の不安を消す（docs/specs/T-95-login-reassurance.md 決めたこと2）。押したあとはログインのボタンの上に同じものが出るので、ここは消す */}
               {!reacted && <Reassurance />}
@@ -241,7 +242,7 @@ export function InvitePage() {
       )}
       {/*
         lookup が終わってから出す（トークンは招待 Cookie に移ってから。docs/specs/T-19-privacy-terms.md「4.」）。
-        同意の1行は、ログインのボタンを出しているとき（使えるリンクで、未ログインで「友達になる」を押したあと）だけ。ほかはリンクだけ
+        同意の1行は、ログインのボタンを出しているとき（使えるリンクで、未ログインで「私もひま」を押したあと）だけ。ほかはリンクだけ
       */}
       {state.kind !== "loading" && <LegalLinks consent={canLogIn && reacted} />}
     </main>

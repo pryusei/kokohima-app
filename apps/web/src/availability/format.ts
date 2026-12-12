@@ -81,15 +81,18 @@ export function relativeDay(date: string, today: string): "今日" | "明日" | 
 /** 瞬間 → 現地の時刻（HH:MM） */
 export const formatTime = (instant: string | number) => timeFormat.format(new Date(instant));
 
+/** 枠の終わりの時刻。終了が翌日の 0:00 なら 24:00、それ以外で日をまたぐなら日付を添える（formatSlot と招待文で共通） */
+export function formatSlotEnd(startsAt: string, endsAt: string) {
+  const startDate = localDateOf(startsAt);
+  const endDate = localDateOf(endsAt);
+  const end = formatTime(endsAt);
+  if (endDate === startDate) return end;
+  return end === "00:00" && endDate === addDays(startDate, 1) ? "24:00" : `${formatDate(endDate)} ${end}`;
+}
+
 /** 「4限のあと 16:15〜19:00」。名前がなければ時刻だけ。終了が翌日の 0:00 なら 24:00、それ以外で日をまたぐなら日付を添える */
 export function formatSlot(slot: { startsAt: string; endsAt: string; label?: PresetName | null; presetLabel?: PresetLabel | null }) {
-  const startDate = localDateOf(slot.startsAt);
-  const endDate = localDateOf(slot.endsAt);
-  let end = formatTime(slot.endsAt);
-  if (endDate !== startDate) {
-    end = end === "00:00" && endDate === addDays(startDate, 1) ? "24:00" : `${formatDate(endDate)} ${end}`;
-  }
-  const time = `${formatTime(slot.startsAt)}〜${end}`;
+  const time = `${formatTime(slot.startsAt)}〜${formatSlotEnd(slot.startsAt, slot.endsAt)}`;
   const label = slotLabelOf({ label: slot.label ?? null, presetLabel: slot.presetLabel });
   return label ? `${PRESET_LABELS[label]} ${time}` : time;
 }

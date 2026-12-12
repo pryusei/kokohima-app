@@ -666,11 +666,11 @@ describe("リンクの置き場所", () => {
     expect(screen.queryByText(/同意したことになります/)).toBeNull();
   });
 
-  it("招待リンクの受け口：使えるリンクで未ログインなら、「友達になる」を押したあとに、ログインのボタンと同意の1行（T-80）", async () => {
+  it("招待リンクの受け口：使えるリンクで未ログインなら、「私もひま」を押したあとに、ログインのボタンと同意の1行（T-80・T-123）", async () => {
     window.history.replaceState(null, "", "/invite#t=secret-invite-token");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
     renderApp();
-    await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+    await userEvent.click(await screen.findByRole("button", { name: "私もひま" }));
     expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
     expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === CONSENT)).toBeVisible();
   });

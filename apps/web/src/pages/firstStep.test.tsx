@@ -103,9 +103,14 @@ describe("最初の一歩の画面（/start）", () => {
     start();
     renderApp();
     expect(await screen.findByRole("heading", { name: "ゆうさん、ようこそ", level: 1 })).toBeVisible();
-    expect(screen.getByText("まず2つだけ。どちらも、あとでできます。")).toBeVisible();
+    // 招待送信を最優先の次の一歩にする文言（docs/specs/T-123-invite-zero-friend.md 決めたこと3）
+    expect(screen.getByText("まず1人だけ。ここ暇を1つ出して、その時間入りの文で友達に送ろう。どちらも、あとでできます。")).toBeVisible();
+    expect(screen.queryByText("まず2つだけ。どちらも、あとでできます。")).toBeNull();
     expect(await screen.findByRole("heading", { name: "今日のここ暇を1つ出す" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "よく遊ぶ友達に送る" })).toBeVisible();
+    expect(
+      screen.getByText("出したここ暇の時間が、送る文に自動で入ります。友達がリンクから入ると、おたがいのここ暇が「みんな」に並びます。"),
+    ).toBeVisible();
     expect(screen.queryByRole("heading", { name: "お知らせを受け取る" })).toBeNull();
     expect(screen.queryByRole("button", { name: "お知らせを受け取る" })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "タブ" })).toBeNull();

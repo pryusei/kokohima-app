@@ -37,7 +37,7 @@ describe("安心の3つ", () => {
     }
   });
 
-  it("招待のゲストページ：「友達になる」の下に3つ。押したあとはログインのボタンの上の1つだけ（2つ並べない）", async () => {
+  it("招待のゲストページ：「私もひま」の下に3つ。押したあとはログインのボタンの上の1つだけ（2つ並べない）", async () => {
     window.history.replaceState(null, "", "/invite#t=secret-invite-token");
     mockFetch({
       "/api/v1/auth/refresh": json({}, 401),
@@ -47,7 +47,7 @@ describe("安心の3つ", () => {
       }),
     });
     renderApp();
-    const button = await screen.findByRole("button", { name: "友達になる" });
+    const button = await screen.findByRole("button", { name: "私もひま" });
     expect(screen.getAllByRole("list", { name: "ここ暇について" })).toHaveLength(1);
     expect((button.compareDocumentPosition(reassurance() as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
     await userEvent.click(button);
