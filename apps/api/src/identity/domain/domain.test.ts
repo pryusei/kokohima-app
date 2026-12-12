@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 import { deviceSummary } from "./deviceSummary";
 import { verifiedEmail } from "./idTokenClaims";
 import { checkLineClaims } from "./lineIdToken";
-import { decideRefresh, nextTokenExpiry, REFRESH_TOKEN_TTL_MS, RESCUE_WINDOW_MS } from "./refresh";
+import {
+  decideRacedRefresh,
+  decideRefresh,
+  nextTokenExpiry,
+  RACED_CHAIN_LIMIT,
+  REFRESH_TOKEN_TTL_MS,
+  RESCUE_WINDOW_MS,
+  type SessionState,
+  type TokenState,
+} from "./refresh";
 import { sanitizeReturnTo } from "./returnTo";
 
 const ORIGIN = "http://localhost:5173";
@@ -148,5 +157,59 @@ describe("decideRefresh", () => {
   it("新しいトークンの期限はセッションの絶対期限を超えない", () => {
     expect(nextTokenExpiry(now, now + 5)).toBe(now + 5);
     expect(nextTokenExpiry(now, now + REFRESH_TOKEN_TTL_MS * 10)).toBe(now + REFRESH_TOKEN_TTL_MS);
+  });
+});
+
+describe("decideRacedRefresh（交換に負けたやり直し。issue #115）", () => {
+  const now = 1_000_000;
+  const live = { expiresAt: now + 1000, revokedAt: null };
+  const unused = { expiresAt: now + 1000, usedAt: null };
+  const used = { expiresAt: now + 1000, usedAt: now - 1 };
+  const raced = (chain: TokenState[], session: SessionState = live) =>
+    decideRacedRefresh({ first: "rotate", presented: used, chain, session, now });
+
+  it("3つ同時：提示されたトークンもその次も使用済みなら、たどった先の未使用のトークンを救済する（失効させない）", () => {
+    expect(raced([used, unused])).toEqual({ kind: "rescue", index: 1 });
+    expect(raced([unused])).toEqual({ kind: "rescue", index: 0 });
+  });
+
+  it("救済の印が付いたトークンを途中に含んでも、提示されたのではないので先へたどる", () => {
+    const rescued = { ...used, rescuedAt: now - 1 };
+    expect(decideRacedRefresh({ first: "rotate", presented: used, chain: [rescued, unused], session: live, now })).toEqual({
+      kind: "rescue",
+      index: 1,
+    });
+  });
+
+  it("最初の判定が rotate でない（1世代前のトークンを正規の更新とぶつけた）なら、再利用として失効させる", () => {
+    for (const first of ["rescue", "reuse", "reject"] as const) {
+      expect(decideRacedRefresh({ first, presented: used, chain: [used, unused], session: live, now })).toEqual({
+        kind: "reuse",
+      });
+    }
+  });
+
+  it("提示されたトークンに救済の印があるなら、最初の判定が rotate でも再利用として失効させる", () => {
+    const presented = { ...used, rescuedAt: now - 1 };
+    expect(decideRacedRefresh({ first: "rotate", presented, chain: [used, unused], session: live, now })).toEqual({
+      kind: "reuse",
+    });
+  });
+
+  it("たどった範囲に未使用のトークンがない（上限を超える＝6つ以上が同時）なら、再利用として失効させる", () => {
+    expect(raced([]).kind).toBe("reuse");
+    expect(raced([used, used]).kind).toBe("reuse");
+    const long = [...Array.from({ length: RACED_CHAIN_LIMIT }, () => used), unused];
+    expect(raced(long).kind).toBe("reuse");
+  });
+
+  it("救済する先が期限切れ・セッションの失効や期限切れは拒否（再利用にはしない）", () => {
+    expect(raced([used, { expiresAt: now, usedAt: null }]).kind).toBe("reject");
+    expect(raced([unused], { expiresAt: now + 1, revokedAt: now - 1 }).kind).toBe("reject");
+    expect(raced([unused], { expiresAt: now, revokedAt: null }).kind).toBe("reject");
+  });
+
+  it("最初の判定（decideRefresh）は変えない：使用済みで次も使用済みなら再利用", () => {
+    expect(decideRefresh(used, live, used, now).kind).toBe("reuse");
   });
 });
