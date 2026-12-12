@@ -70,12 +70,6 @@ const TERMS_SECTIONS = [
 const SAMPLE_NOTICE = "公表日：2026年12月1日（この版は改定日から適用します。それまでは、前の版を適用します）";
 const PRIVACY_CHANGES = ["「2.」：見本の変わるところ。"];
 const TERMS_CHANGES = ["第6条：見本の変わるところ。"];
-// 今の「この改定で変わるところ」（T-77 の予告の間。docs/specs/T-77-legal-revision.md「3.」）
-const T77_PRIVACY_CHANGES = ["冒頭に要点を足しました。", "14.：変えるときの知らせ方を、利用規約の第11条に合わせました。"];
-const T77_TERMS_CHANGES = [
-  "第11条：変えるときは7日前までにこのページで知らせることと、一般に公開するまでの扱いを書きました。",
-  "第13条：第一審の裁判所を、運営者の住所地を管轄する裁判所にしました。",
-];
 const pages = [
   {
     path: "/privacy",
@@ -83,9 +77,8 @@ const pages = [
     section: "1. 運営者と連絡先",
     sections: PRIVACY_SECTIONS,
     changes: PRIVACY_CHANGES,
-    currentChanges: T77_PRIVACY_CHANGES,
   },
-  { path: "/terms", title: "利用規約", section: "第1条（同意）", sections: TERMS_SECTIONS, changes: TERMS_CHANGES, currentChanges: T77_TERMS_CHANGES },
+  { path: "/terms", title: "利用規約", section: "第1条（同意）", sections: TERMS_SECTIONS, changes: TERMS_CHANGES },
 ] as const;
 
 /** 本文の節（h2 の section） */
@@ -106,30 +99,28 @@ const refreshStates: [string, Route][] = [
   ["ログインしている（authenticated）", json(tokenBody())],
 ];
 
-describe.each(pages)("$path", ({ path, title, section, sections, currentChanges }) => {
-  it("見出し：h1 は SubScreen の題の1つだけ、h2 は「この改定で変わるところ」と文案のすべての節（順も同じ）", async () => {
+describe.each(pages)("$path", ({ path, title, section, sections }) => {
+  it("見出し：h1 は SubScreen の題の1つだけ、h2 は文案のすべての節（順も同じ。予告の間でないので「この改定で変わるところ」はない）", async () => {
     window.history.replaceState(null, "", path);
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
     expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeVisible();
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([title]);
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([CHANGES, ...sections]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([...sections]);
   });
 
-  // T-77 の予告の間（docs/specs/T-77-legal-revision.md 決めたこと5・「3.」）
-  it("制定日の下に、改定日・予告の行の順に出し、日付の行と本文の間に、このページの「この改定で変わるところ」を出す", async () => {
+  // T-77 の予告の間（2026-12-05〜12-12）は終わった。T-125 の改定は予告なし（T-19 決めたこと17。docs/specs/T-125-signup-src-fix.md 決めたこと7）
+  it("制定日の下に改定日を出し、予告の行と「この改定で変わるところ」は出さない", async () => {
     window.history.replaceState(null, "", path);
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
     await screen.findByRole("heading", { name: title, level: 1 });
     expect(REVISION_DATE_LINE).toMatch(DATE_LINE);
-    expect(REVISION_NOTICE_LINE).toMatch(DATE_LINE);
+    expect(REVISION_NOTICE_LINE).toBeNull();
     const dates = screen.getByText(EFFECTIVE_DATE_LINE).parentElement as HTMLElement;
-    expect(Array.from(dates.children).map((p) => p.textContent)).toEqual([EFFECTIVE_DATE_LINE, REVISION_DATE_LINE, REVISION_NOTICE_LINE]);
-    expect(screen.getAllByText(/^公表日：/)).toHaveLength(1);
-    const notice = clause(CHANGES);
-    expect(within(notice).getAllByRole("listitem").map((li) => li.textContent)).toEqual(currentChanges);
-    expect(dates.nextElementSibling).toBe(notice);
+    expect(Array.from(dates.children).map((p) => p.textContent)).toEqual([EFFECTIVE_DATE_LINE, REVISION_DATE_LINE]);
+    expect(screen.queryAllByText(/^公表日：/)).toHaveLength(0);
+    expect(screen.queryByRole("heading", { name: CHANGES, level: 2 })).toBeNull();
   });
 
   it("連絡先は mailto: のリンク", async () => {
@@ -189,9 +180,9 @@ describe.each(pages)("$path", ({ path, title, section, sections, currentChanges 
 });
 
 describe("legal.ts の箇条書き", () => {
-  it("T-77 の予告の間なので、利用規約に2行・プライバシー ポリシーに2行（docs/specs/T-77-legal-revision.md「3.」）", () => {
-    expect(TERMS_REVISION_CHANGES).toEqual(T77_TERMS_CHANGES);
-    expect(PRIVACY_REVISION_CHANGES).toEqual(T77_PRIVACY_CHANGES);
+  it("予告の間でないので、どちらも null（T-19「8.」の5。T-77 の予告の間は終わった）", () => {
+    expect(TERMS_REVISION_CHANGES).toBeNull();
+    expect(PRIVACY_REVISION_CHANGES).toBeNull();
   });
 });
 
@@ -270,7 +261,7 @@ describe("プライバシー ポリシーの本文", () => {
   });
 
   // 画面の「成立」を「決まった」にした改定（docs/specs/T-65-review-small-fixes.md「7.」。予告なし。T-19 決めたこと17）
-  it("「成立」は使わず「決まった予定」「決まったときの演出」と書き、改定日の行と予告の行は1つずつ", async () => {
+  it("「成立」は使わず「決まった予定」「決まったときの演出」と書き、改定日の行は1つ（予告の間でないので予告の行はない）", async () => {
     window.history.replaceState(null, "", "/privacy");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
@@ -280,7 +271,7 @@ describe("プライバシー ポリシーの本文", () => {
     expect(screen.getByText(/返事、決まった予定$/)).toBeVisible();
     expect(screen.getByText(/^決まったときの演出を同じ予定で何度も出さないために/)).toBeVisible();
     expect(screen.getAllByText(/^改定日（効力が生じる日）：/)).toHaveLength(1);
-    expect(screen.getAllByText(/^公表日：/)).toHaveLength(1);
+    expect(screen.queryAllByText(/^公表日：/)).toHaveLength(0);
   });
 
   // Google の審査のための英語の段落（docs/specs/T-44-landing.md「7.」、T-19 決めたこと18）
@@ -871,7 +862,7 @@ describe("紹介のページの流入元と登録した数の本文（T-83）", 
     // 「10.」：新しい Cookie は使わず、招待・グループの Cookie があるかだけを見る
     const ten = clause("10. Cookie と、端末に置くもの").textContent?.replace(/\s+/g, " ") ?? "";
     expect(ten).toContain(
-      "招待リンク・グループのリンク・誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）。登録した人の数を、招待リンク・グループのリンク・誘いのリンクから来たかどうかで分けて数えるときにも、この Cookie があるかだけを見ます（値は残しません）。",
+      "招待リンク・グループのリンク・誘いのリンクを開いたあと、ログインをはさんでも続けるための Cookie（1時間）。登録した人の数を、招待リンク・グループのリンク・誘いのリンクから来たかどうかで分けて数えるときと、登録したときの来た元を friend にするときにも、この Cookie があるかだけを見ます（値は残しません）。",
     );
     expect(ten).toContain("追跡・広告・アクセス解析の Cookie は使いません。");
   });
@@ -1023,7 +1014,8 @@ describe("変更の知らせ方・管轄裁判所・要点の本文（T-77）", 
     }
   });
 
-  it("7日前に予告する（決めたこと5）：公表日は前の改定日（2026年12月5日。T-92）以後、改定日は公表日の7日後。どちらも暦にある日付", () => {
+  // T-77 の予告の間（公表日 2026-12-05・改定日 2026-12-12）は終わった。次の改定（T-125）は予告なし（T-19 決めたこと17）
+  it("T-77 の予告は終わり、今の改定日は T-77 の改定日（2026年12月12日）より後の暦にある日付。予告の行はない", () => {
     const parse = (line: string | null, pattern: RegExp) => {
       const m = pattern.exec(line ?? "");
       expect(m).not.toBeNull();
@@ -1033,29 +1025,32 @@ describe("変更の知らせ方・管轄裁判所・要点の本文（T-77）", 
       return date.getTime();
     };
     const revision = parse(REVISION_DATE_LINE, /^改定日（効力が生じる日）：(\d{4})年(\d{1,2})月(\d{1,2})日$/);
-    const notice = parse(
-      REVISION_NOTICE_LINE,
-      /^公表日：(\d{4})年(\d{1,2})月(\d{1,2})日（この版は改定日から適用します。それまでは、前の版を適用します）$/,
-    );
-    expect(notice).toBeGreaterThanOrEqual(Date.UTC(2026, 11, 5));
-    expect((revision - notice) / 86_400_000).toBe(7);
+    expect(revision).toBeGreaterThan(Date.UTC(2026, 11, 12));
+    expect(REVISION_NOTICE_LINE).toBeNull();
   });
 });
 
-// 登録の来た元と、初めて友達ができた日時（docs/specs/T-92-signup-src-first-friend.md 決めたこと8。Issue #346）
-describe("登録の来た元と初めて友達ができた日時の本文（T-92）", () => {
-  it("「2.」に預かる情報、「3.」に目的、退会で消すこと、「10.」に Cookie（1時間）", async () => {
+// 登録の来た元と、初めて友達ができた日時（docs/specs/T-92-signup-src-first-friend.md 決めたこと8。Issue #346）。
+// ガチャ・ログインの画面・招待リンクの入口と、Cookie の7日は docs/specs/T-125-signup-src-fix.md 決めたこと7（Issue #430）
+describe("登録の来た元と初めて友達ができた日時の本文（T-92・T-125）", () => {
+  it("「2.」に預かる情報、「3.」に目的、退会で消すこと、「10.」に Cookie（7日）", async () => {
     window.history.replaceState(null, "", "/privacy");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
     await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
     const two = clause("2. 預かる情報").textContent ?? "";
-    expect(two).toContain("登録したときの来た元（紹介のページのリンクに付いた、決めた種類の名前だけ。例：instagram。付いていなければ記録しません）と、初めて友達ができた日時。");
+    expect(two).toContain(
+      "登録したときの来た元（紹介のページ・暇つぶしガチャ・ログインの画面のリンクに付いた、決めた種類の名前だけ。例：instagram。招待リンク・グループのリンク・誘いのリンクから登録したときは friend。どれもなければ記録しません）と、初めて友達ができた日時。",
+    );
     expect(two).toContain("これらの数には、誰が開いたか・誰が登録したかが分かる情報は入れません。");
     expect(clause("3. 使う目的").textContent).toContain("登録した人が友達とつながれているかを数で知り");
     expect(clause("8. 保存する期間").textContent).toContain("登録したときの来た元と初めて友達ができた日時");
     expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
-      "紹介のページのリンクから来たとき、どこから来たか（決めた種類の名前だけ）を、ログインをはさんで登録まで引き継ぐための Cookie（1時間）",
+      `紹介のページ・暇つぶしガチャ・ログインの画面のリンクから来たとき、どこから来たか（決めた種類の名前だけ）を、ログインをはさんで登録まで引き継ぐための Cookie（${RETENTION.signupSrcCookieDays}日。登録・ログインが終わったら消します）`,
+    );
+    expect(RETENTION.signupSrcCookieDays).toBe(7);
+    expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
+      "登録したときの来た元を friend にするときにも、この Cookie があるかだけを見ます（値は残しません）。",
     );
     // 11.の英語の段落は Google から受け取った情報だけの要約なので、来た元のことは書かない
     expect(clause("11. Google から受け取った情報の扱い").textContent).not.toMatch(/来た元|signup|source/i);

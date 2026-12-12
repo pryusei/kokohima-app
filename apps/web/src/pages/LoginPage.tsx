@@ -11,6 +11,8 @@ export function LoginPage({ search }: { search: string }) {
   const failed = params.get("error") === "login_failed";
   const withdrawn = params.get("withdrawn") === "1";
   const returnTo = params.get("returnTo") ?? "/";
+  // 来た元（紹介のページのログインのリンクに Worker が足したもの）を、ログインの開始に載せる（docs/specs/T-125-signup-src-fix.md 決めたこと5）
+  const src = params.get("src");
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-8 px-6 py-12">
@@ -37,7 +39,7 @@ export function LoginPage({ search }: { search: string }) {
       )}
       {/* アプリ内ブラウザの帯（LINE は T-28、X・Instagram・TikTok・Facebook は T-82「4.」、YouTube は T-101） */}
       <InAppBrowserNotice reopenHref={withOpenExternalBrowser(`${window.location.pathname}${search}`)} />
-      <LoginButtons returnTo={returnTo} />
+      <LoginButtons returnTo={returnTo} src={src} />
       {/* 同意はこの1行で取る。チェックボックスも同意の記録もない（docs/specs/T-19-privacy-terms.md 決めたこと7） */}
       <LegalLinks consent />
     </main>

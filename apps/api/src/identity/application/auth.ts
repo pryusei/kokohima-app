@@ -44,7 +44,7 @@ export async function startLogin(
   ctx: Ctx,
   provider: OidcProviderName,
   returnTo: string | undefined,
-  /** 紹介のページで置いた来た元（Cookie から。決めた種類だけ。docs/specs/T-92-signup-src-first-friend.md 決めたこと2） */
+  /** 来た元（Cookie・ログインの画面の src・リンクの Cookie から。決めた種類だけ。T-92 決めたこと2・docs/specs/T-125-signup-src-fix.md 決めたこと6） */
   signupSrc: SignupSrc | null = null,
 ) {
   if (!providerEnabled(ctx.env, provider)) return null;

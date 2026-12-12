@@ -1,3 +1,4 @@
+import { SIGNUP_SRC_PARAM_PATTERN } from "@kokohima/shared";
 import { isAppShell } from "../native/shell";
 import { buttonClass } from "../ui/Button";
 import { AppleLogo, GoogleLogo } from "./ProviderLogos";
@@ -8,13 +9,17 @@ import { Reassurance } from "./Reassurance";
 
 export type LoginProvider = "line" | "google" | "apple";
 
-export const loginStartUrl = (provider: LoginProvider, returnTo: string) =>
-  `/api/v1/auth/${provider}/start?returnTo=${encodeURIComponent(returnTo)}`;
+/**
+ * ログインの開始の URL。src はログインの画面の `?src=`（来た元）で、形が合うときだけ足す（docs/specs/T-125-signup-src-fix.md 決めたこと5）。
+ * 決めた種類かはサーバーが確かめる
+ */
+export const loginStartUrl = (provider: LoginProvider, returnTo: string, src?: string | null) =>
+  `/api/v1/auth/${provider}/start?returnTo=${encodeURIComponent(returnTo)}${src && SIGNUP_SRC_PARAM_PATTERN.test(src) ? `&src=${src}` : ""}`;
 
 /** iOS のアプリでログインできるようになるまで（T-73）の、ボタンの代わりの一文（docs/specs/T-72-ios-app.md 決めたこと9） */
 export const APP_LOGIN_PENDING = "アプリでのログインは、次の更新で使えるようになります";
 
-export function LoginButtons({ returnTo }: { returnTo: string }) {
+export function LoginButtons({ returnTo, src }: { returnTo: string; src?: string | null }) {
   if (isAppShell()) {
     return (
       <p role="status" className="text-s text-ink-muted">
@@ -32,11 +37,11 @@ export function LoginButtons({ returnTo }: { returnTo: string }) {
       <a
         data-provider="line-login"
         className={buttonClass("line", { block: true })}
-        href={loginStartUrl("line", returnTo)}
+        href={loginStartUrl("line", returnTo, src)}
       >
         LINEでログイン
       </a>
-      <a className={buttonClass("google", { block: true })} href={loginStartUrl("google", returnTo)}>
+      <a className={buttonClass("google", { block: true })} href={loginStartUrl("google", returnTo, src)}>
         <GoogleLogo />
         Googleでログイン
       </a>
@@ -45,7 +50,7 @@ export function LoginButtons({ returnTo }: { returnTo: string }) {
         <a
           data-provider="apple-login"
           className={buttonClass("apple", { block: true })}
-          href={loginStartUrl("apple", returnTo)}
+          href={loginStartUrl("apple", returnTo, src)}
         >
           <AppleLogo />
           Appleでログイン

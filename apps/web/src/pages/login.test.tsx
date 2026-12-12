@@ -24,6 +24,29 @@ describe("ログインの画面", () => {
     expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
   });
 
+  // ログインの画面の ?src= をログインの開始に載せる（docs/specs/T-125-signup-src-fix.md 決めたこと5。Issue #430）
+  it("?src= があれば、ログインのボタンの開始の URL に src を足す（returnTo も残す）", async () => {
+    window.history.replaceState(null, "", "/login?from=lp_hero&returnTo=%2Ffriends&src=tsukutta");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toHaveAttribute(
+      "href",
+      "/api/v1/auth/google/start?returnTo=%2Ffriends&src=tsukutta",
+    );
+    expect(screen.getByRole("link", { name: "LINEでログイン" })).toHaveAttribute("href", "/api/v1/auth/line/start?returnTo=%2Ffriends&src=tsukutta");
+  });
+
+  it("?src= がない・形が合わない（大文字・記号・33文字以上・空）ときは、開始の URL を変えない", async () => {
+    for (const src of [null, "NeoApp", "a&b=c", "a".repeat(33), ""]) {
+      const search = src === null ? "" : `?${new URLSearchParams({ src })}`;
+      window.history.replaceState(null, "", `/login${search}`);
+      mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+      const { unmount } = renderApp();
+      expect(await screen.findByRole("link", { name: "Googleでログイン" }), String(src)).toHaveAttribute("href", "/api/v1/auth/google/start?returnTo=%2F");
+      unmount();
+    }
+  });
+
   it("LINEのアプリ内ブラウザでは、今のURLに openExternalBrowser=1 を足した「ブラウザで開き直す」を出す（T-28）", async () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
       "Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Line/15.2.1/IAB",
