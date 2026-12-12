@@ -123,4 +123,32 @@ describe("ログインの画面", () => {
       expect(screen.queryByText(/の中で開いています/)).toBeNull();
     });
   });
+
+  // T-124 決めたこと6・7：失敗時はプロバイダと returnTo を保ち、LINE は再試行として開始する
+  it("LINE の失敗では案内を出し、LINE ボタンの行き先に retry=1 と returnTo が付く", async () => {
+    window.history.replaceState(null, "", "/login?error=login_failed&provider=line&returnTo=%2Ffriends&retry=1");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    expect(await screen.findByText(/LINEアプリに切り替わって戻れなかったのかもしれません/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "LINEでログイン" })).toHaveAttribute(
+      "href",
+      "/api/v1/auth/line/start?returnTo=%2Ffriends&retry=1",
+    );
+    expect(screen.getByRole("link", { name: "Googleでログイン" })).toHaveAttribute(
+      "href",
+      "/api/v1/auth/google/start?returnTo=%2Ffriends",
+    );
+  });
+
+  it("provider がない・知らない値の失敗では、案内も retry も付けない", async () => {
+    window.history.replaceState(null, "", "/login?error=login_failed&provider=unknown");
+    mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
+    renderApp();
+    expect(await screen.findByText(/ログインできませんでした/)).toBeVisible();
+    expect(screen.queryByText(/LINEアプリに切り替わって/)).toBeNull();
+    expect(screen.getByRole("link", { name: "LINEでログイン" })).toHaveAttribute(
+      "href",
+      "/api/v1/auth/line/start?returnTo=%2F",
+    );
+  });
 });
