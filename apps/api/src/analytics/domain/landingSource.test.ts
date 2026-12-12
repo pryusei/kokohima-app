@@ -145,6 +145,10 @@ describe("来た元の関数", () => {
     expect(from(null, "?src=gacha")).toEqual({ source: "gacha", host: "" });
     expect(from(null, "?src=friend")).toEqual({ source: "friend", host: "" });
     expect(from("https://example.com/", "?src=producthunt")).toEqual({ source: "producthunt", host: "" });
+    // 掲載サイトの4つ（T-125 決めたこと1）。Referer が掲載サイトでも、src があれば src の種類（host は残さない）
+    for (const src of ["tsukutta", "neoapp", "tamago", "listing"]) {
+      expect(from("https://listing.example.com/app/1", `?src=${src}`), src).toEqual({ source: src, host: "" });
+    }
   });
 
   it("種類にない src（大文字・search・other・none・空・長い値）は無視して Referer を見る。1つめの値だけを見る", () => {
@@ -168,6 +172,10 @@ describe("来た元の関数", () => {
       "producthunt",
       "gacha",
       "friend",
+      "tsukutta",
+      "neoapp",
+      "tamago",
+      "listing",
       "search",
       "internal",
       "other",

@@ -30,7 +30,7 @@ function setup() {
       const req = new Request(input);
       const path = new URL(req.url).pathname;
       conditional.push(req.headers.get("If-None-Match"));
-      const known = path === "/landing" || path === "/" || path === "/gacha";
+      const known = path === "/landing" || path === "/" || path === "/gacha" || path.startsWith("/gacha/r/");
       if (known && req.headers.get("If-None-Match") === ASSET_ETAG) return new Response(null, { status: 304, headers: { ETag: ASSET_ETAG } });
       if (path === "/landing") return page(LANDING_HTML);
       if (known) return page("<!doctype html><div id=root></div>");
@@ -56,7 +56,7 @@ describe("紹介のページで来た元の Cookie を置く", () => {
     const call = setup();
     const res = await call("/?src=instagram");
     expect(res.status).toBe(200);
-    expect(srcCookie(res)).toBe("__Host-kh_src=instagram; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax");
+    expect(srcCookie(res)).toBe("__Host-kh_src=instagram; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
   });
 
   it("未指定・知らない値には置かない（Referer は使わない）", async () => {
@@ -73,10 +73,13 @@ describe("紹介のページで来た元の Cookie を置く", () => {
     expect(srcCookie(await call("/?src=x", { Cookie: "__Host-kh_src=evil" }))).toMatch(/^__Host-kh_src=x;/);
   });
 
-  it("ログインしている人（SPA）と、紹介のページでない経路には置かない", async () => {
+  it("ログインしている人（SPA）と、入口でない経路（招待・グループ・誘いのリンクの受け口など）には置かない", async () => {
     const call = setup();
     expect(srcCookie(await call("/?src=line", { Cookie: "__Host-kh_rt=token" }))).toBeNull();
-    expect(srcCookie(await call("/gacha?src=gacha"))).toBeNull();
+    // リンクの受け口には新しく Cookie を置かない（friend はログインの開始でリンクの Cookie から決める。T-125 決めたこと4）
+    for (const path of ["/invite?src=line", "/group?src=line", "/ring?src=line", "/kokodou?src=line", "/friends?src=line"]) {
+      expect(srcCookie(await call(path)), path).toBeNull();
+    }
   });
 });
 
@@ -108,7 +111,7 @@ describe("アプリ内ブラウザから外のブラウザで開き直しても�
     const call = setup();
     const res = await call("/login?from=lp_hero&src=youtube&openExternalBrowser=1");
     expect(res.status).toBe(200);
-    expect(srcCookie(res)).toBe("__Host-kh_src=youtube; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax");
+    expect(srcCookie(res)).toBe("__Host-kh_src=youtube; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
   });
 
   it("ログインの画面：未指定・知らない値・すでに Cookie がある・ログインしている・HEAD では置かない", async () => {
@@ -160,7 +163,7 @@ describe("ブラウザの再検証（If-None-Match）でも来た元を引き継
     const res = await call("/login?from=lp_hero&src=youtube", revalidate);
     expect(res.status).toBe(200);
     expect(call.conditional).toEqual([null]);
-    expect(srcCookie(res)).toBe("__Host-kh_src=youtube; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax");
+    expect(srcCookie(res)).toBe("__Host-kh_src=youtube; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
   });
 
   it("ログインの画面：Cookie を置かない要求（Cookie がまだある・src なし・ログインしている）は、今のとおり再検証を通す（304）", async () => {
@@ -176,5 +179,62 @@ describe("ブラウザの再検証（If-None-Match）でも来た元を引き継
       expect(srcCookie(res), path).toBeNull();
     }
     expect(call.conditional).toEqual([ASSET_ETAG, ASSET_ETAG, ASSET_ETAG]);
+  });
+});
+
+// 暇つぶしガチャも来た元の入口にする（docs/specs/T-125-signup-src-fix.md 決めたこと3。Issue #430）
+describe("暇つぶしガチャで来た元の Cookie を置く（T-125）", () => {
+  const revalidate = { "If-None-Match": ASSET_ETAG, "If-Modified-Since": "Fri, 05 Dec 2026 00:00:00 GMT" };
+
+  it("/gacha?src=youtube・/gacha/r/<正しい番号>?src=x で、紹介のページと同じ Cookie（7日）を置く", async () => {
+    const call = setup();
+    const top = await call("/gacha?src=youtube");
+    expect(top.status).toBe(200);
+    expect(srcCookie(top)).toBe("__Host-kh_src=youtube; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
+    const result = await call("/gacha/r/1?src=x");
+    expect(result.status).toBe(200);
+    expect(srcCookie(result)).toBe("__Host-kh_src=x; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
+    // 掲載サイトの値も（決めたこと1）
+    expect(srcCookie(await call("/gacha?src=tsukutta"))).toMatch(/^__Host-kh_src=tsukutta;/);
+  });
+
+  it("ガチャから紹介のページ（/?src=gacha）に進んでも、最初の来た元を上書きしない（ファーストタッチ）", async () => {
+    const call = setup();
+    const res = await call("/?src=gacha", { Cookie: "__Host-kh_src=youtube" });
+    expect(srcCookie(res)).toBeNull();
+    expect((await hrefs(res))[0]).toBe("/login?from=lp_header&src=youtube");
+  });
+
+  it("未指定・知らない値・すでにある・ログインしている・HEAD・ない番号（302）では置かない", async () => {
+    const call = setup();
+    expect(srcCookie(await call("/gacha"))).toBeNull();
+    expect(srcCookie(await call("/gacha?src=evil"))).toBeNull();
+    expect(srcCookie(await call("/gacha?src=NeoApp"))).toBeNull();
+    expect(srcCookie(await call("/gacha?src=x", { Cookie: "__Host-kh_src=tiktok" }))).toBeNull();
+    expect(srcCookie(await call("/gacha?src=x", { Cookie: "__Host-kh_rt=token" }))).toBeNull();
+    expect(srcCookie(await call("/gacha?src=x", {}, "HEAD"))).toBeNull();
+    const missing = await call("/gacha/r/0?src=x");
+    expect(missing.status).toBe(302);
+    expect(srcCookie(missing)).toBeNull();
+  });
+
+  it("再検証：Cookie を置く要求は条件なしで取って 200、置かない要求は今のとおり 304", async () => {
+    const call = setup();
+    const res = await call("/gacha?src=youtube", revalidate);
+    expect(res.status).toBe(200);
+    expect(srcCookie(res)).toMatch(/^__Host-kh_src=youtube;/);
+    const result = await call("/gacha/r/1?src=youtube", revalidate);
+    expect(result.status).toBe(200);
+    expect(srcCookie(result)).toMatch(/^__Host-kh_src=youtube;/);
+    expect(call.conditional).toEqual([null, null]);
+    for (const [path, headers] of [
+      ["/gacha", {}],
+      ["/gacha?src=youtube", { Cookie: "__Host-kh_src=x" }],
+    ] as [string, Record<string, string>][]) {
+      const kept = await call(path, { ...revalidate, ...headers });
+      expect(kept.status, path).toBe(304);
+      expect(srcCookie(kept), path).toBeNull();
+    }
+    expect(call.conditional).toEqual([null, null, ASSET_ETAG, ASSET_ETAG]);
   });
 });
