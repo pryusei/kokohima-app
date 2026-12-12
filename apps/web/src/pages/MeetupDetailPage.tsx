@@ -102,8 +102,8 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
   // 開始後はキャンセルできないので、ボタンを出さない（決定事項4）
   const cancellable = m?.status === "confirmed" && Date.parse(m.startsAt) > openedAt;
   const cancelled = m?.status === "cancelled";
-  // 予定を LINE で送れるのは、「カレンダーに追加」と同じく、成立中でまだ終わっていない予定だけ（docs/specs/T-116-meetup-share-line.md「1.」）
-  const shareable = m?.status === "confirmed" && Date.parse(m.endsAt) > openedAt;
+  // 成立中でまだ終わっていない予定。次にすることの案内（docs/specs/T-67-first-time-copy.md「4.」）と、LINE で送る（「カレンダーに追加」と同じ条件。docs/specs/T-116-meetup-share-line.md「1.」）はこのときだけ出す
+  const upcoming = m?.status === "confirmed" && Date.parse(m.endsAt) > openedAt;
 
   return (
     <SheetScreen
@@ -151,9 +151,10 @@ export function MeetupDetailPage({ meetupId, search = "" }: { meetupId: string; 
               ))}
             </ul>
           </div>
+          {upcoming && <Note>細かいことは、いつもの LINE などで決めてください</Note>}
           {m.message && <p className="whitespace-pre-wrap">{m.message}</p>}
           <LinkCard url={m.url} preview={m.linkPreview} />
-          {shareable && (
+          {upcoming && (
             <div className="flex flex-col gap-2">
               <ShareLinkActions text={meetupShareText(m)} lineLabel="予定をLINEで送る" />
             </div>

@@ -169,6 +169,10 @@ describe("空の状態（友達の有無で分ける）", () => {
     expect(await screen.findByText("まずは1人だけ、暇を共有してみよう")).toBeVisible();
     expect(screen.getByText("まだ誰もいません。よく遊ぶ友達にリンクを送っておくと、暇が重なった時だけ静かにわかります。")).toBeVisible();
     expect(screen.queryByText("まだ友達はいません")).toBeNull();
+    // 空の状態の絵は、下のタブの「みんな」と同じ絵を56pxで（docs/specs/T-67-first-time-copy.md「12.」）
+    const icon = screen.getByText("まずは1人だけ、暇を共有してみよう").parentElement?.querySelector("svg");
+    expect(icon).toHaveAttribute("width", "56");
+    expect(icon?.innerHTML).toContain("M3.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5M14.5 15.2c2.6-.5 4.8.8 5.8 3.8");
     expect(screen.queryByRole("region", { name: "誰を誘う？" })).toBeNull();
     expect(screen.queryByRole("link", { name: "暇な人いる？と募る" })).toBeNull();
     expect(screen.queryByText("まだ友達のここ暇はありません")).toBeNull();

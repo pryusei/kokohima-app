@@ -148,7 +148,7 @@ describe("見本「ここ暇って？」", () => {
     expect(box.getByText("見せた時間に誘える。暇がなくても「ここどう？」")).toBeVisible();
     expect(box.getByText(/金曜の夜、駅前の新しいお店どう？/)).toBeVisible();
     expect(box.getByText("返事は3つだけ。理由はいらない")).toBeVisible();
-    for (const reply of ["行く", "この時間なら", "今回は難しい"]) expect(box.getByText(reply)).toBeVisible();
+    for (const reply of ["行く", "別の時間なら", "今回は難しい"]) expect(box.getByText(reply)).toBeVisible();
     expect(box.getByText("ここ暇は、友達ごとに見せる／見せないを選べます。見せない人には、暇がないときと同じに見えます。")).toBeVisible();
     // 本物のデータを使わない（lookup の名前・アイコン画像が入らない。画像は読まない）
     expect(region.textContent).not.toContain(INVITER);
