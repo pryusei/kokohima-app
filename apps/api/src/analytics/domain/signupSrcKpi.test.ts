@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { cohortDay, cohortRows, KPI_WINDOW_MS, kpiWindowEnd, reachedFriendWithinWindow, windowClosed } from "./friendKpi";
 import { SRC_SOURCES } from "./landingSource";
-import { loginHrefWithSignupSrc, parseSignupSrc, signupSrcFromCookieHeader, signupSrcFromUrl, signupSrcSetCookie } from "./signupSrc";
+import {
+  loginHrefWithSignupSrc,
+  parseSignupSrc,
+  signupSrcAtStart,
+  signupSrcFromCookieHeader,
+  signupSrcFromUrl,
+  signupSrcSetCookie,
+} from "./signupSrc";
 
 // 流入元の読み方と、KPI「友達がいる新規」の判定（docs/specs/T-92-signup-src-first-friend.md「テスト計画」。Issue #346）
 
@@ -13,12 +20,33 @@ describe("流入元の読み方（C1）", () => {
     expect(signupSrcFromUrl(new URL("https://kokohima.app/"))).toBeNull();
   });
 
-  it("Cookie は __Host-・HttpOnly・Secure・SameSite=Lax・1時間。要求の Cookie から決めた種類だけ読む", () => {
-    expect(signupSrcSetCookie("instagram")).toBe("__Host-kh_src=instagram; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax");
+  it("掲載サイトの4つを受ける。大文字・前後の空白は null（T-125 決めたこと1）", () => {
+    for (const s of ["tsukutta", "neoapp", "tamago", "listing"]) expect(parseSignupSrc(s)).toBe(s);
+    for (const s of ["NeoApp", "Tsukutta", "TAMAGO", " listing", "neo-app"]) expect(parseSignupSrc(s), s).toBeNull();
+    expect(signupSrcFromUrl(new URL("https://kokohima.app/?src=neoapp"))).toBe("neoapp");
+  });
+
+  it("Cookie は __Host-・HttpOnly・Secure・SameSite=Lax・7日（T-125 決めたこと2）。要求の Cookie から決めた種類だけ読む", () => {
+    expect(signupSrcSetCookie("instagram")).toBe("__Host-kh_src=instagram; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
     expect(signupSrcFromCookieHeader("a=1; __Host-kh_src=line; b=2")).toBe("line");
     expect(signupSrcFromCookieHeader("__Host-kh_src=evil")).toBeNull();
     expect(signupSrcFromCookieHeader("kh_src=line")).toBeNull();
     expect(signupSrcFromCookieHeader(null)).toBeNull();
+  });
+});
+
+describe("ログインの開始で写す来た元（T-125 決めたこと4〜6）", () => {
+  it("来た元の Cookie → 開始の src → リンクの Cookie の friend → null の順", () => {
+    expect(signupSrcAtStart({ cookie: "x", query: "tamago", hasLinkCookie: true })).toBe("x");
+    expect(signupSrcAtStart({ cookie: null, query: "tamago", hasLinkCookie: true })).toBe("tamago");
+    expect(signupSrcAtStart({ cookie: undefined, query: undefined, hasLinkCookie: true })).toBe("friend");
+    expect(signupSrcAtStart({ cookie: null, query: null, hasLinkCookie: false })).toBeNull();
+  });
+
+  it("知らない値は捨てて次の候補へ（推測で埋めない）", () => {
+    expect(signupSrcAtStart({ cookie: "evil", query: "neoapp", hasLinkCookie: false })).toBe("neoapp");
+    expect(signupSrcAtStart({ cookie: "evil", query: "NeoApp", hasLinkCookie: true })).toBe("friend");
+    expect(signupSrcAtStart({ cookie: "", query: "evil", hasLinkCookie: false })).toBeNull();
   });
 });
 

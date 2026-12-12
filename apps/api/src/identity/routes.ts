@@ -11,7 +11,7 @@ import type { AppEnv } from "../env";
 import { countFunnelStep, type CountDeps } from "../analytics/application/counts";
 import { signupRoute } from "../analytics/domain/landingSource";
 import { callbackOkDetail, type FunnelRow } from "../analytics/domain/loginFunnel";
-import { parseSignupSrc, SIGNUP_SRC_COOKIE } from "../analytics/domain/signupSrc";
+import { SIGNUP_SRC_COOKIE, signupSrcAtStart } from "../analytics/domain/signupSrc";
 import { deleteCookie, getCookie } from "hono/cookie";
 import { clearLinkCookies, hasLinkCookie } from "../http/inviteCookie";
 import { revokeAllLinkInvites } from "../invitation/application/linkInvites";
@@ -99,8 +99,13 @@ export function identityRoutes() {
         return loginFailed(c, provider, returnTo);
       }
       countStep(c, { step: "auth_start", provider, detail: "" });
-      // 紹介のページで置いた来た元（決めた種類だけ）を、ログインの開始の記録に写す（docs/specs/T-92-signup-src-first-friend.md 決めたこと2）
-      const signupSrc = parseSignupSrc(getCookie(c, SIGNUP_SRC_COOKIE, "host"));
+      // 来た元を、ログインの開始の記録に写す（決めた種類だけ。docs/specs/T-92-signup-src-first-friend.md 決めたこと2）。
+      // 順は 来た元の Cookie → ログインの画面の src → リンクの Cookie があれば friend（docs/specs/T-125-signup-src-fix.md 決めたこと4〜6）
+      const signupSrc = signupSrcAtStart({
+        cookie: getCookie(c, SIGNUP_SRC_COOKIE, "host"),
+        query: parsed.success ? parsed.data.src : undefined,
+        hasLinkCookie: hasLinkCookie(c),
+      });
       // LINE 以外のアプリ内ブラウザと、失敗後の再試行では、LINE アプリへ切り替えず同じブラウザで完結させる（T-124 決めたこと5）
       const browser = inAppBrowserOf(c.req.header("User-Agent"));
       const disableAutoLogin =

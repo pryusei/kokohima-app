@@ -143,17 +143,21 @@ function withSignupSrcOnLoginLinks(res: Response, src: SignupSrc): Response {
 }
 
 /**
- * ログインの画面（`/login?src=…`）でも来た元の Cookie を置く（ログインしていない人の GET の 200 だけ）。
- * アプリ内ブラウザから外のブラウザで開き直したときは、紹介のページで置いた Cookie がないので、URL の来た元から置き直す（決めたこと2の4。Issue #409）
+ * 入口（ログインの画面 `/login?src=…`・暇つぶしガチャ `/gacha?src=…`・`/gacha/r/<番号>?src=…`）でも来た元の Cookie を置く（ログインしていない人の GET の 200 だけ）。
+ * ログインの画面：アプリ内ブラウザから外のブラウザで開き直したときは、紹介のページで置いた Cookie がないので、URL の来た元から置き直す（決めたこと2の4。Issue #409）。
+ * ガチャ：ガチャから紹介のページ（`/?src=gacha`）に進んでも、ファーストタッチで最初の来た元を残す（docs/specs/T-125-signup-src-fix.md 決めたこと3）
  */
-function withLoginSignupSrc(res: Response, request: Request): Response {
-  if (res.status === 200 && loginNeedsSignupSrcCookie(request)) setSignupSrcCookie(request, res);
+function withEntrySignupSrc(res: Response, request: Request): Response {
+  if (res.status === 200 && entryNeedsSignupSrcCookie(request)) setSignupSrcCookie(request, res);
   return res;
 }
 
-/** ログインの画面で来た元の Cookie を置く要求か（ログインしていない人の GET で、置く来た元があり、まだ置いていない） */
-const loginNeedsSignupSrcCookie = (request: Request) =>
+/** 入口で来た元の Cookie を置く要求か（ログインしていない人の GET で、置く来た元があり、まだ置いていない） */
+const entryNeedsSignupSrcCookie = (request: Request) =>
   request.method === "GET" && !hasRefreshCookie(request) && needsSignupSrcCookie(request);
+
+/** 来た元の Cookie を置くときは、アセットを条件なしで取る（304 だと Cookie を置けない。T-92 決めたこと2の4） */
+const entryAssetRequest = (request: Request) => (entryNeedsSignupSrcCookie(request) ? unconditional(request) : request);
 
 /** ガチャのページを 200 で返したときだけ、page='gacha' で数える（ない番号のリダイレクトは数えない。T-83 決めたこと9・T-86 決めたこと8） */
 function countGacha(res: Response, request: Request, count: CountDeps, ctx: ExecutionContext): Response {
@@ -230,12 +234,17 @@ export async function routeRequest(
   if (pathname === "/") return fetchHome(request, env.ASSETS, count, ctx);
   // 暇つぶしガチャの結果のページ：データにある番号だけ。ほかは /gacha へリダイレクト（docs/specs/T-84-gacha.md「振る舞い 5.」・T-86 決めたこと8）
   // 返したページ（/gacha と番号の正しい /gacha/r/<番号>）は、ログインの Cookie によらず数える（docs/specs/T-83-landing-source-count.md 決めたこと9）
-  if (isGachaResultPath(pathname)) return countGacha(withPageHeaders(pathname, await fetchGachaResult(request, env.ASSETS)), request, count, ctx);
-  if (pathname === GACHA_TOP_PATH) return countGacha(withPageHeaders(pathname, await env.ASSETS.fetch(request)), request, count, ctx);
+  // ガチャも来た元の入口（?src= の Cookie を置く。docs/specs/T-125-signup-src-fix.md 決めたこと3）
+  if (isGachaResultPath(pathname)) {
+    const page = withPageHeaders(pathname, await fetchGachaResult(entryAssetRequest(request), env.ASSETS));
+    return countGacha(withEntrySignupSrc(page, request), request, count, ctx);
+  }
+  if (pathname === GACHA_TOP_PATH) {
+    const page = withPageHeaders(pathname, await env.ASSETS.fetch(entryAssetRequest(request)));
+    return countGacha(withEntrySignupSrc(page, request), request, count, ctx);
+  }
   if (pathname === LOGIN_PATH) {
-    // 来た元の Cookie を置くときは、アセットを条件なしで取る（304 だと Cookie を置けない。決めたこと2の4）
-    const target = spaRequest(loginNeedsSignupSrcCookie(request) ? unconditional(request) : request);
-    const page = withLoginSignupSrc(withPageHeaders(pathname, await env.ASSETS.fetch(target)), request);
+    const page = withEntrySignupSrc(withPageHeaders(pathname, await env.ASSETS.fetch(spaRequest(entryAssetRequest(request)))), request);
     return countLoginView(page, request, count, ctx);
   }
   // SPA の経路は index.html。ほかは静的なファイルか、なければ 404 のページ（ソフト404にしない。docs/specs/T-87-seo-basics.md 決めたこと3）

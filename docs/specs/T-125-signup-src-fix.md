@@ -1,6 +1,6 @@
 # T-125 仕様書：登録の来た元（signup_src）の切れ目を塞ぐ
 
-- 状態：下書き
+- 状態：実装済み（実装PR。ブランチ `feat/T-125-signup-src-fix`）
 - タスク票：docs/tasks/REGISTRY.md の T-125（Issue #430）
 - 関係する要件・仕様書：T-92（docs/specs/T-92-signup-src-first-friend.md。この仕様書はその変更）、T-83（流入元の数）、T-84（暇つぶしガチャ）、T-01・T-32（ログインの開始）、T-02・T-38・T-37（招待・グループ・誘いのリンク）、T-17（保存期間）、T-19（プライバシー ポリシー）、T-124（ログインの開始の `retry`）
 
@@ -27,7 +27,8 @@ T-92 で登録の来た元（`users.signup_src`）を残し始めたが、2026-1
 7. **プライバシー ポリシー**（予告なし。改定日はマージしてデプロイする日。T-19 決めたこと17。利用者に不利になる変更ではない）：
    - 「2.」の来た元の行を「登録したときの来た元（紹介のページ・暇つぶしガチャ・ログインの画面のリンクに付いた、決めた種類の名前だけ。例：instagram。リンクに付いた来た元がなく、招待リンク・グループのリンク・誘いのリンクから登録したときは friend。どちらもなければ記録しません）と、初めて友達ができた日時。…」にする（`friend` は決めたこと6の順のとおり、先に記録した来た元・開始の URL の有効な `src` がなく、リンクの Cookie があるときだけ。それもなければ未分類）。
    - 「10.」の来た元の Cookie の行を「紹介のページ・暇つぶしガチャ・ログインの画面のリンクから来たとき、どこから来たか（決めた種類の名前だけ）を、ログインをはさんで登録まで引き継ぐための Cookie（7日。登録・ログインが終わったら消します）」にする。日数は `RETENTION.signupSrcCookieDays` から読む。
-   - 改定日（`REVISION_DATE_LINE`）はマージしてデプロイする日にする。T-77 の予告の間（2026-12-05〜12-12）は終わっているので、予告の行と「この改定で変わるところ」（`REVISION_NOTICE_LINE`・`PRIVACY_REVISION_CHANGES`・`TERMS_REVISION_CHANGES`）は null に戻す（T-19「8.」の5）。
+   - 改定日（`REVISION_DATE_LINE`）はマージしてデプロイする日にする（実装PRでは仮に 2026年12月14日。デプロイの日に合わせ直す）。T-77 の予告の間（2026-12-05〜12-12）は終わっているので、予告の行と「この改定で変わるところ」（`REVISION_NOTICE_LINE`・`PRIVACY_REVISION_CHANGES`・`TERMS_REVISION_CHANGES`）は null に戻す（T-19「8.」の5）。
+   - 「10.」の招待リンク・グループのリンク・誘いのリンクの Cookie の行の「登録した人の数を…分けて数えるときにも、この Cookie があるかだけを見ます」を「…分けて数えるときと、登録したときの来た元を friend にするときにも、…」にする（決めたこと4で、この Cookie の有無を来た元にも使うため）。
    - 「10.」の「追跡・広告・アクセス解析の Cookie は使いません。ほかのサイトのスクリプトも読み込みません。」を「外部の事業者による追跡・広告・アクセス解析の Cookie は使いません。登録の来た元はこのサービスが自分で数え、上の来た元の Cookie はそのためだけに使い、ほかの事業者には渡しません。ほかのサイトのスクリプトも読み込みません。」にする（外部の解析サービスと、自社で来た元を数える Cookie を区別する）。
    - T-19 の本文の文案（仕様書の6節の「2.」「10.」）と変更履歴にも、同じ文を残す（T-19「8.」。次の改定で文が戻らないように。この仕様書PRで直した）。
    - 11. の英語の段落（Google の情報だけの要約）、紹介のページ（`apps/web/landing.html`。集める情報・Cookie の記載がない）は変えない。
@@ -62,17 +63,17 @@ T-92 で登録の来た元（`users.signup_src`）を残し始めたが、2026-1
 ## テスト計画
 
 ### 単体テスト（実装PRで必須）
-- [ ] 来た元の読み方：足した4つ（`tsukutta`・`neoapp`・`tamago`・`listing`）を受け、大文字（`NeoApp`）・空・知らない値は NULL。紹介のページの数の種類にも入る（`analytics/domain/signupSrcKpi.test.ts`・`landingSource.test.ts`）
-- [ ] Cookie の形が7日（`Max-Age=604800`）。`RETENTION.signupSrcCookieDays` が7（`signupSrcKpi.test.ts`・`retention.test.ts`）
-- [ ] 開始で写す順：Cookie > 開始の `src` > リンクの Cookie の `friend` > NULL。知らない・長すぎる `src` は捨て、`returnTo` は残る。長すぎる `returnTo`（2049文字）でも有効な `src` は残る（項目ごとに捨てる。T-124 の `.catch(undefined)` と同じ）。T-124 の `retry=1` と `src` は併用できる（`analytics/domain/signupSrcKpi.test.ts`・`identity/signupSrc.test.ts`）
-- [ ] ガチャ：`/gacha?src=youtube`・`/gacha/r/<正しい番号>?src=x` で Cookie を置く。未指定・知らない値・すでにある・ログインしている・HEAD・ない番号（302）では置かない。再検証で Cookie を置くときは条件なしで取り、置かないときは 304 のまま（`test/signupSrcCookie.test.ts`）
-- [ ] ログインの流れ：`/gacha?src=youtube` で置いた Cookie で登録すると `youtube`。ログインの画面の `?src=tsukutta` を開始の URL に載せると、Cookie がなくても `tsukutta`。招待の Cookie だけで登録すると `friend`（Google・LINE・Apple）。Cookie の来た元があれば招待の Cookie があってもそちら。src もリンクの Cookie もなければ NULL。既存の利用者には上書きしない（`identity/signupSrc.test.ts`）
-- [ ] ログインの画面：ボタンの開始の URL に `src` が付く（形が合わない値は付かない）。`src` がなければ今のまま（`apps/web` のログインの画面のテスト）
-- [ ] プライバシー ポリシーの文（「2.」「10.」の7日）（`apps/web/src/pages/legal.test.tsx`）
-- [ ] 他人のIDでは取得・更新できない：新しい API はないが、変える API（ログインの開始）の変更として、他人の利用者 ID をクエリ（`userId`・`user_id`・`src` など）に混ぜて登録しても、その人の `signup_src` が応答・記録に出ず、変わらない（`identity/signupSrc.test.ts`）
+- [x] 来た元の読み方：足した4つ（`tsukutta`・`neoapp`・`tamago`・`listing`）を受け、大文字（`NeoApp`）・空・知らない値は NULL。紹介のページの数の種類にも入る（`analytics/domain/signupSrcKpi.test.ts`・`landingSource.test.ts`）
+- [x] Cookie の形が7日（`Max-Age=604800`）。`RETENTION.signupSrcCookieDays` が7（`signupSrcKpi.test.ts`・`retention.test.ts`）
+- [x] 開始で写す順：Cookie > 開始の `src` > リンクの Cookie の `friend` > NULL。知らない・長すぎる `src` は捨て、`returnTo` は残る。長すぎる `returnTo`（2049文字）でも有効な `src` は残る（項目ごとに捨てる。T-124 の `.catch(undefined)` と同じ）。T-124 の `retry=1` と `src` は併用できる（`analytics/domain/signupSrcKpi.test.ts`・`identity/signupSrc.test.ts`）
+- [x] ガチャ：`/gacha?src=youtube`・`/gacha/r/<正しい番号>?src=x` で Cookie を置く。未指定・知らない値・すでにある・ログインしている・HEAD・ない番号（302）では置かない。再検証で Cookie を置くときは条件なしで取り、置かないときは 304 のまま（`test/signupSrcCookie.test.ts`）
+- [x] ログインの流れ：`/gacha?src=youtube` で置いた Cookie で登録すると `youtube`。ログインの画面の `?src=tsukutta` を開始の URL に載せると、Cookie がなくても `tsukutta`。招待の Cookie だけで登録すると `friend`（Google・LINE・Apple）。Cookie の来た元があれば招待の Cookie があってもそちら。src もリンクの Cookie もなければ NULL。既存の利用者には上書きしない（`identity/signupSrc.test.ts`）
+- [x] ログインの画面：ボタンの開始の URL に `src` が付く（形が合わない値は付かない）。`src` がなければ今のまま（`apps/web/src/pages/login.test.tsx`）
+- [x] プライバシー ポリシーの文（「2.」「10.」の7日）（`apps/web/src/pages/legal.test.tsx`。T-77 の予告の行を外したこと、friend の条件と外部の解析との区別も）
+- [x] 他人のIDでは取得・更新できない：新しい API はないが、変える API（ログインの開始）の変更として、他人の利用者 ID をクエリ（`userId`・`user_id`・`src` など）に混ぜて登録しても、その人の `signup_src` が応答・記録に出ず、変わらない（`identity/signupSrc.test.ts`）
 
 ### E2Eテスト（対象にする利用者の流れ）
-- [ ] 本番と同じ形（`e2e/release.spec.ts`）：来た元の Cookie が7日（`Max-Age=604800`）。JavaScript なしで `/gacha?src=youtube` を開くと来た元の Cookie が置かれ、`/gacha`（`src` なし）では置かれない
+- [x] 本番と同じ形（`e2e/release.spec.ts`）：来た元の Cookie が7日（`Max-Age=604800`）。JavaScript なしで `/gacha?src=youtube` を開くと来た元の Cookie が置かれ、`/gacha`（`src` なし）では置かれない
 （実際の Google・LINE のログインは E2E から通せないので、登録までの続きは単体テスト）
 
 ## スコープ外
@@ -88,3 +89,4 @@ T-92 で登録の来た元（`users.signup_src`）を残し始めたが、2026-1
 | --- | --- | --- |
 | 2026-12-13 | 作成 | Issue #430（本番で 12/05 以降の登録5人の `signup_src` がすべて NULL） |
 | 2026-12-13 | 決めたこと7のポリシーの文に friend の条件と、外部の解析サービスとの区別を足した。T-19 の文案も直すことにした。他人の ID を混ぜるテストと、T-124 の retry・returnTo との併用のテストを足した | 仕様書の相互レビュー（#435） |
+| 2026-12-13 | 実装した。決めたこと7に、リンクの Cookie の行の直しと仮の改定日を足した。ガチャの結果のページの既存のテスト（`test/gacha.test.ts`）は src のないクエリで Set-Cookie がないことを見る形にした | T-125 実装PR |

@@ -210,11 +210,11 @@ for (const width of [360, 1024, 1440]) {
 }
 
 // 登録の来た元の Cookie（docs/specs/T-92-signup-src-first-friend.md 決めたこと2。Issue #346）。紹介のページは JavaScript なしのまま
-test("紹介のページを ?src=instagram で開くと、来た元の Cookie（1時間）が置かれる。知らない値なら置かない", async ({ request }) => {
+test("紹介のページを ?src=instagram で開くと、来た元の Cookie（7日。T-125 決めたこと2）が置かれる。知らない値なら置かない", async ({ request }) => {
   const res = await request.get("/?src=instagram");
   expect(res.status()).toBe(200);
   const cookies = res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie").map((h) => h.value);
-  expect(cookies).toContain("__Host-kh_src=instagram; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax");
+  expect(cookies).toContain("__Host-kh_src=instagram; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
   const other = await request.get("/?src=evil");
   expect(other.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("__Host-kh_src="))).toEqual([]);
 });
@@ -243,7 +243,18 @@ test("ログインの画面を ?src=youtube で開くと（外のブラウザで
   const res = await request.get("/login?from=lp_hero&src=youtube&openExternalBrowser=1");
   expect(res.status()).toBe(200);
   const cookies = res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie").map((h) => h.value);
-  expect(cookies).toContain("__Host-kh_src=youtube; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax");
+  expect(cookies).toContain("__Host-kh_src=youtube; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
+});
+
+// 暇つぶしガチャも来た元の入口（docs/specs/T-125-signup-src-fix.md 決めたこと3。Issue #430）
+test("暇つぶしガチャを ?src=youtube で開くと来た元の Cookie（7日）が置かれ、src がなければ置かれない", async ({ request }) => {
+  const res = await request.get("/gacha?src=youtube");
+  expect(res.status()).toBe(200);
+  const cookies = res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie").map((h) => h.value);
+  expect(cookies).toContain("__Host-kh_src=youtube; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
+  const plain = await request.get("/gacha");
+  expect(plain.status()).toBe(200);
+  expect(plain.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("__Host-kh_src="))).toEqual([]);
 });
 
 // 最初の1画面の安心根拠（docs/specs/T-91-lp-reassurance.md「テスト計画」。Issue #349）

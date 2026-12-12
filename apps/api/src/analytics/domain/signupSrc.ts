@@ -6,13 +6,29 @@ import { SRC_SOURCES } from "./landingSource";
 
 export type SignupSrc = (typeof SRC_SOURCES)[number];
 
-/** 紹介のページの応答で置く Cookie の名前（`__Host-` を付けて置く）と、生きる秒数（ログインをはさむ間だけ。`RETENTION.signupSrcCookieHours`） */
+/**
+ * 紹介のページ・ログインの画面・暇つぶしガチャの応答で置く Cookie の名前（`__Host-` を付けて置く）と、生きる秒数
+ * （日をまたいで登録する人も拾うよう7日。`RETENTION.signupSrcCookieDays`。docs/specs/T-125-signup-src-fix.md 決めたこと2）
+ */
 export const SIGNUP_SRC_COOKIE = "kh_src";
-export const SIGNUP_SRC_COOKIE_MAX_AGE = (RETENTION.signupSrcCookieHours * RETENTION_UNIT_MS.hour) / 1000;
+export const SIGNUP_SRC_COOKIE_MAX_AGE = (RETENTION.signupSrcCookieDays * RETENTION_UNIT_MS.day) / 1000;
 
 /** 決めた種類なら、その値。未指定・知らない値・空は null（集計では未分類） */
 export function parseSignupSrc(value: string | null | undefined): SignupSrc | null {
   return value !== null && value !== undefined && (SRC_SOURCES as readonly string[]).includes(value) ? (value as SignupSrc) : null;
+}
+
+/**
+ * ログインの開始の記録に写す来た元（docs/specs/T-125-signup-src-fix.md 決めたこと6。ファーストタッチ）：
+ * 1. 来た元の Cookie、2. 開始の URL の `src`（ログインの画面の `?src=`。決めたこと5）、3. 招待・輪・誘いのリンクの Cookie があれば `friend`（決めたこと4）、4. どれもなければ null。
+ * Cookie と `src` は決めた種類のときだけ使い、知らない値は捨てる（推測で埋めない）
+ */
+export function signupSrcAtStart(input: {
+  cookie: string | null | undefined;
+  query: string | null | undefined;
+  hasLinkCookie: boolean;
+}): SignupSrc | null {
+  return parseSignupSrc(input.cookie) ?? parseSignupSrc(input.query) ?? (input.hasLinkCookie ? "friend" : null);
 }
 
 /** 紹介のページの URL の `?src=`（1つめの値）から来た元を読む */
