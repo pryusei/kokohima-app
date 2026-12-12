@@ -2,7 +2,7 @@
 
 友達を誘う気まずさをなくすPWA。Cloudflare Workers上のTypeScriptモジュラーモノリス（pnpmモノレポ：apps/web＝React＋Vite、apps/api＝Hono、packages/shared＝Zodスキーマと型）。
 仕様の正は `docs/requirements.md` と `docs/specs/`。仕様書とコードは常に一致させ、仕様書に書かれていない振る舞いを実装しない。
-IMPORTANT: チャットの返事・報告・PRの説明・コミットは、すべて日本語で書く。3行を超える・表を使う報告はHTML1枚にする（`docs/agents/workflow.md`「報告の書き方」）。
+IMPORTANT: チャットの返事・報告・PRの説明・コミットは、すべて日本語で書く。結論が3行を超えるか、表を使う報告はHTML1枚にする（`docs/agents/workflow.md`「報告の書き方」）。
 
 ## 作業を始めるとき
 1. `docs/agents/handoff.md` の手順で、ブランチ・開いているPR・進捗ファイル（`docs/progress/<タスクID>.md`）を確かめる
@@ -11,10 +11,11 @@ IMPORTANT: チャットの返事・報告・PRの説明・コミットは、す�
 ## 禁止事項（例外なし）
 - IMPORTANT: `domain/` から Cloudflare・D1・Hono・fetch を import しない。状態遷移を集約のメソッドの外で行わない
 - 外部連携（通知・OGP・カレンダー書き込み）を API ハンドラから直接呼ばない（outbox 経由。例外は architecture.md）
-- IMPORTANT: 閲覧者IDと友達関係・公開設定の条件を SQL から外さない。新しい API に「他人のIDでは取得できない」テストを欠かさない
+- IMPORTANT: データ取得から閲覧者IDの引数と、友達関係・公開設定の SQL の条件を外さない。API を追加・変更したら「他人のIDでは取得・更新できない」テストを欠かさない
 - 「見せない相手」「暇がない相手」、募集の応答者の有無を、レスポンスの形・項目・エラーで区別させない
-- アクセストークンを localStorage・sessionStorage に置かない。秘密情報を `wrangler secret` 以外で扱わない。`.dev.vars` をコミットしない
-- 個人情報・トークン・カレンダーの認証情報をログ・エラーに出さない。API のログを `logEvent` 以外で出さない
+- アクセストークンをメモリ以外（localStorage・sessionStorage など）に置かない
+- 秘密情報を `wrangler secret` 以外で扱わない（例外：App Store Connect の API キーは GitHub の Environment `ios-release` だけ）。`.dev.vars` をコミットしない
+- 個人情報・トークン・カレンダーの認証情報をログ・エラーに出さない。API のログを `logEvent` 以外で出さない（出す項目は許可リストに足す）
 - 予定の中身（タイトル・場所・参加者）を取得・保存しない（空き／埋まりのみ）
 - `terraform apply`・`wrangler deploy`・本番の D1 マイグレーションを実行しない
 - 断り・期限切れ・キャンセルに赤やエラー色を使わない。Tailwind の既定の色を直書きしない

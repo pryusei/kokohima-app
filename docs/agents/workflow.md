@@ -1,7 +1,7 @@
 # 仕様書・PR・テスト・進め方・報告（旧 CLAUDE.md の4節）
 
 ## 仕様書とPRの流れ（例外なし）
-- IMPORTANT: 1タスクはPRを2つに分ける。①仕様書PR：`docs/specs/` に仕様書を追加するだけ（`_TEMPLATE.md` を使う）②実装PR：①がマージされてから作る
+- IMPORTANT: 1タスクはPRを2つに分ける。①仕様書PR：`docs/specs/` に仕様書を追加するだけ（`_TEMPLATE.md` を使う。同じタスクの進捗ファイル `docs/progress/<タスクID>.md` は含めてよい。`docs/agents/handoff.md`）②実装PR：①がマージされてから作る
 - 実装中に仕様の変更が必要になったら、実装PRの中で仕様書（必要なら `docs/requirements.md` も）を一緒に修正し、コードと仕様書の齟齬を残さない
 - 仕様書に書かれていない振る舞いを実装しない
 - 対応する Issue がある PR は、説明に Issue を書く。実装PRで Issue の要件をすべて満たすときは `Closes #番号` を1行に1つ書き、マージで Issue を閉じる。仕様書PRと、要件の一部だけを直すPRは `Refs #番号` にして閉じない
