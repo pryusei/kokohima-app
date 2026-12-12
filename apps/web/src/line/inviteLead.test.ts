@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inviteShareLead } from "./inviteLead";
+import { inviteShareLead, nextInviteLeadChange } from "./inviteLead";
 import { INVITE_SHARE_LEAD } from "./line";
 
 // docs/specs/T-123-invite-zero-friend.md 決めたこと1・テスト計画
@@ -66,5 +66,24 @@ describe("inviteShareLead", () => {
     expect(inviteShareLead([slot("2026-10-10T06:00:00+09:00", "2026-10-10T09:00:00+09:00")], NOW)).toBe(INVITE_SHARE_LEAD);
     expect(inviteShareLead([], NOW)).toBe(INVITE_SHARE_LEAD);
     expect(inviteShareLead(undefined, NOW)).toBe(INVITE_SHARE_LEAD);
+  });
+});
+
+describe("nextInviteLeadChange", () => {
+  it("今より後の枠の開始・終了で最も早い時刻", () => {
+    const slots = [
+      slot("2026-10-10T08:00:00+09:00", "2026-10-10T09:30:00+09:00"),
+      slot("2026-10-10T12:00:00+09:00", "2026-10-10T15:00:00+09:00"),
+    ];
+    expect(nextInviteLeadChange(slots, NOW)).toBe(Date.parse("2026-10-10T09:30:00+09:00"));
+    expect(nextInviteLeadChange(slots, Date.parse("2026-10-10T09:30:00+09:00"))).toBe(Date.parse("2026-10-10T12:00:00+09:00"));
+  });
+
+  it("その日に替わる枠がなければ、次の日付の変わり目（日本時間の 0:00）", () => {
+    expect(nextInviteLeadChange([], NOW)).toBe(Date.parse("2026-10-11T00:00:00+09:00"));
+    expect(nextInviteLeadChange(undefined, NOW)).toBe(Date.parse("2026-10-11T00:00:00+09:00"));
+    expect(nextInviteLeadChange([slot("2026-10-12T19:00:00+09:00", "2026-10-12T23:00:00+09:00")], NOW)).toBe(
+      Date.parse("2026-10-11T00:00:00+09:00"),
+    );
   });
 });

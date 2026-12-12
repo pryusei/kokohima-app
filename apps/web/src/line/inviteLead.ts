@@ -1,4 +1,4 @@
-import { addDays, formatDate, formatSlotEnd, formatTime, localDateOf, relativeDay } from "../availability/format";
+import { addDays, formatDate, formatSlotEnd, formatTime, localDateOf, relativeDay, startOfLocalDay } from "../availability/format";
 import { INVITE_SHARE_LEAD } from "./line";
 
 // 招待リンクを送る文（docs/specs/T-123-invite-zero-friend.md 決めたこと1）。
@@ -29,4 +29,18 @@ export function inviteLeadSlot(slots: readonly Slot[], now: number): string | nu
 export function inviteShareLead(slots: readonly Slot[] | undefined, now: number): string {
   const lead = slots ? inviteLeadSlot(slots, now) : null;
   return lead ? `${lead}${INVITE_SHARE_LEAD}` : INVITE_SHARE_LEAD;
+}
+
+/**
+ * 送る文が替わりうる次の時刻（docs/specs/T-123-invite-zero-friend.md 決めたこと1「今の時刻で決める」）。
+ * 枠の開始・終了のうち今より後で最も早いものと、次の日付の変わり目（日本時間の 0:00）の早いほう
+ */
+export function nextInviteLeadChange(slots: readonly Slot[] | undefined, now: number): number {
+  let next = startOfLocalDay(addDays(localDateOf(now), 1));
+  for (const s of slots ?? []) {
+    for (const t of [Date.parse(s.startsAt), Date.parse(s.endsAt)]) {
+      if (t > now && t < next) next = t;
+    }
+  }
+  return next;
 }

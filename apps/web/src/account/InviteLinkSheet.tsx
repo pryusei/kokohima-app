@@ -3,8 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { apiSend } from "../api/client";
 import { keys } from "../api/keys";
-import { mineQuery, today } from "../availability/queries";
-import { inviteShareLead } from "../line/inviteLead";
+import { localDateOf } from "../availability/format";
+import { mineQuery } from "../availability/queries";
+import { inviteShareLead, nextInviteLeadChange } from "../line/inviteLead";
 import { ShareLinkActions } from "../line/ShareLinkActions";
 import { NotifyFriendJoin } from "../notifications/NotifyFriendJoin";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -28,6 +29,35 @@ const DEFAULTS: Settings = { expiresInDays: INVITE_DEFAULTS.expiresInDays, maxUs
 const createLink = (settings: Settings) => apiSend("POST", "/api/v1/invite-links", settings, createdInviteLinkSchema);
 
 /**
+ * 送る文（docs/specs/T-123-invite-zero-friend.md 決めたこと1）。シートに見せる文と「共有する」「LINEで送る」で同じものを使う。
+ * 自分のここ暇（今日から14日分）は今ひま・自分のここ暇と同じキーで読む。
+ * 取得が成功して読み直しの途中でないときだけ枠を使い、読み込み中・読み直しの途中・失敗は固定の文だけ（ボタンは止めない）。
+ * 「今」か・終わったか・今日／明日・7日の範囲は今の時刻で決め、次の境界（枠の開始・終了、日付の変わり目）と、
+ * 画面が見えるようになったときに決め直す。日付が変わると読む範囲（キー）も新しい今日になる
+ */
+function useInviteShareLead() {
+  const [now, setNow] = useState(Date.now);
+  const mine = useQuery(mineQuery(localDateOf(now)));
+  const slots = mine.isSuccess && mine.fetchStatus === "idle" ? mine.data.items : undefined;
+  const next = nextInviteLeadChange(slots, now);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, next - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [now, next]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") setNow(Date.now());
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
+  return inviteShareLead(slots, now);
+}
+
+/**
  * onCreated：作れたリンクの ID を受け取る。友達タブは markCreatedRow を渡し、「有効な招待リンク」の行を一度だけ光らせる（M-10）。
  * みんなタブからは渡さない（その画面に行がないので、印が残って、あとで友達タブを開いたときに光らないように）
  */
@@ -42,12 +72,7 @@ export function InviteLinkSheet({ onClose, onCreated }: { onClose: () => void; o
   // 「もう一度作る」「この設定で作り直す」は作れると消えるので、フォーカスを「共有する」へ移す（docs/specs/T-47-a11y.md「5.」の表）
   const shareButton = useRef<HTMLButtonElement>(null);
   const focusAfter = useFocusAfterAction(() => shareButton.current);
-  // 自分のここ暇（今日から14日分）。今ひま・自分のここ暇と同じキーで読む（開いたときの日付のまま持つ）。
-  // 読み込み中・読めないときは固定の文だけにして、招待の操作を止めない（T-123 決めたこと1）
-  const [date] = useState(today);
-  const [openedAt] = useState(Date.now);
-  const mine = useQuery(mineQuery(date));
-  const lead = inviteShareLead(mine.data?.items, openedAt);
+  const lead = useInviteShareLead();
 
   const refreshList = () => void queryClient.invalidateQueries({ queryKey: keys.inviteLinks.list() });
   const remember = (link: CreatedInviteLink | undefined, settings: Settings) => {
