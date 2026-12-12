@@ -137,9 +137,10 @@ describe("入口：Access の JWT とメールアドレス（決めたこと2〜
     const nonce = /'nonce-([0-9a-f]+)'/.exec(csp)?.[1];
     expect(html).toContain(`<style nonce="${nonce}">`);
     expect(html).not.toContain("<script");
-    expect(html).toContain("ここ暇 管理（読み取り専用）");
-    // 書き込みの操作はない（期間を選ぶ GET のフォームだけ）
-    expect(html.match(/<form [^>]*>/g)).toEqual(['<form method="get" action="/admin">']);
+    expect(html).toContain("<h1>ダッシュボード</h1>");
+    expect(html).toContain("読み取り専用");
+    // 書き込みの操作はない（フォームはなく、期間はリンクの GET で選ぶ。docs/specs/T-121-admin-redesign.md 決めたこと2）
+    expect(html).not.toContain("<form");
   });
 
   it("メールアドレスは大文字小文字を区別しない。/admin/ も同じ", async () => {
@@ -257,16 +258,16 @@ describe("数（本番の D1 の行をそのまま数える。決めたこと6�
 
   it("期間は ?days= で選ぶ（決めた値のほかは7日）", async () => {
     const html30 = await (await call("/admin?days=30", { jwt: await token({ email: OWNER }) })).text();
-    expect(html30).toContain('<option value="30" selected>');
-    expect(html30).toContain("2026-11-12 〜 2026-12-11");
+    expect(html30).toContain('<a href="/admin?days=30" aria-current="page">30日</a>');
+    expect(html30).toContain("2026/11/12 〜 12/11（日本時間）");
     const bad = await (await call("/admin?days=1000", { jwt: await token({ email: OWNER }) })).text();
-    expect(bad).toContain('<option value="7" selected>');
+    expect(bad).toContain('<a href="/admin?days=7" aria-current="page">7日</a>');
   });
 
-  it("自動更新：既定は60秒ごと。?auto=0 で止める（docs/specs/T-120-admin-ui.md 決めたこと9）", async () => {
+  it("自動更新：既定は60秒ごと。?auto=0 で止める（docs/specs/T-121-admin-redesign.md 決めたこと10）", async () => {
     const on = await (await call("/admin", { jwt: await token({ email: OWNER }) })).text();
     expect(on).toContain('<meta http-equiv="refresh" content="60">');
-    expect(on).toContain("最終更新 <b>00:15:00</b>");
+    expect(on).toContain("<span>00:15:00 更新・60秒ごと</span>");
     const off = await (await call("/admin?days=14&auto=0", { jwt: await token({ email: OWNER }) })).text();
     expect(off).not.toContain('http-equiv="refresh"');
     expect(off).toContain('<a href="/admin?days=14">自動更新を始める</a>');

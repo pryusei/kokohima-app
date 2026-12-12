@@ -39,7 +39,7 @@ export function jstDateTime(ms: number): string {
   return new Date(ms + 9 * HOUR_MS).toISOString().slice(0, 16).replace("T", " ");
 }
 
-/** 日本時間の時刻（`HH:MM:SS`）。管理画面の「最終更新」に使う（docs/specs/T-120-admin-ui.md 決めたこと9） */
+/** 日本時間の時刻（`HH:MM:SS`）。管理画面の頭の更新の時刻に使う（docs/specs/T-121-admin-redesign.md 決めたこと10） */
 export function jstClock(ms: number): string {
   return new Date(ms + 9 * HOUR_MS).toISOString().slice(11, 19);
 }
