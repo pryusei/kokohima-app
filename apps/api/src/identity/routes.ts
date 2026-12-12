@@ -1,6 +1,7 @@
 import {
   authCompleteRequestSchema,
   authStartQuerySchema,
+  inAppBrowserOf,
   PROBLEM_CONTENT_TYPE,
   updateMeRequestSchema,
   withdrawRequestSchema,
@@ -22,14 +23,17 @@ import * as rings from "../social/application/rings";
 import * as auth from "./application/auth";
 import { withdraw } from "./application/withdrawal";
 import {
+  bindingCookieName,
   clearBindingCookie,
   clearRefreshCookie,
-  getBindingCookie,
   getRefreshCookie,
+  readBindingCookie,
   setBindingCookie,
   setRefreshCookie,
 } from "./cookies";
+import { sha256 } from "../shared/crypto";
 import type { OidcProviderName } from "./infra/oidc";
+import { sanitizeReturnTo } from "./domain/returnTo";
 import { requireActiveSession, requireAuth, requireSameOrigin } from "./middleware";
 
 // 認証のAPI（docs/specs/T-01-auth.md「API」）
@@ -37,9 +41,19 @@ import { requireActiveSession, requireAuth, requireSameOrigin } from "./middlewa
 const ctx = (c: Context<AppEnv>) => ({ env: c.env, deps: c.var.deps });
 // Cookieの削除を応答に残すため、c 経由で返す
 const unauthenticated = (c: Context<AppEnv>) => problemFrom(c, 401, "unauthenticated", "Unauthorized");
-const loginFailed = (c: Context<AppEnv>) => {
-  clearBindingCookie(c);
-  return c.redirect("/login?error=login_failed", 303);
+/**
+ * ログイン失敗の戻り先（docs/specs/T-124-login-binding.md 決めたこと6）。
+ * 失敗の理由は区別しない。本人が選んだプロバイダと、検証済みの returnTo だけを保ち、再試行できるようにする。
+ * 結びつけ Cookie は消さない（進行中の別の試行を巻き添えにしない。決めたこと1）
+ */
+const loginFailed = (c: Context<AppEnv>, provider: OidcProviderName, returnTo?: string) => {
+  const q = new URLSearchParams({ error: "login_failed", provider });
+  // 検証済みの値だけを付ける（T-124 決めたこと6）。開始失敗では query の生の値が来るため、ここで必ず検証する
+  const safeReturnTo = sanitizeReturnTo(returnTo, c.env.APP_ORIGIN);
+  if (safeReturnTo !== "/") q.set("returnTo", safeReturnTo);
+  if (provider === "line") q.set("retry", "1");
+  c.header("Cache-Control", "no-store");
+  return c.redirect(`/login?${q}`, 303);
 };
 
 // ログインの開始の回数の上限（T-10）。超えたらログイン画面の失敗へ（T-01 と同じ。JSON は返さない）
@@ -48,8 +62,9 @@ const authStartLimit = rateLimit({
   limiter: "RL_PUBLIC",
   by: "ip",
   onLimited: (c) => {
-    c.header("Cache-Control", "no-store");
-    return c.redirect("/login?error=login_failed", 303);
+    const provider = c.req.path.split("/").at(-2) as OidcProviderName;
+    const parsed = authStartQuerySchema.safeParse(c.req.query());
+    return loginFailed(c, provider, parsed.success ? parsed.data.returnTo : undefined);
   },
 });
 
@@ -77,23 +92,26 @@ export function identityRoutes() {
 
   for (const provider of ["google", "apple", "line"] as const satisfies OidcProviderName[]) {
     app.get(`/auth/${provider}/start`, authStartLimit, async (c) => {
-      // 止めたログインの方法（T-12）：何も書かず、新しい結びつけ Cookie も発行しない。応答は T-01 の失敗と同じ
-      if (!auth.providerEnabled(c.env, provider)) {
-        c.header("Cache-Control", "no-store");
-        return loginFailed(c);
-      }
-      countStep(c, { step: "auth_start", provider, detail: "" });
       const parsed = authStartQuerySchema.safeParse(c.req.query());
       const returnTo = parsed.success ? parsed.data.returnTo : undefined;
+      // 止めたログインの方法（T-12）：何も書かず、新しい結びつけ Cookie も発行しない
+      if (!auth.providerEnabled(c.env, provider)) {
+        return loginFailed(c, provider, returnTo);
+      }
+      countStep(c, { step: "auth_start", provider, detail: "" });
       // 紹介のページで置いた来た元（決めた種類だけ）を、ログインの開始の記録に写す（docs/specs/T-92-signup-src-first-friend.md 決めたこと2）
       const signupSrc = parseSignupSrc(getCookie(c, SIGNUP_SRC_COOKIE, "host"));
-      const started = await auth.startLogin(ctx(c), provider, returnTo, signupSrc);
+      // LINE 以外のアプリ内ブラウザと、失敗後の再試行では、LINE アプリへ切り替えず同じブラウザで完結させる（T-124 決めたこと5）
+      const browser = inAppBrowserOf(c.req.header("User-Agent"));
+      const disableAutoLogin =
+        provider === "line" &&
+        ((parsed.success && parsed.data.retry === "1") || (browser !== null && browser !== "line"));
+      const started = await auth.startLogin(ctx(c), provider, returnTo, signupSrc, { disableAutoLogin });
       if (!started) {
-        c.header("Cache-Control", "no-store");
-        return loginFailed(c);
+        return loginFailed(c, provider, returnTo);
       }
-      const { redirectUrl, binding } = started;
-      setBindingCookie(c, binding, provider);
+      const { redirectUrl, binding, bindingCookieName: cookieName } = started;
+      setBindingCookie(c, cookieName, binding, provider);
       c.header("Cache-Control", "no-store");
       return c.redirect(redirectUrl, 302);
     });
@@ -101,17 +119,26 @@ export function identityRoutes() {
 
   const callback = async (c: Context<AppEnv>, provider: OidcProviderName, params: Record<string, unknown>) => {
     const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+    const state = str(params.state);
+    // 結びつけ Cookie は試行ごとの名前で読む（T-124 決めたこと1。旧名も受け付ける。決めたこと3）
+    const stateHash = state && state.length <= 128 ? await sha256(state) : null;
+    const binding = readBindingCookie(c, stateHash);
     const result = await auth.handleCallback(
       ctx(c),
       provider,
-      { code: str(params.code), state: str(params.state), error: str(params.error) },
-      getBindingCookie(c),
+      { code: str(params.code), state, error: str(params.error) },
+      binding.value,
       signupRoute(hasLinkCookie(c)),
     );
     // 戻ってきた結果を数える（止めたログインの方法は数えない）。応答は成功・失敗の2つの形のまま（失敗の理由は区別させない）
     if (result.kind === "ok") countStep(c, { step: "callback_ok", provider, detail: callbackOkDetail(result.created) });
     if (result.kind === "failed") countStep(c, { step: "callback_fail", provider, detail: result.reason });
-    if (result.kind !== "ok") return loginFailed(c);
+    if (result.kind === "failed") return loginFailed(c, provider, result.returnTo);
+    if (result.kind !== "ok") return loginFailed(c, provider);
+    // 完了用の結びつけ Cookie を張り直し、開始時の Cookie（と旧名）を消す（決めたこと2・3）
+    if (stateHash) clearBindingCookie(c, bindingCookieName(stateHash));
+    clearBindingCookie(c);
+    setBindingCookie(c, result.bindingCookieName, result.binding, provider, 300);
     // 来た元の Cookie は使い終わったので消す（利用者の行に移した。既存の利用者なら何もしない）
     deleteCookie(c, SIGNUP_SRC_COOKIE, { prefix: "host", path: "/", secure: true });
     c.header("Cache-Control", "no-store");
@@ -130,10 +157,16 @@ export function identityRoutes() {
 
   app.post("/auth/complete", requireSameOrigin, async (c) => {
     const body = authCompleteRequestSchema.safeParse(await c.req.json().catch(() => null));
-    const binding = getBindingCookie(c);
+    if (!body.success) {
+      clearBindingCookie(c);
+      return unauthenticated(c);
+    }
+    // 完了用の結びつけ Cookie は完了コードごとの名前で読む（T-124 決めたこと2。旧名も受け付ける）
+    const codeHash = await sha256(body.data.code);
+    const binding = readBindingCookie(c, codeHash);
+    clearBindingCookie(c, bindingCookieName(codeHash));
     clearBindingCookie(c);
-    if (!body.success) return unauthenticated(c);
-    const issued = await auth.completeLogin(ctx(c), body.data.code, binding, c.req.header("User-Agent"));
+    const issued = await auth.completeLogin(ctx(c), body.data.code, binding.value, c.req.header("User-Agent"));
     if (!issued) return unauthenticated(c);
     setRefreshCookie(c, issued.refreshToken, issued.refreshExpiresAt);
     c.header("Cache-Control", "no-store");

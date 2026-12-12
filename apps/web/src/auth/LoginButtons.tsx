@@ -8,13 +8,20 @@ import { Reassurance } from "./Reassurance";
 
 export type LoginProvider = "line" | "google" | "apple";
 
-export const loginStartUrl = (provider: LoginProvider, returnTo: string) =>
-  `/api/v1/auth/${provider}/start?returnTo=${encodeURIComponent(returnTo)}`;
+export const loginStartUrl = (provider: LoginProvider, returnTo: string, retry = false) =>
+  `/api/v1/auth/${provider}/start?returnTo=${encodeURIComponent(returnTo)}${retry ? "&retry=1" : ""}`;
 
 /** iOS のアプリでログインできるようになるまで（T-73）の、ボタンの代わりの一文（docs/specs/T-72-ios-app.md 決めたこと9） */
 export const APP_LOGIN_PENDING = "アプリでのログインは、次の更新で使えるようになります";
 
-export function LoginButtons({ returnTo }: { returnTo: string }) {
+export function LoginButtons({
+  returnTo,
+  retryProvider,
+}: {
+  returnTo: string;
+  /** 失敗したプロバイダ（T-124 決めたこと7）。LINE のときは再試行として開始する */
+  retryProvider?: LoginProvider;
+}) {
   if (isAppShell()) {
     return (
       <p role="status" className="text-s text-ink-muted">
@@ -32,7 +39,7 @@ export function LoginButtons({ returnTo }: { returnTo: string }) {
       <a
         data-provider="line-login"
         className={buttonClass("line", { block: true })}
-        href={loginStartUrl("line", returnTo)}
+        href={loginStartUrl("line", returnTo, retryProvider === "line")}
       >
         LINEでログイン
       </a>

@@ -155,22 +155,36 @@ export async function createHarness(overrides: Partial<AppDeps> = {}) {
       Response.json({ access_token: "unused", token_type: "Bearer", id_token: await make(provider) });
   }
 
-  /** /start を呼び、認可画面のURLと結びつけCookieを返す */
-  async function start(provider: ProviderName, returnTo?: string) {
-    const q = returnTo === undefined ? "" : `?returnTo=${encodeURIComponent(returnTo)}`;
-    const res = await request(`/api/v1/auth/${provider}/start${q}`);
-    const location = new URL(res.headers.get("Location") ?? "");
+  /** /start を呼び、認可画面のURLと結びつけCookieを返す（T-124：Cookie は試行ごとの名前） */
+  async function start(
+    provider: ProviderName,
+    returnTo?: string,
+    opts: { headers?: Record<string, string>; query?: string } = {},
+  ) {
+    const q = new URLSearchParams(opts.query ?? "");
+    if (returnTo !== undefined) q.set("returnTo", returnTo);
+    const qs = q.toString();
+    const res = await request(`/api/v1/auth/${provider}/start${qs ? `?${qs}` : ""}`, { headers: opts.headers });
+    const location = new URL(res.headers.get("Location") ?? "https://app.test/");
+    const bindingCookie = bindingCookieOf(res) ?? "";
     return {
       res,
       location,
       state: location.searchParams.get("state") ?? "",
       nonce: location.searchParams.get("nonce") ?? "",
-      binding: cookieValue(res, "__Host-kh_oauth") ?? "",
+      /** 結びつけ Cookie の値だけ（旧名で送るときに使う） */
+      binding: bindingCookie.split("=").slice(1).join("="),
+      /** 結びつけ Cookie の「名前=値」（そのまま Cookie ヘッダーに入れる） */
+      bindingCookie,
     };
   }
 
+  /** binding は「名前=値」でも値だけ（旧名 __Host-kh_oauth で送る）でもよい */
+  const cookieHeaderOf = (binding?: string): Record<string, string> =>
+    binding ? { Cookie: binding.includes("=") ? binding : `__Host-kh_oauth=${binding}` } : {};
+
   async function callback(provider: ProviderName, params: Record<string, string>, binding?: string) {
-    const headers: Record<string, string> = binding ? { Cookie: `__Host-kh_oauth=${binding}` } : {};
+    const headers: Record<string, string> = cookieHeaderOf(binding);
     if (provider === "google" || provider === "line") {
       return request(`/api/v1/auth/${provider}/callback?${new URLSearchParams(params)}`, { headers });
     }
@@ -184,7 +198,7 @@ export async function createHarness(overrides: Partial<AppDeps> = {}) {
   async function complete(code: string, binding?: string, origin: string | null = ORIGIN) {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (origin) headers.Origin = origin;
-    if (binding) headers.Cookie = `__Host-kh_oauth=${binding}`;
+    Object.assign(headers, cookieHeaderOf(binding));
     return request("/api/v1/auth/complete", { method: "POST", headers, body: JSON.stringify({ code }) });
   }
 
@@ -197,10 +211,11 @@ export async function createHarness(overrides: Partial<AppDeps> = {}) {
   ) {
     const s = await start(provider, returnTo);
     respondWithIdToken((p) => signIdToken(p, { sub, nonce: s.nonce, ...extraClaims }));
-    const cb = await callback(provider, { code: "auth-code", state: s.state }, s.binding);
+    const cb = await callback(provider, { code: "auth-code", state: s.state }, s.bindingCookie);
     const loginCode = completeCodeFrom(cb);
     if (!loginCode) throw new Error(`callback failed: ${cb.headers.get("Location")}`);
-    const res = await complete(loginCode, s.binding);
+    // 完了用の結びつけ Cookie はコールバックの応答で張り直される（T-124 決めたこと2）
+    const res = await complete(loginCode, bindingCookieOf(cb) ?? s.bindingCookie);
     if (res.status !== 200) throw new Error(`complete failed: ${res.status}`);
     const body = (await res.json()) as { accessToken: string; expiresAt: string; returnTo: string };
     return { ...body, refreshToken: cookieValue(res, "__Host-kh_rt") ?? "", response: res };
@@ -261,6 +276,20 @@ export function cookieHeader(res: Response, name: string): string | undefined {
 export function cookieValue(res: Response, name: string): string | undefined {
   const header = cookieHeader(res, name);
   return header?.slice(name.length + 1).split(";")[0];
+}
+
+/** 結びつけ Cookie（試行ごとの名前。T-124）の「名前=値」。削除の Set-Cookie は除く */
+export function bindingCookieOf(res: Response): string | undefined {
+  for (const c of setCookies(res)) {
+    const m = c.match(/^(__Host-kh_oauth_[^=;]+)=([^;]*)/);
+    if (m && m[2]) return `${m[1]}=${m[2]}`;
+  }
+  return undefined;
+}
+
+/** 結びつけ Cookie（試行ごとの名前。T-124）の Set-Cookie の行。削除の行は除く */
+export function bindingSetCookie(res: Response): string | undefined {
+  return setCookies(res).find((c) => /^__Host-kh_oauth_[^=;]+=[^;]/.test(c));
 }
 
 export function completeCodeFrom(res: Response): string | null {
