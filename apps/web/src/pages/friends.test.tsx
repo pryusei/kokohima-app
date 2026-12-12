@@ -53,8 +53,8 @@ describe("招待リンクの受け口", () => {
     expect(setItem).not.toHaveBeenCalled();
     const lookup = calls.find((c) => c.url === "/api/v1/invite-links/lookup");
     expect(JSON.parse(String(lookup?.init.body))).toEqual({ token: "secret-invite-token" });
-    // ログインは「友達になる」を押してから、returnTo=/invite で始める（T-80）
-    await userEvent.click(screen.getByRole("button", { name: "友達になる" }));
+    // ログインは「私もひま」を押してから、returnTo=/invite で始める（T-80・T-123）
+    await userEvent.click(screen.getByRole("button", { name: "私もひま" }));
     expect(setItem).not.toHaveBeenCalled();
     expect(await screen.findByRole("link", { name: "Googleでログイン" })).toHaveAttribute(
       "href",
@@ -132,10 +132,10 @@ describe("招待リンクの受け口", () => {
       window.history.replaceState(null, "", "/invite?openExternalBrowser=1#t=secret-invite-token");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       renderApp();
-      // 帯は、ログインのボタンと同じく「友達になる」を押してから出す（T-80「2.」）
+      // 帯は、ログインのボタンと同じく「私もひま」を押してから出す（T-80「2.」・T-123）
       await screen.findByText("あきさんから、ここ暇の友達の招待が届いています。");
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
-      await userEvent.click(screen.getByRole("button", { name: "友達になる" }));
+      await userEvent.click(screen.getByRole("button", { name: "私もひま" }));
       const reopen = await screen.findByRole("link", { name: "ブラウザで開き直す" });
       expect(reopen).toHaveAttribute("href", "/invite?openExternalBrowser=1#t=secret-invite-token");
       expect(window.location.hash).toBe("");
@@ -158,7 +158,7 @@ describe("招待リンクの受け口", () => {
       window.history.replaceState(null, "", "/invite");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       const { unmount } = renderApp();
-      await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+      await userEvent.click(await screen.findByRole("button", { name: "私もひま" }));
       expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
       unmount();
@@ -174,7 +174,7 @@ describe("招待リンクの受け口", () => {
       window.history.replaceState(null, "", "/invite#t=x");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       renderApp();
-      await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+      await userEvent.click(await screen.findByRole("button", { name: "私もひま" }));
       expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
     });
@@ -183,12 +183,12 @@ describe("招待リンクの受け口", () => {
   describe("X のアプリ内ブラウザ（T-82）", () => {
     const X_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Twitter for iPhone/10.70";
 
-    it("未ログインで「友達になる」を押すと、X の帯を出し、開き直しのボタンは出さない", async () => {
+    it("未ログインで「私もひま」を押すと、X の帯を出し、開き直しのボタンは出さない", async () => {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(X_UA);
       window.history.replaceState(null, "", "/invite#t=x");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       renderApp();
-      await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+      await userEvent.click(await screen.findByRole("button", { name: "私もひま" }));
       const notice = await screen.findByRole("region", { name: "ブラウザで開き直す" });
       expect(notice).toHaveTextContent("Xの中で開いています。Googleでログインするときは、ブラウザで開き直してください。");
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
@@ -300,6 +300,7 @@ describe("友達タブ", () => {
       "/api/v1/auth/refresh": json(tokenBody()),
       "/api/v1/me": json(me("ゆう")),
       "/api/v1/invite-links": json({ items: [], nextCursor: null }),
+      "/api/v1/availabilities": json({ items: [], nextCursor: null }),
       "/api/v1/friends": json({ items: [friend(), friend({ id: "33333333-3333-4333-8333-333333333333", displayName: null })], nextCursor: null }),
       ...routes,
     });
@@ -410,6 +411,11 @@ describe("友達タブ", () => {
     expect(within(sheet).getByRole("button", { name: "共有する" })).toBeVisible();
     // 不安にさせる注意書きはやめ、閉じても作り直せることを伝える（docs/specs/T-94-invite-share-preview.md 決めたこと7）
     expect(within(sheet).getByText("あとで作り直せます。")).toBeVisible();
+    // 送る文をそのまま見せる。ここ暇がなければ固定文だけ（docs/specs/T-123-invite-zero-friend.md 決めたこと1・2）
+    expect(within(sheet).getByText("送る文")).toBeVisible();
+    expect(
+      within(sheet).getByText("暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓"),
+    ).toBeVisible();
     expect(within(sheet).queryByText(/この画面でしか表示できません/)).toBeNull();
     expect(within(sheet).queryByRole("button", { name: "招待リンクを作る" })).toBeNull();
     expect(posts(calls).map(bodyOf)).toEqual([{ expiresInDays: 3, maxUses: 5 }]);
@@ -447,6 +453,42 @@ describe("友達タブ", () => {
       });
     } finally {
       Reflect.deleteProperty(navigator, "share");
+    }
+  });
+
+  it("自分のここ暇があると、送る文の先頭にその時間が入り、「LINEで送る」の本文も同じ（T-123）", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 2026-10-10 09:00（日本時間）
+    vi.setSystemTime(new Date("2026-10-10T00:00:00Z"));
+    try {
+      renderFriends({
+        "/api/v1/invite-links": linkRoutes([created(LINK_ID, URL1)]),
+        "/api/v1/availabilities": json({
+          items: [
+            {
+              id: "55555555-5555-4555-8555-555555555555",
+              source: "manual",
+              date: "2026-10-11",
+              freeNow: false,
+              label: "night",
+              presetLabel: "night",
+              startsAt: "2026-10-11T10:00:00.000Z",
+              endsAt: "2026-10-11T14:00:00.000Z",
+            },
+          ],
+          nextCursor: null,
+        }),
+      });
+      renderApp();
+      const sheet = await openSheet();
+      const lead = "明日19:00〜23:00、ひま。暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓";
+      expect(await within(sheet).findByText(lead)).toBeVisible();
+      const href = within(sheet).getByRole("link", { name: "LINEで送る" }).getAttribute("href") ?? "";
+      expect(decodeURIComponent(href.slice("https://line.me/R/share?text=".length))).toBe(
+        `${lead}\nhttp://localhost:5173/invite?openExternalBrowser=1#t=abc`,
+      );
+    } finally {
+      vi.useRealTimers();
     }
   });
 
