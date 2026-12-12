@@ -28,3 +28,5 @@ test-results/
 .reports/
 # 撮影用の今の回の見本の人（docs/specs/T-88-demo-env.md）
 .demo/
+# プライバシー ポリシーと利用規約のプリレンダリングの入口（docs/specs/T-122-legal-static-pages.md）
+dist-ssr/

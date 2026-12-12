@@ -27,7 +27,7 @@ function appCspMeta(apiOrigin: string): Plugin {
   };
 }
 
-export default defineConfig(({ mode, command }) => {
+export default defineConfig(({ mode, command, isSsrBuild }) => {
   // iOS のアプリ用のビルド（`vite build --mode app`。docs/specs/T-72-ios-app.md「2.」）
   const app = mode === "app";
   const apiOrigin = app ? loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_").VITE_API_ORIGIN : undefined;
@@ -36,7 +36,9 @@ export default defineConfig(({ mode, command }) => {
   // E2E_HTTPS=1 のときだけ、自己署名の証明書の HTTPS で出す。WebKit は http://localhost では
   // __Host- の Secure の Cookie を保存しないので、iphone（WebKit）の E2E はこちらで回す（docs/specs/T-21-webkit-e2e.md）
   // 暇つぶしガチャの結果のページ（docs/specs/T-84-gacha.md「振る舞い 3.」）。iOS のアプリには入れない
-  plugins: [
+  // プライバシー ポリシーと利用規約のプリレンダリング（docs/specs/T-122-legal-static-pages.md 決めたこと3）は
+  // SSR ビルドで legal/prerender.tsx だけを作る。画面用のプラグイン（ガチャのページ生成など）は入れない
+  plugins: isSsrBuild ? [react()] : [
     react(),
     tailwindcss(),
     ...(https ? [basicSsl()] : []),

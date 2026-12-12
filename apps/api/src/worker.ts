@@ -168,6 +168,10 @@ function countGacha(res: Response, request: Request, count: CountDeps, ctx: Exec
 /** 404 のページ（apps/web/notfound.html。`html_handling` の既定で `/notfound` で取る。docs/specs/T-87-seo-basics.md 決めたこと4） */
 export const NOT_FOUND_PAGE_PATH = "/notfound";
 
+/** プライバシー ポリシーと利用規約（apps/web/legal/prerender.tsx が出す静的HTML。docs/specs/T-122-legal-static-pages.md 決めたこと5）。
+ * JS なしでも本文が読めるよう、SPA の入口ではなく静的アセットをそのまま返す */
+export const LEGAL_PAGE_PATHS = ["/privacy", "/terms"] as const;
+
 /**
  * 404 と「ページが見つかりません」のページ（docs/specs/T-87-seo-basics.md 決めたこと3・4）。本文は固定で、要求のパス・クエリを入れない。
  * 条件付きの要求にしない（304 にせず、いつも 404 の本文）。HEAD は本文なし。数えない
@@ -243,6 +247,8 @@ export async function routeRequest(
     const page = withPageHeaders(pathname, await env.ASSETS.fetch(entryAssetRequest(request)));
     return countGacha(withEntrySignupSrc(page, request), request, count, ctx);
   }
+  if ((LEGAL_PAGE_PATHS as readonly string[]).includes(pathname))
+    return withPageHeaders(pathname, await env.ASSETS.fetch(request));
   if (pathname === LOGIN_PATH) {
     const page = withEntrySignupSrc(withPageHeaders(pathname, await env.ASSETS.fetch(spaRequest(entryAssetRequest(request)))), request);
     return countLoginView(page, request, count, ctx);

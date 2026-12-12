@@ -61,6 +61,11 @@ function fakeAssets() {
       // 暇つぶしガチャ（静的なファイル。番号は Worker が先に確かめる）
       if (path === "/gacha" || path.startsWith("/gacha/r/"))
         return new Response(req.method === "HEAD" ? null : "<!doctype html><h1>暇つぶしガチャ</h1>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
+      // プライバシー ポリシーと利用規約の静的HTML（docs/specs/T-122-legal-static-pages.md）
+      if (path === "/privacy" || path === "/terms")
+        return new Response(req.method === "HEAD" ? null : `<!doctype html><article>${path} の本文</article>`, {
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
       // 404 のページ（docs/specs/T-87-seo-basics.md 決めたこと4）
       if (path === "/notfound")
         return new Response(req.method === "HEAD" ? null : "<!doctype html><h1>ページが見つかりません</h1>", {
@@ -128,6 +133,18 @@ describe("振り分け", () => {
     expect(head.headers.get("Content-Security-Policy")).toBe(PAGE_CSP);
     expect(assets.seen.map((s) => s.method)).toContain("HEAD");
     expect(app.seen).toEqual(["/api/v1/health"]);
+  });
+
+  it("/privacy・/terms は静的HTMLをそのまま返し、SPA の入口（/）を取りに行かない（T-122）", async () => {
+    const { app, assets, call } = setup();
+    for (const path of ["/privacy", "/terms"]) {
+      const res = await call(path);
+      expect(res.status, path).toBe(200);
+      expect(await res.text()).toContain(`${path} の本文`);
+      expect(res.headers.get("Content-Security-Policy"), path).toBe(PAGE_CSP);
+    }
+    expect(assets.seen.map((s) => s.path)).toEqual(["/privacy", "/terms"]);
+    expect(app.seen).toEqual([]);
   });
 
   it("/api（末尾のスラッシュなし）・/apix・//api/・/%61pi/・/API/ は画面の側に回る", async () => {

@@ -16,6 +16,7 @@ import {
 import { APP_SHELL_PATTERNS } from "./lib/app-shell.mjs";
 import { gachaDistProblems, gachaScriptUrls } from "./lib/gacha.mjs";
 import { landingProblems } from "./lib/landing.mjs";
+import { legalDistProblems } from "./lib/legal.mjs";
 import { seoDistProblems } from "./lib/seo.mjs";
 import { findPublishedStrings, PRODUCTION_ENTRY_PATH, PRODUCTION_ORIGIN } from "./lib/published-notice.mjs";
 
@@ -68,6 +69,13 @@ if (existsSync(landing)) {
   const ids = JSON.parse(readFileSync(itemsPath, "utf8")).filter((it) => !it.retired).map((it) => it.id);
   const read = (name) => (existsSync(join(dist, name)) ? readFileSync(join(dist, name), "utf8") : null);
   errors.push(...seoDistProblems({ robots: read("robots.txt"), sitemap: read("sitemap.xml"), notfound: read("notfound.html"), ids }));
+}
+
+// プライバシー ポリシーと利用規約の静的HTML（docs/specs/T-122-legal-static-pages.md 決めたこと7）。
+// iOS のアプリ用のビルドでは回さない（紹介のページがあるときだけ。robots.txt・sitemap.xml と同じ）
+if (existsSync(landing)) {
+  const read = (name) => (existsSync(join(dist, name)) ? readFileSync(join(dist, name), "utf8") : null);
+  errors.push(...legalDistProblems({ privacy: read("privacy.html"), terms: read("terms.html") }));
 }
 
 // ヘッダーと振り分けはコードだけで決める
