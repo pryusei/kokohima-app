@@ -71,7 +71,7 @@ Google の OAuth は、審査を受けずに本番の公開ステータスにす
 | タイムゾーン（全員 `Asia/Tokyo`） | T-01（`users.timezone`）、要求定義書「未決事項」 |
 | ログインの記録（`sessions` は作った時刻・最後に使った時刻・期限・失効だけ。端末の列はない） | T-01、`0001_identity.sql` |
 | 端末の要約（ブラウザ名 / OS名。User-Agent の全文と IP は保存しない）：`SessionStarted` の outbox の payload（処理から7日）と、新しい端末のお知らせの `notifications.device`（30日） | T-01（`deviceSummary`）、T-07、`0007_notification.sql` |
-| Cookie：`__Host-kh_rt`（更新用トークン）・`__Host-kh_oauth`（10分）・`__Host-kh_cal`（10分）・`__Host-kh_invite`（1時間）・`__Host-kh_ring`（1時間） | T-01、T-06（連携の開始の手順2）、T-02、T-38 |
+| Cookie：`__Host-kh_rt`（更新用トークン）・`__Host-kh_oauth_<試行ごとの名前>`（10分。T-124）・`__Host-kh_cal`（10分）・`__Host-kh_invite`（1時間）・`__Host-kh_ring`（1時間） | T-01、T-124、T-06（連携の開始の手順2）、T-02、T-38 |
 | アクセストークンはメモリだけ | T-01、`apps/web/src/auth/tokenStore.ts` |
 | 表示名と、アイコンの画像（設定した人だけ。メタデータを除く。決めたこと9） | T-02、T-27、`apps/web/src/ui/Avatar.tsx` |
 | 回数の記録：AI 提案（ログインの身元の HMAC を含む）・アイコンを変えた回数（`daily_counts`）。どちらも UTC で3日前の日付より前を消す | T-29、T-48（「振る舞い 1.」「3.」） |

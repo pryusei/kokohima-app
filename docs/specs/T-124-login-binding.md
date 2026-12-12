@@ -88,18 +88,18 @@
 ## テスト計画
 
 ### 単体テスト（実装PRで必須）
-- [ ] 同じブラウザで2つのログイン（同じプロバイダ／違うプロバイダ）を同時に始め、どちらもコールバックと完了を通る
-- [ ] 結びつけ Cookie が違う・ないコールバックは失敗し、その後正しい Cookie で同じ `state` のコールバックが通る（消費されていない）
-- [ ] 結びつけ Cookie が違う完了は401で、その後正しい Cookie で同じ完了コードが通る
-- [ ] 旧名 `__Host-kh_oauth` の Cookie でもコールバックと完了が通り、応答で旧名が消える
-- [ ] LINE：アプリ内ブラウザ（Instagram 等）の User-Agent での開始は認可 URL に `disable_auto_login=true` が付き、LINE の中・通常のブラウザでは付かない。`retry=1` では通常のブラウザでも付く。Google・Apple には付かない
-- [ ] 失敗の戻り先に `provider` と `returnTo` が付き、LINE では `retry=1` が付く。開始失敗（止めた方法）でも同じ
-- [ ] コールバック成功の応答で完了用の結びつけ Cookie が設定され、開始時の Cookie が消える。Cookie の属性（HttpOnly、Secure、SameSite、Path、`__Host-`）
-- [ ] ログイン画面：`error=login_failed&provider=line` で案内文が出て、LINE ボタンの行き先に `retry=1` が付く。`provider` がない・知らない値では今までどおり
-- [ ] 他人のIDでは取得・更新できない（API の追加はない。既存のテストで担保）
+- [x] 同じブラウザで2つのログイン（同じプロバイダ／違うプロバイダ）を同時に始め、どちらもコールバックと完了を通る
+- [x] 結びつけ Cookie が違う・ないコールバックは失敗し、その後正しい Cookie で同じ `state` のコールバックが通る（消費されていない）
+- [x] 結びつけ Cookie が違う完了は401で、その後正しい Cookie で同じ完了コードが通る
+- [x] 旧名 `__Host-kh_oauth` の Cookie でもコールバックと完了が通り、応答で旧名が消える
+- [x] LINE：アプリ内ブラウザ（Instagram 等）の User-Agent での開始は認可 URL に `disable_auto_login=true` が付き、LINE の中・通常のブラウザでは付かない。`retry=1` では通常のブラウザでも付く。Google・Apple には付かない
+- [x] 失敗の戻り先に `provider` と `returnTo` が付き、LINE では `retry=1` が付く。開始失敗（止めた方法）でも同じ
+- [x] コールバック成功の応答で完了用の結びつけ Cookie が設定され、開始時の Cookie が消える。Cookie の属性（HttpOnly、Secure、SameSite、Path、`__Host-`）
+- [x] ログイン画面：`error=login_failed&provider=line` で案内文が出て、LINE ボタンの行き先に `retry=1` が付く。`provider` がない・知らない値では今までどおり
+- [x] 他人のIDでは取得・更新できない（API の追加はない。既存のテストで担保）
 
 ### E2Eテスト（対象にする利用者の流れ）
-- [ ] ログインの流れ（既存の E2E が結びつけ Cookie の名前を前提にしていれば更新する）
+- [x] ログインの流れ（既存の E2E は Cookie の名前を前提にしていない。偽 LINE の単体テスト `apps/api/src/e2e/line.test.ts` は試行ごとの名前に更新した）
 
 ## スコープ外
 

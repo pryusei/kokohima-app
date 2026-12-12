@@ -10,6 +10,7 @@ import { sanitizeReturnTo } from "../domain/returnTo";
 import { issueAccessToken } from "../infra/accessToken";
 import { avatarUrlFor } from "./avatar";
 import { authorizeUrl, exchangeCode, LoginFailed, type OidcProviderName } from "../infra/oidc";
+import { bindingCookieName } from "../domain/bindingCookie";
 import { deleteSubscriptionsOf, deleteSubscriptionsOfSession } from "../../notification/application/subscriptions";
 import * as repo from "../infra/repository";
 import { logEvent } from "../../shared/log/log";
@@ -46,6 +47,8 @@ export async function startLogin(
   returnTo: string | undefined,
   /** 紹介のページで置いた来た元（Cookie から。決めた種類だけ。docs/specs/T-92-signup-src-first-friend.md 決めたこと2） */
   signupSrc: SignupSrc | null = null,
+  /** LINE の自動ログインを止めるか（docs/specs/T-124-login-binding.md 決めたこと5。判定は呼び出し側） */
+  opts: { disableAutoLogin?: boolean } = {},
 ) {
   if (!providerEnabled(ctx.env, provider)) return null;
   const now = ctx.deps.now();
@@ -53,8 +56,9 @@ export async function startLogin(
   const nonce = randomToken();
   const codeVerifier = randomToken();
   const binding = randomToken();
+  const stateHash = await sha256(state);
   await repo.saveOauthTransaction(repo.db(ctx.env.DB), {
-    stateHash: await sha256(state),
+    stateHash,
     provider,
     nonce,
     codeVerifier,
@@ -63,8 +67,14 @@ export async function startLogin(
     expiresAt: now + OAUTH_TX_TTL_MS,
     signupSrc,
   });
-  const redirectUrl = await authorizeUrl(ctx.env, ctx.deps, provider, { state, nonce, codeVerifier });
-  return { redirectUrl, binding };
+  const redirectUrl = await authorizeUrl(ctx.env, ctx.deps, provider, {
+    state,
+    nonce,
+    codeVerifier,
+    disableAutoLogin: opts.disableAutoLogin,
+  });
+  // 結びつけ Cookie は試行ごとの名前で出す（決めたこと1。複数タブ・二重タップで互いを壊さない）
+  return { redirectUrl, binding, bindingCookieName: bindingCookieName(stateHash) };
 }
 
 /**
@@ -73,8 +83,15 @@ export async function startLogin(
  * （理由は数える（docs/specs/T-85-signup-funnel.md「振る舞い 3.」）のとログにだけ使う）
  */
 export type CallbackResult =
-  | { kind: "ok"; loginCode: string; created: boolean }
-  | { kind: "failed"; reason: LoginFailureReason | "unexpected" }
+  | {
+      kind: "ok";
+      loginCode: string;
+      created: boolean;
+      /** 完了用の結びつけ Cookie の名前と値（決めたこと2。呼び出し側が設定する） */
+      binding: string;
+      bindingCookieName: string;
+    }
+  | { kind: "failed"; reason: LoginFailureReason | "unexpected"; returnTo?: string }
   | { kind: "disabled" };
 
 /**
@@ -89,23 +106,37 @@ export async function handleCallback(
   signupRoute: SignupRoute,
 ): Promise<CallbackResult> {
   if (!providerEnabled(ctx.env, provider)) return { kind: "disabled" };
+  // 失敗しても行き先に戻れるよう、トランザクションが読めたら returnTo を返す（決めたこと6）
+  let returnTo: string | undefined;
   try {
     const now = ctx.deps.now();
     const db = repo.db(ctx.env.DB);
-    if (params.error) throw new LoginFailed("provider_error");
-    if (!params.code || !params.state) throw new LoginFailed("missing_params");
-    if (params.code.length > 2048 || params.state.length > 128) throw new LoginFailed("params_too_long");
-
-    const tx = await repo.takeOauthTransaction(db, await sha256(params.state), now);
-    if (!tx || tx.provider !== provider) throw new LoginFailed("state_invalid");
-    if (!bindingCookie || !timingSafeEqual(await sha256(bindingCookie), tx.bindingHash)) {
-      throw new LoginFailed("binding_mismatch");
+    if (params.code && params.code.length > 2048) throw new LoginFailed("params_too_long");
+    if (params.state && params.state.length > 128) throw new LoginFailed("params_too_long");
+    const stateHash = params.state ? await sha256(params.state) : null;
+    // まず消費せずに読む（決めたこと4。結びつけ照合を通ってから消費する）
+    const tx = stateHash ? await repo.findOauthTransaction(db, stateHash, now) : null;
+    const bindingOk =
+      !!tx &&
+      tx.provider === provider &&
+      !!bindingCookie &&
+      timingSafeEqual(await sha256(bindingCookie), tx.bindingHash);
+    if (tx && tx.provider === provider) returnTo = tx.returnTo;
+    if (params.error) {
+      // プロバイダ側の取消など。照合を通った場合だけ消費する（決めたこと4）
+      if (bindingOk && stateHash) await repo.takeOauthTransaction(db, stateHash, now);
+      throw new LoginFailed("provider_error");
     }
+    if (!params.code || !params.state || !stateHash) throw new LoginFailed("missing_params");
+    if (!tx || tx.provider !== provider) throw new LoginFailed("state_invalid");
+    if (!bindingOk) throw new LoginFailed("binding_mismatch");
+    const taken = await repo.takeOauthTransaction(db, stateHash, now);
+    if (!taken) throw new LoginFailed("state_invalid");
 
     const claims = await exchangeCode(ctx.env, ctx.deps, provider, {
       code: params.code,
-      codeVerifier: tx.codeVerifier,
-      nonce: tx.nonce,
+      codeVerifier: taken.codeVerifier,
+      nonce: taken.nonce,
     });
     const { userId, created } = await repo.findOrCreateUser(
       db,
@@ -115,25 +146,32 @@ export async function handleCallback(
       ctx.deps.now(),
       signupRoute,
       // ログインを始めたときの来た元を、作ったときだけ利用者に移す（既存の利用者には上書きしない。決めたこと3）
-      parseSignupSrc(tx.signupSrc),
+      parseSignupSrc(taken.signupSrc),
     );
 
     const loginCode = randomToken();
+    const codeHash = await sha256(loginCode);
     const saved = await repo.saveLoginCode(db, {
-      codeHash: await sha256(loginCode),
+      codeHash,
       userId,
       provider,
-      bindingHash: tx.bindingHash,
-      returnTo: tx.returnTo,
+      bindingHash: taken.bindingHash,
+      returnTo: taken.returnTo,
       expiresAt: ctx.deps.now() + LOGIN_CODE_TTL_MS,
     });
     // 退会した人（T-16）には完了コードを作らない
     if (!saved) throw new LoginFailed("withdrawn");
-    return { kind: "ok", loginCode, created };
+    return {
+      kind: "ok",
+      loginCode,
+      created,
+      binding: bindingCookie as string,
+      bindingCookieName: bindingCookieName(codeHash),
+    };
   } catch (err) {
     const reason = err instanceof LoginFailed ? err.reason : "unexpected";
     logEvent("login_failed", { provider, reason });
-    return { kind: "failed", reason };
+    return { kind: "failed", reason, returnTo };
   }
 }
 
@@ -146,9 +184,13 @@ export async function completeLogin(
 ): Promise<(IssuedSession & { returnTo: string }) | null> {
   const now = ctx.deps.now();
   const db = repo.db(ctx.env.DB);
-  const row = await repo.takeLoginCode(db, await sha256(code), now);
+  const codeHash = await sha256(code);
+  // まず消費せずに読み、結びつけ照合を通ってから消費する（docs/specs/T-124-login-binding.md 決めたこと4）
+  const found = await repo.findLoginCode(db, codeHash, now);
+  if (!found) return null;
+  if (!bindingCookie || !timingSafeEqual(await sha256(bindingCookie), found.bindingHash)) return null;
+  const row = await repo.takeLoginCode(db, codeHash, now);
   if (!row) return null;
-  if (!bindingCookie || !timingSafeEqual(await sha256(bindingCookie), row.bindingHash)) return null;
   const issued = await createSession(ctx, row.userId, row.provider as Provider, userAgent);
   if (!issued) return null;
   return { ...issued, returnTo: sanitizeReturnTo(row.returnTo, ctx.env.APP_ORIGIN) };

@@ -5,6 +5,8 @@ import * as z from "zod";
 export const authStartQuerySchema = z.object({
   // 形の検証はサーバーの sanitizeReturnTo で行い、満たさなければ "/" に置き換える
   returnTo: z.string().max(2048).optional(),
+  // 失敗後の再試行（T-124 決めたこと5）。"1" のときだけ LINE の自動ログインを無効にする。知らない値は無視する
+  retry: z.string().max(8).optional(),
 });
 export type AuthStartQuery = z.infer<typeof authStartQuerySchema>;
 
