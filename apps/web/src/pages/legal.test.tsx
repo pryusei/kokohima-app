@@ -1015,7 +1015,7 @@ describe("変更の知らせ方・管轄裁判所・要点の本文（T-77）", 
   });
 
   // T-77 の予告の間（公表日 2026-12-05・改定日 2026-12-12）は終わった。次の改定（T-125）は予告なし（T-19 決めたこと17）
-  it("T-77 の予告は終わり、今の改定日は T-77 の改定日（2026年12月12日）より後の暦にある日付。予告の行はない", () => {
+  it("T-77 の予告は終わり、T-125 の改定日は2026年12月13日。予告の行はない", () => {
     const parse = (line: string | null, pattern: RegExp) => {
       const m = pattern.exec(line ?? "");
       expect(m).not.toBeNull();
@@ -1025,7 +1025,7 @@ describe("変更の知らせ方・管轄裁判所・要点の本文（T-77）", 
       return date.getTime();
     };
     const revision = parse(REVISION_DATE_LINE, /^改定日（効力が生じる日）：(\d{4})年(\d{1,2})月(\d{1,2})日$/);
-    expect(revision).toBeGreaterThan(Date.UTC(2026, 11, 12));
+    expect(revision).toBe(Date.UTC(2026, 11, 13));
     expect(REVISION_NOTICE_LINE).toBeNull();
   });
 });
