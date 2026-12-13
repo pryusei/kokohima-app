@@ -21,7 +21,7 @@ export const EFFECTIVE_DATE_LINE = "制定日：2026年11月23日";
  * 今の値は T-125（登録の来た元：ガチャ・招待リンクの入口、Cookie を7日に。docs/specs/T-125-signup-src-fix.md 決めたこと7）の改定。
  * 本格稼働までは予告なし（T-19 決めたこと17）。日付は仮の値。マージしてデプロイする日に合わせ直す
  */
-export const REVISION_DATE_LINE: string | null = "改定日（効力が生じる日）：2026年12月14日";
+export const REVISION_DATE_LINE: string | null = "改定日（効力が生じる日）：2026年12月13日";
 
 /**
  * 予告の行。予告の間（公表日から改定日まで）だけ入れ、ほかのときは null（決めたこと14）。
