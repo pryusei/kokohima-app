@@ -60,7 +60,7 @@
 ### 回数の上限を付ける経路（決定事項4・5）
 | 経路 | まとまりの名前 | キー | 上限 | 仕組み | 超えたとき |
 | --- | --- | --- | --- | --- | --- |
-| `GET /api/v1/auth/{google,apple}/start` | `auth_start` | IP | 60秒に30回（拠点ごと、おおよそ） | `RL_PUBLIC` | 303：`/login?error=login_failed`（T-01 の失敗と同じ） |
+| `GET /api/v1/auth/{google,apple}/start` | `auth_start` | IP | 60秒に30回（拠点ごと、おおよそ） | `RL_PUBLIC` | 303：`/login?error=login_failed&provider=...`（T-01・T-124 決めたこと6の失敗と同じ） |
 | `POST /api/v1/invite-links/lookup` | `invite_lookup` | IP | 同上 | `RL_PUBLIC` | 429 `rate_limited` |
 | `POST /api/v1/rings/lookup` | `ring_lookup` | IP | 同上 | `RL_PUBLIC` | 429 `rate_limited`（T-38。wrangler の設定は変えない） |
 | `POST /api/v1/link-invites/lookup` | `link_invite_lookup` | IP | 同上 | `RL_PUBLIC` | 429 `rate_limited`（T-37） |
@@ -223,7 +223,7 @@
 - [ ] 他人のIDでは取得できない：対象の経路ごとに、別の利用者が同じキーを送ると別の処理として実行され、1回目の人の応答は返らない。
 - [ ] 対象外の経路（表のとおり）では、ヘッダーを無視する。`POST /invite-links` の応答の招待トークンが `idempotency_keys` に入らない。
 - [ ] 上限：`RL_PUBLIC`・`RL_USER` が失敗を返すと429 `rate_limited`・`Retry-After: 60`。キーにまとまりの名前と IP（または利用者 ID）が入る。
-- [ ] 上限：`auth_start` の上限超えは `/login?error=login_failed` への303。コールバック・`complete`・`refresh`・`authorizations` には付かない。
+- [ ] 上限：`auth_start` の上限超えは `/login?error=login_failed&provider=...` への303（T-124）。コールバック・`complete`・`refresh`・`authorizations` には付かない。
 - [ ] 上限：`CF-Connecting-IP` がなければ（どの環境でも）上限をかけない。IPv6 は /64 にまとめる。バインディングがない・判定に失敗したときは、キーを出さずに記録を残して通す。
 - [ ] 上限：`ics-links` は直近5分で20本まで。21本めは429で、`Retry-After` が最も古い行が5分を過ぎるまでの秒数。同時に送っても20本を超えない。
 - [ ] キャッシュ：free-slots を5分以内に続けて開くと freeBusy を1回だけ呼ぶ。ここ暇を作った直後は候補が変わる。プリセットを変えると取り直す。

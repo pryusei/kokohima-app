@@ -30,6 +30,9 @@ function setup() {
     "/robots.txt": ["text/plain; charset=utf-8", "User-agent: *"],
     "/sitemap.xml": ["application/xml", "<?xml"],
     "/icon.svg": ["image/svg+xml", "<svg/>"],
+    // プライバシー ポリシーと利用規約の静的HTML（docs/specs/T-122-legal-static-pages.md）
+    "/privacy": ["text/html; charset=utf-8", "<!doctype html><article>プライバシー ポリシーの本文</article>"],
+    "/terms": ["text/html; charset=utf-8", "<!doctype html><article>利用規約の本文</article>"],
   };
   const assets = {
     fetch: async (input: RequestInfo) => {
@@ -100,8 +103,6 @@ describe("ソフト404をやめる（決めたこと3・4）", () => {
     "/invite",
     "/kokodou",
     "/ring",
-    "/privacy",
-    "/terms",
     "/welcome",
     "/notifications",
     "/settings",
@@ -121,6 +122,15 @@ describe("ソフト404をやめる（決めたこと3・4）", () => {
     expect(await res.text()).toContain("<div id=root>");
     expect(res.headers.get("Content-Security-Policy")).toBe(PAGE_CSP);
     expect(seen).toEqual([{ method: "GET", path: "/", search: "?x=1", conditional: false }]);
+  });
+
+  it.each(["/privacy", "/terms"])("%s は静的HTMLをそのまま返す（SPA の入口を取りに行かない。T-122）", async (path) => {
+    const { call, seen } = setup();
+    const res = await call(`${path}?x=1`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("の本文");
+    expect(res.headers.get("Content-Security-Policy")).toBe(PAGE_CSP);
+    expect(seen).toEqual([{ method: "GET", path, search: "?x=1", conditional: false }]);
   });
 
   it("静的なファイル（robots.txt・sitemap.xml・アイコン）はそのまま", async () => {

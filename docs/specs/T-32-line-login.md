@@ -44,8 +44,8 @@
 
 | メソッド | パス | 認証 | 入力（Zodスキーマ名） | 出力 | 主なエラー |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/auth/line/start` | なし | query：`authStartQuerySchema`（`returnTo`） | 302：LINE の認可画面へ（止めた環境では303 `/login?error=login_failed`） | なし |
-| GET | `/api/v1/auth/line/callback` | なし（state＋結びつけCookie） | query：`code`、`state`（または LINE の `error`） | 303：`/auth/complete#code=<完了コード>`（失敗時は `/login?error=login_failed`） | 画面へのリダイレクトのみ |
+| GET | `/api/v1/auth/line/start` | なし | query：`authStartQuerySchema`（`returnTo`、`retry`） | 302：LINE の認可画面へ（止めた環境では303 `/login?error=login_failed&provider=line&retry=1`。T-124 決めたこと6） | なし |
+| GET | `/api/v1/auth/line/callback` | なし（state＋結びつけCookie） | query：`code`、`state`（または LINE の `error`） | 303：`/auth/complete#code=<完了コード>`（失敗時は `/login?error=login_failed&provider=line&retry=1`） | 画面へのリダイレクトのみ |
 
 - 完了（`POST /api/v1/auth/complete`）・更新・ログアウト・`GET /me` は変えない。
 - ログインの開始の回数の上限（T-10 の `auth_start`、IP ごと）は Google・Apple と同じものを使う。
@@ -60,8 +60,8 @@
 
 ### 1. ログインの開始（`/start`）
 - T-01 の手順1〜4と同じ（`state`・`nonce`・`code_verifier`・`binding` を作り、ハッシュで保存し、結びつけ Cookie を `SameSite=Lax` で設定する。LINE は GET で戻るため）。
-- 認可画面：`https://access.line.me/oauth2/v2.1/authorize` に `response_type=code`、`client_id=<チャネル ID>`、`redirect_uri=<APP_ORIGIN>/api/v1/auth/line/callback`、`state`、`nonce`、`scope=openid`、`code_challenge=<S256>`、`code_challenge_method=S256`。
-- 止めた環境（チャネル ID かシークレットがない）では、何も書かず、結びつけ Cookie も発行せず、303 `/login?error=login_failed`。
+- 認可画面：`https://access.line.me/oauth2/v2.1/authorize` に `response_type=code`、`client_id=<チャネル ID>`、`redirect_uri=<APP_ORIGIN>/api/v1/auth/line/callback`、`state`、`nonce`、`scope=openid`、`code_challenge=<S256>`、`code_challenge_method=S256`。LINE 以外のアプリ内ブラウザからの開始と、失敗後の再試行（`retry=1`）では `disable_auto_login=true` も付ける（T-124 決めたこと5。LINE アプリへ切り替えず、同じブラウザの中で完結させる）。
+- 止めた環境（チャネル ID かシークレットがない）では、何も書かず、結びつけ Cookie も発行せず、303 `/login?error=login_failed&provider=line&retry=1`。
 
 ### 2. コールバック
 - T-01 の手順1・2（state の取り出し、プロバイダ違いの拒否、結びつけ Cookie の照合）は同じ。止めた環境では失敗にする（start のあとで止めたときも、完了コードを作らない）。

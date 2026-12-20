@@ -29,6 +29,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { FirstStepPage } from "./pages/FirstStepPage";
 import { WelcomePage } from "./pages/WelcomePage";
 import { AccountSettingsPage, PresetSettingsPage, SettingsPage } from "./pages/SettingsPage";
+import { dropStaleLegalHead } from "./legalHead";
 import { behindTab, navigate, useLocation, useNavigationScroll } from "./router";
 import { isAppShell } from "./native/shell";
 import { Button } from "./ui/Button";
@@ -127,6 +128,8 @@ function Routes() {
   const { pathname, search } = useLocation();
   const { status, retry } = useAuth();
   useNavigationScroll();
+  // 静的HTML（/privacy・/terms）由来の canonical・説明文を、ほかの経路に移ったら取り除く（docs/specs/T-122-legal-static-pages.md 決めたこと8）
+  useEffect(() => dropStaleLegalHead(pathname), [pathname]);
 
   if (pathname === "/auth/complete") return <AuthCompletePage />;
   // 招待リンクの受け口は未ログインでも描画する（振り分けると、フラグメントのトークンを失う）

@@ -3,6 +3,7 @@ import { isGachaId } from "@kokohima/shared/gacha";
 // 暇つぶしガチャの結果のページの振り分け（docs/specs/T-84-gacha.md「振る舞い 5.」、docs/specs/T-86-gacha-spin.md 決めたこと8、セキュリティの要件3・5）。
 // `/gacha/r/<id>` は、番号が `^[1-9][0-9]{0,4}$` に合い、items.json にある番号のときだけ静的アセットに渡す。
 // ほかは `/gacha` へ 302 で移す（SPA の index.html に落とさない。Location は固定で、要求の値を入れない）。Cookie は読まない・作らない
+// （来た元の Cookie は worker.ts が 200 の応答にだけ置く。docs/specs/T-125-signup-src-fix.md 決めたこと3）
 
 export const GACHA_RESULT_PREFIX = "/gacha/r/";
 

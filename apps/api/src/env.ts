@@ -74,6 +74,13 @@ export type Bindings = {
   WISH_SUGGEST_USER_DAILY_LIMIT?: string;
   WISH_SUGGEST_USER_DAILY_ATTEMPTS?: string;
   WISH_SUGGEST_GLOBAL_DAILY_LIMIT?: string;
+  /**
+   * 管理画面（docs/specs/T-118-admin-dashboard.md 決めたこと3）。Cloudflare Access のチームのドメイン（`<チーム名>.cloudflareaccess.com`）、
+   * Access のアプリの AUD タグ、見てよいメールアドレス（カンマ区切り）。どれも wrangler secret。1つでも欠けると管理画面は 404
+   */
+  ACCESS_TEAM_DOMAIN?: string;
+  ACCESS_AUD?: string;
+  ADMIN_EMAILS?: string;
   E2E_MODE?: string;
 };
 
@@ -96,6 +103,8 @@ export type AppEnv = {
 export type AppDeps = {
   fetch: typeof fetch;
   jwks: { google: JWTVerifyGetKey; apple: JWTVerifyGetKey };
+  /** Cloudflare Access の JWT の鍵の取り方（JWKS の URL から。T-118）。テストだけ手元の鍵に差し替える */
+  accessJwks: (certsUrl: string) => JWTVerifyGetKey;
   now: () => number;
   google: { endpoints: GoogleEndpoints };
   /** LINE ログインの各エンドポイント。E2E では偽の経路に向ける（docs/specs/T-32-line-login.md「E2E用の偽の LINE」） */

@@ -1,6 +1,6 @@
 import { withOpenExternalBrowser } from "../line/line";
 import { InAppBrowserNotice } from "../line/InAppBrowserNotice";
-import { LoginButtons } from "../auth/LoginButtons";
+import { LoginButtons, type LoginProvider } from "../auth/LoginButtons";
 import { isAppShell } from "../native/shell";
 import { LegalLinks } from "./LegalDocument";
 import { useDocumentTitle } from "../ui/documentTitle";
@@ -20,8 +20,16 @@ export function LoginPage({ search }: { search: string }) {
   useDocumentTitle("ログイン");
   const params = new URLSearchParams(search);
   const failed = params.get("error") === "login_failed";
+  // 失敗したプロバイダ（T-124 決めたこと6・7）。知らない値は無視する
+  const providerParam = params.get("provider");
+  const failedProvider: LoginProvider | undefined =
+    failed && (providerParam === "line" || providerParam === "google" || providerParam === "apple")
+      ? providerParam
+      : undefined;
   const withdrawn = params.get("withdrawn") === "1";
   const returnTo = params.get("returnTo") ?? "/";
+  // 来た元（紹介のページのログインのリンクに Worker が足したもの）を、ログインの開始に載せる（docs/specs/T-125-signup-src-fix.md 決めたこと5）
+  const src = params.get("src");
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-8 px-6 py-12">
@@ -43,6 +51,12 @@ export function LoginPage({ search }: { search: string }) {
         // 断りや失敗は赤やエラー色で驚かせない
         <p role="status" className="rounded-m bg-surface-sunken px-4 py-3">
           ログインできませんでした。もう一度お試しください。
+          {failedProvider === "line" && (
+            <>
+              <br />
+              LINEアプリに切り替わって戻れなかったのかもしれません。もう一度押すと、このブラウザの中で続けられる方法で試します。
+            </>
+          )}
         </p>
       )}
       {/* アプリ内ブラウザの帯（LINE は T-28、X・Instagram・TikTok・Facebook は T-82「4.」、YouTube は T-101） */}
@@ -51,7 +65,7 @@ export function LoginPage({ search }: { search: string }) {
         // iOS のアプリではまだログインできないので、ボタンの代わりの一文だけ。登録・ログインの説明は出さない（T-117 決めたこと6）
         <>
           <h2 className="sr-only">ログイン</h2>
-          <LoginButtons returnTo={returnTo} />
+          <LoginButtons returnTo={returnTo} retryProvider={failedProvider} src={src} />
         </>
       ) : (
         // 初めての人が「ログイン」で引き返さないよう、登録もここでできると先に言う（docs/specs/T-117-login-wording.md 決めたこと1・5）
@@ -63,7 +77,7 @@ export function LoginPage({ search }: { search: string }) {
             <p>{LOGIN_LEAD}</p>
             <p className="text-s text-ink-muted">{LOGIN_RETURNING}</p>
           </div>
-          <LoginButtons returnTo={returnTo} />
+          <LoginButtons returnTo={returnTo} retryProvider={failedProvider} src={src} />
           <p>{LOGIN_NEXT}</p>
         </section>
       )}

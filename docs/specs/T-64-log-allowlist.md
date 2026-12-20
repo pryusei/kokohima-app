@@ -121,6 +121,7 @@
 | `wish_suggest_call` | log | `outcome`（enum）、`reason`・`stopReason`（enum、null）、`status`（httpStatus、null）、`model`（label）、`inputTokens`・`outputTokens`・`cacheReadTokens`・`cacheWriteTokens`・`searches`（count、null）、`candidates`（count）、`dropped`（enumCounts、null）、`fallback`（enum。`none`・`used`。T-76）、`ms`（count） | 同上 |
 | `landing_count_failed`・`signup_count_failed` | log | `name`（errorName） | analytics/application/counts.ts（T-83） |
 | `funnel_count_failed` | log | `name`（errorName） | analytics/application/counts.ts（T-85） |
+| `admin_access_denied` | info | `reason`（enum：`no_config`・`no_token`・`invalid_token`・`not_allowed`） | admin/http/handler.ts（T-118） |
 | `report_delivered_after_withdrawal`・`contact_delivered_after_withdrawal` | warn | `id`（uuid） | contact/application/report.ts・deliver.ts |
 | `unhandled_error` | error | `requestId`（uuid）、`name`（errorName） | app.ts |
 | `calendar_connect_failed` | `reason` が `unexpected` なら error、ほかは log | `reason`（enum）、`name?`（errorName） | calendar/routes.ts、calendar/application/connections.ts |
@@ -225,3 +226,4 @@
 | 2026-12-02 | 定数のテストの `CRON_STEPS` の項を、手順書の2つの行から読んだ名前で確かめる形に書き直した | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 4.」） |
 | 2026-12-05 | 表に `notification_morning_digest` を足し、プッシュのログの `kind` に `morning_digest` を足した。`CRON_STEPS` に `queue_morning_digests`、`OUTBOX_TYPES` に `MorningDigestDue` を足した | T-105 実装PR（docs/specs/T-105-morning-digest.md） |
 | 2026-12-05 | 表に `meetup_reminders_queued` を足した。お知らせの種類に `meetup_reminder`、`CRON_STEPS` に `queue_meetup_reminders`、`OUTBOX_TYPES` に `MeetupReminderDue` を足した | T-110 実装PR（docs/specs/T-110-meetup-reminder.md） |
+| 2026-12-11 | 「4.」に `admin_access_denied` を足した | T-118 実装PR（docs/specs/T-118-admin-dashboard.md 決めたこと4） |

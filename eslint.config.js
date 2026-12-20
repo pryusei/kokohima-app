@@ -20,6 +20,8 @@ export default tseslint.config(
       "**/dist/**",
       // iOS のアプリ用の画面のビルドと、それを写した Xcode のプロジェクトの中（docs/specs/T-72-ios-app.md）
       "**/dist-app/**",
+      // プライバシー ポリシーと利用規約のプリレンダリングの入口のビルド（docs/specs/T-122-legal-static-pages.md）
+      "**/dist-ssr/**",
       "apps/ios/ios/**",
       "**/.wrangler/**",
       "**/worker-configuration.d.ts",

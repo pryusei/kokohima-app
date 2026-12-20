@@ -45,7 +45,7 @@
 
 | メソッド | パス | 認証 | 変更 |
 | --- | --- | --- | --- |
-| GET | `/api/v1/auth/apple/start` | なし | Apple を止めた環境では、Apple の認可の画面へは送らず、`/login?error=login_failed` への303（T-01 の失敗と同じ。`oauth_transactions` も書かない） |
+| GET | `/api/v1/auth/apple/start` | なし | Apple を止めた環境では、Apple の認可の画面へは送らず、`/login?error=login_failed&provider=apple` への303（T-01・T-124 決めたこと6の失敗と同じ。`oauth_transactions` も書かない） |
 | POST | `/api/v1/auth/apple/callback` | なし | Apple を止めた環境では404（何も読まず、何も書かない） |
 
 - `/api/` で始まらない要求は、静的アセット（画面）として返す（下の「振り分け」）。
@@ -177,7 +177,7 @@
    - Cloudflare の DNS に、カスタムドメインの記録が Workers によって作られている（作られていなければ、仕様を見直す）。
    - `https://kokohima-api-prod.<サブドメイン>.workers.dev` が開かない。
    - `GET /api/v1/health` に共通のヘッダーと `default-src 'none'` の CSP が付く。画面の応答に画面用の CSP が付く。
-   - `GET /api/v1/auth/apple/start` が `/login?error=login_failed` への303で、新しい結びつけ Cookie が付かない（消す `Set-Cookie` だけ）。`POST /api/v1/auth/apple/callback` が404。
+   - `GET /api/v1/auth/apple/start` が `/login?error=login_failed&provider=apple` への303で、結びつけ Cookie が付かない（消しもしない。T-124）。`POST /api/v1/auth/apple/callback` が404。
    - `POST /` と `POST /__e2e__/login` が405。
    - `curl -I https://kokohima.app//example.com/index.html` などの `//` で始まるパスが、ほかのサイトへのリダイレクト（`Location` が `//example.com/...` や `https://example.com/...`）にならない（画面の `index.html` か、`kokohima.app` の中への応答）。
    - `wrangler secret list --env prod` に Apple の秘密と `E2E_MODE` がなく、vars にも `E2E_MODE` がない。
@@ -198,7 +198,7 @@
 - [x] 他人のIDでは取得・更新できない：対象外（新しい経路・データの取得を足さない。既存の経路のテストはそのまま通る）。
 - [x] 振り分け：`/api/` は Hono のアプリ、それ以外の `GET`・`HEAD` は `ASSETS`（偽物）、`POST`・`OPTIONS` などは405と `Allow`（`POST /__e2e__/login` も405）。`ASSETS` がないときは今までどおり Hono のアプリ。`/api`・`/apix`・`//api/v1/me`・`/%61pi/v1/me`・`/API/v1/me` は画面の側に回る。`/api/` の下で Hono が404を返したとき、`index.html` に置き換わらない。
 - [x] ヘッダー：画面の側の応答（HTML・SVG・304）に画面用の CSP と共通のヘッダー。偽の `ASSETS` が弱い CSP や `Cache-Control` を付けて返しても、コードの値で上書きされる（偽物はヘッダーを変えられない応答を返し、作り直しを確かめる）。API の応答に共通のヘッダーと `default-src 'none'` の CSP。API の経路が付けたヘッダー（T-08 の画像の CSP・`Cache-Control`）は上書きしない。`/sw.js` と HTML は `Cache-Control: no-cache`（偽の `ASSETS` が `Cache-Control: public, max-age=...` を返しても）。HEAD と405の応答にも共通のヘッダー。identity の callback が付けた `Referrer-Policy` を上書きしない。E2E のエントリ（`createWorker` を共有）の API の応答にもヘッダーが付く。
-- [x] Apple を止める：`APPLE_LOGIN_ENABLED` が `"0"`・未設定・ほかの値なら、`start` は `/login?error=login_failed` への303で、`oauth_transactions` を書かず、新しい結びつけ Cookie を発行しない（`loginFailed` と同じく、消す `Set-Cookie` だけが出る）。`callback` は本文を読まずに problem+json の404。回数の上限（`auth_start`）は Apple を止めても先に効く（既存の rateLimit のテストが通る）。application の `startLogin`・`handleCallback` も Apple なら失敗を返す。`"1"` なら今までどおり（既存のテストが通る）。
+- [x] Apple を止める：`APPLE_LOGIN_ENABLED` が `"0"`・未設定・ほかの値なら、`start` は `/login?error=login_failed&provider=apple` への303で、`oauth_transactions` を書かず、結びつけ Cookie を発行も削除もしない（T-124）。`callback` は本文を読まずに problem+json の404。回数の上限（`auth_start`）は Apple を止めても先に効く（既存の rateLimit のテストが通る）。application の `startLogin`・`handleCallback` も Apple なら失敗を返す。`"1"` なら今までどおり（既存のテストが通る）。
 - [x] Web：`VITE_APPLE_LOGIN_ENABLED` がないとき、ログインの画面と招待の画面に「Appleでログイン」が出ない。`"1"` なら出る。
 ### CI の検査（実装PRで足す）
 - [x] ビルドと設定：`build:prod` のあと、`apps/web/dist/index.html` があり、インラインの script・style・E2E 用の名前・`Appleでログイン`・`_headers`・`_redirects` がない。wrangler の設定の項目（上の「ビルドとデプロイのコマンド」の一覧）が仕様のとおり。

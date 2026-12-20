@@ -238,6 +238,8 @@ export const LOG_EVENTS = {
   signup_count_failed: { level: "log", fields: { name: errorName() } },
   // 登録までの間の数（docs/specs/T-85-signup-funnel.md）
   funnel_count_failed: { level: "log", fields: { name: errorName() } },
+  // 管理画面に入れなかった（docs/specs/T-118-admin-dashboard.md 決めたこと4）。メールアドレス・トークンは出さない
+  admin_access_denied: { level: "info", fields: { reason: oneOf(["no_config", "no_token", "invalid_token", "not_allowed"] as const) } },
   // contact
   report_delivered_after_withdrawal: { level: "warn", fields: { id: uuid() } },
   contact_delivered_after_withdrawal: { level: "warn", fields: { id: uuid() } },

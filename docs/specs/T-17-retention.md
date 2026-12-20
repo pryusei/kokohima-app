@@ -81,7 +81,7 @@
 | プッシュの購読 | ログアウト・失効のとき、送れなかったとき、セッションが失効・期限切れになったら15分ごとの掃除で（残す最初のセッションの分も）、退会のとき | T-07、この仕様書、T-16 |
 | ログインの記録（`oauth_transactions`・`login_codes`。T-92 の来た元 `signup_src` も同じ行） | 期限切れ | T-01・T-92 |
 | 登録の来た元・初めて友達ができた時刻（`users.signup_src`・`users.first_friend_at`） | 退会のとき（すぐ消す） | T-92 |
-| 登録の来た元の Cookie（`__Host-kh_src`。ブラウザに置く） | 置いてから1時間（`RETENTION.signupSrcCookieHours`）。登録・ログインが終わったら消す | T-92 |
+| 登録の来た元の Cookie（`__Host-kh_src`。ブラウザに置く） | 置いてから7日（`RETENTION.signupSrcCookieDays`）。登録・ログインが終わったら消す | T-92・T-125 |
 | 冪等キー | 24時間 | T-10 |
 | 埋まりのキャッシュ（KV） | 5分 | T-10 |
 | リンクのプレビューの結果 | 参照がなく、取得から30日（取得中のまま1時間） | T-08 |
@@ -297,3 +297,4 @@
 | 2026-12-02 | 輪の行に、輪の中の解除の記録（`ring_unfriended_pairs`。輪と一緒に CASCADE で消える）を足した | T-89 実装PR（docs/specs/T-89-ring-rejoin-session.md） |
 | 2026-12-05 | 登録の来た元・初めて友達ができた時刻（退会のとき）と、来た元の Cookie（1時間）の行を足した | T-92 実装PR（docs/specs/T-92-signup-src-first-friend.md） |
 | 2026-12-05 | お知らせの日ごとの数の行に、朝のまとめを積んだ印（`channel = 'morning_digest'`）と送り終えた印（`channel = 'morning_digest_sent'`）が入ることを書いた（期間は変えない） | T-105 実装PR（docs/specs/T-105-morning-digest.md） |
+| 2026-12-13 | 来た元の Cookie を1時間から7日にした（`RETENTION.signupSrcCookieDays`） | T-125 実装PR（docs/specs/T-125-signup-src-fix.md 決めたこと2） |
