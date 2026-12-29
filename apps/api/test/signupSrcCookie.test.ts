@@ -59,11 +59,24 @@ describe("紹介のページで来た元の Cookie を置く", () => {
     expect(srcCookie(res)).toBe("__Host-kh_src=instagram; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
   });
 
-  it("未指定・知らない値には置かない（Referer は使わない）", async () => {
+  it("未指定・知らない値で、Referer も決めた種類でなければ置かない", async () => {
     const call = setup();
-    for (const path of ["/", "/?src=evil", "/?src=", "/?src=Instagram"]) {
-      expect(srcCookie(await call(path, { Referer: "https://www.instagram.com/" })), path).toBeNull();
+    for (const path of ["/", "/?src=evil", "/?src="]) {
+      expect(srcCookie(await call(path)), path).toBeNull();
+      expect(srcCookie(await call(path, { Referer: "https://www.google.com/" })), path).toBeNull();
     }
+  });
+
+  it("?src= がなくても Referer が決めた種類なら、その種類の Cookie を置いてログインリンクにも載せる（T-127 決めたこと2）", async () => {
+    const call = setup();
+    const res = await call("/", { Referer: "https://t.co/abc" });
+    expect(srcCookie(res)).toBe("__Host-kh_src=x; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
+    expect((await hrefs(res))[0]).toBe("/login?from=lp_header&src=x");
+    // ?src= があれば Referer より優先する（営業リプライの x_reply）
+    expect(srcCookie(await call("/?src=x_reply", { Referer: "https://t.co/abc" }))).toMatch(/^__Host-kh_src=x_reply;/);
+    // 大文字・utm_source も読む（決めたこと3）
+    expect(srcCookie(await call("/?src=Instagram"))).toMatch(/^__Host-kh_src=instagram;/);
+    expect(srcCookie(await call("/?utm_source=x_reply"))).toMatch(/^__Host-kh_src=x_reply;/);
   });
 
   it("すでに来た元の Cookie があれば上書きしない（ファーストタッチ）", async () => {
@@ -209,7 +222,7 @@ describe("暇つぶしガチャで来た元の Cookie を置く（T-125）", () 
     const call = setup();
     expect(srcCookie(await call("/gacha"))).toBeNull();
     expect(srcCookie(await call("/gacha?src=evil"))).toBeNull();
-    expect(srcCookie(await call("/gacha?src=NeoApp"))).toBeNull();
+    expect(srcCookie(await call("/gacha?src=NeoApp"))).toMatch(/^__Host-kh_src=neoapp;/);
     expect(srcCookie(await call("/gacha?src=x", { Cookie: "__Host-kh_src=tiktok" }))).toBeNull();
     expect(srcCookie(await call("/gacha?src=x", { Cookie: "__Host-kh_rt=token" }))).toBeNull();
     expect(srcCookie(await call("/gacha?src=x", {}, "HEAD"))).toBeNull();

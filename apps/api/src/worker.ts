@@ -4,6 +4,7 @@ import { loginFrom } from "./analytics/domain/loginFunnel";
 import {
   loginHrefWithSignupSrc,
   signupSrcFromCookieHeader,
+  signupSrcFromReferer,
   signupSrcFromUrl,
   signupSrcSetCookie,
   type SignupSrc,
@@ -102,14 +103,21 @@ async function fetchHome(
   return res;
 }
 
-/** 引き継ぐ来た元：決めた種類の来た元の Cookie があればその値（ファーストタッチ）、なければ決めた種類の `?src=`。どちらもなければ null */
+/**
+ * 引き継ぐ来た元：決めた種類の来た元の Cookie があればその値（ファーストタッチ）、なければ決めた種類の `?src=`、
+ * それもなければ Referer のホストから決めた種類（T-127 決めたこと2）。どれもなければ null
+ */
 function signupSrcToCarry(request: Request): SignupSrc | null {
-  return signupSrcFromCookieHeader(request.headers.get("Cookie")) ?? signupSrcFromUrl(new URL(request.url));
+  return (
+    signupSrcFromCookieHeader(request.headers.get("Cookie")) ??
+    signupSrcFromUrl(new URL(request.url)) ??
+    signupSrcFromReferer(request.headers.get("Referer"))
+  );
 }
 
-/** 来た元の Cookie を新しく置くか（決めた種類の `?src=` があり、決めた種類の来た元の Cookie がまだない） */
+/** 来た元の Cookie を新しく置くか（置く来た元があり、決めた種類の来た元の Cookie がまだない） */
 function needsSignupSrcCookie(request: Request): boolean {
-  return signupSrcFromCookieHeader(request.headers.get("Cookie")) === null && signupSrcFromUrl(new URL(request.url)) !== null;
+  return signupSrcFromCookieHeader(request.headers.get("Cookie")) === null && signupSrcToCarry(request) !== null;
 }
 
 /** 条件付きの見出し（If-None-Match・If-Modified-Since）を外した要求。アセットが 304 を返さず、いつも本文を返すように */
@@ -120,9 +128,9 @@ function unconditional(request: Request): Request {
   return new Request(request, { headers });
 }
 
-/** 来た元の Cookie を置く（決めた種類の `?src=` があり、決めた種類の Cookie がまだないときだけ。上書きしない） */
+/** 来た元の Cookie を置く（置く来た元があり、決めた種類の Cookie がまだないときだけ。上書きしない） */
 function setSignupSrcCookie(request: Request, res: Response): void {
-  const src = needsSignupSrcCookie(request) ? signupSrcFromUrl(new URL(request.url)) : null;
+  const src = needsSignupSrcCookie(request) ? signupSrcToCarry(request) : null;
   if (src) res.headers.append("Set-Cookie", signupSrcSetCookie(src));
 }
 

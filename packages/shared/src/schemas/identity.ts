@@ -2,8 +2,8 @@ import * as z from "zod";
 
 // 認証（identity）のリクエストとレスポンス。docs/specs/T-01-auth.md の「API」に対応する
 
-/** ログインの開始に載せる来た元の形（小文字の英字と数字、32文字まで。docs/specs/T-125-signup-src-fix.md 決めたこと5）。画面とサーバーで共有する */
-export const SIGNUP_SRC_PARAM_PATTERN = /^[a-z0-9]{1,32}$/;
+/** ログインの開始に載せる来た元の形（小文字の英字・数字・`_`、32文字まで。`x_reply` のため `_` を許す。docs/specs/T-127-signup-src-referrer.md 決めたこと1）。画面とサーバーで共有する */
+export const SIGNUP_SRC_PARAM_PATTERN = /^[a-z0-9_]{1,32}$/;
 
 export const authStartQuerySchema = z.object({
   // 形の検証はサーバーの sanitizeReturnTo で行い、満たさなければ "/" に置き換える
