@@ -1,10 +1,10 @@
 # 手順書：外に貼るリンクの `?src=`（登録の来た元）
 
-外に貼るリンクに `?src=<値>` を付けると、そこから来て登録した人の `users.signup_src` に値が入る（仕様は docs/specs/T-92-signup-src-first-friend.md と docs/specs/T-125-signup-src-fix.md）。付いていないリンクから来て、先に記録した来た元もリンクの Cookie（招待・グループ・誘いのリンク）もない人は `unknown`（NULL）になり、あとから分ける方法はない。貼り替えは人の作業。
+外に貼るリンクに `?src=<値>` を付けると、そこから来て登録した人の `users.signup_src` に値が入る（仕様は docs/specs/T-92-signup-src-first-friend.md、T-125、T-127）。付いていないリンクから来た人は、来たサイトの種類（X・Instagram など決めた種類だけ）が分かる場合に限りその種類が入る（T-127。Referer が届かない・検索・その他のサイトのときは入らない）。営業リプライかどうかは `?src=x_reply` を付けたときだけ分かる。貼り替えは人の作業。
 
 ## 決まり
 - 貼るのは紹介のページ（`https://kokohima.app/`）か暇つぶしガチャ（`https://kokohima.app/gacha`）の URL。どちらでも、`?src=` の値が来た元の Cookie（7日）に入る。
-- 値は下の表の小文字のものだけ。大文字（`NeoApp`）・表にない値・空は記録されない（NULL）。
+- 値は下の表のものだけ。大文字は小文字に直して記録される（T-127）。表にない値・空は記録されない（NULL）。`utm_source=<値>` でも同じ値として記録される。
 - 先に来た元が残る（ファーストタッチ）。7日のうちに別の `?src=` のリンクから来ても、最初の値のまま。
 - 招待リンク・グループのリンク・誘いのリンクには `?src=` を付けない（先に記録した来た元・ログインの画面の有効な `src` がなく、リンクの Cookie がある人は `friend`。それもなければ未分類。T-125 決めたこと4・6）。
 - 表にない場所に貼るときは、近い値を使う。掲載サイトで名前の値がないものは `listing`。名前で分けたい場所が増えたら、仕様書PR → 実装PRで値を足してから、この表に行を足す。
@@ -14,6 +14,7 @@
 | 貼る場所 | URL |
 | --- | --- |
 | X（プロフィールのリンク・固定ポスト・各ポスト） | `https://kokohima.app/?src=x` |
+| X（営業リプライ） | `https://kokohima.app/?src=x_reply` |
 | Instagram（プロフィールのリンク・ストーリーズのリンク） | `https://kokohima.app/?src=instagram` |
 | TikTok（プロフィールのリンク） | `https://kokohima.app/?src=tiktok` |
 | YouTube（概要欄・固定コメント・チャンネルのリンク） | `https://kokohima.app/?src=youtube` |
