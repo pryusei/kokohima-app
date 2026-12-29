@@ -1040,13 +1040,13 @@ describe("登録の来た元と初めて友達ができた日時の本文（T-92
     await screen.findByRole("heading", { name: "プライバシー ポリシー", level: 1 });
     const two = clause("2. 預かる情報").textContent ?? "";
     expect(two).toContain(
-      "登録したときの来た元（紹介のページ・暇つぶしガチャ・ログインの画面のリンクに付いた、決めた種類の名前だけ。例：instagram。リンクに付いた来た元がなく、招待リンク・グループのリンク・誘いのリンクから登録したときは friend。どちらもなければ記録しません）と、初めて友達ができた日時。",
+      "登録したときの来た元（紹介のページ・暇つぶしガチャ・ログインの画面のリンクに付いた、決めた種類の名前だけ。例：instagram。リンクに付いていないときは、来たサイトの種類を決めた種類の名前だけに直して記録することがあります。来たサイトのアドレスやドメインは記録しません。どちらもなく、招待リンク・グループのリンク・誘いのリンクから登録したときは friend。どれもなければ記録しません）と、初めて友達ができた日時。",
     );
     expect(two).toContain("これらの数には、誰が開いたか・誰が登録したかが分かる情報は入れません。");
     expect(clause("3. 使う目的").textContent).toContain("登録した人が友達とつながれているかを数で知り");
     expect(clause("8. 保存する期間").textContent).toContain("登録したときの来た元と初めて友達ができた日時");
     expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
-      `紹介のページ・暇つぶしガチャ・ログインの画面のリンクから来たとき、どこから来たか（決めた種類の名前だけ）を、ログインをはさんで登録まで引き継ぐための Cookie（${RETENTION.signupSrcCookieDays}日。登録・ログインが終わったら消します）`,
+      `紹介のページ・暇つぶしガチャ・ログインの画面のリンクから来たとき、または決めた種類のサイトから来たとき、どこから来たか（決めた種類の名前だけ。来たサイトのアドレスやドメインは入れません）を、ログインをはさんで登録まで引き継ぐための Cookie（${RETENTION.signupSrcCookieDays}日。登録・ログインが終わったら消します）`,
     );
     expect(RETENTION.signupSrcCookieDays).toBe(7);
     expect(clause("10. Cookie と、端末に置くもの").textContent).toContain(
