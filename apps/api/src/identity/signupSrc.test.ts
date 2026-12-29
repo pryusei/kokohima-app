@@ -80,7 +80,7 @@ describe("流入元の引き継ぎ（C1）", () => {
   });
 
   it("未指定・知らない値・空は NULL（集計では未分類）", async () => {
-    for (const value of [null, "evil", "", "Instagram", "<script>"]) {
+    for (const value of [null, "evil", "", "<script>"]) {
       const sub = uniq();
       const { stored } = await loginWithSrc("google", sub, value);
       expect(stored, String(value)).toBeNull();

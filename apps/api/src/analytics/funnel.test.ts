@@ -126,16 +126,13 @@ describe("ログインの開始（auth_start）", () => {
     expect(await rows()).toEqual([]);
   });
 
-  it("数える前に page_views:<IP> の上限で抑える。超えても返事は今までどおり認可画面へ", async () => {
+  it("page_views:<IP> の上限を超えていても認証開始は数える（T-127 決めたこと4）", async () => {
     h.limiter.allow = (_name, key) => !key.startsWith("page_views:");
     const { res } = await start("google", { "CF-Connecting-IP": "203.0.113.5" });
     expect(res.status).toBe(302);
     await h.settle();
-    expect(h.limiter.calls).toEqual([
-      { limiter: "RL_PUBLIC", key: "auth_start:ip4:203.0.113.5" },
-      { limiter: "RL_PUBLIC", key: "page_views:ip4:203.0.113.5" },
-    ]);
-    expect(await rows()).toEqual([]);
+    expect(h.limiter.calls).toEqual([{ limiter: "RL_PUBLIC", key: "auth_start:ip4:203.0.113.5" }]);
+    expect(await rows()).toEqual([row("auth_start", "google", "")]);
   });
 
   it("ボット・User-Agent のない要求は数えない", async () => {

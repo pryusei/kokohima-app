@@ -165,6 +165,7 @@ describe("来た元の関数", () => {
       "tiktok",
       "instagram",
       "x",
+      "x_reply",
       "line",
       "facebook",
       "threads",
