@@ -10,6 +10,8 @@ export const SRC_SOURCES = [
   "tiktok",
   "instagram",
   "x",
+  // X の営業リプライ専用（T-127 決めたこと1。プロフィール・ポストの x と分ける）
+  "x_reply",
   "line",
   "facebook",
   "threads",
