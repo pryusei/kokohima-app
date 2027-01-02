@@ -103,8 +103,9 @@ describe("最初の一歩の画面（/start）", () => {
     start();
     renderApp();
     expect(await screen.findByRole("heading", { name: "ゆうさん、ようこそ", level: 1 })).toBeVisible();
-    // 招待送信を最優先の次の一歩にする文言（docs/specs/T-123-invite-zero-friend.md 決めたこと3）
-    expect(screen.getByText("まず1人だけ。ここ暇を1つ出して、その時間入りの文で友達に送ろう。どちらも、あとでできます。")).toBeVisible();
+    // 招待送信を最優先の次の一歩にする文言（docs/specs/T-123-invite-zero-friend.md 決めたこと3・docs/specs/T-129-start-invite-sheet.md 決めたこと2）
+    expect(screen.getByText("まず1人だけ。ここ暇を1つ選ぶと、その時間入りの文で友達に送れます。どちらも、あとでできます。")).toBeVisible();
+    expect(screen.queryByText("まず1人だけ。ここ暇を1つ出して、その時間入りの文で友達に送ろう。どちらも、あとでできます。")).toBeNull();
     expect(screen.queryByText("まず2つだけ。どちらも、あとでできます。")).toBeNull();
     expect(await screen.findByRole("heading", { name: "今日のここ暇を1つ出す" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "よく遊ぶ友達に送る" })).toBeVisible();
@@ -139,6 +140,61 @@ describe("最初の一歩の画面（/start）", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "招待リンクを作る" })).toBeNull());
     expect(window.location.pathname).toBe("/start");
+  });
+
+  // ここ暇を出せたら、その時間入りの送るシートを1回だけ自動で開く（docs/specs/T-129-start-invite-sheet.md 決めたこと1）
+  const availabilities: Route = (req) =>
+    req.init.method === "POST"
+      ? created()
+      : json({
+          items: [
+            {
+              id: "44444444-4444-4444-8444-444444444444",
+              startsAt: "2026-10-10T10:00:00.000Z",
+              endsAt: "2026-10-10T14:00:00.000Z",
+              label: "night",
+              source: "manual",
+              date: null,
+            },
+          ],
+          nextCursor: null,
+        })();
+
+  it("チップでここ暇を出せたら、招待リンクのシートが開き、送る文に出した時間が入る", async () => {
+    const { calls } = start({ "/api/v1/availabilities": availabilities });
+    renderApp();
+    const section = (await screen.findByRole("heading", { name: "今日のここ暇を1つ出す" })).closest("section") as HTMLElement;
+    await waitFor(() => expect(within(section).getByRole("button", { name: /^夜/ })).toBeEnabled());
+    expect(screen.queryByRole("dialog", { name: "招待リンクを作る" })).toBeNull();
+    await userEvent.click(within(section).getByRole("button", { name: /^夜/ }));
+    const sheet = await screen.findByRole("dialog", { name: "招待リンクを作る" });
+    expect(await within(sheet).findByText(/今日19:00〜23:00、ひま。/)).toBeVisible();
+    expect(calls.filter((c) => c.url === "/api/v1/invite-links" && c.init.method === "POST")).toHaveLength(1);
+  });
+
+  it("ここ暇の作成に失敗したときは、シートを開かない", async () => {
+    start({ "/api/v1/availabilities": (req) => (req.init.method === "POST" ? json({ type: "about:blank", title: "x", status: 500 }, 500)() : empty()) });
+    renderApp();
+    const section = (await screen.findByRole("heading", { name: "今日のここ暇を1つ出す" })).closest("section") as HTMLElement;
+    await waitFor(() => expect(within(section).getByRole("button", { name: /^夜/ })).toBeEnabled());
+    await userEvent.click(within(section).getByRole("button", { name: /^夜/ }));
+    await waitFor(() => expect(within(section).getByRole("button", { name: /^夜/ })).toBeEnabled());
+    expect(screen.queryByRole("dialog", { name: "招待リンクを作る" })).toBeNull();
+  });
+
+  it("自動で開いたシートを閉じたら開き直さない。「友達にリンクを送る（LINEなど）」で開き直せる", async () => {
+    start({ "/api/v1/availabilities": availabilities });
+    renderApp();
+    const section = (await screen.findByRole("heading", { name: "今日のここ暇を1つ出す" })).closest("section") as HTMLElement;
+    await waitFor(() => expect(within(section).getByRole("button", { name: /^夜/ })).toBeEnabled());
+    await userEvent.click(within(section).getByRole("button", { name: /^夜/ }));
+    await screen.findByRole("dialog", { name: "招待リンクを作る" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "招待リンクを作る" })).toBeNull());
+    expect(screen.getByText("出しました")).toBeVisible();
+    expect(window.location.pathname).toBe("/start");
+    await userEvent.click(screen.getByRole("button", { name: "友達にリンクを送る（LINEなど）" }));
+    expect(await screen.findByRole("dialog", { name: "招待リンクを作る" })).toBeVisible();
   });
 
   it("何もしないで「「みんな」へ」を押すと、友達0人の「みんな」に移る（履歴は置き換える）", async () => {

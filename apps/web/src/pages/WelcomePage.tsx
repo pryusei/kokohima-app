@@ -34,7 +34,8 @@ export function firstStepDay(presets: Presets, now: number) {
   return { date, label: "今日", ended };
 }
 
-export function OneAvailability() {
+/** onCreated は、ここ暇を出せたときに1回呼ぶ（`/start` が送るシートを開く。docs/specs/T-129-start-invite-sheet.md 決めたこと1） */
+export function OneAvailability({ onCreated }: { onCreated?: () => void } = {}) {
   const queryClient = useQueryClient();
   const presets = useQuery(presetsQuery());
   // 画面を開いた時刻で、今日か明日か・終わったプリセットを決める
@@ -46,7 +47,10 @@ export function OneAvailability() {
       return apiSend("POST", path, body, myAvailabilitySchema, { idempotencyKey: idempotency.keyFor(signatureOf(path, body)) });
     },
     onSettled: (_data, error) => idempotency.settle(error),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.availability.all() }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.availability.all() });
+      onCreated?.();
+    },
   });
   // 出せたボタンは別の部品に替わる（押したボタンが外れる）ので、フォーカスを出せたボタンへ移す（docs/specs/T-47-a11y.md「5.」の表）
   const doneButton = useRef<HTMLButtonElement>(null);
