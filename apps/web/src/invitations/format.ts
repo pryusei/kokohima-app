@@ -29,7 +29,7 @@ export function meetupWhen(range: Range, today: string) {
 
 /**
  * 誘いのカードと詳細に大きく出す時間と、小さく添える時間（docs/specs/T-46-countered-card-focus-ring.md）。
- * 「この時間なら」が返った送信の誘いは、「決める」で決まる代わりの時間を大きく出し、元の時間を「最初の時間 15:00〜17:00」と添える。
+ * 別の時間（CounterProposal）が返った送信の誘いは、「決める」で決まる代わりの時間を大きく出し、元の時間を「最初の時間 15:00〜17:00」と添える。
  * 元の時間が代わりの時間と別の日なら、日付も添える。それ以外は誘いの時間だけ
  */
 export function inviteTimes(
@@ -42,7 +42,7 @@ export function inviteTimes(
   return { when: formatRange(proposal), original: `最初の時間 ${original}` };
 }
 
-/** 「この時間なら」を決めるボタンの文言。「13:00〜で決める」 */
+/** 別の時間（CounterProposal）を決めるボタンの文言。「13:00〜で決める」 */
 export const decideLabel = (proposal: Range) => `${formatTime(proposal.startsAt)}〜で決める`;
 
 /** 閲覧者から見た状態の文言 */
@@ -53,7 +53,7 @@ export function statusText(invite: Pick<DirectInvite, "status" | "direction" | "
       return sent ? "返事待ち" : "届いています";
     case "counter_proposed":
       // 送信者のバッジは短い語だけ。代わりの時間はカードと詳細の本文に大きく出す（inviteTimes。T-46）
-      return sent ? "この時間なら" : "この時間ならと返しました";
+      return sent ? "別の時間が届いています" : "別の時間を返しました";
     case "confirmed":
       return "決まった";
     case "declined":
@@ -68,7 +68,7 @@ export function statusText(invite: Pick<DirectInvite, "status" | "direction" | "
 }
 
 /**
- * 状態のバッジの色（docs/specs/T-11-design.md「共通の部品」）。成立だけ meet、返事待ちは枠だけ、「この時間なら」は lamp。
+ * 状態のバッジの色（docs/specs/T-11-design.md「共通の部品」）。成立だけ meet、返事待ちは枠だけ、別の時間（counter_proposed）は lamp。
  * 断り・期限切れ・見送り・やっぱり難しいはどれも同じ quiet（互いに色で区別しない。自動で断った誘いも同じ）
  */
 export function statusTone(status: DirectInvite["status"]): Tone {

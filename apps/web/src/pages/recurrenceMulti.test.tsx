@@ -285,7 +285,7 @@ describe("週の帯の「毎週この時間にする」", () => {
     expect(await cell("10/14（水） 夜")).toHaveAccessibleName(/ ここ暇 19:00〜23:00。押すと取り消す$/);
   });
 
-  it("「時間を細かく決めて入れる」の一文と、取り消しの一文には出さない", async () => {
+  it("「時間を決めてここ暇にする」（T-67「9.」）の一文と、取り消しの一文には出さない", async () => {
     server();
     renderApp();
     await userEvent.click(await cell("10/14（水） 夜"));
@@ -293,9 +293,9 @@ describe("週の帯の「毎週この時間にする」", () => {
     await userEvent.click(band.getByRole("button", { name: "取り消す" }));
     expect(await screen.findByText("元に戻しました")).toBeVisible();
     expect(screen.queryByRole("button", { name: "毎週この時間にする" })).toBeNull();
-    await userEvent.click(await screen.findByRole("button", { name: /^時間を細かく決めて入れる/ }));
-    const sheet = screen.getByRole("dialog", { name: "時間を決めて入れる" });
-    await userEvent.click(within(sheet).getByRole("button", { name: "入れる" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^時間を決めてここ暇にする/ }));
+    const sheet = screen.getByRole("dialog", { name: "時間を決めてここ暇にする" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "ここ暇にする" }));
     expect(await screen.findByText(/を入れました$/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "毎週この時間にする" })).toBeNull();
   });

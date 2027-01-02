@@ -13,7 +13,7 @@ const SHOWN = [
   { name: "けんた", slot: "土 昼 11:00〜15:00" },
 ] as const;
 
-const REPLIES = ["行く", "この時間なら", "今回は難しい"] as const;
+const REPLIES = ["行く", "別の時間なら", "今回は難しい"] as const;
 
 function Scene({ title, children }: { title: string; children: ReactNode }) {
   return (

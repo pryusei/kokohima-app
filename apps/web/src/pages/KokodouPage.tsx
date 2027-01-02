@@ -18,6 +18,7 @@ import { formatRange, KIND_LABELS, linkLabel } from "../invitations/format";
 import { withOpenExternalBrowser } from "../line/line";
 import { InAppBrowserNotice } from "../line/InAppBrowserNotice";
 import { navigate, useLocation } from "../router";
+import { AboutLink } from "./InvitePage";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { Button, SendButton } from "../ui/Button";
@@ -34,7 +35,7 @@ type Reply = "accept" | "decline" | "counter";
 const REPLIES: { value: Reply; label: string }[] = [
   { value: "accept", label: "行く" },
   { value: "decline", label: "今回は難しい" },
-  { value: "counter", label: "この時間なら" },
+  { value: "counter", label: "別の時間なら" },
 ];
 const isReply = (v: string | null): v is Reply => v === "accept" || v === "decline" || v === "counter";
 
@@ -92,6 +93,8 @@ function BeforeLogin({ token }: { token: string | null }) {
           )}
           <p className="text-ink-muted">返事をするにはログインしてください</p>
           <LoginButtons returnTo={`/kokodou?reply=${reply}`} />
+          {/* 紹介のページを新しいタブで開く（docs/specs/T-67-first-time-copy.md「10.」。トークンは誘いのリンクの Cookie にある） */}
+          <AboutLink />
         </div>
       )}
     </>

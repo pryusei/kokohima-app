@@ -99,7 +99,7 @@ export function BlockedUsersPage() {
       <Note>ブロックをやめても友達には戻りません。つながるときは招待リンクを送り直してください。</Note>
       {list.isPending && <Loading variant="list" />}
       {list.isError && <LoadError retry={() => void list.refetch()} />}
-      {list.isSuccess && items.length === 0 && <EmptyState title="ブロックした人はいません" />}
+      {list.isSuccess && items.length === 0 && <EmptyState title="ブロックした人はいません" icon={null} />}
       {exits.rows.length > 0 && (
         <ul aria-label="ブロックした人" className="kh-fade rounded-l bg-surface px-4 shadow-card">
           {exits.rows.map((row) => (

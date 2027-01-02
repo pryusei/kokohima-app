@@ -337,7 +337,7 @@ describe("通知の設定", () => {
       },
     });
     renderApp();
-    const meetups = await screen.findByRole("switch", { name: "予定" });
+    const meetups = await screen.findByRole("switch", { name: /^予定/ });
     const group = screen.getByRole("group", { name: "ロック画面に出す中身" });
     const detailed = within(group).getByRole("radio", { name: "名前と日時を出す" });
     await waitFor(() => expect(within(group).getByRole("radio", { name: "出さない" })).toBeChecked());

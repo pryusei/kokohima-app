@@ -4,7 +4,7 @@ import { broadcastStatusTone, statusTone } from "../invitations/format";
 // 状態のバッジの色（docs/specs/T-11-design.md「共通の部品」）
 
 describe("statusTone", () => {
-  it("成立は meet、返事待ちは pending、この時間なら は lamp", () => {
+  it("成立は meet、返事待ちは pending、別の時間（counter_proposed）は lamp", () => {
     expect(statusTone("confirmed")).toBe("meet");
     expect(statusTone("pending")).toBe("pending");
     expect(statusTone("counter_proposed")).toBe("lamp");

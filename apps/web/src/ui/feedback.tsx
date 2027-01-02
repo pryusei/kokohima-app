@@ -7,11 +7,14 @@ import { useOnline } from "./online";
 // どれも赤や警告の印を使わず、surface-sunken の静かな帯で出す
 
 /** 空の状態。出るときに下から8pxのフェードで入る（docs/specs/T-56-motion.md「M-19」。止まった形が最終形） */
-/** icon：その画面の意味が分かる絵（お知らせなら鐘。docs/specs/T-62-ui-polish.md「U-11」）。なければ今までの印 */
+/**
+ * icon：その画面の意味が分かる絵（お知らせなら鐘、ほかは下のタブと同じ絵。docs/specs/T-62-ui-polish.md「U-11」、T-67「12.」）。
+ * 渡さなければ今までの印、null なら絵を出さず文だけ
+ */
 export function EmptyState({ title, description, action, icon }: { title: string; description?: string; action?: ReactNode; icon?: ReactNode }) {
   return (
     <div className="flex animate-kh-rise flex-col items-center gap-3 px-6 py-10 text-center">
-      {icon ? (
+      {icon === null ? null : icon ? (
         <span aria-hidden="true" className="text-ink-disabled">
           {icon}
         </span>

@@ -19,7 +19,7 @@
 | 種類 | 読むもの |
 | --- | --- |
 | `invite_received`・`invite_declined` | その誘いの開始 |
-| `invite_countered`・`invite_skipped` | その誘いの「この時間なら」の代わりの時間の開始 |
+| `invite_countered`・`invite_skipped` | その誘いの「別の時間なら」の代わりの時間の開始（T-67） |
 | `broadcast_received`・`broadcast_decided` | その募集の開始 |
 | `meetup_confirmed`・`meetup_cancelled`・`meetup_left`・`meetup_reminder`（T-110） | その予定の開始 |
 | ほか（`friend_added`・`availability_cancelled`・`calendar_reauth`・`new_login`） | `null` |

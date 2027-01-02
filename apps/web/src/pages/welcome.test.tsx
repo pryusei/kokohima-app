@@ -183,6 +183,18 @@ describe("友達になった直後の1画面（/welcome）", () => {
     expect(screen.queryByText(/カレンダー/)).toBeNull();
   });
 
+  // 「どちらも」が何かを読んだあとに出す（docs/specs/T-67-first-time-copy.md「7.」）
+  it("「どちらも、あとで設定からできます。」は2つの節のあと、画面の一番下（T-67「7.」）", async () => {
+    welcome();
+    renderApp();
+    const first = (await screen.findByRole("heading", { name: "今日のここ暇を1つ出す" })).closest("section") as HTMLElement;
+    const second = screen.getByRole("heading", { name: "お知らせを受け取る" }).closest("section") as HTMLElement;
+    const note = screen.getByText("どちらも、あとで設定からできます。");
+    expect(first.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(second.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(note.parentElement?.lastElementChild).toBe(note);
+  });
+
   it("チップを押すと、今日のそのプリセットでここ暇を1つ作り（Idempotency-Key つき）、「出しました」と出して押せなくする", async () => {
     const { calls } = welcome({ "/api/v1/availabilities": created("2026-10-10") });
     renderApp();

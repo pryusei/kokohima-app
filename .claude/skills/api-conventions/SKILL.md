@@ -9,7 +9,7 @@ description: APIの全体共通ルール（パス、メソッド、ID、日時�
   - 例：`/availabilities`、`/recurrence-rules`、`/direct-invites`、`/broadcasts`、`/meetups`、`/friends`、`/invite-links`、`/me`
 - 取得は `GET`、作成は `POST`、部分更新は `PATCH`、削除は `DELETE`
 - 状態遷移は `PATCH` で status を書き換えず、動詞のサブリソースへの `POST` にする
-  - 例：`POST /direct-invites/{id}/responses`（行く／今回は難しい／この時間なら）、`POST /broadcasts/{id}/decide`、`POST /meetups/{id}/cancel`
+  - 例：`POST /direct-invites/{id}/responses`（行く／今回は難しい／別の時間なら）、`POST /broadcasts/{id}/decide`、`POST /meetups/{id}/cancel`
 - JSONのプロパティはcamelCase。列挙値は小文字のsnake_case（例：`"pending"`、`"counter_proposed"`）
 
 ## ID

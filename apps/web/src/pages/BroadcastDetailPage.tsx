@@ -159,6 +159,10 @@ export function BroadcastDetailPage({ broadcastId }: { broadcastId: string }) {
                 )}
               </span>
             )}
+            {/* 応じた本人にだけ、次に何が起きるかを書く。ほかの応答者の有無や決まりそうかは出さない（docs/specs/T-67-first-time-copy.md「8.」） */}
+            {b?.direction === "received" && b.status === "open" && b.respondedByMe && (
+              <span className="text-s text-ink-muted">決まったら、お知らせが届きます</span>
+            )}
           </div>
           {b?.direction === "received" && owner && !b.owner.withdrawn && !acting && (
             <MoreButton ref={moreRef} name={owner} onClick={openActions} />

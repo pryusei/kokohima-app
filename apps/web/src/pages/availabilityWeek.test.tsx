@@ -76,9 +76,9 @@ describe("週の帯の形", () => {
     const table = await screen.findByRole("table", { name: /ここ暇の週の帯/ });
     expect(within(table).getAllByRole("columnheader")).toHaveLength(8);
     expect(within(table).getAllByRole("rowheader").map((h) => h.textContent)).toEqual([
-      "昼11:0011:00〜15:00",
-      "夕方16:0016:00〜19:00",
-      "夜19:0019:00〜23:00",
+      "昼11:00〜15:0011:00〜15:00",
+      "夕方16:00〜19:0016:00〜19:00",
+      "夜19:00〜23:0019:00〜23:00",
     ]);
     expect(screen.getByRole("heading", { name: "自分のここ暇 10/10〜10/16" })).toBeVisible();
     const night = await cell("10/10（土） 夜");
@@ -395,20 +395,20 @@ describe("押すとすぐ変わる（楽観的更新）と「取り消す」", (
 });
 
 describe("1行のリンク", () => {
-  it("「時間を細かく決めて入れる」：日付・開始・終了で作る（終了が開始以前なら翌日）。作ったら閉じて「取り消す」を出す", async () => {
+  it("「時間を決めてここ暇にする」：日付・開始・終了で作る（終了が開始以前なら翌日）。作ったら閉じて「取り消す」を出す", async () => {
     const custom = { ...manual, id: NEW_ID, label: null, startsAt: "2026-10-10T13:00:00.000Z", endsAt: "2026-10-10T17:00:00.000Z" };
     const { calls } = tab({
       "/api/v1/availabilities": ({ init }) => (init.method === "POST" ? json(custom, 201)() : empty()),
       [`/api/v1/availabilities/${NEW_ID}`]: () => new Response(null, { status: 204 }),
     });
     renderApp();
-    await userEvent.click(await screen.findByRole("button", { name: /^時間を細かく決めて入れる/ }));
-    const sheet = screen.getByRole("dialog", { name: "時間を決めて入れる" });
+    await userEvent.click(await screen.findByRole("button", { name: /^時間を決めてここ暇にする/ }));
+    const sheet = screen.getByRole("dialog", { name: "時間を決めてここ暇にする" });
     await userEvent.clear(within(sheet).getByLabelText("開始"));
     await userEvent.type(within(sheet).getByLabelText("開始"), "22:00");
     await userEvent.clear(within(sheet).getByLabelText("終了"));
     await userEvent.type(within(sheet).getByLabelText("終了"), "02:00");
-    await userEvent.click(within(sheet).getByRole("button", { name: "入れる" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "ここ暇にする" }));
     await waitFor(() => expect(sent(calls, "POST", "/api/v1/availabilities")).toHaveLength(1));
     expect(JSON.parse(String(sent(calls, "POST", "/api/v1/availabilities")[0]?.init.body))).toEqual({
       startsAt: "2026-10-10T13:00:00.000Z",
@@ -420,7 +420,7 @@ describe("1行のリンク", () => {
     expect(await screen.findByText("元に戻しました")).toBeVisible();
   });
 
-  it("「時間を細かく決めて入れる」は「入れています…」、「✓ 入れました」を見せてから、出る動きでシートを閉じる（T-56 M-03）", async () => {
+  it("「時間を決めてここ暇にする」は「ここ暇にしています…」、「✓ ここ暇にしました」を見せてから、出る動きでシートを閉じる（T-56 M-03）", async () => {
     vi.stubGlobal(
       "matchMedia",
       vi.fn((q: string) => ({ matches: false, media: q, addEventListener: () => {}, removeEventListener: () => {} })),
@@ -432,40 +432,40 @@ describe("1行のリンク", () => {
         init.method === "POST" ? new Promise<Response>((resolve) => (respond = resolve)) : empty(),
     });
     renderApp();
-    await userEvent.click(await screen.findByRole("button", { name: /^時間を細かく決めて入れる/ }));
-    const sheet = screen.getByRole("dialog", { name: "時間を決めて入れる" });
-    await userEvent.click(within(sheet).getByRole("button", { name: "入れる" }));
-    expect(await within(sheet).findByRole("button", { name: "入れています…" })).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(await screen.findByRole("button", { name: /^時間を決めてここ暇にする/ }));
+    const sheet = screen.getByRole("dialog", { name: "時間を決めてここ暇にする" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "ここ暇にする" }));
+    expect(await within(sheet).findByRole("button", { name: "ここ暇にしています…" })).toHaveAttribute("aria-disabled", "true");
     respond(new Response(JSON.stringify(custom), { status: 201, headers: { "Content-Type": "application/json" } }));
-    expect(await within(sheet).findByRole("button", { name: "入れました" })).toHaveTextContent("✓入れました");
+    expect(await within(sheet).findByRole("button", { name: "ここ暇にしました" })).toHaveTextContent("✓ここ暇にしました");
     await waitFor(() => expect(screen.getByTestId("sheet-scrim")).toHaveAttribute("data-exiting"));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "時間を決めて入れる" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "時間を決めてここ暇にする" })).toBeNull());
     expect(await undoOf(/を入れました$/)).toBeVisible();
   });
 
-  it("「時間を細かく決めて入れる」の日付は今日から14日（週の帯と同じ範囲）。その先の日付では入れられない（T-98）", async () => {
+  it("「時間を決めてここ暇にする」の日付は今日から14日（週の帯と同じ範囲）。その先の日付では入れられない（T-98）", async () => {
     const { calls } = tab();
     renderApp();
-    await userEvent.click(await screen.findByRole("button", { name: /^時間を細かく決めて入れる/ }));
-    const sheet = screen.getByRole("dialog", { name: "時間を決めて入れる" });
+    await userEvent.click(await screen.findByRole("button", { name: /^時間を決めてここ暇にする/ }));
+    const sheet = screen.getByRole("dialog", { name: "時間を決めてここ暇にする" });
     const date = within(sheet).getByLabelText("日付");
     // 今日は 2026-10-10（土）。14日めは 10/23（金）
     expect(date).toHaveAttribute("min", "2026-10-10");
     expect(date).toHaveAttribute("max", "2026-10-23");
     expect(within(sheet).getByText(/10\/23（金）まで（今日から14日）入れられます。/)).toBeVisible();
     fireEvent.change(date, { target: { value: "2026-10-24" } });
-    expect(within(sheet).getByRole("button", { name: "入れる" })).toBeDisabled();
+    expect(within(sheet).getByRole("button", { name: "ここ暇にする" })).toBeDisabled();
     fireEvent.change(date, { target: { value: "2026-10-23" } });
-    expect(within(sheet).getByRole("button", { name: "入れる" })).toBeEnabled();
+    expect(within(sheet).getByRole("button", { name: "ここ暇にする" })).toBeEnabled();
     expect(sent(calls, "POST", "/api/v1/availabilities")).toHaveLength(0);
   });
 
-  it("「時間を細かく決めて入れる」で作れなければ、シートに静かな文言", async () => {
+  it("「時間を決めてここ暇にする」で作れなければ、シートに静かな文言", async () => {
     tab({ "/api/v1/availabilities": ({ init }) => (init.method === "POST" ? json({}, 400)() : empty()) });
     renderApp();
-    await userEvent.click(await screen.findByRole("button", { name: /^時間を細かく決めて入れる/ }));
-    const sheet = screen.getByRole("dialog", { name: "時間を決めて入れる" });
-    await userEvent.click(within(sheet).getByRole("button", { name: "入れる" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^時間を決めてここ暇にする/ }));
+    const sheet = screen.getByRole("dialog", { name: "時間を決めてここ暇にする" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "ここ暇にする" }));
     const message = await within(sheet).findByText(/過去・14日より先/);
     expect(message.className).not.toMatch(/red|rose/);
   });
@@ -504,6 +504,65 @@ describe("1行のリンク", () => {
   });
 });
 
+// 初めての人が止まるところ（docs/specs/T-67-first-time-copy.md「2.」「9.」）
+describe("初めての人の案内と行の時刻（T-67）", () => {
+  const HINT = "空いている枠を押すと、見せている友達に『誘っていいよ』と出ます";
+  const rule = { id: RULE_ID, weekday: 5, start: "11:00", end: "15:00", label: "day", timezone: "Asia/Tokyo", exceptions: [], createdAt: "2026-10-01T00:00:00.000Z" };
+
+  it("ここ暇が1つもない（枠もくり返しもない）ときだけ、週の帯の上に案内を出す。1つ出したら消える", async () => {
+    let answer: (r: Response) => void = () => {};
+    tab({
+      "/api/v1/availabilities": ({ init }) =>
+        init.method === "POST" ? new Promise<Response>((resolve) => (answer = resolve)) : empty(),
+    });
+    renderApp();
+    const hint = await screen.findByText(HINT);
+    expect(hint).toHaveClass("text-s", "text-ink-muted");
+    // 週の帯より上
+    const table = screen.getByRole("table", { name: /ここ暇の週の帯/ });
+    expect(hint.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(await cell("10/10（土） 夜"));
+    await waitFor(() => expect(screen.queryByText(HINT)).toBeNull());
+    answer(json(createdNight, 201)());
+    expect(await screen.findByText("10/10（土） 夜をここ暇にしました")).toBeVisible();
+  });
+
+  it("枠が1つあれば出さない", async () => {
+    tab({ "/api/v1/availabilities": json({ items: [manual], nextCursor: null }) });
+    renderApp();
+    await waitFor(() => expect(cellNow("10/10（土） 夜")).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+
+  it("くり返しが1つあれば、14日の中の枠がなくても出さない", async () => {
+    tab({ "/api/v1/availabilities": empty, "/api/v1/recurrence-rules": json({ items: [rule], nextCursor: null }) });
+    renderApp();
+    await waitFor(() => expect(screen.getByRole("button", { name: /^くり返し/ })).toHaveTextContent("1つ"));
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+
+  it("行の名前の下に、開始と終了の2行（それぞれ折り返さない）", async () => {
+    tab();
+    renderApp();
+    const table = await screen.findByRole("table", { name: /ここ暇の週の帯/ });
+    const day = within(table).getAllByRole("rowheader")[0] as HTMLElement;
+    const lines = Array.from(day.querySelectorAll('[aria-hidden="true"]'));
+    expect(lines.map((s) => s.textContent)).toEqual(["11:00", "〜15:00"]);
+    for (const line of lines) expect(line).toHaveClass("block", "whitespace-nowrap", "tabular-nums");
+    expect(day).toHaveClass("text-xs", "text-ink-muted");
+  });
+
+  it("1行のリンクとシートの見出しは「時間を決めてここ暇にする」、ボタンは「ここ暇にする」", async () => {
+    tab();
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: /^時間を決めてここ暇にする/ }));
+    const sheet = screen.getByRole("dialog", { name: "時間を決めてここ暇にする" });
+    expect(within(sheet).getByText("時間を決めてここ暇にする")).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "ここ暇にする" })).toBeVisible();
+    expect(screen.queryByText(/時間を細かく決めて入れる/)).toBeNull();
+  });
+});
+
 // 学生の時間帯（docs/specs/T-41-student-presets.md「振る舞い 3.」）
 describe("時間帯の名前（T-41）", () => {
   const student = json({
@@ -518,13 +577,13 @@ describe("時間帯の名前（T-41）", () => {
     const table = await screen.findByRole("table", { name: /ここ暇の週の帯/ });
     await waitFor(() =>
       expect(within(table).getAllByRole("rowheader").map((h) => h.textContent)).toEqual([
-        "昼休み12:0012:00〜13:00",
-        "4限のあと16:1516:15〜19:00",
-        "バイトのあと21:0021:00〜23:30",
+        "昼休み12:00〜13:0012:00〜13:00",
+        "4限のあと16:15〜19:0016:15〜19:00",
+        "バイトのあと21:00〜23:3021:00〜23:30",
       ]),
     );
-    // 見出しの幅は今のまま（w-10）。長い名前は小さくして折り返す
-    expect(within(table).getAllByRole("columnheader")[0]?.className).toMatch(/\bw-10\b/);
+    // 見出しの幅は T-67 の w-12 のまま（終了の時刻が入る幅。docs/specs/T-67-first-time-copy.md「2.」）。長い名前は小さくして折り返す
+    expect(within(table).getAllByRole("columnheader")[0]?.className).toMatch(/\bw-12\b/);
     expect(within(table).getAllByRole("rowheader")[2]?.firstElementChild?.className).toMatch(/\btext-xs\b/);
     expect(within(table).getAllByRole("button")).toHaveLength(21);
     expect(await cell("10/14（水） 4限のあと")).toHaveAccessibleName("10/14（水） 4限のあと 16:15〜19:00。押すとここ暇にする");

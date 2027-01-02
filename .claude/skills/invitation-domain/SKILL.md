@@ -17,8 +17,8 @@ description: 誘い（DirectInvite）と募集（Broadcast）の用語・状態�
 | 募集 | Broadcast | 複数人への「暇な人いる？」 |
 | リンクで誘う／誘いのリンク | LinkInvite | まだ友達でない1人への「ここどう？」。1人だけが使えるリンクで送る（docs/specs/T-37-invite-from-invitation.md） |
 | （返事） | LinkInviteClaim | リンクを使い切って、送り手と友達になり、返事つきの誘い（DirectInvite）を作ること |
-| 行く／今回は難しい／この時間なら | Accept / Decline / CounterProposal | 返答は3種のみ |
-| 決める／見送る（この時間なら） | Decide（accept）/ Skip | 「この時間なら」への送信者の決定（docs/specs/T-04-direct-invite.md） |
+| 行く／今回は難しい／別の時間なら | Accept / Decline / CounterProposal | 返答は3種のみ。別の時間の状態（counter_proposed）は、送った側に「別の時間が届いています」、返した側に「別の時間を返しました」（docs/specs/T-67-first-time-copy.md） |
+| 決める／見送る（別の時間なら） | Decide（accept）/ Skip | 「別の時間なら」で返ってきた時間への送信者の決定（docs/specs/T-04-direct-invite.md） |
 | 決める | Decide | 募集の締め |
 | 応じる／応じるのをやめる | Respond / Withdraw | 募集の宛先の人の操作。断る操作はない |
 | 締め切り（「決めるなら 12/6（日） 16:00 まで」「募集は … まで」） | expiresAt（募集の） | 募集の期限。閲覧者から見て open のときだけ、募集の詳細とカードに出す（docs/specs/T-108-broadcast-deadline.md） |
