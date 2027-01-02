@@ -58,6 +58,8 @@ async function withinPageViewsLimit(request: Request, deps: CountDeps): Promise<
  * ボット（T-83 決めたこと7と同じ判定）は数えない。足すのは ctx.waitUntil で返事のあと（決めたこと4）。失敗は funnel_count_failed。
  * 同じ IP の数え過ぎを `page_views:<IP>` の上限で抑えるのはログイン画面の表示だけ。認証開始・コールバック結果は
  * ページ閲覧の上限に巻き込まれて落ちないよう抑えない（T-127 決めたこと4。認証開始には別の上限がある）。
+ * 招待の段（docs/specs/T-128-invite-funnel.md）も同じ表に足す。受け口の画面の表示（invite_view）は画面の表示と同じく上限で抑え、
+ * 招待のリンクを作った（invite_created）は作る経路の上限があるので抑えない。
  * User-Agent は種類を決めるのにだけ使い、残さない
  */
 export function countFunnelStep(
@@ -72,7 +74,7 @@ export function countFunnelStep(
   const browser = funnelBrowser(userAgent);
   ctx.waitUntil(
     (async () => {
-      if (row.step === "login_view" && !(await withinPageViewsLimit(request, deps))) return;
+      if ((row.step === "login_view" || row.step === "invite_view") && !(await withinPageViewsLimit(request, deps))) return;
       await addFunnelStep(deps.db, { day, browser, ...row });
     })().catch((e: unknown) => {
       logEvent("funnel_count_failed", { name: errorName(e) });

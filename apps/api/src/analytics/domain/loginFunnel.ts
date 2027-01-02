@@ -5,7 +5,25 @@ import { inAppBrowserOf } from "@kokohima/shared";
 
 /** 数える段（決めたこと1） */
 export const FUNNEL_STEPS = ["login_view", "auth_start", "callback_ok", "callback_fail"] as const;
-export type FunnelStep = (typeof FUNNEL_STEPS)[number];
+/** 招待の段（docs/specs/T-128-invite-funnel.md 決めたこと1）。同じ表に足す */
+export const INVITE_STEPS = ["invite_created", "invite_view"] as const;
+export type FunnelStep = (typeof FUNNEL_STEPS)[number] | (typeof INVITE_STEPS)[number];
+
+/** 招待のリンクの種類（T-128 決めたこと1）。招待リンク・グループのリンク・誘いのリンク */
+export const INVITE_KINDS = ["friend", "group", "kokodou"] as const;
+export type InviteKind = (typeof INVITE_KINDS)[number];
+
+/** リンクの受け口の画面のパスと種類（T-128 決めたこと1。前の /ring はグループ） */
+const INVITE_VIEW_PATHS: Readonly<Record<string, InviteKind>> = {
+  "/invite": "friend",
+  "/group": "group",
+  "/ring": "group",
+  "/kokodou": "kokodou",
+};
+
+/** リンクの受け口の画面なら、その種類。ほかのパスは null（数えない） */
+export const inviteViewKind = (pathname: string): InviteKind | null =>
+  Object.hasOwn(INVITE_VIEW_PATHS, pathname) ? (INVITE_VIEW_PATHS[pathname] as InviteKind) : null;
 
 /** ログインの画面へのリンクの `?from=`（決めたこと2）。ほかは other */
 export const LOGIN_FROMS = ["lp_header", "lp_hero", "lp_end"] as const;
@@ -27,7 +45,8 @@ export type FunnelRow =
   | { step: "login_view"; provider: ""; detail: LoginFrom }
   | { step: "auth_start"; provider: FunnelProvider; detail: "" }
   | { step: "callback_ok"; provider: FunnelProvider; detail: CallbackOkDetail }
-  | { step: "callback_fail"; provider: FunnelProvider; detail: string };
+  | { step: "callback_fail"; provider: FunnelProvider; detail: string }
+  | { step: "invite_created" | "invite_view"; provider: ""; detail: InviteKind };
 
 /** `?from=` の1つめの値が決めた3つのどれかならそれ、ほか（付いていない・知らない値）は other */
 export function loginFrom(url: URL): LoginFrom {

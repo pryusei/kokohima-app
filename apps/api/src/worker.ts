@@ -1,6 +1,6 @@
 import { isSpaPath } from "@kokohima/shared";
 import { countFunnelStep, countPageView, type CountDeps } from "./analytics/application/counts";
-import { loginFrom } from "./analytics/domain/loginFunnel";
+import { inviteViewKind, loginFrom } from "./analytics/domain/loginFunnel";
 import {
   loginHrefWithSignupSrc,
   signupSrcFromCookieHeader,
@@ -218,6 +218,18 @@ function countLoginView(res: Response, request: Request, count: CountDeps, ctx: 
 }
 
 /**
+ * リンクの受け口（/invite・/group・/ring・/kokodou）を GET の 200 で返したときだけ、invite_view を種類ごとに1つ増やす
+ * （docs/specs/T-128-invite-funnel.md「振る舞い 1.」）。リンクの鍵（#のあと）は届かないので、どのリンクか・ログイン済みかは見ない
+ */
+function countInviteView(res: Response, request: Request, pathname: string, count: CountDeps, ctx: ExecutionContext): Response {
+  const kind = inviteViewKind(pathname);
+  if (kind && request.method === "GET" && res.status === 200) {
+    countFunnelStep({ step: "invite_view", provider: "", detail: kind }, request, count, ctx);
+  }
+  return res;
+}
+
+/**
  * 要求の振り分け（docs/specs/T-12-release.md「振り分け」）。`/api/` は API、それ以外は画面の静的アセット（ASSETS があるとき）。
  * ASSETS がない環境（ローカル・E2E・単体テスト）は、今までどおりすべて API のアプリが受ける。どの応答にもセキュリティのヘッダーを付ける。
  * `/` だけは、ログインの Cookie の有無で紹介のページと SPA に分ける（docs/specs/T-44-landing.md「1.」）。deps は数えるときの時計と回数の上限（T-83）
@@ -263,7 +275,10 @@ export async function routeRequest(
   }
   // SPA の経路は index.html。ほかは静的なファイルか、なければ 404 のページ（ソフト404にしない。docs/specs/T-87-seo-basics.md 決めたこと3）
   // リンクの受け口（/invite・/group・/ring・/kokodou）は、貼ったときのカード（OGP）を足す（docs/specs/T-94-invite-share-preview.md 決めたこと1）
-  if (isSpaPath(pathname)) return withPageHeaders(pathname, withSharePreview(pathname, await env.ASSETS.fetch(spaRequest(request))));
+  if (isSpaPath(pathname)) {
+    const page = withPageHeaders(pathname, withSharePreview(pathname, await env.ASSETS.fetch(spaRequest(request))));
+    return countInviteView(page, request, pathname, count, ctx);
+  }
   if (pathname === NOT_FOUND_PAGE_PATH) return withPageHeaders(pathname, await notFound(request, env.ASSETS));
   const res = await env.ASSETS.fetch(request);
   if (res.status === 404) return withPageHeaders(pathname, await notFound(request, env.ASSETS));

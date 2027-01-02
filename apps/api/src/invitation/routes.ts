@@ -12,6 +12,7 @@ import {
 import { Hono, type Context } from "hono";
 import * as z from "zod";
 import type { AppEnv } from "../env";
+import { countStep } from "../analytics/http/countStep";
 import { problem, problemFrom } from "../http/problem";
 import { idempotent } from "../http/idempotency";
 import { validationFailed } from "../http/validation";
@@ -195,6 +196,8 @@ export function invitationRoutes() {
     if (result.kind === "rate_limited") return rateLimited(c, result.retryAfterSeconds);
     // 応答にトークンが入るので保存させない。1件を取る経路がないので Location は付けない
     c.header("Cache-Control", "no-store");
+    // 誘いのリンクを作れた数（docs/specs/T-128-invite-funnel.md「振る舞い 2.」）
+    countStep(c, { step: "invite_created", provider: "", detail: "kokodou" });
     return c.json(result.link, 201);
   });
 

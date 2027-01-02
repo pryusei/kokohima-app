@@ -1,5 +1,6 @@
 // 管理画面の読み取り（docs/specs/T-118-admin-dashboard.md「データ」）。読むだけ（SELECT）で、書き込み・削除はしない。
-// 読む表：users・friendships と、日ごとの数の3つの表（landing_daily_counts・login_funnel_daily_counts・signup_daily_counts）
+// 読む表：users・friendships と、日ごとの数の3つの表（landing_daily_counts・login_funnel_daily_counts・signup_daily_counts）。
+// login_funnel_daily_counts は T-85 の4つの段だけ読む（招待の段は読まない。docs/specs/T-128-invite-funnel.md 決めたこと4）
 import type { DashboardRows, DayCount, FunnelRow, HostRow, LandingRow, RecentUser, SignupCountRow, SourceRow, SrcRow, UserTotals } from "../domain/summary";
 
 /** 利用者の行の日本時間の日付（created_at はミリ秒） */
@@ -41,7 +42,8 @@ export async function readDashboardRows(
     db
       .prepare(
         `SELECT day, step, provider, detail, browser, SUM(count) AS count FROM login_funnel_daily_counts
-         WHERE day BETWEEN ?1 AND ?2 GROUP BY day, step, provider, detail, browser`,
+         WHERE day BETWEEN ?1 AND ?2 AND step IN ('login_view', 'auth_start', 'callback_ok', 'callback_fail')
+         GROUP BY day, step, provider, detail, browser`,
       )
       .bind(q.from, q.to),
     db

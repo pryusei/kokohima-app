@@ -106,6 +106,9 @@ async function seed() {
   funnel("2026-12-11", "callback_ok", "google", "existing", "normal", 1);
   funnel("2026-12-10", "callback_fail", "line", "binding_mismatch", "line", 2);
   funnel("2026-12-11", "callback_fail", "google", "state_mismatch", "normal", 1);
+  // 招待の段（T-128）は管理画面では読まない（ログインの方法の表・日ごとの数に入らない。T-128 決めたこと4）
+  funnel("2026-12-10", "invite_view", "", "friend", "line", 40);
+  funnel("2026-12-10", "invite_created", "", "group", "normal", 9);
   stmts.push(env.DB.prepare("INSERT INTO signup_daily_counts (day, route, signups) VALUES (?, ?, ?)").bind("2026-12-11", "other", 1));
   stmts.push(env.DB.prepare("INSERT INTO signup_daily_counts (day, route, signups) VALUES (?, ?, ?)").bind("2026-12-08", "handoff", 1));
   await env.DB.batch(stmts);
