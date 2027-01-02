@@ -8,9 +8,9 @@ import {
 } from "@kokohima/shared";
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "../env";
-import { countFunnelStep, type CountDeps } from "../analytics/application/counts";
+import { countStep } from "../analytics/http/countStep";
 import { signupRoute } from "../analytics/domain/landingSource";
-import { callbackOkDetail, type FunnelRow } from "../analytics/domain/loginFunnel";
+import { callbackOkDetail } from "../analytics/domain/loginFunnel";
 import { SIGNUP_SRC_COOKIE, signupSrcAtStart } from "../analytics/domain/signupSrc";
 import { deleteCookie, getCookie } from "hono/cookie";
 import { clearLinkCookies, hasLinkCookie } from "../http/inviteCookie";
@@ -67,25 +67,6 @@ const authStartLimit = rateLimit({
     return loginFailed(c, provider, parsed.success ? parsed.data.returnTo : undefined);
   },
 });
-
-/**
- * 登録までの間の段を、返事のあとで1つ数える（docs/specs/T-85-signup-funnel.md「振る舞い 2.」「3.」）。
- * 返事の形は変えない。ExecutionContext がない呼び出し（単体テストの一部）では数えない
- */
-function countStep(c: Context<AppEnv>, row: FunnelRow) {
-  let executionCtx: Pick<ExecutionContext, "waitUntil">;
-  try {
-    executionCtx = c.executionCtx;
-  } catch {
-    return;
-  }
-  const deps: CountDeps = {
-    db: c.env.DB,
-    now: c.var.deps.now,
-    rateLimit: (key) => c.var.deps.rateLimit(c.env, "RL_PUBLIC", key),
-  };
-  countFunnelStep(row, c.req.raw, deps, executionCtx);
-}
 
 export function identityRoutes() {
   const app = new Hono<AppEnv>();

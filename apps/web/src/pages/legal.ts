@@ -18,10 +18,10 @@ export const EFFECTIVE_DATE_LINE = "制定日：2026年11月23日";
 /**
  * 改定日の行。「改定日（効力が生じる日）：YYYY年M月D日」の1つの文字列（行は1つだけ。2回めからは日付を書き換える）。
  * 改定していなければ null。入れたら、制定日と同じく deploy:prod で本物の日付かを検査する。
- * 今の値は T-125（登録の来た元：ガチャ・招待リンクの入口、Cookie を7日に。docs/specs/T-125-signup-src-fix.md 決めたこと7）の改定。
+ * 今の値は T-128（招待のリンクを作った・開いた回数を日ごとの数で残す。docs/specs/T-128-invite-funnel.md 決めたこと5）の改定。
  * 本格稼働までは予告なし（T-19 決めたこと17）。
  */
-export const REVISION_DATE_LINE: string | null = "改定日（効力が生じる日）：2026年12月13日";
+export const REVISION_DATE_LINE: string | null = "改定日（効力が生じる日）：2027年1月2日";
 
 /**
  * 予告の行。予告の間（公表日から改定日まで）だけ入れ、ほかのときは null（決めたこと14）。

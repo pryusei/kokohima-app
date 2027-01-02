@@ -14,6 +14,7 @@ import {
 import { Hono, type Context } from "hono";
 import * as z from "zod";
 import type { AppEnv } from "../env";
+import { countStep } from "../analytics/http/countStep";
 import { optionalActiveViewerId, requireActiveSession, requireAuth, requireSameOrigin } from "../identity/middleware";
 import {
   clearInviteCookie,
@@ -57,6 +58,8 @@ export function socialRoutes() {
       return res;
     }
     c.header("Cache-Control", "no-store");
+    // 招待のリンクを作れた数（docs/specs/T-128-invite-funnel.md「振る舞い 2.」）
+    countStep(c, { step: "invite_created", provider: "", detail: "friend" });
     return c.json(result.link, 201);
   });
 
@@ -131,6 +134,7 @@ export function socialRoutes() {
       return res;
     }
     c.header("Cache-Control", "no-store");
+    countStep(c, { step: "invite_created", provider: "", detail: "group" });
     return c.json(result.ring, 201);
   });
 
@@ -227,6 +231,7 @@ export function socialRoutes() {
       return res;
     }
     c.header("Cache-Control", "no-store");
+    countStep(c, { step: "invite_created", provider: "", detail: "group" });
     return c.json(result.link, 201);
   });
 

@@ -32,7 +32,7 @@
 ```sql
 CREATE TABLE login_funnel_daily_counts (
   day TEXT NOT NULL,       -- 日本時間の日付 'YYYY-MM-DD'
-  step TEXT NOT NULL,      -- 'login_view' | 'auth_start' | 'callback_ok' | 'callback_fail'
+  step TEXT NOT NULL,      -- 'login_view' | 'auth_start' | 'callback_ok' | 'callback_fail'（T-128 で 'invite_created' | 'invite_view' を足した。適用済みの 0027 のコメントは4つのまま）
   provider TEXT NOT NULL,  -- login_view は ''。ほかは 'google' | 'line' | 'apple'
   detail TEXT NOT NULL,    -- login_view は from（決めたこと2）。callback_ok は 'new'（利用者を作った）か 'existing'。callback_fail は失敗の理由（LOGIN_FAILURE_REASONS のどれか）。auth_start は ''
   browser TEXT NOT NULL,   -- 決めたこと3の7つのどれか（youtube は T-101 で足した。適用済みの 0027 のコメントは6つのまま）

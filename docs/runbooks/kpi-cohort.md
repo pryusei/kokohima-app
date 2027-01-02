@@ -96,6 +96,17 @@ GROUP BY day, provider
 ORDER BY day, provider;
 ```
 
+### 4. 補助：招待の段（T-128。2027-01-02 から）
+招待のリンクを作った数（`invite_created`）と、リンクの受け口を開いた数（`invite_view`）。種類は friend（招待リンク）・group（グループ）・kokodou（誘いのリンク）。`browser` が `line` なら LINE の中で開かれた。日本時間の日付で絞る。`kpi:cohort` には入っていないので、`pnpm --filter api exec wrangler d1 execute DB --remote --env prod --command "…"` で流す。
+
+```sql
+SELECT step, detail, browser, SUM(count) AS n FROM login_funnel_daily_counts
+WHERE day BETWEEN '@FROM@' AND '@TO@' AND step IN ('invite_created', 'invite_view')
+GROUP BY step, detail, browser ORDER BY step, detail, browser;
+```
+
+招待から登録した数は `signup_daily_counts` の `route = 'handoff'`、最初の友達は上の主の表の `reached`。ファネルは「招待を作った → 受け口を開いた → 招待から登録（handoff）→ 友達」の順に並べる。開いた数は開き直しも数えるので、人数ではなく回数として読む。
+
 ## 確かめ方（新しい登録1件を追う）
 1. 紹介のページを `?src=instagram` などで開いて登録し、招待リンクで友達になる。
 2. その日を `--from`・`--to` にして流し、その日・その来た元の行が signups 1・reached 1 になる（ほかの登録があればその分も足される）。
