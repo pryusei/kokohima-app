@@ -143,7 +143,7 @@
 | T-125 | 登録の来た元（signup_src）の切れ目を塞ぐ（掲載サイトの値・Cookie 7日・ガチャの入口・friend・ログインの画面の src） | 作業中 | docs/specs/T-125-signup-src-fix.md | Issue #430。T-123 は #431（友達0導線）と重なったため振り直し |
 | T-127 | 登録の来た元（signup_src）の残りの切れ目を塞ぐ（x_reply・Referer の分類） | 実装済み | docs/specs/T-127-signup-src-referrer.md | PR #444・#445。台帳への行の追加が漏れていたので T-128 の仕様書PRで足した |
 | T-128 | 招待の段を数える（招待を作った・招待のリンクが開かれた） | 作業中 | docs/specs/T-128-invite-funnel.md | roadmap-2027-management#26。T-126 は PR #438 が使用中 |
-| T-129 | 登録直後（/start）でここ暇を出したら、時間入りの送るシートをそのまま開く | 予約 | docs/specs/T-129-start-invite-sheet.md | roadmap-2027-management#28 |
+| T-129 | 登録直後（/start）でここ暇を出したら、時間入りの送るシートをそのまま開く | 作業中 | docs/specs/T-129-start-invite-sheet.md | roadmap-2027-management#28 |
 
 ## 重なり（番号が2回使われたもの）
 
