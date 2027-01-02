@@ -57,7 +57,7 @@ describe("グループのリンクの受け口", () => {
     const req = calls.find((c) => c.url === "/api/v1/rings/lookup");
     expect(JSON.parse(String(req?.init.body))).toEqual({ token: "secret-ring-token" });
     expect(new Headers(req?.init.headers).get("Authorization")).toBeNull();
-    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toHaveAttribute("href", "/api/v1/auth/google/start?returnTo=%2Fgroup");
+    expect(await screen.findByRole("link", { name: "Googleではじめる" })).toHaveAttribute("href", "/api/v1/auth/google/start?returnTo=%2Fgroup");
     expect(screen.queryByText("表示名を決めてください")).toBeNull();
   });
 

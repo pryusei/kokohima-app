@@ -90,7 +90,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     const login = await anon.newPage();
     await login.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await login.goto("/login");
-    await expect(login.getByRole("link", { name: "LINEでログイン" })).toBeVisible();
+    await expect(login.getByRole("link", { name: "LINEではじめる" })).toBeVisible();
     await check(login, "ログイン", "ログイン｜ここ暇");
     await anon.close();
 

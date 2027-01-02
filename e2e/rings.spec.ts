@@ -70,7 +70,7 @@ test("グループのリンクで入った人どうしが友達になり、チ�
   await expect(ePage.getByRole("heading", { name: ringName })).toBeVisible();
   await expect(ePage.getByRole("list", { name: "作った人" }).getByText(a.displayName)).toBeVisible();
   for (const p of [b, c, d]) await expect(ePage.getByRole("list", { name: "グループの人" }).getByText(p.displayName)).toBeVisible();
-  await expect(ePage.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await expect(ePage.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
   expect(new URL(ePage.url()).hash).toBe("");
   // テスト用ログインをして /group を開くと、Cookie が残っていて入れる
   const eName = uniqueName("E");

@@ -55,7 +55,7 @@ test("A が誘いのリンクを作り、未ログインの B が開いて「行
   await expect(page.getByText("ここのカレーどう？")).toHaveCount(0);
   expect(new URL(page.url()).hash).toBe("");
   await page.getByRole("button", { name: "行く" }).click();
-  await expect(page.getByRole("link", { name: /でログイン$/ }).first()).toHaveText("LINEでログイン");
+  await expect(page.getByRole("link", { name: /ではじめる$/ }).first()).toHaveText("LINEではじめる");
 
   // テスト用ログインは returnTo を通らないので、ログインのあとは /kokodou?reply=accept を直接開く（Cookie が残っている）
   await loginAs(context, "b");
@@ -139,6 +139,6 @@ test("LINEのアプリ内ブラウザで誘いのリンクを開くと、返事�
   await expect(page.getByText(`${a.displayName}さんから`)).toBeVisible();
   await page.getByRole("button", { name: "行く" }).click();
   await expect(page.getByRole("link", { name: "ブラウザで開き直す" })).toHaveAttribute("href", `/kokodou?openExternalBrowser=1#t=${token}`);
-  await expect(page.getByRole("link", { name: /でログイン$/ }).first()).toHaveText("LINEでログイン");
+  await expect(page.getByRole("link", { name: /ではじめる$/ }).first()).toHaveText("LINEではじめる");
   await context.close();
 });

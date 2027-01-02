@@ -32,7 +32,7 @@
 8. ボタンの色は LINE の決まり（地 `#06C755`、文字は白の太字）。`index.css` にトークン `--kh-brand-line`・`--kh-on-brand-line`（`bg-brand-line`・`text-on-brand-line`）を足す。夜のテーマでも同じ色。
    - 受け入れること：白の文字と緑の地のコントラストは 2.3:1 で、WCAG の AA（4.5:1）に届かない。LINE のボタンだと見分けられることを優先する（T-47 で見直す）。
    - 今は文字だけのボタンにし、LINE のアイコンは入れない（LINE が配る画像の扱いの決まりを持ち主が確かめてから足す）。
-9. LINE の中のブラウザの帯（T-28）：LINE の中でも「LINEでログイン」は通るので、文を「LINEの中で開いています。「LINEでログイン」なら、このまま続けられます。Googleでログインするときは、ブラウザで開き直してください。」に変え、「ブラウザで開き直す」を副ボタンにする。招待リンクに付ける `openExternalBrowser=1`（T-28）は今は変えない（「確認事項」1）。
+9. LINE の中のブラウザの帯（T-28）：LINE の中でも LINE のログインは通るので、文を「LINEの中で開いています。「LINEではじめる」なら、このまま続けられます。Googleでログインするときは、ブラウザで開き直してください。」に変え、「ブラウザで開き直す」を副ボタンにする。招待リンクに付ける `openExternalBrowser=1`（T-28）は今は変えない（「確認事項」1）。
 
 ## 前提
 - コンテキストは `identity`。Google・Apple と同じ `apps/api/src/identity/infra/oidc.ts` の流れ（state・nonce・PKCE・結びつけ Cookie・完了コード。T-01）に LINE を足す。
@@ -89,9 +89,9 @@
 
 ### 6. 画面
 - ボタンの並び（ログインの画面 `/login` と、招待の受け口 `/invite` の未ログインのとき。共通の部品 `apps/web/src/auth/LoginButtons.tsx`）：
-  1. 「LINEでログイン」（`Button` の variant `line`：地 `bg-brand-line`、文字 `text-on-brand-line`。決めたこと8）
-  2. 「Googleでログイン」（副ボタン。今のまま）
-  3. 「Appleでログイン」（`Button` の variant `apple`：地 `bg-ink`、文字 `text-surface`。`VITE_APPLE_LOGIN_ENABLED` が `"1"` のときだけ。T-12）
+  1. 「LINEではじめる」（T-117 で「LINEでログイン」から変えた。`Button` の variant `line`：地 `bg-brand-line`、文字 `text-on-brand-line`。決めたこと8）
+  2. 「Googleではじめる」（副ボタン。T-117 で文言を変えた）
+  3. 「Appleではじめる」（`Button` の variant `apple`：地 `bg-ink`、文字 `text-surface`。`VITE_APPLE_LOGIN_ENABLED` が `"1"` のときだけ。T-12）
 - 色は variant の中だけで決め、副ボタン（`secondary`）のクラスに色のクラスを足して上書きしない。Tailwind v4 は同じ性質のクラスをクラス名の順に出すので、足したほうが勝つとは限らない（副ボタンの `bg-surface` が勝ち、白の地に白の文字になった。T-11「共通の部品」）。
 - 行き先は `/api/v1/auth/<provider>/start?returnTo=<returnTo>`（受け口は `/invite`）。
 - LINE の中のブラウザの帯（T-28）：文と副ボタン（決めたこと9）。出す条件は変えない。

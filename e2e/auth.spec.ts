@@ -33,9 +33,9 @@ test("ヘッダーの自分のアイコン → 設定 → アカウントから�
   await page.getByRole("link", { name: /^アカウント/ }).click();
   await expect(page.getByRole("heading", { name: "アカウント", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "ログアウト", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
 });
 
 test("アカウントの「すべての端末からログアウト」は確認のシートを挟み、「やめる」では何もしない。確かめるとログイン画面になり、再読み込みしてもログアウトのまま（docs/specs/T-113-settings-gaps.md「4.」）", async ({
@@ -53,24 +53,24 @@ test("アカウントの「すべての端末からログアウト」は確認�
   await expect(page.getByRole("heading", { name: "アカウント", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "すべての端末からログアウト" }).click();
   await confirm.getByRole("button", { name: "すべての端末からログアウト" }).click();
-  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
 });
 
 test("未ログインで / を開くとログイン画面になる", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Appleでログイン" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Appleではじめる" })).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
 });
 
 // LINE ログイン（docs/specs/T-32-line-login.md「E2Eテスト」）。LINE は偽物（E2E のエントリの /__e2e__/line/authorize）
-test("ログイン画面の最初のボタンは「LINEでログイン」。押すと名前の画面になり、決めると「みんな」が開き、再読み込みしても続く", async ({ page }) => {
+test("ログイン画面の最初のボタンは「LINEではじめる」。押すと名前の画面になり、決めると「みんな」が開き、再読み込みしても続く", async ({ page }) => {
   await page.goto("/login");
-  const buttons = page.getByRole("link", { name: /でログイン$/ });
-  await expect(buttons.first()).toHaveText("LINEでログイン");
-  await expect(buttons.nth(1)).toHaveText("Googleでログイン");
+  const buttons = page.getByRole("link", { name: /ではじめる$/ });
+  await expect(buttons.first()).toHaveText("LINEではじめる");
+  await expect(buttons.nth(1)).toHaveText("Googleではじめる");
   // 描かれた色が LINE の決まり（地 #06C755、文字は白）になっている（クラスが重なって副ボタンの白に負けない）
   await expect(buttons.first()).toHaveCSS("background-color", "rgb(6, 199, 85)");
   await expect(buttons.first()).toHaveCSS("color", "rgb(255, 255, 255)");
@@ -96,7 +96,7 @@ test("ログイン画面の最初のボタンは「LINEでログイン」。押�
 
 // YouTube（iOS）のアプリ内ブラウザでログインの画面を開く（docs/specs/T-101-youtube-inapp.md「E2Eテスト」）。
 // UA だけを YouTube にしたもので、本物のアプリ内ブラウザではない（ログインが通るかは実機で確かめる。確認事項1）
-test("YouTube のアプリ内ブラウザでログインの画面を開くと、ログインのボタンの上に「右上の︙から［ブラウザで開く］」の案内が出て、最初のボタンは「LINEでログイン」", async ({
+test("YouTube のアプリ内ブラウザでログインの画面を開くと、ログインのボタンの上に「右上の︙から［ブラウザで開く］」の案内が出て、最初のボタンは「LINEではじめる」", async ({
   browser,
 }) => {
   const context = await browser.newContext({
@@ -109,8 +109,8 @@ test("YouTube のアプリ内ブラウザでログインの画面を開くと、
   await expect(notice).toHaveText("YouTubeの中で開いています。Googleでログインできないときは、右上の︙から［ブラウザで開く］を選んでください。");
   // 開き直しのリンクは LINE だけ（YouTube にはない）
   await expect(page.getByRole("link", { name: "ブラウザで開き直す" })).toHaveCount(0);
-  const buttons = page.getByRole("link", { name: /でログイン$/ });
-  await expect(buttons.first()).toHaveText("LINEでログイン");
+  const buttons = page.getByRole("link", { name: /ではじめる$/ });
+  await expect(buttons.first()).toHaveText("LINEではじめる");
   // 案内はログインのボタンより上に見える
   const noticeBox = await notice.boundingBox();
   const buttonBox = await buttons.first().boundingBox();
@@ -127,7 +127,7 @@ for (const name of ["プライバシー ポリシー", "利用規約"]) {
     await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
     await expect(page).toHaveTitle(`${name}｜ここ暇`);
     await page.getByRole("button", { name: "戻る" }).click();
-    await expect(page.getByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Googleではじめる" })).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);
     // 前の画面（ログイン）の題に戻る（docs/specs/T-47-a11y.md「4.」）
     await expect(page).toHaveTitle("ログイン｜ここ暇");

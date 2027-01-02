@@ -83,7 +83,7 @@ describe("起動時のログイン状態", () => {
   it("更新が401ならログイン画面へ", async () => {
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
-    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
     expect(window.location.pathname).toBe("/login");
   });
 
@@ -101,8 +101,8 @@ describe("起動時のログイン状態", () => {
     window.history.replaceState(null, "", "/invite/abc");
     mockFetch({ "/api/v1/auth/refresh": json({}, 401) });
     renderApp();
-    await screen.findByRole("link", { name: "Googleでログイン" });
-    expect(screen.getByRole("link", { name: "Googleでログイン" })).toHaveAttribute(
+    await screen.findByRole("link", { name: "Googleではじめる" });
+    expect(screen.getByRole("link", { name: "Googleではじめる" })).toHaveAttribute(
       "href",
       "/api/v1/auth/google/start?returnTo=%2Finvite%2Fabc",
     );
@@ -117,7 +117,7 @@ describe("起動時のログイン状態", () => {
     });
     renderApp();
     await userEvent.click(await screen.findByRole("button", { name: "ログアウト" }));
-    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
     expect(calls.some((c) => c.url === "/api/v1/auth/logout")).toBe(true);
     expect(tokenStore.get()).toBeNull();
   });
@@ -137,7 +137,7 @@ describe("ログアウトの失敗", () => {
     // 確認のシートを挟む（docs/specs/T-113-settings-gaps.md「4.」）
     await userEvent.click(screen.getByRole("button", { name: "すべての端末からログアウト" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "すべての端末からログアウト" }));
-    expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Googleではじめる" })).toBeVisible();
     const call = calls.find((c) => c.url === "/api/v1/auth/logout-all");
     expect(new Headers(call?.init.headers).get("Authorization")).toBe("Bearer fresh");
   });

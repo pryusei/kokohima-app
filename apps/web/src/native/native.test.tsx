@@ -170,7 +170,7 @@ describe("T-73・T-74 が入るまでのアプリ", () => {
 
   it("Web では今までどおりログインのボタン", () => {
     render(<LoginButtons returnTo="/" />);
-    expect(screen.getByRole("link", { name: "LINEでログイン" })).toHaveAttribute("href", "/api/v1/auth/line/start?returnTo=%2F");
+    expect(screen.getByRole("link", { name: "LINEではじめる" })).toHaveAttribute("href", "/api/v1/auth/line/start?returnTo=%2F");
     expect(screen.queryByRole("status")).toBeNull();
   });
 });
