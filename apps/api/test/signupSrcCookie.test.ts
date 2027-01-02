@@ -41,7 +41,7 @@ function setup() {
   const call = (path: string, headers: Record<string, string> = {}, method = "GET") =>
     routeRequest(app, new Request(`https://kokohima.app${path}`, { method, headers: { "User-Agent": "Mozilla/5.0 Safari", ...headers } }), bindings, ctx, {
       now: () => Date.parse("2026-12-05T03:00:00Z"),
-      rateLimit: async () => true,
+      rateLimit: async () => "allowed",
     });
   return Object.assign(call, { conditional });
 }

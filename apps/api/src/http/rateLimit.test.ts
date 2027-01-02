@@ -259,20 +259,30 @@ describe("IP のまとめ方と、判定できないとき", () => {
     expect(h.limiter.calls.map((c) => c.key)).toEqual(["auth_start:ip6:2001:db8:aa:bb", "auth_start:ip6:2001:db8:aa:bb"]);
   });
 
-  it("バインディングがない・判定に失敗したときは、キーを出さずに記録を残して通す", async () => {
+  it("バインディングがない・判定に失敗したときは、キーを出さずに記録を残して unavailable を返す", async () => {
     const log = vi.spyOn(console, "log");
     const deps = defaultDeps();
-    expect(await deps.rateLimit({ ...h.bindings, RL_PUBLIC: undefined }, "RL_PUBLIC", "auth_start:ip4:203.0.113.7")).toBe(true);
+    expect(await deps.rateLimit({ ...h.bindings, RL_PUBLIC: undefined }, "RL_PUBLIC", "auth_start:ip4:203.0.113.7")).toBe("unavailable");
     const broken = {
       limit: async () => {
         throw new Error("down");
       },
     } as unknown as RateLimit;
-    expect(await deps.rateLimit({ ...h.bindings, RL_USER: broken }, "RL_USER", "free_slots:someone")).toBe(true);
+    expect(await deps.rateLimit({ ...h.bindings, RL_USER: broken }, "RL_USER", "free_slots:someone")).toBe("unavailable");
     const logged = log.mock.calls.flat().join("\n");
     expect(logged).toContain('"reason":"no_binding"');
     expect(logged).toContain('"reason":"error"');
     expect(logged).not.toMatch(/203\.0\.113\.7|someone/);
     log.mockRestore();
+  });
+
+  it("判定できない（unavailable）ときは、ほかの経路（RL_PUBLIC・RL_USER）は今までどおり通す（docs/specs/T-18-client-errors.md）", async () => {
+    h.limiter.allow = () => "unavailable";
+    const start = await h.request("/api/v1/auth/google/start", { headers: { "CF-Connecting-IP": IP } });
+    expect(start.status).toBe(302);
+    const a = await u.user("あき");
+    const res = await u.call("GET", `/api/v1/calendar/free-slots?from=${T("00:00", "10")}&to=${T("00:00", "12")}`, { token: a.token });
+    expect(res.status).not.toBe(429);
+    expect(h.limiter.calls.map((c) => c.limiter)).toEqual(expect.arrayContaining(["RL_PUBLIC", "RL_USER"]));
   });
 });

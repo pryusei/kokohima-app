@@ -17,7 +17,8 @@ export function countStep(c: Context<AppEnv>, row: FunnelRow) {
   const deps: CountDeps = {
     db: c.env.DB,
     now: c.var.deps.now,
-    rateLimit: (key) => c.var.deps.rateLimit(c.env, "RL_PUBLIC", key),
+    // 判定できない（unavailable）ときは数える側に倒す（worker.ts の開いた数と同じ。T-18）
+    rateLimit: async (key) => (await c.var.deps.rateLimit(c.env, "RL_PUBLIC", key)) !== "limited",
   };
   countFunnelStep(row, c.req.raw, deps, executionCtx);
 }

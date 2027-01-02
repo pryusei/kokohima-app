@@ -68,7 +68,7 @@ describe("流入元の引き継ぎ（C1）", () => {
       new Request("https://kokohima.app/login?from=lp_hero&src=youtube&openExternalBrowser=1", { headers: { "User-Agent": "Mozilla/5.0 Safari" } }),
       { ...h.bindings, ASSETS: spa } as Bindings,
       { waitUntil: () => undefined, passThroughOnException: () => undefined, props: {} } as unknown as ExecutionContext,
-      { now: () => h.clock.now, rateLimit: async () => true },
+      { now: () => h.clock.now, rateLimit: async () => "allowed" },
     );
     const placed = page.headers.getSetCookie().find((c) => c.startsWith("__Host-kh_src="));
     expect(placed).toMatch(/^__Host-kh_src=youtube;/);
@@ -142,7 +142,7 @@ describe("切れ目を塞ぐ（T-125。Issue #430）", () => {
       new Request(url, { headers: { "User-Agent": "Mozilla/5.0 Safari" } }),
       { ...h.bindings, ASSETS: { fetch: async () => new Response("<!doctype html><div id=root></div>", { headers: { "Content-Type": "text/html" } }) } as unknown as Fetcher } as Bindings,
       spaCtx,
-      { now: () => h.clock.now, rateLimit: async () => true },
+      { now: () => h.clock.now, rateLimit: async () => "allowed" },
     );
   const placedSrc = (res: Response) => /^__Host-kh_src=([^;]*)/.exec(res.headers.getSetCookie().find((c) => c.startsWith("__Host-kh_src=")) ?? "")?.[1] ?? null;
 

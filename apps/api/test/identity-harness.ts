@@ -92,8 +92,12 @@ export async function createHarness(overrides: Partial<AppDeps> = {}) {
     return tokenResponder({ provider, body });
   };
 
-  // 回数の上限の判定をテストから差し替える口（T-10）。null なら本物のバインディング（Miniflare）を使う
-  const limiter: { allow: null | ((limiter: string, key: string) => boolean); calls: { limiter: string; key: string }[] } = {
+  // 回数の上限の判定をテストから差し替える口（T-10）。null なら本物のバインディング（Miniflare）を使う。
+  // true は allowed、false は limited、"unavailable" は判定できないとき（T-18）
+  const limiter: {
+    allow: null | ((limiter: string, key: string) => boolean | "unavailable");
+    calls: { limiter: string; key: string }[];
+  } = {
     allow: null,
     calls: [],
   };
@@ -102,7 +106,9 @@ export async function createHarness(overrides: Partial<AppDeps> = {}) {
     ...base,
     rateLimit: async (env, name, key) => {
       limiter.calls.push({ limiter: name, key });
-      return limiter.allow ? limiter.allow(name, key) : base.rateLimit(env, name, key);
+      if (!limiter.allow) return base.rateLimit(env, name, key);
+      const allowed = limiter.allow(name, key);
+      return allowed === "unavailable" ? "unavailable" : allowed ? "allowed" : "limited";
     },
     fetch: fakeFetch,
     jwks: {

@@ -86,6 +86,7 @@ description: APIの全体共通ルール（パス、メソッド、ID、日時�
 
 ## 回数の上限（レート制限）
 - 認証なしの経路は IP（IPv6 は /64）、認証のある経路は利用者 ID をキーに、`apps/api/src/http/rateLimit.ts` を付ける（docs/specs/T-10-idempotency-cache-ratelimit.md）
+- 認証なしで書き込みを受ける経路の例：画面のエラーの受け口 `POST /api/v1/client-errors`（`apps/api/src/http/clientErrors.ts`。T-18）。同じオリジン（`requireSameOrigin`）→ IP ごとの上限 → 本文の上限 → 検証 → 全体の上限（`by: "global"`）の順。偽の要求でログを増やさせない経路は `quietWhenLimited`、落としても害のない経路は `onUnavailable` で判定できないときに捨てる
 - 1回限りの値を消費する経路（コールバック・完了・更新）には付けない。厳密な上限は D1 の1つの文で数える
 - 超えたら429 `rate_limited`（`Retry-After`）。画面遷移で開く経路は、その経路の失敗の形（リダイレクトや本文なし）で返す
 

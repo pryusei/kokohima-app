@@ -21,7 +21,7 @@ const { app, handler } = createWorker({
   line: { endpoints: E2E_LINE_ENDPOINTS },
   notification: E2E_NOTIFICATION_DEPS,
   // 並んで走るテストが同じ回線になり、偽の埋まりを途中で変えるテストもあるので、上限とキャッシュを使わない（T-10）
-  rateLimit: async () => true,
+  rateLimit: async () => "allowed",
   cacheEnabled: false,
   // 偽のサイト（ogp.e2e.invalid）だけを許し、名前解決も偽物にする（T-08）
   linkPreview: E2E_LINK_PREVIEW_DEPS(defaultDeps().linkPreview),

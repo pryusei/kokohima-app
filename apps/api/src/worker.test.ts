@@ -388,7 +388,7 @@ describe("/ の紹介のページを開いた数", () => {
   /** 2026-12-01 09:00（日本時間） */
   const NOW = Date.parse("2026-12-01T00:00:00Z");
 
-  function counting(db: D1Database = env.DB, landingStatus = 200, rateLimit: AppDeps["rateLimit"] = async () => true) {
+  function counting(db: D1Database = env.DB, landingStatus = 200, rateLimit: AppDeps["rateLimit"] = async () => "allowed") {
     const app = fakeApp();
     const a = recordingAssets();
     const assets = {
@@ -481,7 +481,7 @@ describe("/ の紹介のページを開いた数", () => {
     let remaining = 1;
     const c = counting(env.DB, 200, async (_env, limiter, key) => {
       calls.push([limiter, key]);
-      return remaining-- > 0;
+      return remaining-- > 0 ? "allowed" : "limited";
     });
     const first = await c.call("/gacha", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
     const second = await c.call("/gacha", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
@@ -492,6 +492,13 @@ describe("/ の紹介のページを開いた数", () => {
       ["RL_PUBLIC", "page_views:ip4:198.51.100.4"],
       ["RL_PUBLIC", "page_views:ip4:198.51.100.4"],
     ]);
+    expect((await rows()).map((r) => r.views)).toEqual([1]);
+  });
+
+  it("上限を判定できない（unavailable）ときは、ほかの経路と同じく通して数える（T-18）", async () => {
+    const c = counting(env.DB, 200, async () => "unavailable");
+    expect((await c.call("/gacha", { headers: { "CF-Connecting-IP": "198.51.100.5" } })).status).toBe(200);
+    await c.settle();
     expect((await rows()).map((r) => r.views)).toEqual([1]);
   });
 
@@ -536,7 +543,7 @@ describe("/login のログインの画面を開いた数（login_view）", () =>
   /** 2026-12-01 09:00（日本時間） */
   const NOW = Date.parse("2026-12-01T00:00:00Z");
 
-  function counting(db: D1Database = env.DB, rateLimit: AppDeps["rateLimit"] = async () => true) {
+  function counting(db: D1Database = env.DB, rateLimit: AppDeps["rateLimit"] = async () => "allowed") {
     const app = fakeApp();
     const a = recordingAssets();
     const bindings = { ...env, DB: db, ASSETS: a.assets } as Bindings;
@@ -602,7 +609,7 @@ describe("/login のログインの画面を開いた数（login_view）", () =>
     let remaining = 1;
     const c = counting(env.DB, async (_env, limiter, key) => {
       calls.push([limiter, key]);
-      return remaining-- > 0;
+      return remaining-- > 0 ? "allowed" : "limited";
     });
     const first = await c.call("/login", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
     const second = await c.call("/login", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
@@ -744,7 +751,7 @@ describe("リンクの受け口を開いた数（invite_view）", () => {
   /** 2026-12-01 09:00（日本時間） */
   const NOW = Date.parse("2026-12-01T00:00:00Z");
 
-  function counting(db: D1Database = env.DB, rateLimit: AppDeps["rateLimit"] = async () => true) {
+  function counting(db: D1Database = env.DB, rateLimit: AppDeps["rateLimit"] = async () => "allowed") {
     const a = recordingAssets();
     const bindings = { ...env, DB: db, ASSETS: a.assets } as Bindings;
     const pending: Promise<unknown>[] = [];
@@ -799,7 +806,7 @@ describe("リンクの受け口を開いた数（invite_view）", () => {
 
   it("RL_PUBLIC の page_views:<IP> を超えたら数えない。返事は同じ", async () => {
     let remaining = 1;
-    const c = counting(env.DB, async () => remaining-- > 0);
+    const c = counting(env.DB, async () => (remaining-- > 0 ? "allowed" : "limited"));
     const first = await c.call("/invite", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
     const second = await c.call("/invite", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
     await c.settle();

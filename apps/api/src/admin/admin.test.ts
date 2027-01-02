@@ -54,7 +54,7 @@ function call(path: string, opts: { jwt?: string; method?: string; bindings?: Pa
   const bindings = { ...env, ...configured, ...(opts.withAssets === false ? {} : { ASSETS: assets }), ...opts.bindings } as Bindings;
   return routeRequest(createApp(), new Request(`https://kokohima.app${path}`, { method: opts.method ?? "GET", headers }), bindings, ctx, {
     now: () => NOW,
-    rateLimit: async () => true,
+    rateLimit: async () => "allowed",
     accessJwks: () => createLocalJWKSet({ keys: [keys.jwk] }),
   });
 }

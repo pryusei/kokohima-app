@@ -68,6 +68,7 @@
 | `errorName` | 例外の名前（`^[A-Za-z][A-Za-z0-9_]{0,63}$`）か `unknown` | `name`、`error` |
 | `label` | 設定から来る短い記号（`^[A-Za-z0-9._-]{1,64}$`）。使ってよい項目は許可リストで決めた2つだけ | `model`（AI 提案のモデル名）、`kid`（鍵のID） |
 | `enumCounts` | キーが決まった値、値が `count` のオブジェクト | `dropped`（AI 提案で捨てた候補の、理由ごとの数） |
+| `appVersion` | 画面のアプリのバージョン：git の短い SHA かビルドの日時（`^([0-9a-f]{7,12}\|\d{12})$`。`packages/shared` の `APP_VERSION_PATTERN`） | `appVersion`（画面のエラー。T-18） |
 
 - `requestId` は `uuid` だけを許す（決めたこと3）。Hono の `requestId` ミドルウェアは、要求の `X-Request-Id`（英数字・`_`・`-`・`=` の255文字まで）をそのまま使うので、利用者が送った文字列がログに入りうるため。UUID でない `requestId` は落とす（応答の `X-Request-Id` は変えない）。
 - `errorName` に合わない例外の名前は、落とさずに `unknown` にする（今の `e instanceof Error ? e.name : "unknown"` と同じ）。
@@ -124,6 +125,8 @@
 | `admin_access_denied` | info | `reason`（enum：`no_config`・`no_token`・`invalid_token`・`not_allowed`） | admin/http/handler.ts（T-118） |
 | `report_delivered_after_withdrawal`・`contact_delivered_after_withdrawal` | warn | `id`（uuid） | contact/application/report.ts・deliver.ts |
 | `unhandled_error` | error | `requestId`（uuid）、`name`（errorName） | app.ts |
+| `client_error` | warn | `kind`・`name`・`route`（enum。`packages/shared` の `CLIENT_ERROR_KINDS`・`CLIENT_ERROR_NAMES`・`CLIENT_ERROR_ROUTES`）、`appVersion`（appVersion） | http/clientErrors.ts（T-18） |
+| `client_error_dropped` | warn | なし | 同上 |
 | `calendar_connect_failed` | `reason` が `unexpected` なら error、ほかは log | `reason`（enum）、`name?`（errorName） | calendar/routes.ts、calendar/application/connections.ts |
 | `calendar_connected` | log | `provider`（enum） | calendar/application/connections.ts |
 | `calendar_revoke_skipped` | log | `kid?`（label、null） | 同上 |
@@ -135,6 +138,7 @@
 
 - `stopReason` は Anthropic の応答の値。今の SDK のベータの型（`BetaStopReason`。T-76 でベータの `messages.stream` にした）にある値（`end_turn`・`max_tokens`・`stop_sequence`・`tool_use`・`pause_turn`・`compaction`・`refusal` など）を並べ、知らない値は「2.」のとおり落とす。
 - enum の値の一覧は実行時の定数（上の「enum の定数」）から作るので、この表には並べない（`reason` の値など、定数がないものは `events.ts` に並べる）。
+- `rate_limit_skipped` の `limiter` は `RateLimiterName`（`apps/api/src/env.ts`）と同じ値（`RL_PUBLIC`・`RL_USER`・`RL_CLIENT_ERRORS_IP`・`RL_CLIENT_ERRORS_GLOBAL`）。`RATE_LIMIT_GROUPS` には画面のエラーの受け口の `client_errors` も入る（T-18）。
 
 ### 5. 名前の決まり（これから足すログ）
 - `event`：小文字の英数字と `_`（`^[a-z][a-z0-9_]{2,63}$`）。「何が・どうした」の順（`calendar_connected`、`notification_mail_rejected`）。今の名前は変えない。
@@ -219,6 +223,7 @@
 | 2026-11-29 | 表に `notification_mail_actor_limit` を足し、`CRON_STEPS` に `cleanup_daily_counts` を足した | T-48 実装PR（docs/specs/T-48-prelaunch-holes.md） |
 | 2026-11-29 | 手順書の `cleanup_capped_minutely` の step の並びに、T-38 の `cleanup_rings` を足した | T-48 実装PR（main の T-38 を取り込んだとき。docs/specs/T-38-ring-link.md） |
 | 2026-11-29 | 定数に `cleanup_link_invites`（`CRON_STEPS`）と `link_invite_lookup`（`RATE_LIMIT_GROUPS`）を足した。main に入った T-38 の `cleanup_rings`・`ring_lookup` も確かめの一覧に足した | T-37 実装PR（docs/specs/T-37-invite-from-invitation.md） |
+| 2026-11-29 | 「3.」の値の型に `appVersion`、「4.」に `client_error`・`client_error_dropped` を足した。`rate_limit_skipped` の `limiter` に `RL_CLIENT_ERRORS_IP`・`RL_CLIENT_ERRORS_GLOBAL`、`RATE_LIMIT_GROUPS` に `client_errors` を足したことを書いた | T-18 実装PR（docs/specs/T-18-client-errors.md） |
 | 2026-11-29 | `wish_suggest_call` に `fallback` を足し、`stopReason` の値にベータの `compaction` を足した | T-76 実装PR（docs/specs/T-76-wish-connect-place.md「ログ」） |
 | 2026-11-29 | `withdrawal_calendar_abandoned` を足し、使わなくなった `calendar_delete_skipped` を消した | T-16 決定事項12 の実装（pryusei/kokohima-app#113） |
 | 2026-11-30 | 「4.」に `landing_count_failed`・`signup_count_failed` を足した | T-83 実装PR（docs/specs/T-83-landing-source-count.md「振る舞い 3.」「4.」） |

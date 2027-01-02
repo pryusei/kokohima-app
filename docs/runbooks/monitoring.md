@@ -57,6 +57,8 @@
 | `wish_suggest_global_limit` | `"event":"wish_suggest_global_limit"` | 1時間に1件以上 |
 | `wish_suggest_config_invalid` | `"event":"wish_suggest_config_invalid"` | 1時間に1件以上 |
 | `calendar_sync_held` | `"event":"calendar_sync_held"` | 1時間に5件以上 |
+| `client_error` | `"event":"client_error"` | 1時間に5件以上 |
+| `client_error_dropped` | `"event":"client_error_dropped"` | 1時間に1件以上 |
 | `contact_delivered_after_withdrawal` | `"event":"contact_delivered_after_withdrawal"` | 1時間に1件以上 |
 | `withdrawal_calendar_abandoned` | `"event":"withdrawal_calendar_abandoned"` | 1時間に1件以上 |
 | `cleanup_capped_minutely` | `"event":"cleanup_capped"` かつ `"step":"cleanup_notifications"`／`"step":"cleanup_invitations"`／`"step":"cleanup_broadcasts"`／`"step":"cleanup_invite_links"`／`"step":"cleanup_rings"`／`"step":"cleanup_ring_left_members"`／`"step":"cleanup_ring_link_issues"`／`"step":"cleanup_link_invites"`／`"step":"cleanup_recurrence_exceptions"`／`"step":"cleanup_stale_notification_outbox"`／`"step":"cleanup_wish_posts"`／`"step":"cleanup_wish_suggestion_attempts"`／`"step":"cleanup_daily_counts"`／`"step":"cleanup_audit_events"` | 1時間に30件以上 |
@@ -112,6 +114,8 @@
 | `notification_mail_global_limit` | サービス全体の1日のメール数の上限（`MAIL_DAILY_LIMIT`）に達した | 1日の量を見て、上限か Resend の枠の見直し |
 | `notification_mail_provider_limit` | Cloudflare Email Service の1日の枠（`E_DAILY_LIMIT_EXCEEDED`）に当たり、メールを送らなかった（T-60） | 管理画面の Email Sending で今の枠を確かめ、`MAIL_DAILY_LIMIT` を枠より下にするか、枠を上げる申請をする |
 | `calendar_sync_held` | カレンダーの大きな変化での保留が多い（T-06） | 一時的なものか、同じ人で続いていないかを見る |
+| `client_error` | 画面のエラーが多い（T-18） | 「4-1. 画面のエラーの調べ方」へ |
+| `client_error_dropped` | 画面のエラーの全体の回数の上限（60秒に60回）に当たり、本物の報告も落ちている（T-18） | 同じ時間帯の `client_error` の `kind`・`route`・`appVersion` が偏っていないか（偽の報告か、デプロイのあとの本物の増加か）を見る。続くなら上限の見直し（docs/specs/T-18-client-errors.md「決めたこと」4） |
 | `job_dead_lettered`（`type` が `ContactMessageSubmitted`） | 問い合わせを Slack に届けられなかった（T-24） | webhook の作り直し・チャンネルの削除・`CONTACT_SLACK_WEBHOOK_URL` の設定を疑う（`error` が `ContactWebhookNotConfigured` なら URL の形、`ContactWebhookRejected` なら Slack の応答）。直したら、その `id` の outbox の行の `processed_at` を NULL に戻す（「3.」）。退避キューのメッセージには受付番号しかないので、本文を見る必要はない |
 | `contact_delivered_after_withdrawal` | 問い合わせを届けている間に、送り主が退会した（T-24） | ログの `id`（受付番号）のメッセージを `#kokohima-contact` で探して消す。返事はしない |
 | `withdrawal_calendar_abandoned` | 退会の後始末で、カレンダーの一時的な失敗が72時間続いたので諦めて連携の行を消した（T-16 決定事項12）。退会した人の Google 側に許可が残っている | `step`・`reason` を見る。`decrypt` なら `CALENDAR_TOKEN_KEYS` の設定、それ以外なら Google の障害を確かめ、ほかの人で続かないようにする（トークンは消えているので、その人の分はこちらからは直せない） |
@@ -158,6 +162,20 @@ pnpm --filter api exec wrangler d1 execute kokohima-prod --remote --env prod --c
 5. フォーム（設定 → 問い合わせ。T-24）で届いた不具合も、Slack の「受付」の時刻から、その時間帯のログを引く。API の要求のログには受付番号も利用者 ID も出ないので、受付番号では引けない（届けるのに失敗したときの `job_failed` には、受付番号が `id` として出る）。
 
 - 最初のリリース（友達だけ）では、画面に問い合わせ番号を出さない。一般公開の前に決め直す。
+
+### 4-1. 画面のエラーの調べ方（docs/specs/T-18-client-errors.md）
+画面のエラーは、決めた値の一覧から選んだ4項目だけのログ `client_error` になる（例外のメッセージ・スタック・URL の query・利用者 ID・IP は出ない）。
+
+1. Workers Logs で `"event":"client_error"` を含むログを引く。
+2. `appVersion`（git の短い SHA か、ビルドの日時）で絞り、デプロイのあとに増えたかを見る。古い `appVersion` の `chunk_load` が多いなら、デプロイでファイルの名前が変わったあとに古い画面から開いている。
+3. `kind`（`error`・`unhandled_rejection`・`render`・`push_subscribe`・`sw_register`・`chunk_load`）と `route`（ID を伏せた画面の経路）で絞り、どの画面のどの種類が多いかを見る。`name` が `other` の `error` が多いなら、ブラウザの拡張の例外のことがある。
+4. 手元で同じ画面を開いて再現する。ログからは誰の操作かは引けない。
+
+#### 4-2. 人が確かめること（staging で確かめてから本番に出す）
+- 下の2つめ・3つめ（自動の項目・Issues）は、まず staging（Workers Logs の設定は本番と同じ）で `client_error` を1件出して確かめ、問題がなければ本番に出す。本番に出してから確かめると、確かめた時点で集め始めているため。
+- iOS の PWA（ホーム画面に追加した画面。WebKit）で、受け口に送った要求が204になる（`Origin` が付く）。Mac の Safari の Web インスペクタを iPhone につなぎ、PWA の画面のコンソールで `fetch("/api/v1/client-errors", { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "error", name: "Error", route: "other", appVersion: "0000000" }) })` を実行し、応答が204で、Workers Logs に `client_error` が出ることを見る。
+- 本番の `client_error` のログを1件開き、Workers Logs が自動で付ける項目に IP・User-Agent・URL が含まれないこと。含まれるなら、仕様を直す。
+- `client_error` が Workers Issues に拾われていないこと（拾われると「すぐ見る」側にも届き、同じ1件で2通届く）。拾われるなら、Issues の対象から外すか、ログの書き方を変える。
 
 ## 5. ログを見られる人
 

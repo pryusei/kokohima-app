@@ -1,4 +1,5 @@
 import {
+  APP_VERSION_PATTERN,
   ERROR_NAME_PATTERN,
   LABEL_PATTERN,
   LOG_EVENTS,
@@ -43,6 +44,8 @@ function check(spec: FieldSpec, value: unknown): unknown {
       return typeof value === "string" && ERROR_NAME_PATTERN.test(value) ? value : "unknown";
     case "label":
       return typeof value === "string" && LABEL_PATTERN.test(value) ? value : REJECT;
+    case "appVersion":
+      return typeof value === "string" && APP_VERSION_PATTERN.test(value) ? value : REJECT;
     case "enumCounts": {
       if (typeof value !== "object" || Array.isArray(value)) return REJECT;
       const out: Record<string, number> = {};
