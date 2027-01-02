@@ -1,7 +1,7 @@
 import { contactStartAt, safetyStartAt } from "@kokohima/shared";
 import { Hono } from "hono";
 import { requestId } from "hono/request-id";
-import { createRemoteJWKSet } from "jose";
+import { createRemoteJWKSet, type JWTVerifyGetKey } from "jose";
 import { GOOGLE_ENDPOINTS, LINE_ENDPOINTS, type AppDeps, type AppEnv } from "./env";
 import { clientErrorRoutes } from "./http/clientErrors";
 import { healthReady } from "./http/health";
@@ -24,6 +24,17 @@ import { logEvent } from "./shared/log/log";
 
 export { problem };
 
+/** Access の JWKS は URL ごとに1つ作って使い回す（jose が鍵をキャッシュする。T-118） */
+const ACCESS_JWKS = new Map<string, JWTVerifyGetKey>();
+export function accessJwks(certsUrl: string): JWTVerifyGetKey {
+  let jwks = ACCESS_JWKS.get(certsUrl);
+  if (!jwks) {
+    jwks = createRemoteJWKSet(new URL(certsUrl));
+    ACCESS_JWKS.set(certsUrl, jwks);
+  }
+  return jwks;
+}
+
 export function defaultDeps(): AppDeps {
   return {
     fetch: (input, init) => fetch(input, init),
@@ -31,6 +42,7 @@ export function defaultDeps(): AppDeps {
       google: createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs")),
       apple: createRemoteJWKSet(new URL("https://appleid.apple.com/auth/keys")),
     },
+    accessJwks: accessJwks,
     now: () => Date.now(),
     google: { endpoints: GOOGLE_ENDPOINTS },
     line: { endpoints: LINE_ENDPOINTS },

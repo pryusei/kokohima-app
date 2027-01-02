@@ -90,7 +90,7 @@ describe("設定のカレンダー連携", () => {
   });
 });
 
-describe("ここ暇タブの週の帯の「カレンダーで空き」の点（docs/specs/T-55-availability-week-grid.md）", () => {
+describe("ここ暇タブの週の帯の「カレンダーの空き」の点（docs/specs/T-55-availability-week-grid.md）", () => {
   const tab = (over: Record<string, Parameters<typeof mockFetch>[0][string]>) => {
     window.history.replaceState(null, "", "/availability");
     return mockFetch({
@@ -114,11 +114,11 @@ describe("ここ暇タブの週の帯の「カレンダーで空き」の点（d
     renderApp();
     await screen.findByRole("heading", { name: /^自分のここ暇/ });
     await waitFor(() => expect(calls.some((c) => c.url === "/api/v1/calendar/connections")).toBe(true));
-    expect(screen.queryByText("カレンダーで空き")).toBeNull();
+    expect(screen.queryByText("カレンダーの空き")).toBeNull();
     expect(calls.some((c) => c.url.startsWith("/api/v1/calendar/free-slots"))).toBe(false);
   });
 
-  it("空いているマスに点。名前に「カレンダーで空き」。今日から14日分を読み、次の7日にも出す", async () => {
+  it("空いているマスに点。名前に「カレンダーの空き」。今日から14日分を読み、次の7日にも出す", async () => {
     const { calls } = tab({
       "/api/v1/calendar/connections": connected,
       "/api/v1/calendar/free-slots": json({
@@ -129,14 +129,14 @@ describe("ここ暇タブの週の帯の「カレンダーで空き」の点（d
     });
     renderApp();
     const night = await cell("10/10（土） 夜");
-    await waitFor(() => expect(night).toHaveAccessibleName("10/10（土） 夜 19:00〜23:00 カレンダーで空き。押すとここ暇にする"));
-    expect((await cell("10/12（月） 昼")).getAttribute("aria-label")).toContain("カレンダーで空き");
-    expect((await cell("10/12（月） 夕方")).getAttribute("aria-label")).not.toContain("カレンダーで空き");
-    expect(screen.getByText("カレンダーで空き")).toBeInTheDocument();
+    await waitFor(() => expect(night).toHaveAccessibleName("10/10（土） 夜 19:00〜23:00 カレンダーの空き。押すとここ暇にする"));
+    expect((await cell("10/12（月） 昼")).getAttribute("aria-label")).toContain("カレンダーの空き");
+    expect((await cell("10/12（月） 夕方")).getAttribute("aria-label")).not.toContain("カレンダーの空き");
+    expect(screen.getByText("カレンダーの空き")).toBeInTheDocument();
     // 予定の中身（タイトル・場所・参加者）は受け取らないので、出しようがない。点は見た目の印だけ
     expect(night.querySelector(".bg-meet")).not.toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "次の7日 ›" }));
-    expect((await cell("10/19（月） 夕方")).getAttribute("aria-label")).toContain("カレンダーで空き");
+    expect((await cell("10/19（月） 夕方")).getAttribute("aria-label")).toContain("カレンダーの空き");
     const url = new URL(calls.find((c) => c.url.startsWith("/api/v1/calendar/free-slots"))?.url ?? "", "http://x");
     expect(url.searchParams.get("from")).toBe("2026-10-09T15:00:00.000Z");
     expect(url.searchParams.get("to")).toBe("2026-10-23T15:00:00.000Z");
@@ -158,7 +158,7 @@ describe("ここ暇タブの週の帯の「カレンダーで空き」の点（d
     });
     renderApp();
     const night = await cell("10/10（土） 夜");
-    await waitFor(() => expect(night.getAttribute("aria-label")).toContain("カレンダーで空き"));
+    await waitFor(() => expect(night.getAttribute("aria-label")).toContain("カレンダーの空き"));
     await userEvent.click(night);
     const post = await waitFor(() => {
       const c = calls.find((x) => x.url === "/api/v1/availabilities" && x.init.method === "POST");

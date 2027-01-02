@@ -47,11 +47,11 @@ afterEach(() => {
 startInstallListener();
 
 describe("アプリとして使う", () => {
-  it("ホーム画面から開いているときは、静かな表示と通知の設定へのリンクだけを出す", () => {
+  it("ホーム画面から開いているときは、静かな表示とお知らせの設定へのリンクだけを出す", () => {
     standalone.matches = true;
     render(<InstallPage />);
     expect(screen.getByText("ホーム画面から開いています")).toBeVisible();
-    expect(screen.getByRole("link", { name: "通知の設定へ" })).toHaveAttribute("href", "/settings/notifications");
+    expect(screen.getByRole("link", { name: "お知らせの設定へ" })).toHaveAttribute("href", "/settings/notifications");
     expect(screen.queryByRole("button", { name: "ホーム画面に追加" })).toBeNull();
   });
 
@@ -112,11 +112,11 @@ describe("アプリとして使う", () => {
     expect(screen.getByText("うまく追加できないときは、Safari か Chrome で開き直してください")).toBeVisible();
   });
 
-  it("appinstalled を受けると「ホーム画面に追加しました」と通知の設定へのリンクを出す", () => {
+  it("appinstalled を受けると「ホーム画面に追加しました」とお知らせの設定へのリンクを出す", () => {
     render(<InstallPage />);
     act(() => void window.dispatchEvent(new Event("appinstalled")));
     expect(screen.getByText("ホーム画面に追加しました")).toBeVisible();
-    expect(screen.getByRole("link", { name: "通知の設定へ" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "お知らせの設定へ" })).toBeVisible();
   });
 
   it("display-mode の change で表示が切り替わる", () => {

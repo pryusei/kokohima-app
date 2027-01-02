@@ -56,15 +56,16 @@ const expectPageHeaders = (res: Response) => {
 };
 
 describe("/gacha/r/<id> の振り分け", () => {
-  it("データにある番号は静的アセットに渡す（クエリはそのまま）。セキュリティのヘッダーが付き、Set-Cookie を返さない", async () => {
+  // `?src=` が決めた種類なら来た元の Cookie だけは置く（docs/specs/T-125-signup-src-fix.md 決めたこと3。test/signupSrcCookie.test.ts）
+  it("データにある番号は静的アセットに渡す（クエリはそのまま）。セキュリティのヘッダーが付き、src がなければ Set-Cookie を返さない", async () => {
     const { call, assetsSeen } = setup();
     for (const id of [1, 37, 100]) {
-      const res = await call(`/gacha/r/${id}?src=friend`);
+      const res = await call(`/gacha/r/${id}?ref=share`);
       expect(res.status).toBe(200);
       expect(await res.text()).toContain(`結果 /gacha/r/${id}`);
       expectPageHeaders(res);
     }
-    expect(assetsSeen.map((s) => s.path + s.search)).toEqual(["/gacha/r/1?src=friend", "/gacha/r/37?src=friend", "/gacha/r/100?src=friend"]);
+    expect(assetsSeen.map((s) => s.path + s.search)).toEqual(["/gacha/r/1?ref=share", "/gacha/r/37?ref=share", "/gacha/r/100?ref=share"]);
     expect(GACHA_ITEMS.some((it) => it.id === 100)).toBe(true);
   });
 

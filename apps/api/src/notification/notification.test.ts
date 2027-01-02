@@ -261,7 +261,8 @@ describe("お知らせの作り方", () => {
     await u.advance(0, a, b);
     const declined = (await list(a)).filter((n) => n.kind === "invite_declined");
     expect(declined).toHaveLength(2);
-    const shape = (n: NotificationDto) => JSON.stringify({ ...n, id: "", subjectId: "", createdAt: "", readAt: null });
+    // 予定の日付（T-115）は誘いごとの時間なので比べない
+    const shape = (n: NotificationDto) => JSON.stringify({ ...n, id: "", subjectId: "", startsAt: "", createdAt: "", readAt: null });
     expect(shape(declined[0] as NotificationDto)).toBe(shape(declined[1] as NotificationDto));
   });
 
@@ -1446,5 +1447,92 @@ describe("指摘への追加の確認", () => {
       .all<{ day: string }>();
     expect(results.map((r) => r.day)).toEqual(["2026-10-07"]);
     h.jobs.length = 0;
+  });
+});
+
+describe("一覧の予定の日付（docs/specs/T-115-wording.md「1.」）", () => {
+  const startsOf = async (who: User) => (await list(who)).map((n) => [n.kind, n.startsAt]);
+
+  it("誘い・断り・別の時間・見送りは、その誘いの時間（別の時間と見送りは代わりの時間）。友達のお知らせは null", async () => {
+    const { a, b } = await pair();
+    const first = await invite(a, b);
+    await flush(first);
+    await respond(b, first, { response: "decline" });
+    await flush(first);
+    const second = await invite(a, b, T("04:00"), T("05:00"));
+    await respond(b, second, { response: "counter", startsAt: T("06:00"), endsAt: T("07:00") });
+    await flush(second);
+    await u.call("POST", `/api/v1/direct-invites/${second}/decide`, { token: a.token, body: { decision: "skip" } });
+    await flush(second);
+    expect(await startsOf(a)).toEqual([
+      ["invite_countered", T("06:00")],
+      ["invite_declined", T("02:00")],
+      ["friend_added", null],
+    ]);
+    expect(await startsOf(b)).toEqual([
+      ["invite_skipped", T("06:00")],
+      ["invite_received", T("04:00")],
+      ["invite_received", T("02:00")],
+      ["friend_added", null],
+    ]);
+  });
+
+  it("決まった予定と、そのあとの取り消しは、どちらも予定の時間（同じ日付で見分けられる）", async () => {
+    const { a, b } = await pair();
+    const id = await invite(a, b, T("10:00"), T("12:00"));
+    const accepted = await respond(b, id, { response: "accept" });
+    const meetupId = ((await accepted.json()) as { meetupId: string }).meetupId;
+    await flush(id);
+    await u.call("POST", `/api/v1/meetups/${meetupId}/cancel`, { token: b.token });
+    await flush(meetupId);
+    const items = (await list(a)).filter((n) => n.kind.startsWith("meetup_"));
+    expect(items.map((n) => [n.kind, n.subjectId, n.startsAt])).toEqual([
+      ["meetup_cancelled", meetupId, T("10:00")],
+      ["meetup_confirmed", meetupId, T("10:00")],
+    ]);
+  });
+
+  it("募集は募集の時間。対象が読めない（消えた）ときと、日付を持たない種類は null", async () => {
+    const owner = await person("あき");
+    const f1 = await person("べに");
+    const f2 = await person("ちさ");
+    for (const f of [f1, f2]) await u.befriend(owner, f);
+    await flush(owner.id, ["FriendshipEstablished"]);
+    const created = await u.call("POST", "/api/v1/broadcasts", {
+      token: owner.token,
+      body: { recipientIds: [f1.id, f2.id], startsAt: T("08:00"), endsAt: T("09:00") },
+    });
+    const broadcastId = ((await created.json()) as { id: string }).id;
+    await flush(broadcastId);
+    expect((await list(f1))[0]).toMatchObject({ kind: "broadcast_received", subjectId: broadcastId, startsAt: T("08:00") });
+
+    await handleJob(h.ctx, {
+      kind: "outbox",
+      id: crypto.randomUUID(),
+      type: "DirectInviteSent",
+      payload: JSON.stringify({ userId: f1.id, inviteId: crypto.randomUUID(), actorId: owner.id, occurredAt: new Date(h.clock.now).toISOString() }),
+    });
+    await handleJob(h.ctx, {
+      kind: "outbox",
+      id: crypto.randomUUID(),
+      type: "CalendarReauthRequired",
+      payload: JSON.stringify({ userId: f1.id, provider: "google", occurredAt: new Date(h.clock.now).toISOString() }),
+    });
+    await drain();
+    const items = await list(f1);
+    expect(items.find((n) => n.kind === "invite_received")?.startsAt).toBeNull();
+    expect(items.find((n) => n.kind === "calendar_reauth")?.startsAt).toBeNull();
+  });
+
+  it("他人の誘いの日付は、他人のお知らせとしてしか出ない（関係のない人の一覧には出ない）", async () => {
+    const { a, b } = await pair();
+    const c = await person("ちさ");
+    await u.befriend(a, c);
+    await flush(c.id, ["FriendshipEstablished"]);
+    const id = await invite(a, b, T("14:00"), T("15:00"));
+    await flush(id);
+    expect((await list(b))[0]).toMatchObject({ kind: "invite_received", startsAt: T("14:00") });
+    const others = [...(await list(a)), ...(await list(c))];
+    expect(others.some((n) => n.subjectId === id || n.startsAt === T("14:00"))).toBe(false);
   });
 });

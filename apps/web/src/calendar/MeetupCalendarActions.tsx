@@ -10,7 +10,8 @@ import { IcsButton } from "./IcsButton";
 // 成立した予定のカレンダーへの入れ方の欄（docs/specs/T-59-choose-calendar-add.md「振る舞い 1.」）。
 // 「カレンダーに追加」を押すと、すぐ下に「Googleカレンダーに追加」と端末のカレンダー（.ics）がその場で開く（シートを重ねない）。
 // アプリから Google に自動で書くことはしないので、連携の状態は読まない。
-// 成立した予定の詳細と、成立の演出の中（誘いの詳細・募集の詳細。T-43）で使う
+// 成立した予定の詳細と、成立の演出の中（誘いの詳細・募集の詳細。T-43）で使う。
+// 取り消された予定（まだ終わっていないもの）には、入れ方の代わりに「カレンダーに入れていたら、消してください」を出す（T-112「4.」）
 
 const ROW = "flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 text-left font-bold text-ink";
 
@@ -29,8 +30,10 @@ export function MeetupCalendarActions({ meetup }: { meetup: Meetup }) {
   const [deviceLabel] = useState(currentDeviceCalendarLabel);
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  if (Date.parse(meetup.endsAt) <= openedAt) return null;
+  // 取り消された予定：自分で入れた予定はアプリから消せないので、消すよう静かに添える（docs/specs/T-112-no-dead-ends.md「4.」）
+  if (meetup.status === "cancelled") return <Note>カレンダーに入れていたら、消してください</Note>;
   // 入れられるのは、成立中で、まだ終わっていない予定だけ
-  if (meetup.status !== "confirmed" || Date.parse(meetup.endsAt) <= openedAt) return null;
 
   return (
     <div className="flex flex-col gap-2">

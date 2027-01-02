@@ -152,6 +152,8 @@ export const LOG_EVENTS = {
   outbox_dispatch_capped: { level: "log", fields: { reason: oneOf(["count", "time"]), sent: count() } },
   cron_step_failed: { level: "warn", fields: { step: oneOf(CRON_STEPS), name: errorName() } },
   cleanup_capped: { level: "log", fields: { step: oneOf(CRON_STEPS), count: count() } },
+  // 会う前日・当日の知らせを積んだ数（積んだ outbox の行と、知らせないと決めた予定）。利用者・予定の ID と日時は出さない（T-110）
+  meetup_reminders_queued: { level: "log", fields: { queued: count(), skipped: count() } },
   job_failed: {
     level: "warn",
     fields: {
@@ -253,6 +255,8 @@ export const LOG_EVENTS = {
   signup_count_failed: { level: "log", fields: { name: errorName() } },
   // 登録までの間の数（docs/specs/T-85-signup-funnel.md）
   funnel_count_failed: { level: "log", fields: { name: errorName() } },
+  // 管理画面に入れなかった（docs/specs/T-118-admin-dashboard.md 決めたこと4）。メールアドレス・トークンは出さない
+  admin_access_denied: { level: "info", fields: { reason: oneOf(["no_config", "no_token", "invalid_token", "not_allowed"] as const) } },
   // contact
   report_delivered_after_withdrawal: { level: "warn", fields: { id: uuid() } },
   contact_delivered_after_withdrawal: { level: "warn", fields: { id: uuid() } },

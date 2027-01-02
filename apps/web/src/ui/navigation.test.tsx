@@ -305,7 +305,7 @@ describe("オフライン", () => {
 });
 
 describe("レビューの指摘（pryusei/kokohima-app#95）", () => {
-  it("誘いタブの「送信」から詳細を開いても、後ろは「送信」のまま。閉じると開いたカードにフォーカスが戻る", async () => {
+  it("誘いタブの「送った」から詳細を開いても、後ろは「送った」のまま。閉じると開いたカードにフォーカスが戻る", async () => {
     window.history.replaceState(null, "", "/invites?tab=sent");
     const sent = {
       id: INVITE_ID,
@@ -334,7 +334,7 @@ describe("レビューの指摘（pryusei/kokohima-app#95）", () => {
     await userEvent.click(card);
     await screen.findByRole("dialog");
     const behind = document.querySelector("[inert]") as HTMLElement;
-    expect(within(behind).getByRole("link", { name: "送信", hidden: true })).toHaveAttribute("aria-current", "page");
+    expect(within(behind).getByRole("link", { name: "送った", hidden: true })).toHaveAttribute("aria-current", "page");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(window.location.search).toBe("?tab=sent");

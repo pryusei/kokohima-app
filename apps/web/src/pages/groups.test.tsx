@@ -399,7 +399,9 @@ describe("募集の宛先のグループのチップ", () => {
   it("?ring= で開くと、そのグループの友達だけを選んだ状態。チップは押された見た目", async () => {
     newBroadcast(`?ring=${RING_ID}`);
     renderApp();
-    const list = await screen.findByRole("list", { name: "宛先" });
+    expect(await screen.findByText("2人")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "宛先を変える" }));
+    const list = screen.getByRole("list", { name: "宛先" });
     expect(checked(list)).toEqual(["あき", "ちか"]);
     const chips = screen.getByRole("group", { name: "グループでまとめて選ぶ" });
     expect(within(chips).getByRole("button", { name: "地元の5人" })).toHaveAttribute("aria-pressed", "true");
@@ -408,7 +410,8 @@ describe("募集の宛先のグループのチップ", () => {
   it("チップを押すとグループの友達をまとめて外し、もう一度押すとまとめて足す。友達が2人に満たないグループは押せない", async () => {
     newBroadcast("");
     renderApp();
-    const list = await screen.findByRole("list", { name: "宛先" });
+    await userEvent.click(await screen.findByRole("button", { name: "宛先を変える" }));
+    const list = screen.getByRole("list", { name: "宛先" });
     // ?ring がなければ今のとおり全員
     expect(checked(list)).toEqual(["あき", "ちか", "そと", "ひと"]);
     const chips = await screen.findByRole("group", { name: "グループでまとめて選ぶ" });

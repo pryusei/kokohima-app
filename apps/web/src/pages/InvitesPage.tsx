@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { apiSend } from "../api/client";
 import { keys } from "../api/keys";
+import { today } from "../availability/queries";
 import {
   broadcastDeadlineText,
   broadcastStatusText,
@@ -10,6 +11,7 @@ import {
   formatRange,
   inviteTimes,
   KIND_LABELS,
+  meetupWhen,
   statusText,
   statusTone,
 } from "../invitations/format";
@@ -25,11 +27,12 @@ import { Section, TabScreen } from "../ui/Navigation";
 import { MotionRow, useRowExits } from "../ui/RowMotion";
 import { honorificOf, meQuery, nameOfProfile } from "../account/me";
 
-// 誘いタブ（docs/specs/T-04-direct-invite.md・T-05-broadcast.md「画面」、キャンバス「6 誘い」）：受信・送信・募集・成立
+// 誘いタブ（docs/specs/T-04-direct-invite.md・T-05-broadcast.md「画面」、キャンバス「6 誘い」）：届いた・送った・募集・決まった
+// 切り替えの名前は見出し「届いています」と同じ言い方にそろえる（docs/specs/T-115-wording.md「3.」。URL の ?tab= は今のまま）
 
 const TABS = [
-  { id: "received", label: "受信" },
-  { id: "sent", label: "送信" },
+  { id: "received", label: "届いた" },
+  { id: "sent", label: "送った" },
   { id: "broadcasts", label: "募集" },
   { id: "meetups", label: "決まった" },
 ] as const;
@@ -37,6 +40,13 @@ type Tab = (typeof TABS)[number]["id"];
 
 const NO_LINK_INVITES: LinkInvite[] = [];
 const linkInviteKey = (l: LinkInvite) => l.id;
+
+/** 空の一覧の次の一歩（docs/specs/T-112-no-dead-ends.md「2.」）。今の「みんな」へ移るだけ */
+const toEveryone = (
+  <Link to="/" className="flex min-h-11 items-center text-s text-link underline">
+    みんなのここ暇を見る<span aria-hidden="true"> ›</span>
+  </Link>
+);
 
 /**
  * 送信の一番上の「リンクで送った誘い」（docs/specs/T-37-invite-from-invitation.md「5.」）。返事待ちのリンクがあるときだけ。
@@ -134,10 +144,10 @@ function SentInviteList() {
   const invites = useQuery(invitesQuery("sent"));
   if (invites.isPending) return <Loading />;
   if (invites.isError) return <LoadError retry={() => void invites.refetch()} />;
-  if (invites.data.items.length === 0) return <EmptyState title="まだ誘っていません" />;
+  if (invites.data.items.length === 0) return <EmptyState title="まだ誘っていません" action={toEveryone} />;
   return (
     <FadeIn>
-      <ul aria-label="送信した誘い" className="flex flex-col gap-4">
+      <ul aria-label="送った誘い" className="flex flex-col gap-4">
         {invites.data.items.map((invite) => (
           <li key={invite.id}>
             <InviteItem invite={invite} />
@@ -154,7 +164,7 @@ export type ReceivedItem = { kind: "invite"; item: DirectInvite } | { kind: "bro
 const isWaiting = (r: ReceivedItem) => (r.kind === "invite" ? r.item.status === "pending" : r.item.status === "open" && r.item.respondedByMe !== true);
 
 /**
- * 「受信」の2つの節（docs/specs/T-66-invites-and-form.md「1.」）。上は返事を待っているもの（返事の期限の早い順）、
+ * 「届いた」の2つの節（docs/specs/T-66-invites-and-form.md「1.」）。上は返事を待っているもの（返事の期限の早い順）、
  * 下はそれ以外（作られた日時の新しい順）。受け取った募集は閲覧者ごとの状態（open／closed）と respondedByMe だけで分ける（T-05 不変条件）
  */
 export function splitReceived(invites: DirectInvite[], broadcasts: Broadcast[]) {
@@ -180,7 +190,7 @@ function ReceivedSection({ title, items }: { title: string; items: ReceivedItem[
   );
 }
 
-/** 受信：届いた誘いと受け取った募集を1つにまとめる。2つは並列に読む（取得の連鎖を作らない） */
+/** 届いた：届いた誘いと受け取った募集を1つにまとめる。2つは並列に読む（取得の連鎖を作らない） */
 function ReceivedList() {
   const invites = useQuery(invitesQuery("received"));
   const broadcasts = useQuery(broadcastsQuery("received"));
@@ -191,7 +201,7 @@ function ReceivedList() {
   if (invites.isError && broadcasts.isError) return <LoadError retry={() => void Promise.all([invites.refetch(), broadcasts.refetch()])} />;
   const { waiting, rest } = splitReceived(invites.data?.items ?? [], broadcasts.data?.items ?? []);
   const loaded = invites.isSuccess && broadcasts.isSuccess;
-  if (loaded && waiting.length === 0 && rest.length === 0) return <EmptyState title="まだ誘いは届いていません" />;
+  if (loaded && waiting.length === 0 && rest.length === 0) return <EmptyState title="まだ誘いは届いていません" action={toEveryone} />;
   return (
     <FadeIn className="flex flex-col gap-6">
       {invites.isError && <LoadError retry={() => void invites.refetch()} />}
@@ -202,7 +212,7 @@ function ReceivedList() {
   );
 }
 
-/** 自分の募集（「募集」の切り替え。受け取った募集は「受信」にある。docs/specs/T-66-invites-and-form.md「1.」「4.」） */
+/** 自分の募集（「募集」の切り替え。受け取った募集は「届いた」にある。docs/specs/T-66-invites-and-form.md「1.」「4.」） */
 function OwnBroadcastList() {
   const broadcasts = useQuery(broadcastsQuery("sent"));
   // 自分のアイコン（ヘッダーと同じキャッシュ。読めないあいだは Avatar の今の振る舞い）
@@ -253,7 +263,9 @@ function MeetupList() {
   const meetups = useQuery(meetupsQuery());
   if (meetups.isPending) return <Loading />;
   if (meetups.isError) return <LoadError retry={() => void meetups.refetch()} />;
-  if (meetups.data.items.length === 0) return <EmptyState title="これからの決まった予定はありません" />;
+  if (meetups.data.items.length === 0) return <EmptyState title="これからの決まった予定はありません" action={toEveryone} />;
+  // 「今日」「明日」は一覧を出した時刻の日付で決める（T-110）
+  const day = today();
   return (
     <FadeIn>
       <ul aria-label="決まった予定" className="flex flex-col gap-4">
@@ -265,7 +277,7 @@ function MeetupList() {
               avatarUrl={m.participants[0]?.avatarUrl ?? null}
               title={m.participants.map(nameOfProfile).join("・")}
               subtitle="予定"
-              when={formatRange(m)}
+              when={meetupWhen(m, day)}
               note={m.message}
               status="決まった"
               tone="meet"

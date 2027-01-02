@@ -126,10 +126,24 @@
 | T-107 | 誘うフォームに相手のここ暇を出し、押すとその時間が入る | 作業中 | docs/specs/T-107-invite-partner-slots.md | Issue #377（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-108 | 募集の締め切りを詳細とカードに出す | 作業中 | docs/specs/T-108-broadcast-deadline.md | Issue #378 の①（親 #369）。オーナーの指示で仕様書と実装を1つのPRに。③（締め切り前の知らせ）はオーナーの判断待ち |
 | T-109 | くり返しを、曜日を複数選んで1回で入れる | 作業中 | docs/specs/T-109-recurrence-multi-weekday.md | Issue #379（親 #369）。オーナーの指示で仕様書と実装を1つのPRに。T-97〜T-108 は別のPR |
+| T-110 | 会う前日・当日に知らせ、予定に「今日」「明日」を付ける | 作業中 | docs/specs/T-110-meetup-reminder.md | Issue #380（親 #369）。新機能。オーナーの指示で仕様書と実装を1つのPRにし、PR まで進める（マージの判断はオーナー） |
 | T-111 | 自分のここ暇が0件の人に、静かに声をかける（「みんな」の1行） | 作業中 | docs/specs/T-111-zero-availability-nudge.md | Issue #381 の提案①（親 #369）。新機能の提案の実装で、マージの判断はオーナー。仕様書と実装を1つのPRに |
+| T-112 | 終わった誘い・空の一覧を行き止まりにしない | 作業中 | docs/specs/T-112-no-dead-ends.md | Issue #382（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-113 | 設定と困ったときの穴（オフラインの1枚・読み込み・全端末ログアウトの確認・見せる相手） | 作業中 | docs/specs/T-113-settings-gaps.md | Issue #383（親 #369）の②〜⑤。①は T-18（#276）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-114 | 「よくある質問」を設定に置く | 作業中 | docs/specs/T-114-faq.md | Issue #384（親 #369）。新機能の提案。オーナーの指示で仕様書と実装を1つのPRに。マージはオーナー |
+| T-115 | 文言と表示の揺れ（用語・お知らせの日時・フォームの長さ） | 作業中 | docs/specs/T-115-wording.md | Issue #385（親 #369）。オーナーの指示で仕様書と実装を1つのPRに |
 | T-116 | 決まった予定を LINE で送り、集合を相談しやすくする | 作業中 | docs/specs/T-116-meetup-share-line.md | Issue #386（親 #369）。新機能の提案の実装で、マージの判断はオーナー。オーナーの指示で仕様書と実装を1つのPRに |
+| T-118 | 管理者ダッシュボード（読み取りだけ。Cloudflare Access で守る） | 作業中 | docs/specs/T-118-admin-dashboard.md | Issue #411。オーナーの指示で仕様書と実装を1つのPRに。T-117 は PR #413 で使用中 |
+| T-119 | 紹介のページの最初の1画面で、何のアプリか・誰のためかを一文で言い切る | 作業中 | docs/specs/T-119-lp-who-what.md | Issue #418。T-117 は PR #413、T-118 は管理者ダッシュボードで使用中。オーナーの指示で仕様書と実装を1つのPRに |
+| T-120 | 管理画面（/admin）の見やすさとデザイン（表示だけ。数・守り方は T-118 のまま） | 作業中 | docs/specs/T-120-admin-ui.md | Issue #420。オーナーの指示で仕様書と実装を1つのPRに |
+| T-121 | 管理画面（/admin）を新しいデザインのモックに合わせる（表示だけ。数・守り方は T-118 のまま） | 作業中 | docs/specs/T-121-admin-redesign.md | Issue なし（オーナーのデザインのモック）。T-118・T-120 と同じく仕様書と実装を1つのPRに |
+| T-122 | プライバシー ポリシーと利用規約を静的HTMLで出す（JSなしで本文が読める） | 作業中 | docs/specs/T-122-legal-static-pages.md | Issue #426。T-121 は管理画面モックのPR #423 で使用中 |
+| T-123 | 友達0人の新規への招待導線（招待文に具体的な暇時間を自動で入れる） | 作業中 | docs/specs/T-123-invite-zero-friend.md | Issue #429。仕様書PRと実装PRを分ける（実装は仕様書PRの上に積む） |
+| T-124 | ログインの結びつけ Cookie を試行ごとにし、失敗から戻れるようにする | 作業中 | docs/specs/T-124-login-binding.md | Issue #432。T-122 は PR #427・#428、T-123 は PR #431 で使用中。仕様書PRと実装PRを分ける |
+| T-125 | 登録の来た元（signup_src）の切れ目を塞ぐ（掲載サイトの値・Cookie 7日・ガチャの入口・friend・ログインの画面の src） | 作業中 | docs/specs/T-125-signup-src-fix.md | Issue #430。T-123 は #431（友達0導線）と重なったため振り直し |
+| T-127 | 登録の来た元（signup_src）の残りの切れ目を塞ぐ（x_reply・Referer の分類） | 実装済み | docs/specs/T-127-signup-src-referrer.md | PR #444・#445。台帳への行の追加が漏れていたので T-128 の仕様書PRで足した |
+| T-128 | 招待の段を数える（招待を作った・招待のリンクが開かれた） | 作業中 | docs/specs/T-128-invite-funnel.md | roadmap-2027-management#26。T-126 は PR #438 が使用中 |
+| T-129 | 登録直後（/start）でここ暇を出したら、時間入りの送るシートをそのまま開く | 作業中 | docs/specs/T-129-start-invite-sheet.md | roadmap-2027-management#28 |
 
 ## 重なり（番号が2回使われたもの）
 

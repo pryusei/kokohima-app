@@ -68,6 +68,15 @@ export async function deleteDeadSessions(d1: D1Database, now: number) {
 }
 
 /** state を1回だけ取り出す（DELETE ... RETURNING）。期限切れは返さない */
+/** 消費せずに読む（T-124 決めたこと4。結びつけ照合を通ってから takeOauthTransaction で消費する） */
+export async function findOauthTransaction(db: Db, stateHash: string, now: number) {
+  const rows = await db
+    .select()
+    .from(oauthTransactions)
+    .where(and(eq(oauthTransactions.stateHash, stateHash), gt(oauthTransactions.expiresAt, now)));
+  return rows[0] ?? null;
+}
+
 export async function takeOauthTransaction(db: Db, stateHash: string, now: number) {
   const rows = await db
     .delete(oauthTransactions)
@@ -86,6 +95,15 @@ export async function saveLoginCode(db: Db, row: typeof loginCodes.$inferInsert)
     .bind(row.codeHash, row.userId, row.provider, row.bindingHash, row.returnTo, row.expiresAt)
     .run();
   return r.meta.changes === 1;
+}
+
+/** 消費せずに読む（T-124 決めたこと4。結びつけ照合を通ってから takeLoginCode で消費する） */
+export async function findLoginCode(db: Db, codeHash: string, now: number) {
+  const rows = await db
+    .select()
+    .from(loginCodes)
+    .where(and(eq(loginCodes.codeHash, codeHash), gt(loginCodes.expiresAt, now)));
+  return rows[0] ?? null;
 }
 
 export async function takeLoginCode(db: Db, codeHash: string, now: number) {
@@ -520,6 +538,8 @@ export const PERSONAL_OUTBOX_TYPES = [
   "CalendarConnected",
   "CalendarReauthRequired",
   "AvailabilityCancelledByCalendar",
+  // 会う前日・当日の知らせ（受け取り手の ID で消す。まだ届けていなければ届かない。T-110）
+  "MeetupReminderDue",
   // 問い合わせ（内容が入る。処理済み・未処理とも消し、まだ届けていなければ届かない。T-24「振る舞い 5.」）
   "ContactMessageSubmitted",
   // 通報（通報した人の ID で消す。まだ届けていなければ届かない。T-33「振る舞い 6.」）

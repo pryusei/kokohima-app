@@ -101,6 +101,7 @@
 | `outbox_dispatch_capped` | log | `reason`（`count`・`time`）、`sent`（count） | jobs/dispatch.ts |
 | `cron_step_failed` | warn | `step`（enum）、`name`（errorName） | 同上 |
 | `cleanup_capped` | log | `step`（enum）、`count`（count） | 同上 |
+| `meetup_reminders_queued` | log | `queued`（count）、`skipped`（count） | invitation/application/meetupReminders.ts（T-110） |
 | `job_failed`・`job_dead_lettered` | warn | `kind`（enum）、`type?`（enum）、`id?`（uuid）、`attempts`（count）、`error`（errorName） | jobs/consumer.ts |
 | `notification_push_plain` | log | `kind`（enum。お知らせの種類と、朝のまとめの `morning_digest`（T-105））、`reason`（enum） | notification/application/delivery.ts |
 | `notification_push_skipped` | log | `kind`、`reason`（enum） | 同上 |
@@ -121,6 +122,7 @@
 | `wish_suggest_call` | log | `outcome`（enum）、`reason`・`stopReason`（enum、null）、`status`（httpStatus、null）、`model`（label）、`inputTokens`・`outputTokens`・`cacheReadTokens`・`cacheWriteTokens`・`searches`（count、null）、`candidates`（count）、`dropped`（enumCounts、null）、`fallback`（enum。`none`・`used`。T-76）、`ms`（count） | 同上 |
 | `landing_count_failed`・`signup_count_failed` | log | `name`（errorName） | analytics/application/counts.ts（T-83） |
 | `funnel_count_failed` | log | `name`（errorName） | analytics/application/counts.ts（T-85） |
+| `admin_access_denied` | info | `reason`（enum：`no_config`・`no_token`・`invalid_token`・`not_allowed`） | admin/http/handler.ts（T-118） |
 | `report_delivered_after_withdrawal`・`contact_delivered_after_withdrawal` | warn | `id`（uuid） | contact/application/report.ts・deliver.ts |
 | `unhandled_error` | error | `requestId`（uuid）、`name`（errorName） | app.ts |
 | `client_error` | warn | `kind`・`name`・`route`（enum。`packages/shared` の `CLIENT_ERROR_KINDS`・`CLIENT_ERROR_NAMES`・`CLIENT_ERROR_ROUTES`）、`appVersion`（appVersion） | http/clientErrors.ts（T-18） |
@@ -228,3 +230,5 @@
 | 2026-12-01 | 「4.」に `funnel_count_failed` を足した | T-85 実装PR（docs/specs/T-85-signup-funnel.md 決めたこと4） |
 | 2026-12-02 | 定数のテストの `CRON_STEPS` の項を、手順書の2つの行から読んだ名前で確かめる形に書き直した | T-71 実装PR（docs/specs/T-71-cleanup-monitor-lists.md「振る舞い 4.」） |
 | 2026-12-05 | 表に `notification_morning_digest` を足し、プッシュのログの `kind` に `morning_digest` を足した。`CRON_STEPS` に `queue_morning_digests`、`OUTBOX_TYPES` に `MorningDigestDue` を足した | T-105 実装PR（docs/specs/T-105-morning-digest.md） |
+| 2026-12-05 | 表に `meetup_reminders_queued` を足した。お知らせの種類に `meetup_reminder`、`CRON_STEPS` に `queue_meetup_reminders`、`OUTBOX_TYPES` に `MeetupReminderDue` を足した | T-110 実装PR（docs/specs/T-110-meetup-reminder.md） |
+| 2026-12-11 | 「4.」に `admin_access_denied` を足した | T-118 実装PR（docs/specs/T-118-admin-dashboard.md 決めたこと4） |

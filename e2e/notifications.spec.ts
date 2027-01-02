@@ -51,6 +51,9 @@ test("誘いのお知らせ（メール）：未読が出て、一覧から誘�
   const bell = b.page.getByRole("link", { name: /^お知らせ \d+件の未読$/ });
   await expect(bell).toBeVisible();
   await bell.click();
+  // 行の文の下に、誘いの日付と届いた時刻（docs/specs/T-115-wording.md「1.」）
+  const row = b.page.getByRole("listitem").filter({ hasText: `${a.displayName}さんから誘いが届きました` });
+  await expect(row.getByText(/^\d{1,2}\/\d{1,2}（[日月火水木金土]） 19:00〜 ・ (たった今|\d+分前)$/)).toBeVisible();
   await b.page.getByRole("link", { name: `${a.displayName}さんから誘いが届きました` }).click();
   await expect(b.page).toHaveURL(new RegExp(`/invites/${inviteId}$`));
 
@@ -139,7 +142,7 @@ test("種別を止める：「誘い」を止めると、お知らせ一覧に�
   const { a, b } = await friends(browser);
   await b.page.goto("/");
   await b.page.getByRole("banner").getByRole("link", { name: "設定" }).click();
-  await b.page.getByRole("link", { name: /通知の設定/ }).click();
+  await b.page.getByRole("link", { name: /お知らせの設定/ }).click();
   const invites = b.page.getByRole("switch", { name: "誘い" });
   await expect(invites).toBeChecked();
   await invites.click();

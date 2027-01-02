@@ -57,8 +57,8 @@ export const RETENTION = {
   auditEventsDays: 30,
   /** 紹介のページ・暇つぶしガチャを開いた数と、登録した人の数（日ごとの数だけ）：日付が日本時間の今日のこの日数前より前なら消す（T-83） */
   landingCountsDays: 400,
-  /** 登録の来た元の Cookie（`__Host-kh_src`。値は決めた種類の名前だけ）：置いてから。登録したら消す（T-92） */
-  signupSrcCookieHours: 1,
+  /** 登録の来た元の Cookie（`__Host-kh_src`。値は決めた種類の名前だけ）：置いてから。登録・ログインしたら消す（T-92・T-125 決めたこと2） */
+  signupSrcCookieDays: 7,
   /** 冪等キー */
   idempotencyKeysHours: 24,
   /** カレンダーの埋まりのキャッシュ（KV） */

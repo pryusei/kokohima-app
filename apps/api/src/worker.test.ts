@@ -61,6 +61,11 @@ function fakeAssets() {
       // 暇つぶしガチャ（静的なファイル。番号は Worker が先に確かめる）
       if (path === "/gacha" || path.startsWith("/gacha/r/"))
         return new Response(req.method === "HEAD" ? null : "<!doctype html><h1>暇つぶしガチャ</h1>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
+      // プライバシー ポリシーと利用規約の静的HTML（docs/specs/T-122-legal-static-pages.md）
+      if (path === "/privacy" || path === "/terms")
+        return new Response(req.method === "HEAD" ? null : `<!doctype html><article>${path} の本文</article>`, {
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
       // 404 のページ（docs/specs/T-87-seo-basics.md 決めたこと4）
       if (path === "/notfound")
         return new Response(req.method === "HEAD" ? null : "<!doctype html><h1>ページが見つかりません</h1>", {
@@ -128,6 +133,18 @@ describe("振り分け", () => {
     expect(head.headers.get("Content-Security-Policy")).toBe(PAGE_CSP);
     expect(assets.seen.map((s) => s.method)).toContain("HEAD");
     expect(app.seen).toEqual(["/api/v1/health"]);
+  });
+
+  it("/privacy・/terms は静的HTMLをそのまま返し、SPA の入口（/）を取りに行かない（T-122）", async () => {
+    const { app, assets, call } = setup();
+    for (const path of ["/privacy", "/terms"]) {
+      const res = await call(path);
+      expect(res.status, path).toBe(200);
+      expect(await res.text()).toContain(`${path} の本文`);
+      expect(res.headers.get("Content-Security-Policy"), path).toBe(PAGE_CSP);
+    }
+    expect(assets.seen.map((s) => s.path)).toEqual(["/privacy", "/terms"]);
+    expect(app.seen).toEqual([]);
   });
 
   it("/api（末尾のスラッシュなし）・/apix・//api/・/%61pi/・/API/ は画面の側に回る", async () => {
@@ -323,8 +340,10 @@ describe("/ の振り分け（紹介のページ）", () => {
       await call(path);
       await call(path, { headers: { Cookie: "__Host-kh_rt=x" } });
     }
-    // SPA の経路は / を取る（index.html。T-87）。/landing は静的なファイルのまま
-    expect(assets.seen.map((s) => s.path)).toEqual(paths.flatMap((p) => (p === "/landing" ? [p, p] : ["/", "/"])));
+    // SPA の経路は / を取る（index.html。T-87）。/privacy（静的HTML。T-122）と /landing は静的なファイルのまま
+    expect(assets.seen.map((s) => s.path)).toEqual(
+      paths.flatMap((p) => (p === "/landing" || p === "/privacy" ? [p, p] : ["/", "/"])),
+    );
     const other = await call("/login");
     expect(other.headers.get("Vary")).toBeNull();
   });
@@ -720,5 +739,93 @@ describe("apple-app-site-association（docs/specs/T-72-ios-app.md「API」）", 
     expect((await call("/.well-known/apple-app-site-association/")).status).toBe(404);
     expect((await call("/.well-known/assetlinks.json")).status).toBe(404);
     expect(assets.seen.map((s) => s.path)).toEqual(["/.well-known/apple-app-site-association/", "/notfound", "/.well-known/assetlinks.json", "/notfound"]);
+  });
+});
+
+// リンクの受け口を開いた数（docs/specs/T-128-invite-funnel.md「振る舞い 1.」）
+describe("リンクの受け口を開いた数（invite_view）", () => {
+  const SAFARI =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+  const LINE_UA =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/13.16.0";
+  /** 2026-12-01 09:00（日本時間） */
+  const NOW = Date.parse("2026-12-01T00:00:00Z");
+
+  function counting(db: D1Database = env.DB, rateLimit: AppDeps["rateLimit"] = async () => "allowed") {
+    const a = recordingAssets();
+    const bindings = { ...env, DB: db, ASSETS: a.assets } as Bindings;
+    const pending: Promise<unknown>[] = [];
+    const waitCtx = { ...ctx, waitUntil: (p: Promise<unknown>) => void pending.push(p) } as unknown as ExecutionContext;
+    const call = (path: string, init: RequestInit = {}) =>
+      routeRequest(
+        fakeApp(),
+        new Request(`https://kokohima.app${path}`, { ...init, headers: { "User-Agent": SAFARI, ...init.headers } }),
+        bindings,
+        waitCtx,
+        { now: () => NOW, rateLimit },
+      );
+    return { call, pending, settle: () => Promise.all(pending) };
+  }
+
+  const rows = async () =>
+    (
+      await env.DB.prepare(
+        "SELECT day, step, provider, detail, browser, count FROM login_funnel_daily_counts ORDER BY detail, browser",
+      ).all()
+    ).results;
+
+  beforeEach(async () => {
+    await env.DB.prepare("DELETE FROM login_funnel_daily_counts").run();
+  });
+
+  it("/invite・/group・/ring・/kokodou の GET の 200 で、種類・アプリ内ブラウザの種類ごとに1つ増える（/ring はグループ）", async () => {
+    const c = counting();
+    for (const path of ["/invite", "/invite", "/group", "/ring", "/kokodou"]) expect((await c.call(path)).status).toBe(200);
+    await c.call("/invite", { headers: { "User-Agent": LINE_UA, Cookie: "__Host-kh_rt=x" } });
+    await c.settle();
+    expect(await rows()).toEqual([
+      { day: "2026-12-01", step: "invite_view", provider: "", detail: "friend", browser: "line", count: 1 },
+      { day: "2026-12-01", step: "invite_view", provider: "", detail: "friend", browser: "normal", count: 2 },
+      { day: "2026-12-01", step: "invite_view", provider: "", detail: "group", browser: "normal", count: 2 },
+      { day: "2026-12-01", step: "invite_view", provider: "", detail: "kokodou", browser: "normal", count: 1 },
+    ]);
+  });
+
+  it("HEAD・304・ボット（リンクのカードを取りに来る要求）・受け口でない SPA の経路は増えない", async () => {
+    const c = counting();
+    expect((await c.call("/invite", { method: "HEAD" })).status).toBe(200);
+    expect((await c.call("/invite", { headers: { "If-None-Match": '"a"' } })).status).toBe(304);
+    await c.call("/invite", { headers: { "User-Agent": "facebookexternalhit/1.1" } });
+    await c.call("/group", { headers: { "User-Agent": "Twitterbot/1.0" } });
+    await c.call("/kokodou", { headers: { "User-Agent": "" } });
+    for (const path of ["/invites", "/friends", "/start", "/rings/abc"]) await c.call(path);
+    await c.settle();
+    expect(c.pending).toHaveLength(0);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("RL_PUBLIC の page_views:<IP> を超えたら数えない。返事は同じ", async () => {
+    let remaining = 1;
+    const c = counting(env.DB, async () => (remaining-- > 0 ? "allowed" : "limited"));
+    const first = await c.call("/invite", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
+    const second = await c.call("/invite", { headers: { "CF-Connecting-IP": "198.51.100.4" } });
+    await c.settle();
+    expect(second.status).toBe(first.status);
+    expect(await second.text()).toBe(await first.text());
+    expect(await rows()).toEqual([{ day: "2026-12-01", step: "invite_view", provider: "", detail: "friend", browser: "normal", count: 1 }]);
+  });
+
+  it("D1 が失敗しても受け口の画面は 200 で同じ本文（リンクのカード）で返る", async () => {
+    const failing = {
+      prepare: () => {
+        throw new TypeError("D1 down");
+      },
+    } as unknown as D1Database;
+    const ok = await counting().call("/invite");
+    const c = counting(failing);
+    const res = await c.call("/invite");
+    await c.settle();
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(await ok.text());
   });
 });

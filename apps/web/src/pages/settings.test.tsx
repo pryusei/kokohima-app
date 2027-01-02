@@ -30,7 +30,7 @@ describe("設定", () => {
     expect(screen.getByRole("link", { name: /カレンダー連携/ })).toHaveAttribute("href", "/settings/calendar");
     expect(await screen.findByText("Google 連携中")).toBeVisible();
     expect(screen.getByRole("link", { name: /時間帯プリセット/ })).toHaveAttribute("href", "/settings/presets");
-    expect(screen.getByRole("link", { name: /通知の設定/ })).toHaveAttribute("href", "/settings/notifications");
+    expect(screen.getByRole("link", { name: /お知らせの設定/ })).toHaveAttribute("href", "/settings/notifications");
     expect(screen.getByRole("link", { name: /^アカウント/ })).toHaveAttribute("href", "/settings/account");
     expect(screen.getByRole("link", { name: /アプリとして使う/ })).toHaveAttribute("href", "/settings/install");
   });

@@ -63,7 +63,7 @@ test("Aがリンク付きで募集する → outbox を処理する → 宛先�
   const [b, c] = [await newUser(browser, "B"), await newUser(browser, "C")];
   for (const f of [b, c]) await befriend(a, f);
   await a.page.goto("/broadcasts/new");
-  await expect(a.page.getByRole("list", { name: "宛先" })).toBeVisible();
+  await expect(a.page.getByText("全員（2人）")).toBeVisible();
   await fillDate(a.page, tomorrow());
   await a.page.getByLabel("開始", { exact: true }).fill("10:00");
   await a.page.getByLabel("終了", { exact: true }).fill("12:00");

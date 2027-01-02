@@ -42,7 +42,7 @@ describe("アプリの中の設定", () => {
     });
     renderApp();
     await waitForShellGone();
-    expect(await screen.findByRole("link", { name: /通知の設定/ })).toBeVisible();
+    expect(await screen.findByRole("link", { name: /お知らせの設定/ })).toBeVisible();
     expect(screen.getByRole("link", { name: /プライバシー ポリシー/ })).toBeVisible();
     expect(screen.queryByRole("link", { name: /アプリとして使う/ })).toBeNull();
   });

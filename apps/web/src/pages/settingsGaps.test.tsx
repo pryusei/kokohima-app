@@ -193,11 +193,11 @@ describe("5. ここ暇を見せる相手", () => {
     renderApp();
     const row = await screen.findByRole("link", { name: /^ここ暇を見せる相手/ });
     expect(row).toHaveAttribute("href", "/friends");
-    // 時間帯プリセットの次、通知の設定の前
+    // 時間帯プリセットの次、お知らせの設定の前
     const labels = screen.getAllByRole("link").map((a) => a.textContent ?? "");
     const at = (label: string) => labels.findIndex((t) => t.startsWith(label));
     expect(at("時間帯プリセット")).toBeLessThan(at("ここ暇を見せる相手"));
-    expect(at("ここ暇を見せる相手")).toBeLessThan(at("通知の設定"));
+    expect(at("ここ暇を見せる相手")).toBeLessThan(at("お知らせの設定"));
     await userEvent.click(row);
     expect(await screen.findByRole("heading", { name: "友達", level: 1 })).toBeVisible();
     expect(window.location.pathname).toBe("/friends");

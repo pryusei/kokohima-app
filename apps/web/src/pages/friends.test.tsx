@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,8 +53,8 @@ describe("招待リンクの受け口", () => {
     expect(setItem).not.toHaveBeenCalled();
     const lookup = calls.find((c) => c.url === "/api/v1/invite-links/lookup");
     expect(JSON.parse(String(lookup?.init.body))).toEqual({ token: "secret-invite-token" });
-    // ログインは「友達になる」を押してから、returnTo=/invite で始める（T-80）
-    await userEvent.click(screen.getByRole("button", { name: "友達になる" }));
+    // ログインは「私もひま」を押してから、returnTo=/invite で始める（T-80・T-123）
+    await userEvent.click(screen.getByRole("button", { name: "私もひま" }));
     expect(setItem).not.toHaveBeenCalled();
     expect(await screen.findByRole("link", { name: "Googleでログイン" })).toHaveAttribute(
       "href",
@@ -132,10 +132,10 @@ describe("招待リンクの受け口", () => {
       window.history.replaceState(null, "", "/invite?openExternalBrowser=1#t=secret-invite-token");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       renderApp();
-      // 帯は、ログインのボタンと同じく「友達になる」を押してから出す（T-80「2.」）
+      // 帯は、ログインのボタンと同じく「私もひま」を押してから出す（T-80「2.」・T-123）
       await screen.findByText("あきさんから、ここ暇の友達の招待が届いています。");
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
-      await userEvent.click(screen.getByRole("button", { name: "友達になる" }));
+      await userEvent.click(screen.getByRole("button", { name: "私もひま" }));
       const reopen = await screen.findByRole("link", { name: "ブラウザで開き直す" });
       expect(reopen).toHaveAttribute("href", "/invite?openExternalBrowser=1#t=secret-invite-token");
       expect(window.location.hash).toBe("");
@@ -158,7 +158,7 @@ describe("招待リンクの受け口", () => {
       window.history.replaceState(null, "", "/invite");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       const { unmount } = renderApp();
-      await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+      await userEvent.click(await screen.findByRole("button", { name: "私もひま" }));
       expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
       unmount();
@@ -174,7 +174,7 @@ describe("招待リンクの受け口", () => {
       window.history.replaceState(null, "", "/invite#t=x");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       renderApp();
-      await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+      await userEvent.click(await screen.findByRole("button", { name: "私もひま" }));
       expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
     });
@@ -183,12 +183,12 @@ describe("招待リンクの受け口", () => {
   describe("X のアプリ内ブラウザ（T-82）", () => {
     const X_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Twitter for iPhone/10.70";
 
-    it("未ログインで「友達になる」を押すと、X の帯を出し、開き直しのボタンは出さない", async () => {
+    it("未ログインで「私もひま」を押すと、X の帯を出し、開き直しのボタンは出さない", async () => {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(X_UA);
       window.history.replaceState(null, "", "/invite#t=x");
       mockFetch({ "/api/v1/auth/refresh": json({}, 401), "/api/v1/invite-links/lookup": lookupOk });
       renderApp();
-      await userEvent.click(await screen.findByRole("button", { name: "友達になる" }));
+      await userEvent.click(await screen.findByRole("button", { name: "私もひま" }));
       const notice = await screen.findByRole("region", { name: "ブラウザで開き直す" });
       expect(notice).toHaveTextContent("Xの中で開いています。Googleでログインするときは、ブラウザで開き直してください。");
       expect(screen.queryByRole("link", { name: "ブラウザで開き直す" })).toBeNull();
@@ -300,6 +300,7 @@ describe("友達タブ", () => {
       "/api/v1/auth/refresh": json(tokenBody()),
       "/api/v1/me": json(me("ゆう")),
       "/api/v1/invite-links": json({ items: [], nextCursor: null }),
+      "/api/v1/availabilities": json({ items: [], nextCursor: null }),
       "/api/v1/friends": json({ items: [friend(), friend({ id: "33333333-3333-4333-8333-333333333333", displayName: null })], nextCursor: null }),
       ...routes,
     });
@@ -410,6 +411,11 @@ describe("友達タブ", () => {
     expect(within(sheet).getByRole("button", { name: "共有する" })).toBeVisible();
     // 不安にさせる注意書きはやめ、閉じても作り直せることを伝える（docs/specs/T-94-invite-share-preview.md 決めたこと7）
     expect(within(sheet).getByText("あとで作り直せます。")).toBeVisible();
+    // 送る文をそのまま見せる。ここ暇がなければ固定文だけ（docs/specs/T-123-invite-zero-friend.md 決めたこと1・2）
+    expect(within(sheet).getByText("送る文")).toBeVisible();
+    expect(
+      within(sheet).getByText("暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓"),
+    ).toBeVisible();
     expect(within(sheet).queryByText(/この画面でしか表示できません/)).toBeNull();
     expect(within(sheet).queryByRole("button", { name: "招待リンクを作る" })).toBeNull();
     expect(posts(calls).map(bodyOf)).toEqual([{ expiresInDays: 3, maxUses: 5 }]);
@@ -447,6 +453,171 @@ describe("友達タブ", () => {
       });
     } finally {
       Reflect.deleteProperty(navigator, "share");
+    }
+  });
+
+  it("自分のここ暇があると、送る文の先頭にその時間が入り、「LINEで送る」の本文も同じ（T-123）", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 2026-10-10 09:00（日本時間）
+    vi.setSystemTime(new Date("2026-10-10T00:00:00Z"));
+    try {
+      renderFriends({
+        "/api/v1/invite-links": linkRoutes([created(LINK_ID, URL1)]),
+        "/api/v1/availabilities": json({
+          items: [
+            {
+              id: "55555555-5555-4555-8555-555555555555",
+              source: "manual",
+              date: "2026-10-11",
+              freeNow: false,
+              label: "night",
+              presetLabel: "night",
+              startsAt: "2026-10-11T10:00:00.000Z",
+              endsAt: "2026-10-11T14:00:00.000Z",
+            },
+          ],
+          nextCursor: null,
+        }),
+      });
+      renderApp();
+      const sheet = await openSheet();
+      const lead = "明日19:00〜23:00、ひま。暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓";
+      expect(await within(sheet).findByText(lead)).toBeVisible();
+      const href = within(sheet).getByRole("link", { name: "LINEで送る" }).getAttribute("href") ?? "";
+      expect(decodeURIComponent(href.slice("https://line.me/R/share?text=".length))).toBe(
+        `${lead}\nhttp://localhost:5173/invite?openExternalBrowser=1#t=abc`,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  const FIXED = "暇な時間だけ見せ合えるアプリ入れてみた。予定の中身は見えないよ。ここから友達になれる↓";
+  const slotItem = (id: string, startsAt: string, endsAt: string) => ({
+    id,
+    source: "manual",
+    date: null,
+    freeNow: false,
+    label: null,
+    presetLabel: null,
+    startsAt: new Date(startsAt).toISOString(),
+    endsAt: new Date(endsAt).toISOString(),
+  });
+  const lineText = (sheet: HTMLElement) =>
+    decodeURIComponent(
+      (within(sheet).getByRole("link", { name: "LINEで送る" }).getAttribute("href") ?? "").slice("https://line.me/R/share?text=".length),
+    );
+
+  it("読み直しの途中と、読み直しに失敗したあとは、前の枠があっても見せる文・LINE・共有が固定の文（T-123 決めたこと1）", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 2026-10-10 09:00（日本時間）
+    vi.setSystemTime(new Date("2026-10-10T00:00:00Z"));
+    const share = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    let fail: () => void = () => {};
+    try {
+      renderFriends({
+        "/api/v1/invite-links": linkRoutes([created(LINK_ID, URL1)]),
+        "/api/v1/availabilities": [
+          json({ items: [slotItem("55555555-5555-4555-8555-555555555555", "2026-10-11T19:00:00+09:00", "2026-10-11T23:00:00+09:00")], nextCursor: null }),
+          () =>
+            new Promise<Response>((resolve) => {
+              fail = () => resolve(new Response(JSON.stringify({ status: 500 }), { status: 500 }));
+            }),
+        ],
+      });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      renderApp(client);
+      const sheet = await openSheet();
+      const timed = `明日19:00〜23:00、ひま。${FIXED}`;
+      expect(await within(sheet).findByText(timed)).toBeVisible();
+
+      // 読み直し（ここ暇の作成・取り消しのあとと同じ）を保留にする
+      void client.invalidateQueries({ queryKey: keys.availability.all() });
+      expect(await within(sheet).findByText(FIXED)).toBeVisible();
+      expect(lineText(sheet)).toBe(`${FIXED}\nhttp://localhost:5173/invite?openExternalBrowser=1#t=abc`);
+      expect(within(sheet).getByRole("button", { name: "共有する" })).toBeEnabled();
+
+      // 失敗させても前の枠に戻らない
+      fail();
+      await waitFor(() =>
+        expect(client.getQueryState(keys.availability.mine("2026-10-10"))?.status).toBe("error"),
+      );
+      expect(within(sheet).getByText(FIXED)).toBeVisible();
+      expect(within(sheet).queryByText(timed)).toBeNull();
+      expect(lineText(sheet)).toBe(`${FIXED}\nhttp://localhost:5173/invite?openExternalBrowser=1#t=abc`);
+      await userEvent.click(within(sheet).getByRole("button", { name: "共有する" }));
+      expect(share).toHaveBeenCalledWith({ text: FIXED, url: URL1 });
+    } finally {
+      Reflect.deleteProperty(navigator, "share");
+      vi.useRealTimers();
+    }
+  });
+
+  it("開いたまま枠の終わり・日付の変わり目を過ぎると、見せる文と LINE の本文がそろって替わる（T-123 決めたこと1）", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // 2026-10-10（土）22:59（日本時間）
+    vi.setSystemTime(new Date("2026-10-10T22:59:00+09:00"));
+    try {
+      const { calls } = renderFriends({
+        "/api/v1/invite-links": linkRoutes([created(LINK_ID, URL1)]),
+        "/api/v1/availabilities": json({
+          items: [
+            slotItem("55555555-5555-4555-8555-555555555555", "2026-10-10T19:00:00+09:00", "2026-10-10T23:00:00+09:00"),
+            slotItem("66666666-6666-4666-8666-666666666666", "2026-10-11T19:00:00+09:00", "2026-10-11T23:00:00+09:00"),
+          ],
+          nextCursor: null,
+        }),
+      });
+      renderApp();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.click(await screen.findByRole("button", { name: /^(?:招待リンクを作る|友達にリンクを送る（LINEなど）)$/ }));
+      const sheet = screen.getByRole("dialog", { name: "招待リンクを作る" });
+      const now = `今23:00までひま。${FIXED}`;
+      expect(await within(sheet).findByText(now)).toBeVisible();
+      expect(lineText(sheet)).toBe(`${now}\nhttp://localhost:5173/invite?openExternalBrowser=1#t=abc`);
+
+      // 23:00 を過ぎると、終わった枠は入れず、次の枠（明日）
+      await act(() => vi.advanceTimersByTimeAsync(2 * 60 * 1000));
+      const tomorrow = `明日19:00〜23:00、ひま。${FIXED}`;
+      expect(await within(sheet).findByText(tomorrow)).toBeVisible();
+      expect(lineText(sheet)).toBe(`${tomorrow}\nhttp://localhost:5173/invite?openExternalBrowser=1#t=abc`);
+
+      // 0:00 を過ぎると「今日」になり、読む範囲も新しい今日から読み直す
+      await act(() => vi.advanceTimersByTimeAsync(60 * 60 * 1000));
+      const today = `今日19:00〜23:00、ひま。${FIXED}`;
+      expect(await within(sheet).findByText(today)).toBeVisible();
+      expect(lineText(sheet)).toBe(`${today}\nhttp://localhost:5173/invite?openExternalBrowser=1#t=abc`);
+      const from = new Date("2026-10-11T00:00:00+09:00").toISOString();
+      expect(calls.some((c) => c.url.startsWith("/api/v1/availabilities?") && c.url.includes(encodeURIComponent(from)))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("画面に戻ったとき、今の時刻で決め直す（T-123 決めたこと1）", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-10T22:59:00+09:00"));
+    try {
+      renderFriends({
+        "/api/v1/invite-links": linkRoutes([created(LINK_ID, URL1)]),
+        "/api/v1/availabilities": json({
+          items: [slotItem("55555555-5555-4555-8555-555555555555", "2026-10-10T19:00:00+09:00", "2026-10-10T23:00:00+09:00")],
+          nextCursor: null,
+        }),
+      });
+      renderApp();
+      const sheet = await openSheet();
+      expect(await within(sheet).findByText(`今23:00までひま。${FIXED}`)).toBeVisible();
+      // 端末が眠っていてタイマーが動かなかった：時計だけ進め、画面が見えるようになったことを知らせる
+      vi.setSystemTime(new Date("2026-10-10T23:30:00+09:00"));
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(await within(sheet).findByText(FIXED)).toBeVisible();
+      expect(lineText(sheet)).toBe(`${FIXED}\nhttp://localhost:5173/invite?openExternalBrowser=1#t=abc`);
+    } finally {
+      vi.useRealTimers();
     }
   });
 

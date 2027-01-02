@@ -332,10 +332,10 @@ describe("フォーカス（「5.」）", () => {
     mockFetch(tabs);
     renderApp();
     await waitForShellGone();
-    const sent = await screen.findByRole("link", { name: "送信" });
+    const sent = await screen.findByRole("link", { name: "送った" });
     await userEvent.click(sent);
     await waitFor(() => expect(window.location.search).toBe("?tab=sent"));
-    expect(screen.getByRole("link", { name: "送信" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: "送った" })).toHaveFocus();
   });
 
   it("シートの開閉では <h1> に移さない（開くとシート、閉じると開いたボタン）", async () => {

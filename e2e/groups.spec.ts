@@ -44,6 +44,9 @@ test("グループの画面の「このグループで募る」から、グル�
 
   await openGroup(a.page, name);
   await a.page.getByRole("link", { name: "このグループで募る" }).click();
+  // 宛先は1行に畳まれている。「変える」で一覧を開く（docs/specs/T-115-wording.md「4.」）
+  await expect(a.page.getByText("2人", { exact: true })).toBeVisible();
+  await a.page.getByRole("button", { name: "宛先を変える" }).click();
   const recipients = a.page.getByRole("list", { name: "宛先" });
   await expect(recipients.getByRole("checkbox", { name: b.displayName })).toBeChecked();
   await expect(recipients.getByRole("checkbox", { name: c.displayName })).toBeChecked();
@@ -54,7 +57,7 @@ test("グループの画面の「このグループで募る」から、グル�
   await a.page.getByRole("button", { name: "募集する" }).click();
   await expect(a.page).toHaveURL(/\/broadcasts\/[0-9a-f-]+$/);
 
-  // 受け取った募集は誘いタブの「受信」にある（docs/specs/T-66-invites-and-form.md「1.」）
+  // 受け取った募集は誘いタブの「届いた」にある（docs/specs/T-66-invites-and-form.md「1.」）
   await b.page.goto("/invites");
   await expect(receivedCard(b.page, `${a.displayName}さんの募集`)).toBeVisible();
   await outside.page.goto("/invites");

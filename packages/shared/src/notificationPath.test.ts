@@ -18,6 +18,7 @@ describe("お知らせの行き先", () => {
       meetup_confirmed: `/meetups/${ID}`,
       meetup_cancelled: `/meetups/${ID}`,
       meetup_left: `/meetups/${ID}`,
+      meetup_reminder: `/meetups/${ID}`,
       friend_added: `/friends/${ID}`,
       availability_cancelled: "/availability",
       calendar_reauth: "/settings/calendar",

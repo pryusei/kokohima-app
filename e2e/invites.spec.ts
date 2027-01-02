@@ -171,7 +171,7 @@ test("AがCに、ここ暇がない時間で誘う（ここどう？）→ Cが�
 
   // 送信の一覧のカード（T-46）：スマホの幅で崩れず、Tab で着いたカードにフォーカスの輪が出る
   await a.page.goto("/invites?tab=sent");
-  const card = a.page.getByRole("list", { name: "送信した誘い" }).getByRole("link").filter({ hasText: c.displayName });
+  const card = a.page.getByRole("list", { name: "送った誘い" }).getByRole("link").filter({ hasText: c.displayName });
   const badge = card.getByText("この時間なら", { exact: true });
   const name = card.getByText(`${c.displayName}さんへ`);
   await expect(badge).toBeVisible();
@@ -208,7 +208,7 @@ test("AがBに誘う → Bが「今回は難しい」→ Aの送信の一覧に�
   expect((await declined).ok()).toBe(true);
 
   await a.page.goto("/invites?tab=sent");
-  const item = a.page.getByRole("list", { name: "送信した誘い" }).getByRole("listitem").filter({ hasText: b.displayName });
+  const item = a.page.getByRole("list", { name: "送った誘い" }).getByRole("listitem").filter({ hasText: b.displayName });
   await expect(item.getByText("今回は難しいみたい")).toBeVisible();
 });
 

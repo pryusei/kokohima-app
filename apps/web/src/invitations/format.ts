@@ -1,7 +1,7 @@
 import type { Broadcast, DirectInvite, InviteKind } from "@kokohima/shared";
 import type { Tone } from "../ui/Badge";
 import { linkHostname } from "@kokohima/shared";
-import { formatDate, formatSlot, formatTime, localDateOf } from "../availability/format";
+import { formatDate, formatSlot, formatTime, localDateOf, relativeDay } from "../availability/format";
 
 // 誘いの表示（docs/specs/T-04-direct-invite.md「画面」）。断り・期限切れ・見送り・キャンセルは静かな灰色で、理由は出さない
 
@@ -17,6 +17,15 @@ export function formatRange(range: { startsAt: string; endsAt: string }) {
 }
 
 type Range = { startsAt: string; endsAt: string };
+
+/**
+ * 決まった予定のカードの時間。開始が今日・明日なら、前に「今日」「明日」を付ける（「明日 12/6（日） 19:00〜23:00」。
+ * 「みんな」の日付の帯と同じ relativeDay で決める。docs/specs/T-110-meetup-reminder.md「振る舞い 4.」）
+ */
+export function meetupWhen(range: Range, today: string) {
+  const word = relativeDay(localDateOf(range.startsAt), today);
+  return word ? `${word} ${formatRange(range)}` : formatRange(range);
+}
 
 /**
  * 誘いのカードと詳細に大きく出す時間と、小さく添える時間（docs/specs/T-46-countered-card-focus-ring.md）。

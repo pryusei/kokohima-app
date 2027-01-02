@@ -18,6 +18,7 @@ const LOOK: Record<NotificationKind, { summary: string; emoji: string; tone: Ton
   meetup_confirmed: { summary: "予定が決まりました", emoji: "🎉", tone: "meet" },
   meetup_cancelled: { summary: "予定がなくなりました", emoji: "🌙", tone: "quiet" },
   meetup_left: { summary: "予定から1人抜けました", emoji: "🌙", tone: "quiet" },
+  meetup_reminder: { summary: "予定が近づいています", emoji: "📅", tone: "meet" },
   friend_added: { summary: "友達が増えました", emoji: "🙌", tone: "lamp" },
   availability_cancelled: { summary: "カレンダーの予定と重なったここ暇を取り消しました", emoji: "🌙", tone: "quiet" },
   calendar_reauth: { summary: "カレンダーの連携が切れました", emoji: "🌙", tone: "quiet" },

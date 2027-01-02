@@ -5,11 +5,13 @@
 export const PAGES = ["landing", "gacha"] as const;
 export type Page = (typeof PAGES)[number];
 
-/** `?src=` で受ける種類（決めたこと3）。Referer より先に見る */
+/** `?src=` で受ける種類（決めたこと3）。Referer より先に見る。掲載サイトの4つ（`listing` はほかの掲載サイトのまとめ）は T-125 決めたこと1 */
 export const SRC_SOURCES = [
   "tiktok",
   "instagram",
   "x",
+  // X の営業リプライ専用（T-127 決めたこと1。プロフィール・ポストの x と分ける）
+  "x_reply",
   "line",
   "facebook",
   "threads",
@@ -17,6 +19,10 @@ export const SRC_SOURCES = [
   "producthunt",
   "gacha",
   "friend",
+  "tsukutta",
+  "neoapp",
+  "tamago",
+  "listing",
 ] as const;
 
 /** 列 `source` に入る値のすべて（決めたこと2・3） */

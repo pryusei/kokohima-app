@@ -400,11 +400,11 @@ describe("作成画面の ?wish=<id>", () => {
     expect(screen.getByLabelText("エリア（任意）")).toHaveValue("渋谷");
   });
 
-  it("募集：友達の行きたいなら何も入れない", async () => {
+  it("募集：友達の行きたいなら何も入れない（エリア・ひとこと・リンクは畳んだまま。docs/specs/T-115-wording.md「4.」）", async () => {
     broadcastPage(`?wish=${WISH_ID}`, { [`/api/v1/wishes/${WISH_ID}`]: json(friendsWish()) });
     renderApp();
-    const message = await screen.findByLabelText("ひとこと（任意）");
-    expect(message).toHaveValue("");
+    await userEvent.click(await screen.findByRole("button", { name: "＋ 場所やひとことを足す" }));
+    expect(screen.getByLabelText("ひとこと（任意）")).toHaveValue("");
     expect(screen.getByLabelText("エリア（任意）")).toHaveValue("");
   });
 

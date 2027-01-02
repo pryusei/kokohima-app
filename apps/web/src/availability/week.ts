@@ -129,7 +129,7 @@ export function cellName(cell: Cell, state: CellState, presets: Presets = DEFAUL
     case "past":
       return `${base} 過ぎた時間帯`;
     case "empty":
-      return `${base} ${presetTime(presets, cell.preset)}${state.free ? " カレンダーで空き" : ""}。押すとここ暇にする`;
+      return `${base} ${presetTime(presets, cell.preset)}${state.free ? " カレンダーの空き" : ""}。押すとここ暇にする`;
     case "one":
       return state.item.source === "recurrence"
         ? `${base} くり返しのここ暇 ${itemTime(state.item)}。押すとこの日だけ外す`

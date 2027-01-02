@@ -175,11 +175,24 @@ for (const width of [360, 1024, 1440]) {
       // 説明の文は、要素の箱ではなく文字の範囲で測る（箱は列の幅いっぱいに広がるため）
       const range = g.document.createRange();
       range.selectNodeContents(g.document.querySelector(".lp-lead"));
+      const textBox = (s: string) => {
+        const r = g.document.createRange();
+        r.selectNodeContents(g.document.querySelector(s));
+        return r.getBoundingClientRect();
+      };
       return {
         fits: g.document.documentElement.scrollWidth <= g.innerWidth,
         innerWidth: g.innerWidth,
         copy: box(".lp-copy"),
-        others: { building: box(".lp-building"), tag1: box(".lp-tag-1"), tag2: box(".lp-tag-2"), lead: range.getBoundingClientRect() },
+        others: {
+          building: box(".lp-building"),
+          tag1: box(".lp-tag-1"),
+          tag2: box(".lp-tag-2"),
+          lead: range.getBoundingClientRect(),
+          // 何のアプリか・誰のためか（docs/specs/T-119-lp-who-what.md 決めたこと6）。説明の文と同じく文字の範囲で測る
+          what: textBox(".lp-what"),
+          who: textBox(".lp-who"),
+        },
       };
     });
     expect(boxes.fits).toBe(true);
@@ -197,13 +210,51 @@ for (const width of [360, 1024, 1440]) {
 }
 
 // 登録の来た元の Cookie（docs/specs/T-92-signup-src-first-friend.md 決めたこと2。Issue #346）。紹介のページは JavaScript なしのまま
-test("紹介のページを ?src=instagram で開くと、来た元の Cookie（1時間）が置かれる。知らない値なら置かない", async ({ request }) => {
+test("紹介のページを ?src=instagram で開くと、来た元の Cookie（7日。T-125 決めたこと2）が置かれる。知らない値なら置かない", async ({ request }) => {
   const res = await request.get("/?src=instagram");
   expect(res.status()).toBe(200);
   const cookies = res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie").map((h) => h.value);
-  expect(cookies).toContain("__Host-kh_src=instagram; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax");
+  expect(cookies).toContain("__Host-kh_src=instagram; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
   const other = await request.get("/?src=evil");
   expect(other.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("__Host-kh_src="))).toEqual([]);
+});
+
+// アプリ内ブラウザから外のブラウザで開き直しても来た元が残るよう、ログインのリンクと画面の URL に載せる（T-92 決めたこと2の4。Issue #409）
+test.describe("来た元をログインの画面の URL に載せる（JavaScript なし）", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("紹介のページを ?src=youtube で開くと、ログインのリンクに src=youtube が付き、ほかのリンクは変わらない", async ({ page }) => {
+    await page.goto("/?src=youtube");
+    const login = page.locator('a[href^="/login"]');
+    expect(await login.count()).toBeGreaterThan(0);
+    for (const href of await login.evaluateAll((as) => as.map((a) => a.getAttribute("href")))) expect(href).toMatch(/[?&]src=youtube(&|$)/);
+    await expect(page.locator('a[href="/gacha"]').first()).toBeVisible();
+  });
+
+  test("src のない紹介のページでは、ログインのリンクに src を付けない", async ({ page }) => {
+    await page.goto("/");
+    for (const href of await page.locator('a[href^="/login"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
+      expect(href).not.toContain("src=");
+    }
+  });
+});
+
+test("ログインの画面を ?src=youtube で開くと（外のブラウザで開き直したとき）、来た元の Cookie が置かれる", async ({ request }) => {
+  const res = await request.get("/login?from=lp_hero&src=youtube&openExternalBrowser=1");
+  expect(res.status()).toBe(200);
+  const cookies = res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie").map((h) => h.value);
+  expect(cookies).toContain("__Host-kh_src=youtube; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
+});
+
+// 暇つぶしガチャも来た元の入口（docs/specs/T-125-signup-src-fix.md 決めたこと3。Issue #430）
+test("暇つぶしガチャを ?src=youtube で開くと来た元の Cookie（7日）が置かれ、src がなければ置かれない", async ({ request }) => {
+  const res = await request.get("/gacha?src=youtube");
+  expect(res.status()).toBe(200);
+  const cookies = res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie").map((h) => h.value);
+  expect(cookies).toContain("__Host-kh_src=youtube; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax");
+  const plain = await request.get("/gacha");
+  expect(plain.status()).toBe(200);
+  expect(plain.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("__Host-kh_src="))).toEqual([]);
 });
 
 // 最初の1画面の安心根拠（docs/specs/T-91-lp-reassurance.md「テスト計画」。Issue #349）
@@ -217,11 +268,48 @@ test.describe("紹介のページの最初の1画面（スマホ・JavaScript �
       await expect(item).toBeVisible();
       expect(((await item.boundingBox())?.y ?? 9999) + ((await item.boundingBox())?.height ?? 0)).toBeLessThanOrEqual(667);
     }
-    for (const target of [page.getByRole("link", { name: "はじめる", exact: true }), page.getByText("※ブラウザのまま10秒で完了・勝手に投稿されません")]) {
+    for (const target of [page.getByRole("link", { name: "はじめる", exact: true }), page.locator(".lp-note")]) {
       await expect(target).toBeVisible();
       const box = await target.boundingBox();
       expect((box?.y ?? 9999) + (box?.height ?? 0)).toBeLessThanOrEqual(667);
     }
+  });
+});
+
+// 何のアプリか・誰のためか（docs/specs/T-119-lp-who-what.md「テスト計画」。Issue #418）。スマホと PC の最初の1画面に入る
+test.describe("紹介のページの最初の1画面に、何のアプリか・誰のためか・見本のリンク（JavaScript なし）", () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const { width, height } of [
+    { width: 375, height: 667 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`${width}×${height} で、何のアプリか・誰のためか・注記・見本のリンクが最初の1画面に見える`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      for (const target of [
+        page.getByText("友達の「空いてる時間」だけが見えて、そのまま誘えるアプリ。"),
+        page.getByText("サークル・クラス・バイト仲間で、空きコマや放課後に誘い合う人へ"),
+        page.getByText("ブラウザのまま10秒。はじめたら友達に招待リンクを送るだけ"),
+        page.getByRole("link", { name: "ログインなしで見本をさわる" }),
+        page.getByRole("link", { name: "はじめる", exact: true }),
+      ]) {
+        await expect(target).toBeVisible();
+        const box = await target.boundingBox();
+        expect((box?.y ?? 9999) + (box?.height ?? 0)).toBeLessThanOrEqual(height);
+      }
+    });
+  }
+
+  test("「ログインなしで見本をさわる」を押すと、ログインせずに同じページの「さわってみる」に移る", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto("/");
+    await page.getByRole("link", { name: "ログインなしで見本をさわる" }).click();
+    await expect(page).toHaveURL(/\/#try$/);
+    await expect(page.getByRole("heading", { name: "さわってみる" })).toBeInViewport();
+    const cell = page.getByRole("group", { name: "見本の週の帯" }).getByRole("checkbox", { name: "水 夕方" });
+    await cell.click();
+    await expect(cell).toBeChecked();
   });
 });
 

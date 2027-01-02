@@ -10,6 +10,11 @@ export type Lookups = {
   inviteActor?: string | null;
   /** このセッションより前に作られたセッションがあるか（SessionStarted） */
   hasEarlierSession?: boolean;
+  /**
+   * 会う前日・当日の知らせ（MeetupReminderDue。T-110）を届けてよいときの相手（ほかの参加者が1人ならその人、2人以上なら null）。
+   * 受け取り手が抜けた・予定が取り消された・始まったときは null（作らない）
+   */
+  reminder?: { actorId: string | null } | null;
 };
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
@@ -61,6 +66,11 @@ export function draftsFor(type: string, payload: Record<string, unknown>, lookup
     case "MeetupLeft":
       // participantIds は残った人。抜けた人の名前は出さないので actor を持たない
       return many(ids(payload.participantIds), null, "meetup_left", { subjectId: str(payload.meetupId) });
+    case "MeetupReminderDue":
+      // 予定がまだ生きていて、受け取り手が抜けていないときだけ（docs/specs/T-110-meetup-reminder.md「振る舞い 2.」）
+      return lookups.reminder
+        ? one(userId, "meetup_reminder", { actorId: lookups.reminder.actorId, subjectId: str(payload.meetupId) })
+        : [];
     case "FriendshipEstablished":
       // 輪に入った人の側（quiet: true）は鳴らさない（docs/specs/T-38-ring-link.md 決めたこと13）
       return one(userId, "friend_added", {
@@ -94,4 +104,6 @@ export const NOTIFICATION_ONLY_TYPES = [
   "BroadcastSent",
   "BroadcastDecided",
   "CalendarReauthRequired",
+  // 会う前日・当日の知らせ（T-110）
+  "MeetupReminderDue",
 ] as const;

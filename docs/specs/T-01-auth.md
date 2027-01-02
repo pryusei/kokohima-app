@@ -19,7 +19,7 @@ API側でOpenID Connectの認可コードフロー（state・nonce・PKCE）を�
 | メソッド | パス | 認証 | 入力（Zodスキーマ名） | 出力 | 主なエラー |
 | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/auth/google/start` | なし | query：`authStartQuerySchema`（`returnTo`） | 302：Googleの認可画面へ | なし |
-| GET | `/api/v1/auth/google/callback` | なし（state＋結びつけCookie） | query：`code`、`state`（またはGoogleの `error`） | 303：`/auth/complete#code=<完了コード>`（失敗時は `/login?error=login_failed`） | 画面へのリダイレクトのみ（JSONは返さない） |
+| GET | `/api/v1/auth/google/callback` | なし（state＋結びつけCookie） | query：`code`、`state`（またはGoogleの `error`） | 303：`/auth/complete#code=<完了コード>`（失敗時は `/login?error=login_failed&provider=...`。T-124 決めたこと6） | 画面へのリダイレクトのみ（JSONは返さない） |
 | GET | `/api/v1/auth/apple/start` | なし | query：`authStartQuerySchema` | 302：Appleの認可画面へ | なし |
 | POST | `/api/v1/auth/apple/callback` | なし（state＋結びつけCookie） | form（`application/x-www-form-urlencoded`）：`code`、`state`（またはAppleの `error`） | 303：同上 | 同上 |
 | GET | `/api/v1/auth/line/start`・`/api/v1/auth/line/callback` | なし | T-32（docs/specs/T-32-line-login.md「API」） | Google と同じ | 同上 |
@@ -67,17 +67,17 @@ API側でOpenID Connectの認可コードフロー（state・nonce・PKCE）を�
 ### ログインの開始（`/start`）
 1. `state`（32バイト）、`nonce`（32バイト）、PKCEの `code_verifier`（32バイト）、結びつけ用の値 `binding`（32バイト）を `crypto.getRandomValues` で作り、base64urlで表す
 2. `oauth_transactions` に `state` と `binding` のハッシュ、`nonce`、`code_verifier`、`returnTo` を保存する（10分）
-3. 結びつけCookie `__Host-kh_oauth=<binding>` を設定する（HttpOnly、Secure、Path=/、Max-Age=600）
+3. 結びつけCookie を試行ごとの名前 `__Host-kh_oauth_<state のハッシュの先頭24文字>=<binding>` で設定する（HttpOnly、Secure、Path=/、Max-Age=600。T-124 決めたこと1）
    - Google：`SameSite=Lax`
    - Apple：`SameSite=None`（Appleは `response_mode=form_post` でクロスサイトのPOSTを返すため。Laxでは送られない）
 4. プロバイダの認可画面へ302でリダイレクトする
-- 結びつけCookieは1つの名前なので、同じブラウザの2つのタブで同時にログインを始めると、先に始めたほうは失敗する（`login_failed`）。やり直せば済むため許容する
+- 結びつけCookieは試行ごとに名前が違うので、同じブラウザの2つのタブ・二重タップ・別プロバイダで同時にログインを始めても、互いを壊さない（T-124。旧名 `__Host-kh_oauth` は読むときだけ受け付ける）
    - Google：`scope=openid email`、`code_challenge_method=S256`、`nonce`、`state`、`prompt=select_account`
    - Apple：`scope=email`、`response_mode=form_post`、`response_type=code`、`nonce`、`state`（PKCEは送らない。決定事項9）
 
 ### コールバック
-1. `state` のハッシュで `oauth_transactions` を条件付きで削除して取り出す（`DELETE ... RETURNING`。同じ `state` は2回使えない）。ない・期限切れ・プロバイダ違いは失敗
-2. 結びつけCookieのハッシュが、保存した `binding_hash` と定数時間比較で一致しなければ失敗（別のブラウザで始めたログインを完了させない）。結びつけCookieはここでは消さない（完了で使う）。失敗したときだけ消す
+1. `state` のハッシュで `oauth_transactions` を読む（まだ消費しない。T-124 決めたこと4）。ない・期限切れ・プロバイダ違いは失敗
+2. 試行ごとの名前（なければ旧名）の結びつけCookieのハッシュが、保存した `binding_hash` と定数時間比較で一致しなければ失敗（別のブラウザで始めたログインを完了させない）。照合に失敗したらトランザクションは消費せず、Cookie も消さない（正しいブラウザで開き直せば続けられる）。照合を通ったら条件付き削除（`DELETE ... RETURNING`）で消費する。同じ `state` は2回使えない
 3. 認可コードを、`code_verifier` とクライアントの認証情報でトークンエンドポイントに送り、IDトークンを受け取る
    - Apple のクライアントシークレットは、Secretsの秘密鍵でES256のJWTをその場で作る（`iss`＝チームID、`sub`＝Services ID、`aud`＝`https://appleid.apple.com`、有効期限5分）
    - フォームで直接届いた `id_token` と `user` は使わない（トークンエンドポイントの応答だけを信用する）
@@ -85,13 +85,13 @@ API側でOpenID Connectの認可コードフロー（state・nonce・PKCE）を�
 5. `(provider, sub)` で `user_identities` を探す
    - あれば、そのユーザーでログインする。IDトークンに確認済みのメールアドレスがあり、`users.email` と違う（nullを含む）ときは更新する。プロバイダ側で変わったアドレスに通知が届き続けないようにするため。確認済みでないときは触らない（Googleは `email_verified` が `true` のときのみ。Appleは `email_verified` が `true` または文字列 `"true"` のときのみ。Appleの中継メール（`is_private_email` が真）もそのまま保存する。Appleの中継を通して届けるため）
    - なければ、`users` と `user_identities` を1つのバッチで作る（初回。メールアドレスの扱いは上と同じ）
-6. 完了コード（32バイトのランダム値のbase64url）を作り、そのハッシュと、取り出した `binding_hash` を `login_codes` に保存して（60秒）、`/auth/complete#code=<完了コード>` へ303でリダイレクトする。コードはURLのフラグメントに入れ、サーバーのログやRefererに残さない
-7. どこかで失敗したら、完了コードを作らず `/login?error=login_failed` へ303でリダイレクトする。ログには失敗の種類だけを出し、トークン・コード・メールアドレスは出さない
+6. 完了コード（32バイトのランダム値のbase64url）を作り、そのハッシュと、取り出した `binding_hash` を `login_codes` に保存して（60秒）、完了用の結びつけCookie `__Host-kh_oauth_<完了コードのハッシュの先頭24文字>`（同じ値、Max-Age=300）を設定し、開始時のCookieを消して、`/auth/complete#code=<完了コード>` へ303でリダイレクトする（T-124 決めたこと2）。コードはURLのフラグメントに入れ、サーバーのログやRefererに残さない
+7. どこかで失敗したら、完了コードを作らず `/login?error=login_failed&provider=<provider>`（`returnTo` が分かれば付け、LINE では `retry=1` も付ける。T-124 決めたこと6）へ303でリダイレクトする。失敗の理由は区別しない。ログには失敗の種類だけを出し、トークン・コード・メールアドレスは出さない
 
 ### ログインの完了（`POST /api/v1/auth/complete`）
 1. `Origin` が `APP_ORIGIN` と一致しなければ401
-2. 完了コードのハッシュで `login_codes` を条件付きで削除して取り出す（`DELETE ... RETURNING` を単独で実行）。ない・期限切れなら401
-3. 結びつけCookie `__Host-kh_oauth` のハッシュが、`login_codes.binding_hash` と定数時間比較で一致しなければ401（攻撃者が自分の完了コードを被害者に開かせて、攻撃者のアカウントでログインさせる「ログインCSRF」を防ぐ）。結果にかかわらず結びつけCookieを消す。Apple用の `SameSite=None`、Google用の `SameSite=Lax` のどちらも、同じオリジンの `fetch` では送られる
+2. 完了コードのハッシュで `login_codes` を読む（まだ消費しない。T-124 決めたこと4）。ない・期限切れなら401
+3. 完了用の名前（なければ旧名）の結びつけCookieのハッシュが、`login_codes.binding_hash` と定数時間比較で一致しなければ401（攻撃者が自分の完了コードを被害者に開かせて、攻撃者のアカウントでログインさせる「ログインCSRF」を防ぐ）。照合に失敗したら完了コードは消費しない。照合を通ったら条件付き削除で消費する。結果にかかわらず、読んだ結びつけCookie（完了用と旧名）は消す。Apple用の `SameSite=None`、Google・LINE用の `SameSite=Lax` のどちらも、同じオリジンの `fetch` では送られる
 4. 取り出した `user_id` でセッションを作り（下記）、更新用トークンCookieを設定し、アクセストークンと `returnTo` を返す
 5. フロントの `/auth/complete` 画面は、フラグメントからコードを読んだらすぐ `history.replaceState` でURLから消し、このAPIを呼んで、成功したら `returnTo` へ、失敗したら `/login?error=login_failed` へ移る
 

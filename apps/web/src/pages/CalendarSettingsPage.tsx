@@ -74,7 +74,7 @@ export function CalendarSettingsPage({ search }: { search: string }) {
           </li>
           <li>
             <span className="font-bold">使うこと：</span>
-            予定が入った時間の「ここ暇」を自動で取り消し、空いている時間を週の帯の点で知らせます。取り消した「ここ暇」への返事待ちの誘いは「今回は難しい」になります（理由は相手に伝えません）。
+            予定が入った時間の「ここ暇」を自動で取り消し、カレンダーの空きを週の帯の点で知らせます。取り消した「ここ暇」への返事待ちの誘いは「今回は難しい」になります（理由は相手に伝えません）。
           </li>
           <li>
             <span className="font-bold">友達に見えるもの：</span>

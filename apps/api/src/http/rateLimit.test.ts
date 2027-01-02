@@ -22,12 +22,12 @@ const deny = () => {
 };
 
 describe("Rate Limiting の経路", () => {
-  it("ログインの開始：IP でまとまり auth_start を数え、超えたら /login?error=login_failed への303", async () => {
+  it("ログインの開始：IP でまとまり auth_start を数え、超えたら /login?error=login_failed&provider=... への303（T-124 決めたこと6）", async () => {
     deny();
     for (const provider of ["google", "apple"]) {
       const res = await h.request(`/api/v1/auth/${provider}/start`, { headers: { "CF-Connecting-IP": IP } });
       expect(res.status).toBe(303);
-      expect(res.headers.get("Location")).toBe("/login?error=login_failed");
+      expect(res.headers.get("Location")).toBe(`/login?error=login_failed&provider=${provider}`);
       expect(res.headers.get("Content-Type")).toBeNull();
     }
     expect(h.limiter.calls).toEqual([
