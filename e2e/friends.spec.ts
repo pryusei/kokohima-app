@@ -155,7 +155,7 @@ test("名前のないユーザーが招待を開くと、名前を入れて「�
   await context.close();
 });
 
-// T-93 最初の一歩（docs/specs/T-93-first-step.md「E2Eテスト」）
+// T-93 最初の一歩（docs/specs/T-93-first-step.md「E2Eテスト」。ここ暇を出したらシートが開くのは T-129）
 test("名前のないユーザーでアプリを開くと名前の画面が出て、決めると最初の一歩。ここ暇を1つ出し、招待リンクを作り、「みんな」へ進める", async ({ browser }) => {
   const context = await browser.newContext();
   const page = await newPage(context);
@@ -176,8 +176,7 @@ test("名前のないユーザーでアプリを開くと名前の画面が出�
   await chip.click();
   await expect(page.getByText("出しました")).toBeVisible();
 
-  // 友達にリンクを送る：発行のシートで1本作る
-  await page.getByRole("button", { name: "友達にリンクを送る（LINEなど）" }).click();
+  // ここ暇を出せたら、発行のシートがそのまま開いて1本作る（docs/specs/T-129-start-invite-sheet.md 決めたこと1）
   const dialog = sheet(page, "招待リンクを作る");
   await expect(dialog.getByLabel("招待リンクのURL")).toHaveValue(/\/invite#t=/);
   // 出したばかりのここ暇の時間が、送る文と「LINEで送る」の本文の先頭に入る（docs/specs/T-123-invite-zero-friend.md「振る舞い」）
@@ -188,6 +187,11 @@ test("名前のないユーザーでアプリを開くと名前の画面が出�
   const href = (await dialog.getByRole("link", { name: "LINEで送る" }).getAttribute("href")) ?? "";
   const [lineLead] = decodeURIComponent(href.slice("https://line.me/R/share?text=".length)).split("\n");
   expect(lineLead).toBe(await sent.textContent());
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  // 閉じたあとは自動で開き直さず、ボタンで開き直せる
+  await page.getByRole("button", { name: "友達にリンクを送る（LINEなど）" }).click();
+  await expect(dialog.getByLabel("招待リンクのURL")).toHaveValue(/\/invite#t=/);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
